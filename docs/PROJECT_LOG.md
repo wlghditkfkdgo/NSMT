@@ -19511,3 +19511,125 @@ LIF SpkMixer와 각 원문 모델의 차이다. R은 칸별 상대 차이 %의 4
 - 합계 약 45–60 GPU 시간이다. 8 slot에 다른 세션과 GPU를 함께 쓰면 벽시계로 약 8–12시간이다. epochs 30이 뽑히면 더 길어진다.
 
 **commit:** 이 기록, 위 code · 점검 결과, smoke `raw.txt`를 commit · push한다. 해시는 다음 기록에 적는다. 그 commit에서 NSMT/에서 `SLOTS=0,1,2,3,0,1,2,3 nohup bash cinc_mixer_v1/scripts/adtune_driver.sh`로 시작한다. pool이 도는 동안에는 commit하지 않는다.
+
+## 2026-11-29 04:08 KST — 사용자 결정 + 튜닝 중단 + 사전등록(학습 전): AD 창 정규화(window)를 채택한다. 돌던 튜닝(`flif-v1-ad-tune2`)을 depth 단계에서 멈추고, window를 고정한 채 남은 6단계를 다시 돈다(suite `flif-v1-ad-tune3`, 최대 111 run). 학습 없는 선행 연구 코드 조사와 tune2에서 끝난 3단계 결과도 함께 기록한다
+
+**직전 commit:** `eb0d6ea13`(00:48 사전등록). tune2 driver는 00:54에 그 commit에서 시작했다. 브랜치 `exp/f-lif-pop-v3`.
+
+### 사용자 말(원문, 차례대로)
+> - 지금 AD에 적용한 '정규화'가 정확하게 뭔지 설명해줘.
+
+> 원래 '정규화' 과정이 AD에서 관행적인지 관련 선행 연구의 github 코드를 통해서 확인해줘.
+
+> 그렇다면 관행을 따르는 것이 맞으므로 '정규화'를 AD에 대해서 채택하자. ETT에 대해서는 정규화가 적용되고 있는 것은 유지되고 있지?
+
+### 1. AD 정규화가 무엇인가(설명, code 읽기)
+정규화는 두 단계에 있다.
+- **① 데이터 표준화:** TSLib loader에서 한다. 학습 파일 전체로 채널별 평균 · 표준편차를 구하고(StandardScaler), 학습 · test 모두에 적용한다. PSM은 먼저 `nan_to_num`을 거친다. 늘 켜져 있고 튜닝하지 않는다.
+- **② 창 정규화:** `ad_wrap.Reconstructor.norm`에서 한다. 튜닝 단계 norm이 바꾼 것이 이것이다.
+  - window: 입력 창(100 시점)마다 채널별로 평균 μ와 표준편차 σ(+1e-5)를 구한다. 둘 다 detach하고 학습하지 않는다. body에 (x − μ)/σ를 넣고, 출력은 × σ + μ로 되돌린다. Forecaster · TimesNet AD와 같은 계산이다.
+  - mean: x − μ를 넣고 + μ로 되돌린다.
+  - none: x를 그대로 넣는다.
+  - 점수: 되돌린 재구성과 x의 시점별 채널 평균 제곱 오차다.
+- window에서는 창 전체의 수준 · 크기 변화가 재구성 오차에 나타나지 않는다. 모양 변화만 점수가 된다. 11-03 학습 없는 점수(PSM: 학습 평균과의 거리 AUC-PR 47.26 > 창 평균과의 거리 38.12)와 아래 norm 단계 결과(PSM · SMAP이 none을 고름)가 이 설명과 맞는다. 다만 원인을 직접 잰 것은 아니다.
+
+### 2. 선행 연구 코드 조사(학습 없음; `NSMT/cinc_mixer_v1/results/adnorm-survey-20261129/adnorm_survey.md`)
+GitHub 원본 파일을 commit을 고정해 받아 읽었다(실행하지 않음).
+
+| 창 정규화 | model(저장소 commit) |
+|---|---|
+| 씀, 우리 window와 같은 code(창 평균 · 표준편차, 출력에서 되돌림) | TimesNet, **PatchTST**, iTransformer, Non-stationary Transformer, FiLM, MSGNet(TSLib `4e938a17`), CATCH(`3647c69b`, RevIN affine 0), **NSMT 원래 AD code**(이 저장소 `origin/main` `191f366c6`, `anomaly_detection/model.py`) |
+| 씀, 변형 | TimeMixer(학습되는 배율 · 이동값이 붙은 RevIN), GPT4TS(`9f3875db`, 25 시점 조각마다), DCdetector(`9d107cae`, 정규화만 하고 되돌리지 않음; 재구성 model이 아님) |
+| 안 씀(데이터 표준화만) | **Informer, Autoformer, FEDformer, ETSformer**, Transformer, Reformer, Pyraformer, DLinear, LightTS, MICN, Crossformer, SegRNN, KANAD(TSLib), **Anomaly Transformer**(`b0ee470c`), MEMTO(`5a328710`), TranAD(`7ffb98d0`), OmniAnomaly(`7fb0e0ac`), USAD(`e25af45c`) |
+
+- TSLib에서 Informer · Autoformer · FEDformer · ETSformer의 가장 오래된 파일 판(`e08ddc00` · `c4439e75`, 2023-02)도 AD 함수에 정규화가 없었다. TimesNet은 처음부터 있었다.
+- 우리 `mean` 방식(평균만 빼기)은 본 파일 중에 없었다.
+- 데이터 단계: TSLib · Anomaly Transformer · DCdetector · MEMTO · CATCH · NSMT는 학습 데이터로 맞춘 StandardScaler를 쓴다. TranAD · USAD는 학습 데이터로 맞춘 최소-최대 변환을 쓴다. OmniAnomaly는 학습 · test를 따로 맞춘다.
+- **보고한 그대로의 읽기:** 창 정규화는 TSLib 계열 최신 model과 NSMT에서는 관행이다. 하지만 보편적이지는 않다. 우리가 비교하는 NSMT Table 9의 DNN 5행 중 4행(Informer, Autoformer, FEDformer, ETSformer)은 쓰지 않았고, PatchTST만 썼다.
+- 이 조사를 보고 사용자가 window를 채택했다(위 원문).
+- 확인하지 않은 것: 논문 숫자가 정확히 이 파일 판으로 나왔는지(오래된 판은 5개 파일만 봄), 다른 저장소, 논문 본문.
+
+### 3. ETT 확인(code 읽기, 바뀐 것 없음)
+- `forecast_wrap.Forecaster.forward`(92–104행)가 **늘** window 정규화를 한다. 창 평균 · 표준편차를 detach해 빼고 나누며, 출력은 × σ + μ로 되돌린다. 끄는 option은 없다.
+  - `train_forecast.py` 139행이 모든 forecasting model(SpkMixer, Spikformer-style 등)을 이 Forecaster로 감싼다.
+  - `forecast_wrap.py`는 AD 튜닝 code(`eb0d6ea13`)에서 바뀌지 않았다. 마지막 변경은 `264493526`이다.
+- 데이터 단계: `Dataset_ETT_hour` · `Dataset_ETT_minute`는 `scale=True`(기본)로 학습 구간 StandardScaler를 쓴다.
+- 따라서 지금까지의 ETT 결과는 모두 두 단계 정규화를 거쳤고, 이번 결정으로 바뀌는 것은 없다.
+
+### 4. tune2에서 끝난 단계(결과; 선택 = seed 평균 test AUC-PR)
+| dataset | norm 단계 AUC-PR % window / mean / none | point-adjusted F1 % window / mean / none | raw F1 % window / mean / none | 선택 |
+|---|---|---|---|---|
+| SMAP | 11.82 / 11.49 / 13.38 | 68.35 / 68.40 / 68.38 | 2.92 / 2.80 / 1.67 | none |
+| PSM | 39.14 / 39.17 / 52.63 | 92.63 / 92.67 / 92.21 | 5.17 / 5.53 / 14.07 | none |
+| MSL | 14.53 / 14.32 / 14.01 | 41.29 / 72.52 / 74.77 | 7.60 / 7.17 / 6.86 | window |
+
+- epochs 단계 선택: SMAP 10, PSM 1, MSL 1. width 단계 선택: SMAP 32, PSM 128, MSL 64. 자세한 표는 `NSMT/cinc_mixer_v1/results/flif-v1-ad-tune2/selection_{norm,epochs,width}.md`에 있다.
+  - MSL epochs: AUC-PR 1 epoch 14.96, 3 epoch 14.86, 10 epoch 14.53, 30 epoch 14.62. 1 epoch에서 point-adjusted F1이 58.57로 올랐다(10 epoch 41.29).
+  - MSL width(1 epoch): emb 32 14.67, 64 14.96, 128 14.66.
+- SMAP · PSM의 epochs · width 선택은 none 위에서 한 것이다. **이번 결정으로 채택하지 않는다.** 참고 기록으로만 남긴다.
+- **중단:** 04:03(driver.log에 손으로 적은 STOP 줄 04:03:54 직전)에 driver의 process group(`4162487`)을 TERM으로 멈췄다. 사용자 결정 뒤, 남은 SMAP · PSM 단계가 모두 none 위였기 때문이다.
+  - 그때 RESULT 67행(norm 18, epochs 27, width 18, depth 4), SKIP 0이었다.
+  - 돌던 8 run(SMAP 6, PSM 2; 모두 none 경로의 depth 후보)은 끊겼다. RESULT · SKIP 줄을 남기지 않았고, 반쯤 찬 log 폴더만 local에 남는다.
+  - `driver.log`에 손으로 `STOP` 줄을 적었다(local).
+
+### 5. 사전등록: `flif-v1-ad-tune3`
+**바뀌는 것은 하나다.** 세 dataset 모두 창 정규화를 window로 고정하고(출발값, 사용자 결정), norm 단계를 뺀다.
+
+**나머지는 00:48 사전등록 그대로다.**
+- model과 고정 항목, 출발점(11-19 G5), seed 42 / 7 / 2026.
+- 단계와 후보: epochs(1 / 3 / 10* / 30) → width(32 / 64* / 128) → depth((1, 1)* / (1, 2) / (2, 1)) → patch((8, 1)* / (4, 1) / (20, 1) / (8, 2)) → lr(1e-3 / 2e-3* / 4e-3) → res(OR / IAND / ADD).
+- 선택 규칙: dataset마다 seed 평균 **test AUC-PR**이 가장 높은 후보(사용자 결정, 낙관적). 지금 값과 1e-9 안이면 지금 값을 둔다. 다른 후보끼리 같으면 앞의 것. 빠진 seed · 중복 행 · SKIP이면 멈춘다.
+
+**행 재사용:**
+- `flif-v1-ad-energy`, `flif-v1-ad-iand`에 더해 `flif-v1-ad-tune2`의 행을 다시 쓴다.
+- tune2의 MSL 경로는 이미 window였다. 그래서 MSL의 epochs 단계(1 / 3 / 30 epoch)와 width 단계(1 epoch에서 emb 32 / 128) 행은 새로 돌리지 않는다.
+- 같은 행과 같은 규칙이므로 MSL은 epochs 1, width 64를 다시 고르게 된다. 이것은 구성상 그렇다.
+- SMAP · PSM의 `_nmnone` 행은 후보가 아니다.
+
+**run 수:** epochs 18(SMAP · PSM), width 12(SMAP · PSM), depth 18, patch 27, lr 18, res 18이다. 합계 **최대 111**이다. 경로가 G5 값 그대로면 res 후보 일부는 energy · iand suite에 이미 있어 줄어들 수 있다.
+
+**최종 보고**(`NSMT/cinc_mixer_v1/results/check-adtune3-20261129/summarize_adtune3.py`):
+- summarize_adtune2와 내용이 같다. 선택 경로 표에 "norm: window(사용자 결정, 튜닝 안 함)" 줄을 더한다.
+- 최종 설정 중 하나라도 window가 아니면 멈춘다.
+- 독립 재계산은 `recheck_adtune3.py`다. 6단계를 스스로 다시 걷고, 최종 설정이 모두 window인지도 확인한다.
+
+**사전에 밝히는 한계(00:48 한계에 더해):**
+- norm 단계에서는 SMAP · PSM이 none에서 AUC-PR이 더 높았다(SMAP 13.38 vs 11.82, PSM 52.63 vs 39.14). window를 고정하면 이 차이는 튜닝 대상에서 빠진다.
+- 비교하는 DNN 5행 중 4행은 창 정규화 없이 돌린 결과다(위 조사). 그래서 그 행들과는 전처리가 다르다.
+- none 경로의 tune2 값은 참고로만 보고한다.
+
+**사전 예상(확신 낮음):**
+- MSL: epochs 1, width 64(구성상, 위 설명).
+- PSM: window 튜닝 값의 AUC-PR이 none 출발값 52.63에 닿지 못할 것이다.
+- SMAP · PSM의 epochs · width 선택: 예상하지 않는다.
+- point-adjusted F1은 여전히 DNN 행보다 낮을 것이다.
+
+### 바꾼 code
+- `adtune.py`: `ADT_SUITE` 변수로 변형을 고른다.
+  - 없거나 `flif-v1-ad-tune2`면 이전과 같다(7단계, 행 출처 energy · iand).
+  - `flif-v1-ad-tune3`이면 norm 단계를 빼고 tune2 행을 출처에 더한다.
+  - 모르는 값이면 멈춘다(exit 2).
+- 새 파일:
+  - `scripts/adtune3_driver.sh`: `adtune_driver.sh`의 사본이다. 다른 점은 suite tune3, `export ADT_SUITE`, 단계 목록(norm 없음), 요약 · 재계산 파일 이름뿐이다(diff로 확인).
+  - `results/check-adtune3-20261129/{summarize_adtune3.py, recheck_adtune3.py, dry_adtune3.py}`: 앞의 둘은 tune2 판의 사본을 고친 것이다.
+  - `results/adnorm-survey-20261129/adnorm_survey.md`.
+- runner(`run_ad_spk.sh`) · `ad_wrap.py` · `train_ad.py`는 바꾸지 않았다. 그래서 smoke는 다시 하지 않는다. window 출발 설정은 00:48 smoke에서 글자까지 재현됐다.
+
+### 점검(모두 통과)
+- **dry 23개**(`dry_adtune3.txt`): 가짜 tune2(window MSL 경로 + 보너스 +0.05가 붙은 SMAP · PSM none 행)와 단계별 보너스로 6단계 전체를 돌렸다.
+  - queue 크기는 epochs 18, width 12(MSL 0), depth 18, patch 27, lr 18, res 18, 합계 111이다.
+  - 미리 정한 선택이 모두 나왔고, none 행은 뽑히지 않았다. 지금 값과 같으면 지금 값을 두고, 같은 후보끼리는 앞의 것을 고른다.
+  - 최종 tag 3개가 맞고, 모두 window다. norm 선택 파일은 쓰지 않는다.
+  - 요약기와 독립 재계산이 통과했다. 선택 파일을 바꿔 넣으면 재계산이 FAIL을 낸다.
+  - 다음은 모두 멈춘다(exit 2): 다른 선택으로 덮어쓰기, tune3의 SKIP 줄, seed 빠짐, tune2 · tune3 사이 중복 행, 모르는 `ADT_SUITE`.
+  - `ADT_SUITE`가 없으면 7단계 tune2 그대로다.
+- **기본 경로:** `dry_adtune2.py`를 다시 돌려 ALL DRY CHECKS PASSED(18개)를 얻었다.
+  - 실제 결과 폴더에서 `ADT_SUITE` 없이 depth queue를 다시 만들었다. 결과는 남은 6줄 + 끊긴 8줄 = 14줄이고, 끝난 4행과 합치면 원래 depth queue 18줄과 같다.
+- **실제 tune3 epochs queue:** 18줄(SMAP 9, PSM 9)이다. 모두 `ADNORM=window`, `SUITE=flif-v1-ad-tune3`이고 MSL은 0줄이다.
+- **GPU:** GPU 0에서 다른 process가 1.5 GB를 쓴다. 나머지는 비어 있다. tune2와 같은 SLOTS `0,1,2,3,0,1,2,3`을 쓴다(00:48 smoke 최대 1,534 MiB).
+
+### 예상 시간
+- tune2 단계 시간: norm 18 run(10 epoch) 76분, epochs 27 run 73분, width 18 run 22분.
+- 111 run이면 고른 epoch 수에 따라 벽시계 약 3–8시간이다. epochs 30이 뽑히면 더 길다.
+
+**commit:** 이 기록, 위 code · 점검 결과, 조사 파일, tune2 텍스트 결과(`raw.txt`, `selected_*.json`, `selection_*.md`, `selection_*_rows.json`)를 commit · push한다. driver.log · pool_log · queue는 local에 둔다. 해시는 다음 기록에 적는다. 그 commit에서 NSMT/에서 `SLOTS=0,1,2,3,0,1,2,3 nohup bash cinc_mixer_v1/scripts/adtune3_driver.sh`로 시작한다. pool이 도는 동안에는 commit하지 않는다.

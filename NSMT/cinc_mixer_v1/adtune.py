@@ -15,10 +15,13 @@ a candidate within 1e-9 of the current value keeps the current value; other ties
 seed, a duplicate row or a SKIP line stops (exit 2). selected_<stage>.json is never overwritten with a different selection.
 Rows: whole training file (holdout 0) from flif-v1-ad-energy, flif-v1-ad-iand (11-19 / 11-28 runs at the same settings; the 11-28
 reproduction showed bit-exact training) and the tuning suite flif-v1-ad-tune2; one (dataset, tag, seed) may appear in one suite only.
+Variant flif-v1-ad-tune3 (ADT_SUITE=flif-v1-ad-tune3; user decision 2026-11-29 "관행을 따르는 것이 맞으므로 '정규화'를 AD에 대해서
+채택하자"): the norm stage is dropped and the window normalisation is fixed for all three datasets (the start value); the six other
+stages, candidates and the selection rule are unchanged; rows of flif-v1-ad-tune2 are reused (the MSL path there was already window).
 usage (from cinc_mixer_v1/):
   python -B adtune.py --stage <s> --queue <file>     write the missing runs of stage <s> (needs the earlier selections)
-  python -B adtune.py --stage <s> --select           select stage <s> -> results/flif-v1-ad-tune2/selected_<s>.json + selection_<s>.md
-  (ADT_ROOT=<dir>: read / write suites under <dir> instead of results/; dry runs)
+  python -B adtune.py --stage <s> --select           select stage <s> -> results/<suite>/selected_<s>.json + selection_<s>.md
+  (ADT_ROOT=<dir>: read / write suites under <dir> instead of results/; dry runs. ADT_SUITE: flif-v1-ad-tune2 (default) | flif-v1-ad-tune3)
 """
 import argparse
 import json
@@ -28,17 +31,23 @@ import sys
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.environ.get('ADT_ROOT') or os.path.join(HERE, 'results')
-SUITE = 'flif-v1-ad-tune2'
-SUITES = ('flif-v1-ad-energy', 'flif-v1-ad-iand', SUITE)
+VARIANTS = {'flif-v1-ad-tune2': (('flif-v1-ad-energy', 'flif-v1-ad-iand'), ()),                       # (row sources, dropped stages)
+            'flif-v1-ad-tune3': (('flif-v1-ad-energy', 'flif-v1-ad-iand', 'flif-v1-ad-tune2'), ('norm',))}
+SUITE = os.environ.get('ADT_SUITE') or 'flif-v1-ad-tune2'
+if SUITE not in VARIANTS:
+    print(f'STOP: unknown ADT_SUITE {SUITE}')
+    sys.exit(2)
+SUITES = VARIANTS[SUITE][0] + (SUITE,)
 DSS, SEEDS = ('SMAP', 'PSM', 'MSL'), ('42', '7', '2026')                # slowest dataset first in every queue
 BASE = {ds: dict(res=r, lr='0.002', ml=1, bl=1, emb=64, pt=8, mlp='1', norm='window', ep=10) for ds, r in (('MSL', 'or'), ('SMAP', 'or'), ('PSM', 'iand'))}
-STAGES = [('norm', ('norm',), [('window',), ('mean',), ('none',)]),
+ALL_STAGES = [('norm', ('norm',), [('window',), ('mean',), ('none',)]),
           ('epochs', ('ep',), [(1,), (3,), (10,), (30,)]),
           ('width', ('emb',), [(32,), (64,), (128,)]),
           ('depth', ('bl', 'ml'), [(1, 1), (1, 2), (2, 1)]),
           ('patch', ('pt', 'mlp'), [(8, '1'), (4, '1'), (20, '1'), (8, '2')]),
           ('lr', ('lr',), [('0.001',), ('0.002',), ('0.004',)]),
           ('res', ('res',), [('or',), ('iand',), ('add',)])]
+STAGES = [s for s in ALL_STAGES if s[0] not in VARIANTS[SUITE][1]]
 NAMES = [s[0] for s in STAGES]
 
 
