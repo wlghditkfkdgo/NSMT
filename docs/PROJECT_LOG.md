@@ -19633,3 +19633,240 @@ GitHub 원본 파일을 commit을 고정해 받아 읽었다(실행하지 않음
 - 111 run이면 고른 epoch 수에 따라 벽시계 약 3–8시간이다. epochs 30이 뽑히면 더 길다.
 
 **commit:** 이 기록, 위 code · 점검 결과, 조사 파일, tune2 텍스트 결과(`raw.txt`, `selected_*.json`, `selection_*.md`, `selection_*_rows.json`)를 commit · push한다. driver.log · pool_log · queue는 local에 둔다. 해시는 다음 기록에 적는다. 그 commit에서 NSMT/에서 `SLOTS=0,1,2,3,0,1,2,3 nohup bash cinc_mixer_v1/scripts/adtune3_driver.sh`로 시작한다. pool이 도는 동안에는 commit하지 않는다.
+
+## 2026-11-29 04:52 KST — 사용자 결정 5개 + 분석(학습 없음): **(정정) NSMT 원문은 MIT-BIH를 70:30으로 나눴다고 쓴다. 11-28 23:57 기록의 "원문은 80/20"은 내가 잘못 읽은 것이다.** AD DNN 행을 원 논문과 대조하니 15칸 중 2칸(ETSformer · PatchTST의 PSM)이 NSMT Table 9에서 SWaT 값으로 잘못 옮겨져 있었다. 원문 값으로 보면 G5는 DNN 5행을 point-adjusted F1 평균에서 하나도 이기지 못한다(−9.61 ~ −14.77 %p)
+
+**직전 commit:** `001983cd9`(04:08 사전등록). tune3 pool(04:10 시작)이 도는 중이라 이 기록은 pool이 끝난 뒤 commit한다. 그때 해시를 적는다.
+
+### 사용자 말(원문)
+> 1. AD 설정은 우선 둘 다 고려하자. 이 부분은 프로젝트 매니저와 함께 다음주에 의논 후 다시 이야기할게.
+> 2. 만약 성능 차이가 크다면 G5를 선택하고, 성능 차이가 크지 않다면 'IAND'로 고정하는 것이 스토리텔링 관점에서 좋아.
+> - 지금 G5을 선택하면 baseline을 전부 이겨? (0.01이라도)
+> 3. 나는 아마 이것을 TimesNet 원문에서 가져왔을 것인데 기억이 확실하지 않으니, 우선적으로는 '원문 pdf'를 찾아서 성능 지표를 대조해줘.
+> 4. MIT-BIH 원 논문 읽기는 우선 차후에 결정하자.
+> 5. 어쩌다 80/20에서 70/30으로 바뀌었지? 우선 NSMT 원 모델을 80/20으로 돌려보고, 값이 매우 비슷한 범위 안에 든다면 다시 80/20으로 주요 모델을 전부 재실험하자.
+
+내가 세 가지를 물었고, 사용자가 답했다(AskUserQuestion).
+- 80/20 분할을 어떻게 만들지: "/home/yschoi/snn/bin_classification/MIT_BIH_ECG 이 경로에 원본 파일이 있어."
+- "매우 비슷한 범위"의 기준: "70/30보다 원문에 더 가까우면".
+- AD 잔차에서 "차이가 크다"의 기준: "AD 판정 규칙"(내 추천).
+  - 뜻: IAND 통일이 AUC-PR 또는 point-adjusted F1에서 dataset별 선택보다 **뚜렷하게 나쁘면** G5형(dataset마다 선택)을 쓴다. 뚜렷하게 나쁘다는 R ≤ −2 %이고 9쌍 중 6쌍 이상 낮음이다. 그렇지 않으면 IAND로 고정한다.
+  - tune3가 끝나면 res 단계 행으로 판정한다(새 run 없음).
+
+### 결정 기록
+- **1(AD 선택 지표):** AUC-PR과 P / R / F1을 둘 다 본다. 프로젝트 매니저와 다음 주에 의논한 뒤 다시 정한다. tune3는 사전등록대로 AUC-PR로 고르고, 최종 보고에는 둘 다 적는다.
+- **4(MIT-BIH 문헌 5행 원 논문 읽기):** 나중에 정한다.
+
+### 2-1. "지금 G5를 고르면 baseline을 전부 이기나?" — 아니다
+- AD의 baseline은 DNN 5행이다(11-24 결정). 아래 값은 원 논문 값이다(3 참고). point-adjusted F1 %, 우리 값은 seed 3개 평균(11-19 · 11-28 run)이다.
+
+| 행 | MSL | SMAP | PSM | 3개 평균 |
+|---|--:|--:|--:|--:|
+| G5(MSL · SMAP OR, PSM IAND) | 41.29 | 68.35 | 92.63 | 67.42 |
+| IAND 통일 | 45.57 | 67.76 | 92.63 | 68.65 |
+| ETSformer | 85.03 | 69.50 | 91.76 | 82.10 |
+| PatchTST | 78.70 | 68.82 | 96.08 | 81.20 |
+| Informer | 84.06 | 69.92 | 77.10 | 77.03 |
+| Autoformer | 79.05 | 71.12 | 93.29 | 81.15 |
+| FEDformer | 78.57 | 70.76 | 97.23 | 82.19 |
+
+- **G5 − DNN(평균):** ETSformer −14.68, PatchTST −13.78, Informer −9.61, Autoformer −13.73, FEDformer −14.77 %p. 5행 중 **0행**을 이긴다. IAND 통일도 0행이다(−8.37 ~ −13.53 %p).
+- dataset별로는 PSM에서만 ETSformer(+0.87)와 Informer(+15.53)보다 높다.
+  - SMAP은 모든 행보다 0.47–2.77 %p 낮다.
+  - MSL은 37–44 %p 낮다. 재현율이 낮기 때문이다.
+- AUC-PR은 DNN 원 논문에 없어서 비교할 수 없다.
+- 이 값은 tune3 전 설정이다. tune3 결과는 아직 없다.
+
+### 3. AD DNN 행 원문 대조(`NSMT/cinc_mixer_v1/results/ad-dnn-source-20261129/{check_dnn_source.py, dnn_source.md, dnn_source.json}`)
+**출처(arXiv PDF, `pdftotext -layout`; PDF와 텍스트는 local):**
+- TimesNet(Wu et al., ICLR 2023): arXiv 2210.02186, 2023-04-12 판("Published as a conference paper at ICLR 2023"), md5 `2b55c6e392e819d7debb7207f8c12bab`. Table 15 "Full results for the anomaly detection task"에 ETSformer · Informer · Autoformer · FEDformer가 있다.
+- **PatchTST는 TimesNet 표에 없다.** One Fits All / GPT4TS(Zhou et al., NeurIPS 2023) arXiv 2302.11939v6, md5 `f7aa3826a3222f0761eefee552c2fa74`, Table 27에 같은 숫자가 있다.
+
+**대조 방법:** 표 머리에서 열 순서를 읽고 점검한다. TimesNet · OFA는 SMD · MSL · SMAP · SWaT · PSM, NSMT는 SMD · MSL · SMAP · PSM · SWAT 순서다. 그다음 MSL · SMAP · PSM × 5 model × P / R / F1을 비교했다.
+
+**결과:**
+- 15칸(model × dataset) 중 **13칸이 같고, 2칸이 다르다.**
+  - ETSformer PSM: 우리 사본(= NSMT Table 9)은 90.02 / 80.36 / 84.91이다. 원문 PSM은 **99.31 / 85.28 / 91.76**이고, 90.02 / 80.36 / 84.91은 원문의 SWaT 값이다.
+  - PatchTST PSM: 우리 사본은 91.10 / 80.94 / 85.72다. 원문(OFA) PSM은 **98.84 / 93.47 / 96.08**이고, 91.10 / 80.94 / 85.72는 SWaT 값이다.
+- 우리 사본은 15칸 모두 NSMT Table 9와 같다. 즉 **틀린 것은 NSMT Table 9이고, 옮긴 우리 쪽은 그대로 옮겼다.**
+  - NSMT Table 9에서 ETSformer · PatchTST는 PSM과 SWaT 열이 서로 바뀌어 있다.
+  - Informer · Autoformer · FEDformer는 SWaT 열에 PSM 값이 한 번 더 들어 있다(11-28 23:57에 본 "같은 숫자").
+- 바로잡으면 DNN 평균이 올라간다. ETSformer는 79.81에서 82.10, PatchTST는 77.75에서 81.20이 되어 우리와의 차이가 더 커진다.
+
+**정정과 조치:**
+- 11-28 23:57 기록(`results/ad-f1-20261128`)과 00:48 · 04:08 사전등록에 적힌 ETSformer · PatchTST PSM 값과, 그 값으로 낸 평균(77.03–82.19 범위 중 ETSformer 79.81, PatchTST 77.75)은 위 값으로 정정한다. 옛 기록과 파일은 고치지 않는다.
+- tune3 최종 요약기(`results/check-adtune3-20261129/summarize_adtune3.py`)의 DNN 행을 원문 값으로 바꿨다. 요약기는 pool이 import하지 않고 driver 끝에 한 번 실행된다.
+  - 출처 표시는 TimesNet Table 15 / One Fits All Table 27이다. NSMT 행은 내부 참고로 NSMT Table 9 값을 남긴다.
+  - 바꾼 뒤 요약기의 DNN 행이 `dnn_source.json`의 원문 값과 같은지 확인했다. dry run도 다시 돌려 ALL DRY CHECKS PASSED를 얻었다(`dry_adtune3_after_dnnfix.txt`).
+  - 선택 규칙과 독립 재계산기는 바꾸지 않았다.
+- 논문에는 DNN 행을 TimesNet Table 15(4 model)와 One Fits All Table 27(PatchTST)에서 인용해야 한다. 11-24 결정(NSMT 인용 안 함)과도 맞다.
+
+### 5. MIT-BIH 분할: 바뀐 적이 없다(`NSMT/cinc_mixer_v1/results/mitbih-split-20261129/{mitbih_match.py, mitbih_missing.py, mitbih_match.txt}`)
+- **원문(`NSMT/papers/NSMT.pdf`, App. B.1.3) 전문:** "The original dataset was randomly divided into a training set (80%) and a test set (20%), with class distributions preserved in both subsets. However, most ECG classification studies commonly employ the dataset with a ratio of 70:30. Therefore, following them, we randomly separated the dataset into a 70:30 ratio."
+  - 즉 80/20은 Kachuee가 낸 원래 dataset의 분할이다. NSMT는 일부러 70:30으로 다시 나눴다고 적었다.
+- **내 실수(정정):** 11-28 23:57 기록에 "NSMT 원문은 '80 % / 20 % 무작위 분할'이라고 적는다. 그러나 우리 data 파일은 70 / 30이다"라고 썼다. 이것은 틀렸다.
+  - 원인: PDF 텍스트에서 두 문장 사이에 페이지 · 열이 바뀌는데, 앞 문장만 읽었다.
+  - 이 잘못된 보고 때문에 사용자가 5번 질문("어쩌다 80/20에서 70/30으로 바뀌었지?")과 80/20 재실행 지시를 했다.
+  - 다른 세션 기록(10-19)은 "논문 App. B.1의 70:30 무작위 분할 파일"이라고 바르게 적었다.
+- **파일 대조(사용자가 알려준 Kaggle 원 파일 `/home/yschoi/snn/bin_classification/MIT_BIH_ECG/mitbih_{train,test}.csv`, md5 `7c3ef514…` / `40a06a9d…`):**
+  - Kaggle 파일은 train 87,554, test 21,892, 합계 109,446이다. class별로 80/20을 유지한다.
+  - 우리 파일(= 저자 code가 읽는 파일)은 `5class_mitbih_train_7_187.csv` 76,612, `5class_mitbih_test_3_187.csv` 32,833, 합계 109,445다. md5는 각각 `c2009b35…`, `ccc72489…`이다.
+  - 값을 소수 다섯째 자리로 맞춰 행 단위로 비교했다. 우리 109,445행은 모두 Kaggle에 있고, 중복은 없다. Kaggle에만 있는 행은 1개다. train의 60,301번째 행(0부터 셈)이고 class N이다. 왜 빠졌는지는 알 수 없다(첫 행이 아니므로 header로 잘린 것은 아니다).
+  - 우리 70 % 파일은 Kaggle train 61,281 + test 15,331행으로 이루어진다. 두 Kaggle 파일을 합쳐 class 비율을 유지한 채 70:30으로 다시 나눈 것과 맞는다(class별 비율 0.6999–0.7003).
+  - 저자 ECG code(`nsmt_base/classification/ECG/ecg_train.py` 202 · 210행, 다른 브랜치 · 읽기만)는 이 두 파일을 이름으로 직접 읽는다. 파일 날짜는 2025-03-04다.
+- **조치:** 80/20 NSMT run은 **시작하지 않았다.** 사용자 지시의 전제(원문 = 80/20)가 틀렸기 때문이다. 다시 돌릴지 사용자에게 묻는다.
+  - 지금 70/30은 원문이 밝힌 분할이고 저자 파일이다. 같은 분할에서 다시 돌린 NSMT는 91.58 %(원문 91.91 %)다.
+  - 남는 차이(−0.33 %p)가 seed · 환경 때문인지, 원문이 다른 70:30 무작위 분할을 썼기 때문인지는 알 수 없다.
+- 4번(문헌 5행)과 관련된 점: 문헌 행이 Kaggle 80/20 분할을 썼다면 우리 70/30 결과와 직접 비교할 수 없다. 그 확인은 4번 결정 뒤에 한다.
+
+**commit:** tune3 pool이 끝난 뒤 이 기록과 위 결과 파일을 tune3 결과와 함께 commit · push한다(pool 중 commit 금지).
+
+## 2026-11-29 07:46 KST — 결과: AD 튜닝 `flif-v1-ad-tune3`(창 정규화 고정, 111 run, SKIP 0) + 사용자 잔차 규칙 판정. **튜닝 뒤에도 point-adjusted F1 평균 79.16 %로 DNN 5행 중 Informer(77.03) 하나만 넘는다(나머지 4행보다 −1.99 ~ −3.02 %p).** 학습 없는 무작위 점수보다 세 dataset 모두 낮고, SMAP AUC-PR(12.21)은 여전히 무작위(12.79)보다 낮다. 잔차: IAND 통일이 AUC-PR에서 뚜렷하게 나쁨(R −3.01 %, 9쌍 중 8쌍 낮음) → 규칙대로 dataset별 선택을 쓴다. 그 선택이 세 dataset 모두 **OR**이다
+
+**직전 commit:** `001983cd9`(04:08 사전등록). 04:52 기록은 pool 중이라 commit하지 않았고, 이 기록과 함께 commit한다. 이 commit은 tag `exp/f-lif-pop-v3-adtune3-20261129`로 가리킨다. 해시는 다음 기록에 적는다.
+
+### 실행
+- 명령(NSMT/에서, commit `001983cd9`): `SLOTS=0,1,2,3,0,1,2,3 nohup bash cinc_mixer_v1/scripts/adtune3_driver.sh`.
+- 04:10에 시작해 07:43:16에 driver end로 끝났다(3시간 33분). 단계별 시간: epochs 18 run 44분, width 12 run 24분, depth 18 run 30분, patch 27 run 49분, lr 18 run 31분, res 18 run 35분.
+- `results/flif-v1-ad-tune3/raw.txt`: RESULT 111행(SMAP 42, PSM 42, MSL 27), SKIP 0. 사전등록 상한 111과 같다.
+- 111행 모두 `sha=001983cd9`다(pool 중 commit 없음). pool_log의 222줄(run마다 시작 · 끝) 모두 `ADNORM=window`다.
+- 단계마다 driver가 "RESULT +n (want n), SKIP 0"을 확인했다. 독립 재계산(`results/check-adtune3-20261129/recheck_adtune3.txt`)은 6단계 선택, 최종 설정의 window, 최종 tag, 비교 6개, 평균값을 모두 다시 계산했고 **ALL CHECKS PASSED**다.
+- 환경: snn_recall conda env, A6000 4장(GPU당 2 slot), seed 42 / 7 / 2026. data는 TSLib MSL / SMAP / PSM, window 100, 임계값은 train + test 점수의 상위 1 %(11-19와 같음).
+
+### 1. 선택 경로(dataset마다 seed 평균 test AUC-PR 최고; 사용자 결정, 낙관적)
+| 단계 | MSL | SMAP | PSM |
+|---|---|---|---|
+| norm | window(고정) | window(고정) | window(고정) |
+| epochs | 1 | 1 | 3 |
+| width(emb) | 64 | 64 | 64 |
+| depth(block, mixer layer) | (1, 2) | (1, 1) | (2, 1) |
+| patch(patch, mlp) | (4, 1) | (8, 1) | (20, 1) |
+| lr | 1e-3 | 2e-3 | 4e-3 |
+| res | OR | OR | OR |
+
+- 최종 tag: MSL `spkmx_lif_muxlin_or_lr0.001_L2_p4_ep1`, SMAP `spkmx_lif_muxlin_or_lr0.002_L1_ep1`, PSM `spkmx_lif_muxlin_or_lr0.004_L1_b2_p20_ep3`.
+- 단계별 후보 표: `results/flif-v1-ad-tune3/selection_<단계>.md`.
+
+### 2. 결과(seed 3개 평균, `results/check-adtune3-20261129/summary_adtune3.md`)
+**point-adjusted P / R / F1 %(TSLib · TimesNet 관례):**
+
+| 행 | MSL | SMAP | PSM | F1 평균 |
+|---|---|---|---|--:|
+| SpkMixer 튜닝(test 선택) | 86.06 / 66.08 / **74.75** | 89.54 / 53.72 / **67.15** | 98.34 / 93.00 / **95.59** | 79.16 |
+| SpkMixer 출발(11-19 G5) | 70.72 / 29.15 / 41.29 | 89.72 / 55.19 / 68.35 | 98.01 / 87.82 / 92.63 | 67.42 |
+| SF-de(11-18, lr만 튜닝) | 73.55 / 33.41 / 45.92 | 89.62 / 55.05 / 68.21 | 97.96 / 87.29 / 92.31 | 68.81 |
+| ETSformer(TimesNet Table 15) | 85.13 / 84.93 / 85.03 | 92.25 / 55.75 / 69.50 | 99.31 / 85.28 / 91.76 | 82.10 |
+| PatchTST(One Fits All Table 27) | 88.34 / 70.96 / 78.70 | 90.64 / 55.46 / 68.82 | 98.84 / 93.47 / 96.08 | 81.20 |
+| Informer(TimesNet Table 15) | 81.77 / 86.48 / 84.06 | 90.11 / 57.13 / 69.92 | 64.27 / 96.33 / 77.10 | 77.03 |
+| Autoformer(TimesNet Table 15) | 77.27 / 80.92 / 79.05 | 90.40 / 58.62 / 71.12 | 99.08 / 88.15 / 93.29 | 81.15 |
+| FEDformer(TimesNet Table 15) | 77.14 / 80.07 / 78.57 | 90.47 / 58.10 / 70.76 | 97.31 / 97.16 / 97.23 | 82.19 |
+| 학습 없음: 무작위 점수(11-03) | — / — / 84.60 | — / — / 93.75 | — / — / 95.89 | 91.41 |
+
+**튜닝 − DNN(point-adjusted F1 %p, 반올림 전 값):**
+
+| DNN | MSL | SMAP | PSM | 평균 |
+|---|--:|--:|--:|--:|
+| ETSformer | −10.28 | −2.35 | +3.83 | −2.93 |
+| PatchTST | −3.95 | −1.67 | −0.49 | −2.04 |
+| Informer | −9.31 | −2.77 | +18.49 | **+2.14** |
+| Autoformer | −4.30 | −3.97 | +2.30 | −1.99 |
+| FEDformer | −3.82 | −3.61 | −1.64 | −3.02 |
+
+- 평균에서 5행 중 **1행(Informer)**만 넘는다. MSL과 SMAP은 5행 모두보다 낮다. PSM은 ETSformer · Informer · Autoformer보다 높다.
+- 무작위 점수와의 차이: MSL −9.85, SMAP −26.60, PSM −0.30 %p. 세 dataset 모두 무작위가 더 높다. point adjustment가 무작위 점수에도 높은 F1을 준다는 지적은 문헌에 있다(Kim et al., AAAI 2022). 그래서 이 지표만으로는 검출기의 순위를 매길 수 없다(11-28 23:57과 같은 결론).
+
+**raw P / R / F1 %(point adjustment 없음):**
+- 튜닝 F1은 MSL 7.47, SMAP 2.70, PSM 5.45, 평균 5.20이다. 출발은 5.23, SF-de는 5.21이다.
+- 무작위 점수는 1.87, window-mean distance는 3.28, train-deviation distance는 3.65다.
+
+**AUC-PR / AUC-ROC % / syops energy µJ:**
+
+| 행 | MSL | SMAP | PSM |
+|---|---|---|---|
+| SpkMixer 튜닝 | 16.04 / 65.42 / 16.06 | 12.21 / 46.77 / 6.79 | 39.61 / 60.15 / 7.13 |
+| SpkMixer 출발(G5) | 14.53 / 60.86 / 15.15 | 11.82 / 44.75 / 7.13 | 39.14 / 59.86 / 7.55 |
+| SF-de | 14.21 / 59.36 / 15.36 | 11.57 / 44.29 / 7.18 | 39.15 / 59.82 / 7.48 |
+| 학습 없음(AUC-PR만): 무작위 / window-mean / train-deviation | 10.53 / 14.96 / 14.02 | 12.79 / 10.84 / 10.56 | 27.75 / 38.12 / 47.26 |
+
+- MSL: 학습 없는 점수 3개보다 모두 높다(+1.08 ~ +5.51 %p).
+- **SMAP:** AUC-PR이 무작위보다 0.58 %p 낮다. AUC-ROC 46.77도 무작위 수준(50)보다 낮다.
+- **PSM:** 학습 없는 train-deviation distance(47.26)보다 7.65 %p 낮다. none 출발값(tune2, 52.63)에도 닿지 못한다.
+
+### 3. 비교(AD 규칙 형식: r = 100(A − B)/B, R = 3 dataset의 seed 평균 r의 평균; better = R ≥ +2 %이고 9쌍 중 6쌍 이상)
+| 지표 | A vs B | R % | dataset별 r %(MSL / SMAP / PSM) | 높은 쌍 | 판정 | 평균 Δ | energy A/B |
+|---|---|--:|---|--:|---|--:|--:|
+| AUC-PR | 튜닝 vs 출발 | +4.98 | +10.43 / +3.30 / +1.20 | 9/9 | better | +0.0079 | 0.985 |
+| AUC-PR | 튜닝 vs SF-de | +6.53 | +12.91 / +5.50 / +1.18 | 9/9 | better | +0.0098 | 0.981 |
+| PA-F1 | 튜닝 vs 출발 | +27.51 | +81.07 / −1.75 / +3.19 | 6/9 | better | +0.1174 | 0.985 |
+| PA-F1 | 튜닝 vs SF-de | +21.85 | +63.53 / −1.55 / +3.57 | 7/9 | better | +0.1035 | 0.981 |
+| raw F1 | 튜닝 vs 출발 | −1.23 | −1.76 / −7.30 / +5.38 | 5/9 | no clear difference | −0.0003 | 0.985 |
+| raw F1 | 튜닝 vs SF-de | +1.12 | −2.81 / +4.83 / +1.36 | 6/9 | no clear difference | −0.0001 | 0.981 |
+
+- **이 "better"들은 주장할 수 없다.**
+  - 튜닝 vs 출발: 출발값은 각 단계의 후보 중 하나다. 그래서 test AUC-PR에서는 튜닝이 구성상 출발보다 같거나 높다.
+  - 튜닝 vs SF-de: SF-de는 lr만 튜닝했다(11-18). 우리 쪽은 test에서 6단계를 골랐다. 튜닝 예산이 같지 않다.
+- raw F1은 두 비교 모두 차이가 없다. PA-F1의 큰 향상은 주로 MSL에서 나왔다.
+
+### 4. 잔차 판정(사용자 규칙 11-29, `results/check-adtune3-20261129/res_rule_adtune3.{py,md,json}`; 학습 없음)
+- 규칙(04:52 기록): IAND 통일이 AUC-PR **또는** point-adjusted F1에서 dataset별 선택보다 뚜렷하게 나쁘면(R ≤ −2 %이고 9쌍 중 6쌍 이상 낮음) G5형(dataset별 선택)을 쓴다. 아니면 IAND로 고정한다.
+- 비교 행: res 단계 행이다. 다른 설정은 각 dataset의 최종 튜닝 값이다. dataset별 선택(`selected_res.json`)은 MSL · SMAP · PSM 모두 OR이다.
+
+| A vs B(B = dataset별 선택 = OR) | 지표 | R % | dataset별 r %(MSL / SMAP / PSM) | 높은 / 낮은 쌍 | 판정 | energy A/B |
+|---|---|--:|---|---|---|--:|
+| IAND 통일 | AUC-PR | −3.01 | −4.48 / −4.39 / −0.15 | 1 / 8 | **worse** | 1.028 |
+| IAND 통일 | PA-F1 | +0.16 | +1.58 / +0.66 / −1.76 | 5 / 4 | no clear difference | 1.028 |
+| IAND 통일 | raw F1 | +4.34 | −0.04 / +16.47 / −3.42 | 5 / 4 | no clear difference | 1.028 |
+| ADD 통일 | AUC-PR | −2.43 | −4.02 / −2.87 / −0.41 | 0 / 9 | worse | 1.305 |
+| ADD 통일 | PA-F1 | −1.87 | −5.35 / +0.90 / −1.16 | 3 / 6 | no clear difference | 1.305 |
+| ADD 통일 | raw F1 | −0.69 | −0.25 / −1.76 / −0.07 | 4 / 5 | no clear difference | 1.305 |
+
+- 값 차이(IAND − OR): AUC-PR은 MSL −0.72, SMAP −0.54, PSM −0.06 %p, 평균 −0.44 %p다. PA-F1은 +1.16 / +0.44 / −1.68 %p, 평균 −0.03 %p다.
+- **판정: 규칙대로 dataset별 선택을 쓴다.** 그 선택은 세 dataset 모두 OR다. 그래서 AD model의 잔차는 **OR 하나로 통일**된다. 사용자가 걱정한 "dataset마다 다른 잔차" 문제는 생기지 않는다.
+- **주의(판정에 영향을 줄 수 있는 것):**
+  - OR은 seed 평균 test AUC-PR이 가장 높아서 뽑혔다. 그래서 AUC-PR에서 IAND ≤ OR은 dataset마다 구성상 성립한다. 판정을 가른 것은 크기(−3.01 %)와 쌍 수(8/9)다.
+  - res 앞의 다섯 단계는 출발 잔차(MSL · SMAP OR, PSM IAND)로 튜닝했다. 그래서 MSL · SMAP에서는 OR에 유리하다. IAND로 튜닝했던 PSM에서는 차이가 −0.15 %로 작다.
+  - IAND를 고정하고 처음부터 다시 튜닝하면 판정이 달라질 수 있다. 이 확인은 하지 않았다(새 run이 필요하다).
+- **task 사이의 불일치:** ETT 기준 model은 muxlin IAND이고, MIT-BIH 기준 model은 IAND(lr 0.01, 11-28 사용자 결정)다. AD만 OR가 된다.
+
+### 5. 사전 예상 대조(04:08 사전등록)
+| 예상 | 결과 | 맞음? |
+|---|---|---|
+| MSL은 epochs 1, width 64를 다시 고른다(구성상) | epochs 1, width 64 | 맞음 |
+| PSM AUC-PR이 none 출발값 52.63에 닿지 못한다 | 39.61 | 맞음 |
+| SMAP · PSM의 epochs · width | 예상하지 않음 | SMAP 1 / 64, PSM 3 / 64 |
+| point-adjusted F1은 여전히 DNN 행보다 낮다 | 평균 79.16 > Informer 77.03(나머지 4행보다는 낮음) | **틀림**(5행 중 1행은 넘음) |
+
+### 6. 관찰(사후)
+- **MSL의 PA-F1은 설정에 따라 크게 흔들린다. AUC-PR은 거의 그대로다.**
+  - lr 단계: AUC-PR 16.04 / 15.94 / 15.00(lr 1e-3 / 2e-3 / 4e-3), PA-F1 74.75 / 63.44 / 43.22.
+  - width 단계(1 epoch): emb 32는 PA-F1 74.95, emb 64는 58.57이다. AUC-PR은 14.67 / 14.96이다.
+  - 한 설정 안에서는 seed끼리 비슷하다(최종 MSL 73.18 / 75.83 / 75.25). 그래서 MSL의 PA-F1 향상(41 → 75)은 순위 품질(AUC-PR +1.5 %p)보다 임계값 근처 점수 배치에서 나온 것으로 보인다(확인하지 않은 해석).
+- **MSL · SMAP은 1 epoch가 가장 좋았다.** 더 학습해도 test AUC-PR이 오르지 않는다. SMAP은 1 epoch 12.21, 10 epoch 11.82였다. 복원 학습이 이상 점수의 순위를 좋게 만들지 못한다는 뜻으로 읽힌다(해석).
+- syops energy는 튜닝 뒤 16.06 / 6.79 / 7.13 µJ로, 출발(15.15 / 7.13 / 7.55)과 비슷하다(평균 비율 0.985).
+
+### 7. 한계
+- 모든 선택이 **test** AUC-PR로 이루어졌다(사용자 결정). 그래서 위 값은 낙관적이다. validation으로 골랐을 때의 값은 없다.
+- seed가 3개뿐이다. DNN 행은 원 논문 값이라 seed 수와 정규화가 다르다. 4행은 창 정규화 없이 돌렸다(04:08 조사).
+- DNN 원 논문에는 AUC-PR · AUC-ROC가 없다. AUC로는 DNN과 비교하지 못한다.
+- SF-de는 같은 튜닝을 거치지 않았다.
+- 잔차 판정에는 4의 주의가 있다.
+
+### 8. 결론
+- 창 정규화를 고정하고 튜닝해도 AD 성능은 DNN 행에 못 미친다. point-adjusted F1 평균은 5행 중 1행만 넘고, MSL · SMAP은 모든 행보다 낮다.
+- AUC로 보면, SMAP은 무작위 이하이고 PSM은 학습 없는 점수보다 낮다. 학습한 검출기로서의 근거는 MSL에만 있다.
+- AD model(사용자 규칙 적용): 세 dataset 모두 OR이고, 설정은 1의 표와 같다. 이 판정에는 4의 주의가 붙는다.
+
+### 사용자에게 남은 결정
+- AD 지표(AUC-PR · P / R / F1): 다음 주 프로젝트 매니저와 의논(사용자 결정 1).
+- 04:52의 80/20 NSMT run: 전제(원문 = 80/20)가 틀렸으므로 할지 다시 정해야 한다.
+- 우리 pipeline에서 TSLib DNN 5개를 직접 돌릴지(04:52 이후 제안; AUC를 얻고 원 논문 F1이 재현되는지 확인): 정해지지 않았다.
+- 잔차를 IAND로 고정한 뒤 다시 튜닝해 4의 치우침을 확인할지: 정해지지 않았다.
+
+### 파일
+- commit한다:
+  - `NSMT/cinc_mixer_v1/results/flif-v1-ad-tune3/`: `raw.txt`, `selected_*.json`, `selection_*.md`, `selection_*_rows.json`.
+  - `NSMT/cinc_mixer_v1/results/check-adtune3-20261129/`: `summary_adtune3.{md,json}`, `recheck_adtune3.txt`, `res_rule_adtune3.{py,md,json}`, `dry_adtune3_after_dnnfix.txt`, 그리고 04:52에 고친 `summarize_adtune3.py`(DNN 행 원문 값).
+  - 04:52 기록의 결과 파일: `results/ad-dnn-source-20261129/`, `results/mitbih-split-20261129/`.
+- local에 둔다: `driver.log`, `pool_log_*.txt`, queue · lock, run 폴더의 checkpoint · TensorBoard event, PDF와 pdftotext 텍스트.
+
+**commit:** 이 기록과 04:52 기록, 위 파일을 `exp/f-lif-pop-v3`에 commit · push하고 annotated tag `exp/f-lif-pop-v3-adtune3-20261129`를 붙인다.

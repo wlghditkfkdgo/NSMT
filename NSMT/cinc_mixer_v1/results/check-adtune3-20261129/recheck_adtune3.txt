@@ -1,0 +1,16 @@
+PASS stage epochs: selection {'MSL': [1], 'SMAP': [1], 'PSM': [3]} = selected_epochs.json
+PASS stage width: selection {'MSL': [64], 'SMAP': [64], 'PSM': [64]} = selected_width.json
+PASS stage depth: selection {'MSL': [1, 2], 'SMAP': [1, 1], 'PSM': [2, 1]} = selected_depth.json
+PASS stage patch: selection {'MSL': [4, '1'], 'SMAP': [8, '1'], 'PSM': [20, '1']} = selected_patch.json
+PASS stage lr: selection {'MSL': ['0.001'], 'SMAP': ['0.002'], 'PSM': ['0.004']} = selected_lr.json
+PASS stage res: selection {'MSL': ['or'], 'SMAP': ['or'], 'PSM': ['or']} = selected_res.json
+PASS final configurations are window-normalised (user decision 11-29)
+PASS final tags = spkmx_lif_muxlin_or_lr0.001_L2_p4_ep1, spkmx_lif_muxlin_or_lr0.002_L1_ep1, spkmx_lif_muxlin_or_lr0.004_L1_b2_p20_ep3
+PASS aucpr SpkMixer tuned (test-selected) vs SpkMixer start (11-19 G5): R +4.975 %, 9/9, A better, energy 0.985 = summary
+PASS aucpr SpkMixer tuned (test-selected) vs SF-de (11-18, lr only): R +6.528 %, 9/9, A better, energy 0.981 = summary
+PASS pa_f1 SpkMixer tuned (test-selected) vs SpkMixer start (11-19 G5): R +27.505 %, 6/9, A better, energy 0.985 = summary
+PASS pa_f1 SpkMixer tuned (test-selected) vs SF-de (11-18, lr only): R +21.849 %, 7/9, A better, energy 0.981 = summary
+PASS raw_f1 SpkMixer tuned (test-selected) vs SpkMixer start (11-19 G5): R -1.227 %, 5/9, no clear difference, energy 0.985 = summary
+PASS raw_f1 SpkMixer tuned (test-selected) vs SF-de (11-18, lr only): R +1.125 %, 6/9, no clear difference, energy 0.981 = summary
+PASS arm means (P / R / F1, AUC-PR) checked against the summary (no FAIL above = equal)
+ALL CHECKS PASSED

@@ -1,0 +1,22 @@
+PASS variant tune3: stages ['epochs', 'width', 'depth', 'patch', 'lr', 'res'], sources ('flif-v1-ad-energy', 'flif-v1-ad-iand', 'flif-v1-ad-tune2', 'flif-v1-ad-tune3')
+PASS stage epochs: 18 queued runs (want 18), selected {'SMAP': [10], 'PSM': [1], 'MSL': [3]} (want {'MSL': [3], 'SMAP': [10], 'PSM': [1]})
+PASS stage width: 12 queued runs (want 12), selected {'SMAP': [64], 'PSM': [32], 'MSL': [32]} (want {'MSL': [32], 'SMAP': [64], 'PSM': [32]})
+PASS stage depth: 18 queued runs (want 18), selected {'SMAP': [1, 1], 'PSM': [1, 2], 'MSL': [1, 2]} (want {'MSL': [1, 2], 'SMAP': [1, 1], 'PSM': [1, 2]})
+PASS stage patch: 27 queued runs (want 27), selected {'SMAP': [4, '1'], 'PSM': [8, '1'], 'MSL': [20, '1']} (want {'MSL': [20, '1'], 'SMAP': [4, '1'], 'PSM': [8, '1']})
+PASS stage lr: 18 queued runs (want 18), selected {'SMAP': ['0.004'], 'PSM': ['0.001'], 'MSL': ['0.002']} (want {'MSL': ['0.002'], 'SMAP': ['0.004'], 'PSM': ['0.001']})
+PASS stage res: 18 queued runs (want 18), selected {'SMAP': ['iand'], 'PSM': ['iand'], 'MSL': ['add']} (want {'MSL': ['add'], 'SMAP': ['iand'], 'PSM': ['iand']})
+PASS no norm selection file written
+PASS total new runs 111 (want 111)
+PASS re-selecting an existing stage with the same result is allowed
+PASS summarize_adtune3.py on the planted flow
+PASS final tags ['spkmx_lif_muxlin_add_lr0.002_L2_e32_p20_ep3', 'spkmx_lif_muxlin_iand_lr0.004_L1_p4', 'spkmx_lif_muxlin_iand_lr0.001_L2_e32_ep1'], all window
+PASS tuned - start AUC-PR mean +0.0064 > 0 (planted bonuses)
+PASS recheck on the planted flow: ALL CHECKS PASSED
+PASS recheck on a tampered selection: 1 FAIL
+PASS selection file with a different selection is not overwritten: exit 2
+PASS SKIP line in tune3 stops: exit 2
+PASS missing seed stops: exit 2
+PASS duplicate row across tune2 / tune3 stops: exit 2
+PASS unknown ADT_SUITE stops: exit 2
+PASS without ADT_SUITE: flif-v1-ad-tune2 ['norm', 'epochs', 'width', 'depth', 'patch', 'lr', 'res'] ('flif-v1-ad-energy', 'flif-v1-ad-iand', 'flif-v1-ad-tune2')
+ALL DRY CHECKS PASSED
