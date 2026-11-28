@@ -12955,3 +12955,130 @@ membrane 출력의 energy 증가(MAC 2.22 M → 4.58 M)는 pop LIF와 같다. au
   - run마다 text 파일: `logargs.txt`, `log/{final+result.csv, best_log_0.csv, best_epoch.txt, confusion_matrix.csv, neuron_energy.csv, model+info+per+layer.txt, val_inner.csv}`, `log/last/`의 같은 파일들.
   - `raw.txt`, 요약, attention 집계.
 - checkpoint, TensorBoard event, `test_probs.npz`, stdout, pool 로그는 local에 둔다.
+
+## 2026-11-29 05:38 KST — 사전 고정 + 구현 (학습 전): ETT 튜닝으로 pop LIF (나)를 기준 model로 삼을지 정한다 (사용자 결정 11-29, plan 승인 `1-snuggly-galaxy.md`) — 1단계 96 run + 2단계 0–60 run, suite `flif-v1-ett-memdtune`. 명령줄 점검(기존 1820 / 1820 같음, 새 설정 46 맞음, 잘못된 값 8 거절), 고르기·판정 시험 통과(답 심기 7 + 멈춤 10 + 출력 경로 4788개 서로 다름), smoke 21 / 21(첫 epoch 값이 rd run과 모든 자리까지 같음)
+
+### 사용자 결정 (11-29; 04:18 항목에 원문)
+- 채택 조건: "SpikF를 넘으면". 튜닝한 pop LIF (나)의 ETT 4칸 평균이 MSE ≤ 0.3215 − 0.0005, MAE ≤ 0.3550 − 0.0005이면 기준 model = 튜닝한 pop LIF (나)다. 아니면 기준 model = pop LIF (나)+aux(rd 설정)다.
+- 튜닝 축: "lr, hidden_dim, patch 길이, neocortex layer 개수 등". seed는 늘리지 않는다.
+- **energy 상한 (새 답, 원문 선택지): "SpikF 기준만"**. SpikF(934 µJ)의 1.5배만 지키면 되므로 사실상 상한이 없다. Spikformer(DE) 대비 배율은 보고만 하고, 1.5배를 넘으면 세 과제 후보 조건에서 빠진다고 적는다.
+
+### 확인하려는 것
+- (1) 이 workstream에서 아직 튜닝하지 않은 축으로 pop LIF (나)의 ETT가 SpikF 목표(0.3210 / 0.3545)에 닿는가?
+- (2) 그 결과로 기준 model을 정한다.
+
+### 탐색 범위 (데이터셋마다 따로, 한 번에 한 축)
+- 지금 설정(`run_ett_dual.sh`):
+  - ETTh2: patch 8, emb 64, heads 8, MLP 0.5, Neocortex 층 1, lr 0.0005, epoch 최대 100
+  - ETTm2: patch 8, emb 64, heads 16, MLP 1, Neocortex 층 2, lr 0.0005, epoch 최대 50
+- 공통: batch 64, weight decay 0.06, patience 10, PE 0, WDX 1, VPE 4. model은 `COND=rd_pop_lif_memd`이다.
+
+| 축 | 1단계 새 값 | 2a단계: 1단계 승자가 끝 값이면 한 칸 더 |
+|---|---|---|
+| learning rate (`LR`) | 0.00025, 0.001 | 0.00025 → 0.000125, 0.001 → 0.002 |
+| hidden dim (`EMB`, `-emb`) | 32, 128 | 128 → 256 |
+| patch 길이 (`PATCH`, 보폭 = patch/2) | 4 (token 48), 16 (token 12) | 4 → 2 (token 96), 16 → 32 (token 6) |
+| Neocortex 층 (`TL`, `--time_layers`) | ETTh2 2, 3 / ETTm2 1, 3 | 3 → 4 |
+
+- **2b단계:** 2개 이상의 축이 새 값을 고르면 그 값들을 합친 설정 하나를 돌린다. 2a 값이 1단계 승자보다 좋으면 2a 값으로 합친다.
+- 설정마다 H96 / H720 × seed 42 / 7 / 2026 = 6 run이다. 1단계 96 run(ETTm2 먼저), 2a 0–48 run, 2b 0–12 run.
+- 지금 설정은 다시 돌리지 않는다. rd batch의 `rd_pop_lif_memd` 12 run(`ebcf18399`)을 쓴다. python code가 그 뒤 바뀌지 않았고, 아래 smoke에서 첫 epoch이 같다.
+- 넣지 않은 축: batch, warmup, weight decay, head dropout(11-19 / 11-24에 test 효과 없음). heads, MLP 비율, Hippocampus 층은 사용자가 원하면 나중에 넣는다.
+
+### 고르는 규칙 (validation만, `select_memdtune.py`)
+- **점수:** v(c, d) = 6쌍(같은 horizon, 같은 seed)에 걸친 val_L1(c) / val_L1(지금 설정) − 1의 평균이다.
+  - val_L1은 `val_loss_best`(checkpoint를 고르는 값)이다. `best_epoch_val_epochs`의 둘째 값과 같은지 확인한다.
+- **1단계:** 축마다 새 값 2개 중 v가 낮은 쪽이 v < 0일 때만 이긴다. 같은 값이면 먼저 적힌 값을 고른다.
+- **최종:** 데이터셋마다 지금 설정(v = 0)과 돌린 모든 설정 중 v가 가장 낮은 것이다. test는 고른 뒤에만 읽는다.
+- **멈추는 경우:**
+  - SKIP, 빠진 줄, 중복, 예상 밖 줄, 값이 NaN일 때.
+  - seq_len 96 / wdx 1 / vpe 4 / pe 0이 아니거나, wd / drop / bs / wu / auxs가 붙었을 때.
+  - suite에 code 버전이 2개 이상일 때.
+  - run 폴더 이름에 의도한 patch / 층 / emb / epoch / lr이 없을 때.
+  - 지금 설정 12 run이 맞지 않을 때.
+  - 이전 단계의 `select_*.json`이 다시 계산한 값과 다를 때.
+
+### 판정 (test, `summarize_memdtune.py`)
+- **사용자 규칙:** 4칸 평균(칸마다 seed 3개 평균, 4칸 평균; `compare_spikf_ett.py`와 같음)으로 판정한다.
+  - 통과하면 기준 model = 튜닝한 pop LIF (나)다(데이터셋마다 고른 설정).
+  - 못 하면 기준 model = pop LIF (나)+aux다.
+- **함께 보고 (판정에 쓰지 않음):**
+  - 튜닝 효과 T(튜닝 − 튜닝 안 함): 뚜렷한 차이 규칙(R ≤ −1 %이고 8/12쌍)과 채택 기준(0.001).
+  - SpikF 재실행 / SpikF-LIF 재실행 대비 채택 기준.
+  - Spikformer(DE)(튜닝 안 함, 공정하지 않음) 대비 판정, 채택 기준, energy 배율.
+  - pop LIF (나)+aux 대비 차이.
+  - 칸별 표, 고른 설정과 validation 점수, 가장 좋은 epoch, run 시간.
+  - 사후: 설정들의 validation 점수와 test 변화의 Spearman 상관.
+- **사전 예상:**
+  - P1: 목표에 닿지 못해 기준 model은 pop LIF (나)+aux가 된다. 필요한 개선은 MSE −0.0020 / MAE −0.0007이고, 지금까지 본 가장 큰 튜닝 효과는 약 −0.0012였다.
+  - P2: T는 "뚜렷한 차이 없음"이다.
+  - P3: emb 128과 patch 4는 과적합이 빨라져 이기지 못한다.
+
+### 구현 (python model code는 고치지 않음)
+- **`forecasting/scripts/run_ett_dual.sh`:** env `EMB`, `PATCH`, `TL`을 추가했다.
+  - 값 점검: EMB ≥ 8이고 그 데이터셋 `-nh`로 나누어질 것, PATCH는 2–48의 짝수, TL은 1–6. 아니면 python 전에 멈춘다.
+  - 데이터셋 값 뒤에 덧붙인다(argparse는 마지막 값을 쓴다).
+  - `_e / _p / _tl`이 stdout 이름, `--tag`, 폴더 찾기에 들어간다. RESULT에는 `emb= / patch= / tl=`이 붙는다.
+  - 값을 정하지 않으면 지금과 같다. 이미 있던 `LR`을 그대로 쓴다.
+- **새 파일 (forecasting/):**
+  - `select_memdtune.py`(고르기, `--stage plan|1|2a|final`)
+  - `summarize_memdtune.py`(판정)
+  - `test_memdtune.py`(시험)
+  - `check_memdtune_smoke.py`(smoke 점검)
+  - `scripts/check_tune_cmd.sh`(명령줄 점검)
+  - `scripts/memdtune_driver.sh`(driver: 1 → 고르기 → 2a → 고르기 → 2b → 최종 → 판정; 수가 맞지 않거나 SKIP이 있으면 멈춤)
+- **slot 규칙:** GPU당 2개(8 slot)로 돌린다. 2a / 2b 대기열에 `EMB=256`이나 `PATCH=2`가 있으면 그 단계만 GPU당 1개로 돌린다. 아래 smoke의 memory 때문이다.
+
+### 점검 결과
+1. **명령줄**(`check_tune_cmd.sh`, 가짜 python, 고치기 전 / 뒤):
+   - 기존 조건은 case 문의 모든 COND × ETTh2 / ETTm2 × H96 / H720 × env 7가지 = **1820 / 1820 같음**. 모두 python까지 갔다.
+   - 새 설정 23 × 2 horizon: 의도한 값이 데이터셋 값 뒤에 붙고, tag와 stdout 이름에 접미사가 있다.
+   - 잘못된 값 8개(EMB 40 with heads 16, EMB 4, PATCH 5 / 50 / 0, TL 0 / 7, EMB abc)는 python 전에 거절된다.
+2. **`test_memdtune.py`: ALL PASS.**
+   - t0: 실제 rd raw.txt의 지금 설정 12 run이 폴더 pattern까지 맞는다.
+   - t1–t4: 심은 승자, 2a 대기열 12줄, 2b 합친 설정, 최종 선택이 그대로 나온다.
+   - t5 / t6: 작은 test 이득은 "통과 못 함 → pop LIF (나)+aux", 큰 이득은 "통과 → 튜닝한 pop LIF (나)"로 나온다.
+   - t7: ETTh2 6쌍에만 −6 %를 심으면 R −3 %, 6/12 → "뚜렷한 차이 없음"이다. 처음에는 제가 "좋음"을 기대했는데, 규칙상 8/12가 필요하므로 시험의 기대를 고쳤다.
+   - 멈춤 10가지가 모두 멈췄다.
+   - t9: 어느 단계에서든 나올 수 있는 설정 4788 run의 stdout 이름과 run 폴더가 서로 다르다.
+3. **smoke**(`results/smoke-memdtune-20261129/raw.txt`, `EPOCHS=1`, seed 42; `check_memdtune_smoke.py` ALL PASS):
+   - RESULT 21, SKIP 0.
+   - 모든 run의 `logargs.txt`가 의도한 lr / embed_dim / patch_size / time_num_layers를 갖는다.
+   - token 수가 patch에 맞다(2 / 4 / 8 / 16 / 32 → 96 / 48 / 24 / 12 / 6).
+   - **지금 설정(ETTh2 H96)의 epoch 0 `best_log_0.csv` 줄과 `val_inner.csv` 4줄이 rd run과 모든 자리까지 같다.**
+
+   1 epoch 뒤 값이라 energy는 다 학습된 뒤와 다르다. 규모만 본다.
+
+   | 설정 | 최대 memory | run 시간 | energy µJ |
+   |---|---|---|---|
+   | ETTm2 H720 emb 256 + patch 2 + 층 4 (극단) | **19.20 GB** | **2900 s** | 709.1 |
+   | ETTm2 H720 patch 2 | 4.60 GB | 622 s | 160.7 |
+   | ETTm2 H720 emb 256 | 2.29 GB | 286 s | 175.0 |
+   | ETTh2 H96 patch 2 / emb 256 | 3.08 / 1.87 GB | 156 / 122 s | 34.6 / 47.9 |
+   | ETTh2 H96 patch 4 / emb 128 | 1.20 / 0.98 GB | 106 / 107 s | 18.3 / 21.5 |
+   | ETTh2 H96 지금 설정 / lr 4가지 | 0.50 GB | 99–121 s | 10.1–10.2 |
+   | ETTh2 H96 층 2 / 3 / 4 | 0.56–0.69 GB | 74–110 s | 10.2–10.5 |
+   | ETTh2 H96 emb 32 / patch 16 / patch 32 | 0.27 / 0.23 / 0.11 GB | 102 / 67 / 67 s | 4.9 / 6.0 / 4.0 |
+
+   smoke run의 sha 칸은 commit 전 HEAD(`eead8dd7c`)이다.
+
+### 미리 막은 실수 (내 것)
+- **처음 정한 suite 이름 `flif-v1-ett-tune`은 10월 튜닝 단계(10-30 / 10-31)의 기존 suite였다.** 그대로 돌렸다면 그 raw.txt에 새 줄을 덧붙일 뻔했다.
+  - 고르기 script를 실제 tree에서 처음 돌렸을 때 "unexpected row ETTh2 lr 0.002"로 멈춰서 알았다.
+  - 그 suite의 파일은 바뀌지 않았다(`git status` 깨끗함). 이름을 `flif-v1-ett-memdtune`으로 바꿨다.
+- **처음 이름 `summarize_tune.py`는 classification/의 예전 script(10월 튜닝 단계 3)와 겹쳤다.** import 경로상 그쪽이 먼저 잡혀서 시험이 엉뚱한 `main()`을 불렀다. 이름을 `*_memdtune.py`로 바꿨다.
+
+### 비용 (run 수와 실측 시간만)
+- 1단계 96 run, 2단계 0–60 run.
+- 지금 설정의 실측 run 시간(rd): ETTm2 H96 1954–4064 s, ETTm2 H720 1592–1890 s, ETTh2 594–812 s.
+- 큰 설정은 위 smoke처럼 1 epoch부터 더 길다. 극단 설정은 1 epoch에 2900 s였다.
+
+### 한계
+- 한 번에 한 축만 바꾼다. 축끼리의 상호작용은 2b 합친 설정 하나로만 본다.
+- 튜닝은 pop LIF (나)만 한다. 2순위와 Spikformer(DE)는 튜닝하지 않는다. SpikF 논문값은 저자가 튜닝한 값이다.
+- seed 3개, validation과 test가 같은 seed다. 고르기는 validation만 보지만, test와의 상관이 약할 수 있다(11-24에서 그랬다).
+- patch를 키우면 token이 줄어 Neocortex token 축의 역할이 약해진다. emb를 키우거나 patch를 줄이면 Spikformer(DE) 대비 energy가 1.5배를 넘을 수 있다(보고만 한다).
+
+### commit
+- 이 항목, runner, 새 script 6개, smoke `raw.txt`를 사전 고정 commit 하나로 묶는다. push하고 확인한 뒤 tmux `flif_tune`에서 driver를 시작한다.
+- 도는 동안에는 commit하지 않고 code를 고치지 않는다.
