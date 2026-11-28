@@ -12801,3 +12801,157 @@ membrane 출력의 energy 증가(MAC 2.22 M → 4.58 M)는 pop LIF와 같다. au
   - runner: `scripts/run_mitbih4.sh`, `scripts/run_sleep.sh`, `forecasting/scripts/run_ett_dual.sh`
   - 점검과 요약: `check_rd.py`, `fw_identity_rd.py`, `summarize_rd.py`, `test_summarize_rd.py`, `attn_ops.py`, `scripts/rd_driver.sh`
   - smoke `raw.txt` 4개
+
+## 2026-11-28 19:04 KST — 중간 결과 (rd batch, 사전 고정 `ebcf18399`): MIT-BIH 단계(51 run)와 Sleep-EDF 단계(40 run)가 끝났다. ETT 단계는 도는 중(22 / 204). **membrane (가)는 두 과제 모두 energy 상한(1.5배)을 넘는다(MIT-BIH 2.0배, Sleep 1.73배). 사전 규칙의 "좋음"은 Spikformer(DE) 대비 MIT-BIH 18개 중 1개, Sleep 18개 중 3개뿐이다.** membrane (나)(`memd`)는 energy를 spike 출력보다 낮추고(1.03–1.05배) 일반 LIF와 pop LIF에서 두 과제 모두 평균이 가장 좋은 편이다
+
+- 상태: driver 로그 `classification/results/flif-v1-rd-pool.log`
+  - M단계 13:30:45 → 15:27:16, RESULT 51 / 51, SKIP 0
+  - S단계 15:27:16 → 17:21:16, RESULT 40 / 40, SKIP 0
+  - E단계 17:21:16 시작, 19:02 현재 RESULT 22 / 204, SKIP 0
+  - 모든 새 run의 code 버전은 `ebcf18399` 하나다. 재사용 run은 r1 `546d16ba5`(MIT-BIH), `flif-v1-sleep*`의 기존 sha들이다(요약 머리말에 적힘).
+- 요약(driver가 자동 실행): `classification/results/flif-v1-mitbih-rd/{summary.md, decision.json}`, `classification/results/flif-v1-sleep5/{summary.md, decision.json}`(Sleep 요약은 sleep / sleep2 / sleep3 / sleep4 / sleep5 suite를 합쳐 읽는다).
+
+### 나쁜 결과 먼저
+1. **membrane (가)(`mem`: membrane → q_linear → BN → query LIF)는 모든 neuron에서 energy 상한을 넘는다.** MIT-BIH 2.01–2.04배, Sleep 1.72–1.73배. 정확도 이득도 작다(MIT-BIH +0.02 – +0.29 %p).
+2. **사전 규칙("뚜렷한 차이")으로 Spikformer(DE)를 넘는 model은 적다.**
+   - MIT-BIH: pop LIF memd 하나(+0.51 %p, 3/3).
+   - Sleep: LIF memd(+1.88, 5/5), LIF memd+acc(+1.34, 5/5), f-LIF mem+acc(+1.37, 4/5) 셋.
+3. **축적 aux는 MIT-BIH에서 도움이 되지 않는다.** aux 켬 − 끔은 모두 "뚜렷한 차이 없음"이고, memd에서는 LIF −0.35(0/3), pop LIF −0.34(0/3)로 평균이 낮다. Sleep에서도 pop LIF는 aux를 켜면 셋 다 평균이 낮다(−0.28, −0.46, −0.39). memd에서도 aux가 LIF·pop LIF 평균을 낮춘다(−0.54, −0.39).
+4. **pop LIF가 일반 LIF보다 낫다는 결과는 나오지 않았다.** MIT-BIH는 neuron 비교 12개가 모두 "뚜렷한 차이 없음"이다. Sleep에서는 오히려 LIF가 "좋음"인 칸이 셋이다(memd +1.21 4/5, memd+acc +1.06 4/5, spk+acc +1.54 4/5). pop LIF가 "좋음"인 칸은 mem 하나다(−1.19 1/5, 이미 sleep4에서 보고한 값).
+5. **평균은 양수인데 쌍 대부분이 음수인 칸이 있다.** 한 fold가 끌어올린 경우다: Sleep pop LIF memd − spk +0.54 %p(1/5), f-LIF memd+acc − memd +0.60(1/5). 사전 규칙으로는 "뚜렷한 차이 없음"이다. 채택 기준(평균)만 보면 양수다. 두 판정을 함께 적는다.
+6. **선택 편향:** 과제마다 18개 model을 비교했으므로, 가장 좋은 칸의 이득은 실제보다 크게 보일 수 있다. MIT-BIH는 seed 3개, Sleep은 fold마다 seed 1개다. 아래 "두 과제 모두 통과" 목록은 결과를 본 뒤의 읽기이며, 사전 고정된 세 과제 후보 판정은 ETT 단계 뒤에 낸다.
+
+### 좋은 결과
+- **membrane (나)(`memd`: membrane → BN → 실수 Q)가 (가)보다 싸고, 같거나 더 좋다.**
+  - energy(syops): MIT-BIH 1.03–1.04배, Sleep 1.04–1.05배. spike 출력(1.15–1.21배)보다 낮다. 판정 energy는 syops이고, attention 덧셈은 ETT 단계 뒤 `attn_ops.py`로 따로 보고한다(smoke에서는 0.007–0.085 µJ).
+  - memd − mem(aux 끔): pop LIF MIT-BIH +0.37(3/3), LIF Sleep +2.46(5/5, "좋음").
+- **seed·fold별 차이(macro-F1 %p, Spikformer(DE) 대비), 두 과제 평균이 큰 칸:**
+
+| model | MIT-BIH seed 42 / 7 / 2026 | Sleep fold 0 / 1 / 2 / 3 / 4 | energy × (MIT-BIH / Sleep) |
+|---|---|---|---|
+| LIF memd | +0.24 / +0.41 / +0.70 (평균 +0.45) | +0.79 / +1.39 / +1.81 / +2.48 / +2.93 (평균 +1.88) | 1.04 / 1.05 |
+| pop LIF memd | +0.51 / +0.41 / +0.62 (평균 +0.51) | −0.66 / +2.01 / +0.59 / +2.07 / −0.65 (평균 +0.67) | 1.04 / 1.04 |
+| pop LIF spk (기준) | +0.03 / −0.33 / +0.85 (평균 +0.18) | +0.26 / −3.34 / +1.04 / +2.21 / +0.47 (평균 +0.13) | 1.17 / 1.15 |
+
+  - LIF memd는 8쌍 모두 양수인 유일한 model이다. MIT-BIH 평균 +0.45는 사전 문턱 +0.5에 조금 못 미친다.
+- **채택 기준(+0.1 %p, energy ≤ 1.5배)으로 두 분류 과제를 모두 통과한 model** (결과를 본 뒤의 읽기): LIF spk+acc(1.21 / 1.22배), LIF memd(1.04 / 1.05), f-LIF spk(1.17 / 1.19), f-LIF spk+acc(1.18 / 1.21), f-LIF memd+acc(1.03 / 1.05), pop LIF spk(1.17 / 1.15), pop LIF memd(1.04 / 1.04), pop LIF memd+acc(1.04 / 1.05). 한 과제에서만 통과: LIF spk(MIT-BIH), f-LIF memd(MIT-BIH). 둘 다 통과하지 못함: 모든 mem(가) 변형, LIF memd+acc(MIT-BIH +0.09), pop LIF spk+acc.
+
+### 한계
+- aux 무게 0.1 하나, lr은 과제마다 하나(MIT-BIH r1 기본값, Sleep 0.003).
+- 순서·기억 대조는 이번에 뺐다(사용자 결정 11-27). 그래서 memd의 이득이 Neocortex의 순서·기억 사용에서 오는지는 말할 수 없다.
+- memd는 query 변환층(q_linear)과 query LIF를 함께 없앤다. 이득이 어느 쪽에서 오는지 가를 수 없다.
+
+### 기타
+- 11-28 사용자 질문(pop LIF의 수학적 검증과 contribution)에 대한 문헌 조사 보고서를 만들었다: `NSMT/reports/pop LIF neuron 수학적 검증과 contribution.md`, 노트 `NSMT/research_notes/pop LIF neuron 수학적 검증과 contribution/`. pool이 도는 동안이라 commit하지 않았고, rd 결과와 함께 commit한다.
+- commit / tag: 아직 없음(pool이 도는 동안 commit하지 않는다). 모두 끝나면 `exp/nsmt-flif-neo-<YYYYMMDD>-rd`.
+
+## 2026-11-29 04:18 KST — 결과: Neocortex 출력 3가지(spike / membrane (가) / membrane (나) `memd`) × 축적 aux × LIF / f-LIF / pop LIF, 세 과제 295 run (사전 고정 `ebcf18399`) — **ETT에서 SpikF를 넘는 model은 18개 중 하나도 없다(세 비교 대상 모두).** 사전 규칙의 "좋음"(Spikformer(DE) 대비)은 MIT-BIH 18개 중 1개, Sleep 3개, ETT 0개다. 채택 기준으로 세 과제를 모두 통과한 후보는 4개다: pop LIF (나) 1.03배, pop LIF (나)+aux 1.03배, pop LIF spike(지금 기준) 1.12배, f-LIF spike+aux 1.14배(세 과제 평균 energy 배율 순). 분류에서 가장 좋았던 LIF (나)는 ETT에서 떨어진다. + 사용자 결정 기록(11-29)
+
+### 상태
+- driver `classification/scripts/rd_driver.sh`, tmux `flif_rd`, 로그 `classification/results/flif-v1-rd-pool.log`(local):
+  - M단계 13:30:45 → 15:27:16, 51 / 51
+  - S단계 → 17:21:16, 40 / 40
+  - E단계 → 11-29 03:02:09, 204 / 204
+  - 모두 SKIP 0, code `ebcf18399` 하나. 재사용 run: r1 `546d16ba5`(ETT, MIT-BIH 기준 pop LIF spike와 Spikformer(DE)), `flif-v1-sleep*`(Sleep).
+- 요약:
+  - `forecasting/results/flif-v1-ett-rd/{summary.md, decision.json}`
+  - `classification/results/flif-v1-mitbih-rd/`, `classification/results/flif-v1-sleep5/`(19:04 항목)
+  - 세 과제 종합 `classification/results/flif-v1-rd-summary/{summary.md, decision.json}`
+- attention 덧셈 집계(보고 전용): `classification/results/flif-v1-rd-summary/attn_ops_{mitbih,sleep,ett}.{md,json}`. 03:53 → 04:08, 세 과제 rc 0.
+
+### 나쁜 결과 먼저
+1. **ETT에서 SpikF를 넘지 못했다.** 사용자 목표는 MSE와 MAE가 각각 0.0005–0.001 낮은 것이다. 채택 기준(0.001)으로 18개 × 세 비교 대상 모두 "not passed"다.
+
+   | 비교 대상 | 4칸 평균 MSE / MAE | 가장 가까운 우리 model |
+   |---|---|---|
+   | SpikF 논문 | 0.3215 / 0.3550 | pop LIF spike, pop LIF (나)+aux, LIF spike (0.3222 / 0.3549–0.3551). MSE가 0.0007 높다 |
+   | SpikF 재실행 | 0.3222 / 0.3551 | 차이 0.0000–0.0001 |
+   | SpikF-LIF 재실행 | 0.3199 / 0.3533 | 모든 model이 0.0023 이상 나쁘다 |
+
+2. **ETT 사전 규칙:** Spikformer(DE) 대비 18개 모두 "뚜렷한 차이 없음"이다(R −0.55 … +0.77 %).
+   - "나쁨" 칸은 하나다: f-LIF (나) − f-LIF spike, +1.05 %(3/12).
+   - neuron 비교 중 "pop LIF 좋음"은 f-LIF (나) − pop LIF (나), +1.04 %(1/12) 하나다.
+3. **LIF (나)는 세 과제 후보에서 빠진다.** 분류는 1위였다(MIT-BIH +0.45 %p, Sleep +1.88 %p, 8쌍 모두 양수). ETT는 0.3245 / 0.3563으로 Spikformer(DE)보다 MSE가 0.0004 나쁘다.
+   - ETTm2 두 칸에서는 18개 중 꼴찌다(H96 0.1781, H720 0.4054).
+4. **(가) membrane은 어느 neuron에서도 세 과제를 통과하지 못한다.**
+   - energy가 분류에서 1.72–2.04배로 상한(1.5배)을 넘는다. ETT는 1.14배다.
+   - ETTm2에서는 pop LIF (가)가 칸 1등인 경우도 있었지만(H96 (가)+aux, H720 (가)) 후보가 될 수 없다.
+5. **축적 aux는 세 과제 어디서도 일관된 이득이 없다.**
+   - ETT의 aux 켬 − 끔은 모두 "뚜렷한 차이 없음"이다(R −0.40 … +0.52 %).
+   - MIT-BIH는 (나)에서 평균이 낮아진다. Sleep의 pop LIF는 세 출력 모두 낮아진다(19:04 항목).
+6. **ETT 칸 사이 순위가 흔들린다.** pop LIF (나)+aux는 ETTm2 H96에서 Spikformer(DE)보다 나빴다(0.1767). ETTh2 H96에서는 1등이었지만 seed 2026 하나(−0.0104)가 만든 것이다.
+   - ETTh2 H96에서는 비교 기준 Spikformer(DE)부터 seed 2026에서 유난히 나쁘다. 그래서 그 칸의 평균 차이는 대부분 seed 하나가 정한다.
+7. **선택 편향과 seed:** 과제마다 18개 중에서 골랐다. seed는 ETT·MIT-BIH 3개, Sleep fold당 1개다. 순서·기억 대조는 하지 않았다(사용자 결정 11-27).
+
+### 세 과제 후보 (채택 기준, 사전 고정 읽기 = 세 과제 모두 통과, 평균 energy 배율 낮은 순)
+
+| 후보 | MIT-BIH | Sleep | ETT MSE / MAE 낮아진 양 (4칸 평균) | energy × (MIT-BIH / Sleep / ETT) |
+|---|---|---|---|---|
+| pop LIF (나) | +0.51 %p ("좋음", 3/3) | +0.67 %p (3/5) | 0.0012 / 0.0012 (0.3230 / 0.3552; 8/12) | 1.04 / 1.04 / 1.00 |
+| pop LIF (나)+aux | +0.17 | +0.28 | 0.0020 / 0.0015 (0.3222 / 0.3549) | 1.04 / 1.05 / 1.01 |
+| pop LIF spike (지금 기준) | +0.18 | +0.13 | 0.0020 / 0.0014 (0.3222 / 0.3550) | 1.17 / 1.15 / 1.02 |
+| f-LIF spike+aux | +0.14 | +0.97 | 0.0015 / 0.0011 (0.3227 / 0.3553) | 1.18 / 1.21 / 1.05 |
+
+- 세 과제를 모두 통과하지 못한 나머지 14개: 모든 (가), LIF 전부(ETT 또는 Sleep에서 미달), f-LIF spike / (나) / (나)+aux(ETT 미달), pop LIF spike+aux(분류 미달). 칸별 판정은 종합 요약 표에 있다.
+- pop LIF (나) − pop LIF spike(ETT, 사전 규칙): +0.28 %(2/12), "뚜렷한 차이 없음". 12쌍 중 10쌍에서 spike 쪽이 낮다.
+- 사후(사전 고정 아님): 세 과제를 모두 통과한 4개 중 3개가 pop LIF다. neuron 직접 비교는 거의 "뚜렷한 차이 없음"이므로, "과제가 바뀌어도 덜 흔들린다"는 탐색적 관찰일 뿐이다.
+
+### attention 덧셈 (보고 전용, 판정 energy는 syops)
+- (나)는 실수 Q 때문에 q·k 덧셈이 늘어난다(test 앞 2048개 표본, sample당).
+
+  | 과제 | (나) q·k 덧셈 | spike 출력 q·k 덧셈 |
+  |---|---|---|
+  | ETT | 70–72천 | 6–10천 |
+  | MIT-BIH | 19천 | 6–9천 |
+  | Sleep | 39–44천 | 7–16천 |
+
+- 그래도 0.9 pJ로 환산한 attention energy는 0.03–0.11 µJ다. "syops + attention" 배율은 모든 model에서 syops 배율과 같거나 ±0.01 다르다. 판정은 바뀌지 않는다.
+
+### 사후 관찰: ETT의 가장 좋은 시점 (이번 204 run, 0부터 센 epoch)
+
+| 칸 | 가장 좋은 epoch | 멈춘 epoch |
+|---|---|---|
+| ETTm2 H720 | 51개 중 38개가 epoch 0(첫 epoch 안), 13개가 1 | 11–12 |
+| ETTh2 H720 | 0–4 | 11–15 |
+| ETTh2 H96 | 1–4 | 12–15 |
+| ETTm2 H96 | 3–8 | 14–19 |
+
+멈춘 시점은 patience 10을 기다린 결과다. 11-18 분석의 빠른 과적합과 같다.
+
+### 세 과제의 최종 epoch 결정 방식 (code 확인, 11-29 사용자 질문 3)
+
+| 과제 | 학습 길이 | 시험에 쓰는 가중치 |
+|---|---|---|
+| ETT (`train_forecast.py`, `run_ett_dual.sh`) | 최대 50(ETTm2) / 100(ETTh2) epoch. validation L1을 epoch마다 4번 잰다(VPE 4). 10 epoch 개선이 없으면 멈춘다(patience 10). ReduceLROnPlateau(patience 2, ×0.1) | validation L1이 가장 낮았던 시점(`checkpoint.pth`) |
+| MIT-BIH (`train.py`, `run_mitbih4.sh`) | 30 epoch 고정, cosine 일정. 일찍 멈춤은 `--scheduler reduce`일 때만 켜지므로 여기서는 없다 | 마지막 epoch(`best+model.pt`). `--mitbih_val`(VAL=1)을 쓰지 않은 run에서는 epoch별 "val" 열이 test 파일 값이다. 고르는 데 쓰지 않는다. ECG framework의 3-seed 설정 그대로다 |
+| Sleep-EDF (`train_rhythm.py`, `run_sleep.sh`) | 30 epoch 고정, 일찍 멈춤 없음 | 피험자 단위 validation에서 macro-F1이 가장 높은 epoch(`checkpoint.pth`) |
+
+### 정정 (사용자에게 한 보고, log에는 없던 값)
+- **11-28 22:38 브리핑의 ETTm2 H96 seed별 표:** 머리말은 "seed 42 / 7 / 2026"이었지만 값은 2026 / 42 / 7 순서였다. 확인용 script가 seed 문자열을 정렬했기 때문이다. "seed 3개 모두"라는 결론은 바뀌지 않는다. 11-29 01:25 브리핑에서 바로잡았다.
+- **11-29 브리핑의 "channel 기준":** "채택 기준"의 오타다.
+
+### 사용자 결정 (11-29, 원문)
+1. "pop LIF (나)를 기준으로 바꾸고, seed를 늘려서 재확인해줘"
+2. "ETT 예측과제에 대해서 튜닝할 필요성은? 튜닝해서 나아진다면 pop LIF (나)로 변경하는 것이 좋고, 그게 아니라면 2순위 모델을 택하는 것이 필요해."
+3. 질문에 대한 답(선택지):
+   - 채택 조건: "SpikF를 넘으면". 튜닝한 pop LIF (나)의 ETT 4칸 평균이 SpikF 논문값(0.3215 / 0.3550)보다 MSE와 MAE 모두 0.0005 이상 낮아야 한다. 즉 MSE ≤ 0.3210, MAE ≤ 0.3545다. 아니면 2순위가 기준이다.
+   - 2순위: pop LIF (나)+aux.
+   - 튜닝 축: "lr, hidden_dim, patch 길이, neocortex layer 개수 등".
+   - seed: "방금의 ETT 결과가 3seed 결과였다면 우선은 seed를 늘리지말자." 이번 ETT는 seed 42 / 7 / 2026의 3개 결과다. 그래서 지금은 seed를 늘리지 않는다.
+- **pop LIF (나)가 목표에 닿기 위해 필요한 것**(지금 0.3230 / 0.3552에서): MSE −0.0020(−0.6 %), MAE −0.0007.
+  - 지난 ETT 튜닝(11-19 과적합 조치, 11-24 범위 2)에서 기준 model이 test로 나아진 적은 없다.
+  - 가장 큰 튜닝 효과는 범위 2의 R −0.37 %(약 −0.0012)였다.
+  - 그래서 목표 도달 가능성은 낮다고 미리 적는다.
+- 다음: ETT 튜닝 계획(사전 고정)을 써서 승인을 받은 뒤 실행한다.
+
+### 이 commit에 함께 넣는 것
+- 11-28 사용자 질문(pop LIF 수학적 검증과 contribution)에 대한 문헌 조사 보고서. 19:04 항목에서 적은 대로다.
+  - `NSMT/reports/pop LIF neuron 수학적 검증과 contribution.md`
+  - 노트 `NSMT/research_notes/pop LIF neuron 수학적 검증과 contribution/`
+
+### commit / tag
+- 이 항목을 포함한 commit에 annotated tag `exp/nsmt-flif-neo-20261129-rd`를 단다. 이 항목은 자기 commit을 tag로 가리킨다.
+- 산출물:
+  - run마다 text 파일: `logargs.txt`, `log/{final+result.csv, best_log_0.csv, best_epoch.txt, confusion_matrix.csv, neuron_energy.csv, model+info+per+layer.txt, val_inner.csv}`, `log/last/`의 같은 파일들.
+  - `raw.txt`, 요약, attention 집계.
+- checkpoint, TensorBoard event, `test_probs.npz`, stdout, pool 로그는 local에 둔다.

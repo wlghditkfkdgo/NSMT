@@ -1,0 +1,118 @@
+== (A) f-LIF kernels (alpha, tau=2, h=1), first values and sums
+alpha=0.3: b[0:4]=[1.1142 0.2576 0.1774 0.1396], b[23]/b[0]=0.0329; g[0:4]=[ 0.5571 -0.1816  0.1182 -0.022 ], g[10]=7.021e-03, g[23]=3.066e-03, sum g (2000 lags)=0.8602, g[23]/g[0]=5.5028e-03
+alpha=0.5: b[0:4]=[1.1284 0.4674 0.3586 0.3023], b[23]/b[0]=0.1031; g[0:4]=[ 0.5642 -0.0846  0.0952  0.0161], g[10]=1.043e-02, g[23]=3.857e-03, sum g (2000 lags)=0.9748, g[23]/g[0]=6.8368e-03
+alpha=0.7: b[0:4]=[1.1005 0.6873 0.5868 0.5297], b[23]/b[0]=0.2715; g[0:4]=[0.5503 0.0408 0.0818 0.0444], g[10]=1.029e-02, g[23]=2.670e-03, sum g (2000 lags)=0.9967, g[23]/g[0]=4.8513e-03
+alpha=1.0: b[0:4]=[1. 1. 1. 1.], b[23]/b[0]=1.0000; g[0:4]=[0.5    0.25   0.125  0.0625], g[10]=4.883e-04, g[23]=5.960e-08, sum g (2000 lags)=1.0000, g[23]/g[0]=1.1921e-07
+  alpha=0.3: fitted tail slope of log g vs log d on [1000,4000) = -1.227 (theory -alpha-1 = -1.30)
+  alpha=0.5: fitted tail slope of log g vs log d on [1000,4000) = -1.496 (theory -alpha-1 = -1.50)
+  alpha=0.7: fitted tail slope of log g vs log d on [1000,4000) = -1.709 (theory -alpha-1 = -1.70)
+
+== (B) fit with the pop LIF member basis tau=4,8,16,32 (and with soma tau_s=2 convolved)
+b_pred a=0.3 N=11 soma=none: LS   relL2=2.141e-01 maxabs/max=1.691e-01 w=[  49.3246 -354.2949 1025.9475 -996.4354] | NNLS relL2=4.843e-01 maxabs/max=3.823e-01 w=[2.7533 0.     0.     0.    ]
+b_pred a=0.3 N=11 soma=2.0: LS   relL2=4.590e-01 maxabs/max=3.055e-01 w=[  119.5762  -920.148   2728.424  -2683.1656] | NNLS relL2=7.365e-01 maxabs/max=7.206e-01 w=[2.4903 0.     0.     0.    ]
+b_pred a=0.3 N=16 soma=none: LS   relL2=2.793e-01 maxabs/max=2.156e-01 w=[  25.4127 -137.4397  338.8496 -300.2346] | NNLS relL2=4.866e-01 maxabs/max=3.805e-01 w=[2.7613 0.     0.     0.    ]
+b_pred a=0.3 N=16 soma=2.0: LS   relL2=5.493e-01 maxabs/max=4.251e-01 w=[  46.2651 -269.0137  679.1296 -611.3249] | NNLS relL2=7.349e-01 maxabs/max=7.192e-01 w=[2.5033 0.     0.     0.    ]
+b_pred a=0.3 N=24 soma=none: LS   relL2=3.329e-01 maxabs/max=2.406e-01 w=[ 14.5976 -56.0962 110.3869 -84.0287] | NNLS relL2=4.926e-01 maxabs/max=3.799e-01 w=[2.7637 0.     0.     0.    ]
+b_pred a=0.3 N=24 soma=2.0: LS   relL2=6.098e-01 maxabs/max=5.164e-01 w=[  21.2133  -87.2643  175.0473 -136.2599] | NNLS relL2=7.366e-01 maxabs/max=7.186e-01 w=[2.5081 0.     0.     0.    ]
+b_pred a=0.5 N=11 soma=none: LS   relL2=1.223e-01 maxabs/max=1.133e-01 w=[  36.675  -257.19    741.6599 -713.7554] | NNLS relL2=2.810e-01 maxabs/max=2.358e-01 w=[3.1589 0.     0.     2.3235]
+b_pred a=0.5 N=11 soma=2.0: LS   relL2=3.135e-01 maxabs/max=2.446e-01 w=[  108.2858  -822.7807  2430.4627 -2381.5399] | NNLS relL2=5.231e-01 maxabs/max=5.829e-01 w=[3.7651 0.     0.     0.    ]
+b_pred a=0.5 N=16 soma=none: LS   relL2=1.591e-01 maxabs/max=1.462e-01 w=[  19.5216 -101.6913  249.0901 -214.7273] | NNLS relL2=2.906e-01 maxabs/max=2.619e-01 w=[2.8086 0.     0.     4.1817]
+b_pred a=0.5 N=16 soma=2.0: LS   relL2=3.758e-01 maxabs/max=3.512e-01 w=[  43.6359 -248.9137  624.9716 -556.5204] | NNLS relL2=5.284e-01 maxabs/max=6.070e-01 w=[3.2197 0.     0.     2.6202]
+b_pred a=0.5 N=24 soma=none: LS   relL2=1.886e-01 maxabs/max=1.646e-01 w=[ 11.5141 -41.4963  80.0869 -54.8251] | NNLS relL2=2.938e-01 maxabs/max=2.787e-01 w=[2.6012 0.     0.     5.2362]
+b_pred a=0.5 N=24 soma=2.0: LS   relL2=4.150e-01 maxabs/max=4.342e-01 w=[  20.6383  -82.1712  162.701  -120.9625] | NNLS relL2=5.250e-01 maxabs/max=6.262e-01 w=[2.8304 0.     0.     4.3508]
+b_pred a=0.7 N=11 soma=none: LS   relL2=4.980e-02 maxabs/max=6.219e-02 w=[  21.5598 -146.128   416.069  -385.9166] | NNLS relL2=1.280e-01 maxabs/max=1.449e-01 w=[ 2.1435  0.      0.     12.9673]
+b_pred a=0.7 N=11 soma=2.0: LS   relL2=1.737e-01 maxabs/max=1.840e-01 w=[   89.0359  -667.0255  1958.6396 -1903.9914] | NNLS relL2=3.193e-01 maxabs/max=4.692e-01 w=[3.6321 0.     0.     8.3279]
+b_pred a=0.7 N=16 soma=none: LS   relL2=6.302e-02 maxabs/max=8.144e-02 w=[  11.8009  -57.7074  136.0685 -102.293 ] | NNLS relL2=1.323e-01 maxabs/max=1.672e-01 w=[ 1.852   0.      0.     14.5117]
+b_pred a=0.7 N=16 soma=2.0: LS   relL2=2.040e-01 maxabs/max=2.717e-01 w=[  37.3237 -208.3123  516.0116 -446.0662] | NNLS relL2=3.138e-01 maxabs/max=5.057e-01 w=[ 2.8468  0.      0.     12.0408]
+b_pred a=0.7 N=24 soma=none: LS   relL2=7.258e-02 maxabs/max=9.268e-02 w=[  7.0066 -21.7099  35.0838  -6.7915] | NNLS relL2=1.405e-01 maxabs/max=1.890e-01 w=[ 1.59    0.      0.     15.8422]
+b_pred a=0.7 N=24 soma=2.0: LS   relL2=2.182e-01 maxabs/max=3.433e-01 w=[ 18.0315 -68.5506 128.7533 -81.2999] | NNLS relL2=3.045e-01 maxabs/max=5.316e-01 w=[ 2.3356  0.      0.     14.31  ]
+flif_g a=0.3 N=11 soma=none: LS   relL2=6.127e-01 maxabs/max=5.285e-01 w=[  34.1709 -260.3965  767.5481 -752.7007] | NNLS relL2=8.373e-01 maxabs/max=6.181e-01 w=[0.8679 0.     0.     0.    ]
+flif_g a=0.3 N=11 soma=2.0: LS   relL2=8.034e-01 maxabs/max=6.500e-01 w=[   55.672   -440.7043  1320.0619 -1304.8308] | NNLS relL2=9.477e-01 maxabs/max=8.670e-01 w=[0.5926 0.     0.     0.    ]
+flif_g a=0.3 N=16 soma=none: LS   relL2=6.741e-01 maxabs/max=6.017e-01 w=[  15.2587  -88.4721  222.0289 -199.5228] | NNLS relL2=8.371e-01 maxabs/max=6.180e-01 w=[0.8677 0.     0.     0.    ]
+flif_g a=0.3 N=16 soma=2.0: LS   relL2=8.578e-01 maxabs/max=6.425e-01 w=[  19.0312 -114.5953  292.4792 -265.2791] | NNLS relL2=9.476e-01 maxabs/max=8.671e-01 w=[0.5921 0.     0.     0.    ]
+flif_g a=0.3 N=24 soma=none: LS   relL2=7.178e-01 maxabs/max=6.357e-01 w=[  7.9268 -33.22    66.6418 -52.3582] | NNLS relL2=8.371e-01 maxabs/max=6.181e-01 w=[0.8679 0.     0.     0.    ]
+flif_g a=0.3 N=24 soma=2.0: LS   relL2=8.897e-01 maxabs/max=7.000e-01 w=[  8.0143 -34.5354  70.1886 -55.6527] | NNLS relL2=9.475e-01 maxabs/max=8.671e-01 w=[0.5925 0.     0.     0.    ]
+flif_g a=0.5 N=11 soma=none: LS   relL2=4.942e-01 maxabs/max=4.101e-01 w=[  31.8643 -239.5614  703.668  -688.932 ] | NNLS relL2=7.463e-01 maxabs/max=5.465e-01 w=[1.0235 0.     0.     0.    ]
+flif_g a=0.5 N=11 soma=2.0: LS   relL2=7.120e-01 maxabs/max=5.366e-01 w=[   57.8967  -454.3584  1357.104  -1339.7177] | NNLS relL2=9.012e-01 maxabs/max=8.273e-01 w=[0.7796 0.     0.     0.    ]
+flif_g a=0.5 N=16 soma=none: LS   relL2=5.600e-01 maxabs/max=4.757e-01 w=[  14.7186  -83.7658  209.4607 -187.8605] | NNLS relL2=7.460e-01 maxabs/max=5.464e-01 w=[1.0236 0.     0.     0.    ]
+flif_g a=0.5 N=16 soma=2.0: LS   relL2=7.791e-01 maxabs/max=5.615e-01 w=[  20.5724 -122.3506  311.2699 -281.883 ] | NNLS relL2=9.008e-01 maxabs/max=8.273e-01 w=[0.7794 0.     0.     0.    ]
+flif_g a=0.5 N=24 soma=none: LS   relL2=6.087e-01 maxabs/max=5.071e-01 w=[  7.8597 -32.0999  64.2002 -50.3095] | NNLS relL2=7.460e-01 maxabs/max=5.463e-01 w=[1.0238 0.     0.     0.    ]
+flif_g a=0.5 N=24 soma=2.0: LS   relL2=8.206e-01 maxabs/max=6.450e-01 w=[  8.931  -37.7951  76.5753 -60.6014] | NNLS relL2=9.007e-01 maxabs/max=8.272e-01 w=[0.7798 0.     0.     0.    ]
+flif_g a=0.7 N=11 soma=none: LS   relL2=3.282e-01 maxabs/max=2.650e-01 w=[  26.8854 -196.5587  573.0419 -559.315 ] | NNLS relL2=6.116e-01 maxabs/max=4.647e-01 w=[1.1782 0.     0.     0.    ]
+flif_g a=0.7 N=11 soma=2.0: LS   relL2=5.687e-01 maxabs/max=3.977e-01 w=[   57.9633  -448.6235  1333.6868 -1313.9973] | NNLS relL2=8.274e-01 maxabs/max=7.777e-01 w=[0.9785 0.     0.     0.    ]
+flif_g a=0.7 N=16 soma=none: LS   relL2=3.938e-01 maxabs/max=3.187e-01 w=[  13.2337  -72.6231  180.1115 -161.0439] | NNLS relL2=6.114e-01 maxabs/max=4.648e-01 w=[1.1779 0.     0.     0.    ]
+flif_g a=0.7 N=16 soma=2.0: LS   relL2=6.517e-01 maxabs/max=4.800e-01 w=[  21.8228 -127.4336  322.456  -291.4466] | NNLS relL2=8.272e-01 maxabs/max=7.781e-01 w=[0.977 0.    0.    0.   ]
+flif_g a=0.7 N=24 soma=none: LS   relL2=4.459e-01 maxabs/max=3.459e-01 w=[  7.4315 -28.952   57.3956 -44.8781] | NNLS relL2=6.114e-01 maxabs/max=4.648e-01 w=[1.1781 0.     0.     0.    ]
+flif_g a=0.7 N=24 soma=2.0: LS   relL2=7.069e-01 maxabs/max=5.680e-01 w=[  9.8912 -40.8364  82.2154 -65.0013] | NNLS relL2=8.271e-01 maxabs/max=7.780e-01 w=[0.9772 0.     0.     0.    ]
+
+== (C) best K-term positive SOE with FREE rates (NNLS weights), relative L2 error, target f-LIF g (tau=2), alpha=0.5
+/tmp/claude-1001/-home-yschoi-CLS-spiking-transformer-Bio-inspired-Spiking-Memory-Transformer-for-time-series-representation-learning-NSMT/29521dc8-0b33-46a4-a392-cfde9e653c36/scratchpad/soe_calc/soe_fit.py:97: RuntimeWarning: divide by zero encountered in divide
+  taus = None if q is None else np.sort(1. / (1. - q))
+/tmp/claude-1001/-home-yschoi-CLS-spiking-transformer-Bio-inspired-Spiking-Memory-Transformer-for-time-series-representation-learning-NSMT/29521dc8-0b33-46a4-a392-cfde9e653c36/scratchpad/soe_calc/soe_fit.py:48: RuntimeWarning: overflow encountered in exp
+  q = 1. / (1. + np.exp(-z))                       # q in (0,1)
+N=11 K=1: best relL2=2.365e-01  equivalent taus=[1.]
+N=11 K=2: best relL2=2.226e-01  equivalent taus=[ 1. inf]
+N=11 K=3: best relL2=2.226e-01  equivalent taus=[1.     1.8588    inf]
+N=11 K=4: best relL2=2.226e-01  equivalent taus=[1.     1.8588 8.6058    inf]
+N=11 K=6: best relL2=2.226e-01  equivalent taus=[ 1.      1.8588  8.6058 22.3836 67.1385     inf]
+  [b_pred target] N=11 K=2: best relL2=1.798e-02 taus=[ 1.1939 12.2378]
+  [b_pred target] N=11 K=4: best relL2=1.113e-05 taus=[ 1.0183  1.5413  3.772  32.1329]
+N=24 K=1: best relL2=2.394e-01  equivalent taus=[1.]
+N=24 K=2: best relL2=2.240e-01  equivalent taus=[ 1.     25.6565]
+N=24 K=3: best relL2=2.240e-01  equivalent taus=[ 1.      2.302  25.6454]
+N=24 K=4: best relL2=2.240e-01  equivalent taus=[ 1.      1.4195  4.4583 25.655 ]
+N=24 K=6: best relL2=2.240e-01  equivalent taus=[ 1.      1.5208  2.2632  3.1062  5.9437 25.6447]
+  [b_pred target] N=24 K=2: best relL2=4.369e-02 taus=[ 1.3102 20.6726]
+  [b_pred target] N=24 K=4: best relL2=2.273e-04 taus=[ 1.0341  1.9111  5.726  54.1001]
+
+== (D) fixed geometric ratio-2 grids: effect of adding faster / slower members (target g, alpha=0.5, LS / NNLS, no soma)
+N=11 grid 4..32 (ours)          : g LS 4.942e-01 NNLS 7.463e-01 | b_pred LS 1.223e-01 NNLS 2.810e-01
+N=11 grid 1..32                 : g LS 9.771e-02 NNLS 2.234e-01 | b_pred LS 1.174e-03 NNLS 2.695e-03
+N=11 grid 2..32                 : g LS 3.128e-01 NNLS 5.703e-01 | b_pred LS 4.281e-02 NNLS 1.370e-01
+N=11 grid 4..128                : g LS 2.900e-01 NNLS 7.463e-01 | b_pred LS 3.828e-02 NNLS 2.785e-01
+N=11 grid 1,4,16,64 (ratio 4)   : g LS 1.897e-01 NNLS 2.229e-01 | b_pred LS 1.621e-02 NNLS 2.503e-02
+N=11 grid 1..8 (K=4)            : g LS 1.500e-01 NNLS 2.281e-01 | b_pred LS 1.250e-02 NNLS 5.781e-02
+N=11 grid 1.5,3,6,12            : g LS 3.123e-01 NNLS 4.574e-01 | b_pred LS 4.028e-02 NNLS 8.326e-02
+N=24 grid 4..32 (ours)          : g LS 6.087e-01 NNLS 7.460e-01 | b_pred LS 1.886e-01 NNLS 2.938e-01
+N=24 grid 1..32                 : g LS 1.366e-01 NNLS 2.241e-01 | b_pred LS 2.726e-03 NNLS 7.494e-03
+N=24 grid 2..32                 : g LS 4.167e-01 NNLS 5.711e-01 | b_pred LS 7.583e-02 NNLS 1.300e-01
+N=24 grid 4..128                : g LS 4.866e-01 NNLS 7.460e-01 | b_pred LS 1.126e-01 NNLS 2.787e-01
+N=24 grid 1,4,16,64 (ratio 4)   : g LS 2.096e-01 NNLS 2.242e-01 | b_pred LS 2.497e-02 NNLS 2.501e-02
+N=24 grid 1..8 (K=4)            : g LS 1.610e-01 NNLS 2.290e-01 | b_pred LS 1.152e-01 NNLS 1.953e-01
+N=24 grid 1.5,3,6,12            : g LS 3.501e-01 NNLS 4.587e-01 | b_pred LS 7.304e-02 NNLS 1.447e-01
+
+== (E) continuous-time theory for a geometric grid (McLean 2017 Thm 1): relative discretization error amplitude 2R(1/h)
+beta=0.3 ratio=1.414 (h=0.347): 2R(1/h) = 4.026e-13
+beta=0.3 ratio=2.000 (h=0.693): 2R(1/h) = 7.062e-07
+beta=0.3 ratio=4.000 (h=1.386): 2R(1/h) = 1.003e-03
+beta=0.5 ratio=1.414 (h=0.347): 2R(1/h) = 1.213e-12
+beta=0.5 ratio=2.000 (h=0.693): 2R(1/h) = 1.852e-06
+beta=0.5 ratio=4.000 (h=1.386): 2R(1/h) = 2.289e-03
+beta=0.7 ratio=1.414 (h=0.347): 2R(1/h) = 2.957e-12
+beta=0.7 ratio=2.000 (h=0.693): 2R(1/h) = 3.930e-06
+beta=0.7 ratio=4.000 (h=1.386): 2R(1/h) = 4.227e-03
+beta=1.5 ratio=1.414 (h=0.347): 2R(1/h) = 4.400e-11
+beta=1.5 ratio=2.000 (h=0.693): 2R(1/h) = 3.363e-05
+beta=1.5 ratio=4.000 (h=1.386): 2R(1/h) = 2.087e-02
+
+== (F) share of t^-beta carried by rates outside [a_min, a_max] (continuous; regularized incomplete gamma)
+a_min=0.0317 (tau 32), a_max=0.2877 (tau 4)
+beta=0.5 t=1: slow share P(beta,t a_min)=0.199, fast share Q(beta,t a_max)=0.448
+beta=0.5 t=2: slow share P(beta,t a_min)=0.278, fast share Q(beta,t a_max)=0.283
+beta=0.5 t=4: slow share P(beta,t a_min)=0.386, fast share Q(beta,t a_max)=0.129
+beta=0.5 t=8: slow share P(beta,t a_min)=0.524, fast share Q(beta,t a_max)=0.032
+beta=0.5 t=11: slow share P(beta,t a_min)=0.597, fast share Q(beta,t a_max)=0.012
+beta=0.5 t=16: slow share P(beta,t a_min)=0.687, fast share Q(beta,t a_max)=0.002
+beta=0.5 t=24: slow share P(beta,t a_min)=0.783, fast share Q(beta,t a_max)=0.000
+beta=1.5 t=1: slow share P(beta,t a_min)=0.004, fast share Q(beta,t a_max)=0.902
+beta=1.5 t=2: slow share P(beta,t a_min)=0.012, fast share Q(beta,t a_max)=0.765
+beta=1.5 t=4: slow share P(beta,t a_min)=0.032, fast share Q(beta,t a_max)=0.512
+beta=1.5 t=8: slow share P(beta,t a_min)=0.083, fast share Q(beta,t a_max)=0.203
+beta=1.5 t=11: slow share P(beta,t a_min)=0.126, fast share Q(beta,t a_max)=0.097
+beta=1.5 t=16: slow share P(beta,t a_min)=0.203, fast share Q(beta,t a_max)=0.027
+beta=1.5 t=24: slow share P(beta,t a_min)=0.323, fast share Q(beta,t a_max)=0.003
+
+== (G) gradient / memory decay over the horizon
+N=11: (1-1/32)^N=0.705, (1-1/4)^N=0.0422, f-LIF b_pred(0.5)[N-1]/b[0]=0.154, f-LIF g(0.5)[N-1]/g[0]=0.0185
+N=16: (1-1/32)^N=0.602, (1-1/4)^N=0.0100, f-LIF b_pred(0.5)[N-1]/b[0]=0.127, f-LIF g(0.5)[N-1]/g[0]=0.0116
+N=24: (1-1/32)^N=0.467, (1-1/4)^N=0.0010, f-LIF b_pred(0.5)[N-1]/b[0]=0.103, f-LIF g(0.5)[N-1]/g[0]=0.0068

@@ -1,0 +1,41 @@
+== 1. DC gain sum w, per-member share of the l1 mass inside a window of N tokens
+init 0.5        sum w = 2.000  |  N=11: in-window gain 1.265, shares [0.3785 0.3042 0.2009 0.1165]  N=24: in-window gain 1.640, shares [0.3046 0.2926 0.2402 0.1626]  
+emb (trained)   sum w = 2.020  |  N=11: in-window gain 1.289, shares [0.3863 0.3045 0.1971 0.112 ]  N=24: in-window gain 1.664, shares [0.3122 0.2941 0.2367 0.157 ]  
+Neo1 (trained)  sum w = 1.670  |  N=11: in-window gain 1.047, shares [0.366  0.3089 0.204  0.1211]  N=24: in-window gain 1.363, shares [0.2933 0.2957 0.2427 0.1683]  
+Neo2 (trained)  sum w = 2.480  |  N=11: in-window gain 1.540, shares [0.3545 0.3099 0.2112 0.1244]  N=24: in-window gain 2.015, shares [0.2826 0.2952 0.2501 0.172 ]  
+
+== 2. normalised member-mixture kernel h(d)/h(0) (no soma) vs implemented f-LIF closed loop (from soe_fit_out)
+init 0.5        lag 10: 0.2186  lag 23: 0.0754
+Neo2 (trained)  lag 10: 0.2290  lag 23: 0.0808
+f-LIF g(0.5, tau 2) lag 10: 0.0185 (g10/g0 = 1.043e-2/0.5642), lag 23: 0.0068  [soe_fit_out.txt (A)]
+
+== 3. whole subthreshold kernel with the tau_s = 2 soma, init 0.5: peak lag and value
+first 6 lags [0.1172 0.155  0.1577 0.1461 0.1301 0.1139]  argmax 2  h(10)/max 0.37337527835363626  h(23)/max 0.12050580614165074  total gain 1.999095951026218
+
+== 4. Gram conditioning of the 4 member kernels over N lags (unit-normalised columns)
+N= 11: sv/sv0 = [1.     0.234  0.0229 0.0007], cond =   1370.5, cos(tau16, tau32) = 0.9949
+N= 16: sv/sv0 = [1.     0.2819 0.0403 0.0021], cond =    477.7, cos(tau16, tau32) = 0.9899
+N= 21: sv/sv0 = [1.     0.3102 0.056  0.0042], cond =    239.5, cos(tau16, tau32) = 0.9839
+N= 24: sv/sv0 = [1.     0.3217 0.064  0.0057], cond =    175.9, cos(tau16, tau32) = 0.9801
+N= 64: sv/sv0 = [1.     0.3605 0.1055 0.0231], cond =     43.3, cos(tau16, tau32) = 0.9466
+
+== 5. implied power-law exponent from w_k ~ tau_k^(1-beta) (trapezoidal rule in log-rate)
+init 0.5        slope d log w / d log tau = +0.000 -> beta = 1.00
+emb (trained)   slope d log w / d log tau = -0.029 -> beta = 1.03
+Neo1 (trained)  slope d log w / d log tau = +0.031 -> beta = 0.97
+Neo2 (trained)  slope d log w / d log tau = +0.061 -> beta = 0.94
+
+== 6. step response of the member mixture (Prop-1 analogue): a(t)/I = sum_k w_k (1 - q_k^(t+1))
+t+1=  1: init 0.5 -> 0.234 of DC gain 2.0
+t+1=  4: init 0.5 -> 0.722 of DC gain 2.0
+t+1= 11: init 0.5 -> 1.265 of DC gain 2.0
+t+1= 24: init 0.5 -> 1.640 of DC gain 2.0
+t+1= 96: init 0.5 -> 1.975 of DC gain 2.0
+
+== 7. retention q_k^n of a past input after n tokens
+n= 10: [0.0563 0.2631 0.5245 0.728 ]
+n= 11: [0.0422 0.2302 0.4917 0.7052]
+n= 23: [0.0013 0.0464 0.2266 0.4818]
+n= 24: [0.001  0.0406 0.2125 0.4667]
+n= 32: [0.0001 0.0139 0.1268 0.3621]
+n= 96: [0.     0.     0.002  0.0475]
