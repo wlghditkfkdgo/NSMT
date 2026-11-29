@@ -1,4 +1,8 @@
 #!/usr/bin/env bash
+# MODI 2026-11-30 ((나): Neocortex time constants matched to the token step, user decision 11-30): env PT = the 4 population member
+#   time constants (appends '--pop_taus PT'). Checked before python: population Neocortex conditions only, 4 comma-separated numbers
+#   each > 1, not the default 4,8,16,32. Set: stdout name, --tag and the run folder lookup gain _pt<PT with - for ,> (after _tl),
+#   RESULT gains pt=. Unset: unchanged.
 # MODI 2026-11-29 (patch x stride grid, user request 11-29 "입력 96에서 적절한 patch 길이와 slide를 탐색해보자"): env STRIDE = the token
 #   step S (appends '--token_step S --token_pad 1': step S with the end padding of one step, as the default patch // 2 path). Checked
 #   before python: a positive integer <= the patch (PATCH, else the dataset value) and not patch / 2 (that is the default: leave STRIDE
@@ -194,7 +198,11 @@ if [ -n "$TL" ]; then [[ $TL =~ ^[1-6]$ ]] || { echo "TL: Neocortex layers 1-6";
 STRIDE=${STRIDE:-}                      # MODI 2026-11-29 (patch x stride grid): unset = unchanged
 if [ -n "$STRIDE" ]; then PEFF=${PATCH:-$(sed -nE 's/.*--patch_size ([0-9]+) .*/\1/p' <<<"$HP")}
   [[ $STRIDE =~ ^[1-9][0-9]*$ ]] && [ -n "$PEFF" ] && [ "$STRIDE" -le "$PEFF" ] && [ $((STRIDE * 2)) -ne "$PEFF" ] || { echo "STRIDE: a positive integer <= the patch ${PEFF:-?}, not patch / 2 (the default: leave STRIDE unset)"; exit 1; }; fi
-TX="$TX${EMB:+_e$EMB}${PATCH:+_p$PATCH}${STRIDE:+_s$STRIDE}${TL:+_tl$TL}"; AF="${EMB:+-emb $EMB}${PATCH:+ --patch_size $PATCH}${TL:+ --time_layers $TL}${STRIDE:+ --token_step $STRIDE --token_pad 1}"
+PT=${PT:-}                              # MODI 2026-11-30 ((나) tau matched to the token step): unset = unchanged
+if [ -n "$PT" ]; then [[ $CF == *"--neo_neuron pop_lif"* || $CF == *"--neo_neuron pop_flif"* ]] || { echo "PT: population Neocortex conditions only"; exit 1; }
+  [[ $PT =~ ^[0-9]+(\.[0-9]+)?(,[0-9]+(\.[0-9]+)?){3}$ ]] && awk -v s="$PT" 'BEGIN{n=split(s,a,","); for(i=1;i<=n;i++) if(a[i]+0<=1) exit 1}' || { echo "PT: 4 comma-separated time constants, each > 1"; exit 1; }
+  [ "$PT" != "4,8,16,32" ] || { echo "PT: 4,8,16,32 is the default (leave PT unset)"; exit 1; }; fi
+TX="$TX${EMB:+_e$EMB}${PATCH:+_p$PATCH}${STRIDE:+_s$STRIDE}${TL:+_tl$TL}${PT:+_pt${PT//,/-}}"; AF="${EMB:+-emb $EMB}${PATCH:+ --patch_size $PATCH}${TL:+ --time_layers $TL}${STRIDE:+ --token_step $STRIDE --token_pad 1}${PT:+ --pop_taus $PT}"
 LRF=${LR:-$(sed -nE 's/.* -lr ([^ ]+) .*/\1/p' <<<"$HP")}   # MODI 2026-11-24: the lr of the folder lookup (LR, else the dataset's -lr in HP)
 [ -n "$LRF" ] || { echo "no lr for the run folder lookup"; exit 1; }
 AUXS=${AUXS:-}                          # MODI 2026-11-20 (aux-target memory check): unset = unchanged
@@ -226,4 +234,4 @@ EOF
 [ -z "$VALS" ] && { echo "SKIP(result parse failed) ds=$DS pl=$PL cond=$COND seed=$S out=$OUT" | tee -a "$RES/raw.txt"; exit 1; }
 BE=$(cat "$D/log/best_epoch.txt" 2>/dev/null | tr ' ' ':')
 PAR=$(grep -a 'number of parameters' "$OUT" | grep -oE 'parameters : [0-9]+' | grep -oE '[0-9]+'); t1=$(date +%s)
-echo "RESULT exp=nsmt_flif_v1_ett_dual ds=$DS pl=$PL cond=$COND seed=$S $VALS best_epoch_val_epochs=$BE params=$PAR time_s=$((t1-t0)) seq_len=$SEQ${LR:+ lr=$LR}${WD:+ wd=$WD}${DROP:+ drop=$DROP} wdx=$WDX vpe=$VPE${BS:+ bs=$BS}${WU:+ wu=$WU}${EMB:+ emb=$EMB}${PATCH:+ patch=$PATCH}${STRIDE:+ stride=$STRIDE}${TL:+ tl=$TL}${AUXS:+ auxs=$AUXS} pe=$PE sha=$SHA dir=$D" | tee -a "$RES/raw.txt"
+echo "RESULT exp=nsmt_flif_v1_ett_dual ds=$DS pl=$PL cond=$COND seed=$S $VALS best_epoch_val_epochs=$BE params=$PAR time_s=$((t1-t0)) seq_len=$SEQ${LR:+ lr=$LR}${WD:+ wd=$WD}${DROP:+ drop=$DROP} wdx=$WDX vpe=$VPE${BS:+ bs=$BS}${WU:+ wu=$WU}${EMB:+ emb=$EMB}${PATCH:+ patch=$PATCH}${STRIDE:+ stride=$STRIDE}${TL:+ tl=$TL}${PT:+ pt=$PT}${AUXS:+ auxs=$AUXS} pe=$PE sha=$SHA dir=$D" | tee -a "$RES/raw.txt"

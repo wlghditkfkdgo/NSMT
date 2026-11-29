@@ -13806,3 +13806,92 @@ membrane 출력의 energy 증가(MAC 2.22 M → 4.58 M)는 pop LIF와 같다. au
 ### commit / tag
 - 이 항목과 위 Git 산출물을 결과 commit 하나로 묶는다.
 - tag `exp/nsmt-flif-neo-20261130-rawshuf`를 단다(완료된 학습 없는 평가의 결과). branch와 tag만 push한다.
+
+## 2026-11-30 02:59 KST — 사용자 결정 기록 + 사전 고정 + 구현 (학습 전): (나) Neocortex time constant를 token 간격에 맞추기, suite `flif-v1-ett-taum` (60 run + 학습 없는 의존도 평가 48개) — patch 32 / stride 16(token 6개)에서 pop LIF (나)의 member τ 4 / 8 / 16 / 32를 τ' = 1 / (1 − (1 − 1/τ)^4) = **1.463 / 2.417 / 4.395 / 8.385**로 바꾼다. token 간격이 4 시점에서 16 시점으로 4배가 되었으므로, step당 감쇠를 옛 감쇠의 4제곱으로 맞춰 원래 시간 길이의 기억을 유지하는 규칙이다. 기억 없는 / 순서 섞은 대조와 LIF / f-LIF Neocortex를 함께 돌리고, 같은 설정의 SF-de와 비교한다. 새 env `PT`(runner만 바뀌고 python은 그대로). 점검 ALL PASS(명령줄 2904 / 2904 같음, 판정 test 19 / 19, smoke 48 / 48, 의존도 평가 smoke 4 / 4)
+
+### 사용자 결정 / 질문 (11-30, 원문)
+- "1. (나) 수행 2. 하지만 patch 32 / stride 16(token 6개)설정에서는 neo가 거의 발화하지 않아서 우리의 contribution이 흐려지는 것 아니야? - 해당 설정의 SF-de 모델의 결과와 비교해줘"
+- **질문 2의 답 (기존 결과, 11-29 14:29 항목):** 같은 설정에서 지금 기준 model은 SF-de와 구별되지 않는다.
+  - 0.3204 / 0.3531 vs 0.3197 / 0.3530이다. 12쌍 중 5쌍만 낮고, 여유는 −0.0006 / −0.0001이며, energy는 1.04배다.
+  - 기억 없는 Neocortex는 0.3193 / 0.3525다.
+  - Neocortex 발화율은 0.04 / 0.27 / 0.61 %다.
+  - 그러므로 contribution이 "흐려진다"기보다 보이지 않는다. (나)는 이것을 시험하고, 결과는 같은 SF-de 행과 비교한다.
+
+### 설계
+- **model (모두 PATCH=32, stride 16, seed 42 / 7 / 2026, ETTh2 / ETTm2 × H96 / H720, 12 run씩):**
+  1. `rd_pop_lif_memd` + `PT=1.463,2.417,4.395,8.385`: (나).
+  2. `rd_pop_lif_memd_nml` + PT: 기억 없는 Neocortex 대조(기억의 이득).
+  3. `rd_pop_lif_memd_nshuf` + PT: 순서 섞은 Neocortex 대조(순서의 이득).
+  4. `rd_lif_memd`, `rd_flif_memd`: LIF / f-LIF Neocortex(τ 2).
+     - 기본 neuron 3종 규칙(11-27)에 따라 넣는다.
+     - τ 2는 6 step에서 이미 98 % 충전되므로 τ 규칙을 적용하지 않는다. 같은 문제가 원래 없는 neuron이다.
+     - 이번 batch에서 이 둘에는 대조가 없다.
+- **재사용하는 비교 대상:**
+  - 지금 기준 = 튜닝한 pop LIF (나), τ 4–32(`flif-v1-ett-memdtune`, sha `8f5e555be`).
+  - SF-de patch 32와 τ 4–32의 기억 없는 / 순서 섞은 대조(`flif-v1-ett-p32`, sha `146d0a22d`).
+  - 그 뒤 python code는 바뀌지 않았다(바뀐 것은 runner의 env PT와 새 script뿐). smoke에서 PT 없는 기본 경로의 첫 epoch이 memdtune run과 모든 자리까지 같음을 확인했다.
+- **구현:**
+  - `forecasting/scripts/run_ett_dual.sh`의 env PT → `--pop_taus PT`.
+    - population Neocortex 조건에만 쓸 수 있다. 값은 4개이고 각각 1보다 커야 하며, 기본값(4,8,16,32)은 거절한다.
+    - stdout 이름, `--tag`, 폴더 찾기에 `_pt1.463-2.417-4.395-8.385`가 붙고, RESULT에는 `pt=`가 붙는다.
+    - config가 run 폴더에 `_pt…`를 붙인다. 설정하지 않으면 그대로다.
+  - 새 script:
+    - `forecasting/scripts/{check_taum_cmd.sh, taum_driver.sh}`
+    - `forecasting/{summarize_taum.py, test_summarize_taum.py, check_taum_smoke.py}`
+    - `classification/order_eval_taum.py`(11-29 `order_eval_p32.py`의 평가 함수를 그대로 쓴다)
+
+### 판정 (사전 고정, `summarize_taum.py` docstring)
+- **비교 A vs B (같은 칸·seed 12쌍):**
+  - 뚜렷한 차이: R = mean(A/B − 1) ≤ −1 %이고 8쌍 이상에서 낮으면 "better"다. 반대는 같은 규칙으로 "worse"다.
+  - 채택 기준: 4칸 평균 여유가 MSE와 MAE 모두 ≥ 0.001이고 energy ≤ 1.5배면 "pass"다.
+- **비교 목록:**
+  - T1 (나) vs 지금 기준. T2 (나) vs SF-de. T3 (나) vs 기억 없는 (나). T4 (나) vs 순서 섞은 (나).
+  - T5 / T6 LIF / f-LIF vs SF-de. T7 / T8 LIF / f-LIF vs 지금 기준. T9 기억 없는 (나) vs SF-de.
+  - 참고: R1 지금 기준 vs SF-de, R2 지금 기준 vs τ 4–32 기억 없는 대조.
+- **결정:**
+  - D1: T1이 pass면 (나)가 기준 model이 된다. 아니면 그대로 둔다.
+  - D2: T2가 pass이고 T3 또는 T4가 pass면 "patch 32에서 Neocortex contribution이 보인다". 아니면 "보이지 않는다".
+  - D3: T5 / T6이 pass면 그 neuron은 "후보"다(대조 없음, 다음 batch 필요).
+- **함께 보고:** Neocortex 발화율(run마다 `neuron_energy.csv`), SpikF 참조값, 칸별 표, 가장 좋은 epoch, run 시간.
+- **의존도 (학습 없음, `order_eval_taum.py`, 11-29와 같은 정의):**
+  - 대상: (나), 기억 없는 (나)(점검만), LIF, f-LIF.
+  - "기댄다" = r 평균 ≥ +0.5 %이고 12 run 중 10개 이상에서 r > 0. 의존은 이득이 아니다.
+
+### 사전 예상
+- P1: (나)의 Neocortex 층 0 발화율이 다 학습한 뒤에도 1 % 이상이다(지금 0.27 %).
+- P2: T1은 뚜렷한 차이 없음이고 채택 기준 미달이다. 기준 model은 그대로다.
+- P3: T2는 채택 기준 미달이다. D2는 "보이지 않는다"다.
+- P4: (나)는 기억에 "기댄다"(memoff)이지만 T3은 미달이다. 의존은 생기지만 이득은 없다.
+- P5: LIF / f-LIF도 SF-de 대비 미달이다.
+
+### 점검 (모두 통과해야 시작)
+- **명령줄** (`check_taum_cmd.sh`, 가짜 python):
+  - PT 없는 기존 조건 2904 / 2904가 같았고, 5808 / 5808이 python까지 갔다.
+  - PT를 넣은 24개는 `--pop_taus PT`가 붙고 tag와 stdout에 `_pt…`가 붙었다.
+  - 잘못된 값 9개는 python 전에 거절됐다(LIF / f-LIF / SF-de에 PT, 값 3개 / 5개, 1 이하, 문자, 기본값).
+  - 대기열 60줄의 stdout 이름과 (tag, 칸, seed)는 모두 달랐다.
+- **판정 script test** (`test_summarize_taum.py`): 19 / 19 통과했다.
+  - 심은 답은 채택 / 미달, 대조가 같으면 D2 "보이지 않음", LIF 후보다.
+  - 멈춰야 하는 경우 9가지는 줄 빠짐, 중복, 예상 밖 cond, sha 둘, SKIP, NaN, 틀린 PT, LIF 행의 PT, stride 행이다.
+- **smoke** (1 epoch, suite `smoke-taum-20261130`, 7 run): `check_taum_smoke.py` 48 / 48 통과했다.
+  - logargs, model 안의 Neocortex τ(PT면 1.463 / 2.417 / 4.395 / 8.385, 아니면 4 / 8 / 16 / 32), token 6개, energy를 확인했다.
+  - PT 없는 기본 경로의 첫 epoch이 memdtune run과 같았다.
+  - 최대 GPU memory는 0.09–0.13 GB다.
+  - 참고(1 epoch) Neocortex 입력 / 층 0 발화율:
+    - (나) 2.6 / 6.5 %, 기존 τ 0.04 / 0.32 %.
+    - LIF 3.4 / 7.0 %, f-LIF 3.7 / 7.9 %.
+- **의존도 평가 smoke** (`order_eval_taum.py --smoke`): 4 / 4 통과했다(normal 재현, body = neo, 기억 없는 model body = normal).
+- **준비 중 고친 것:**
+  - 점검 script의 대기열 단어 위치 오류.
+  - 판정 test의 기대값 오류. 0.002 차이는 R −0.7 %라서 "뚜렷한 차이 없음"이 맞다.
+  - smoke 점검의 `torch.fx` / `LD_LIBRARY_PATH` 문제.
+  - 의존도 smoke가 기본 경로 확인용 행을 "예상 밖"으로 멈춘 것. smoke에서만 건너뛰게 했다.
+
+### 실행
+- 명령(NSMT/에서): `tmux new-session -d -s flif_taum "bash nsmt_flif_v1/forecasting/scripts/taum_driver.sh 0,1,2,3,0,1,2,3"`
+- 순서: 60 run pool → RESULT 60 / SKIP 0 확인 → 의존도 평가 4 shard → `summarize_taum.py`.
+- 대기열 `forecasting/scripts/queues/taum-20261130.txt`, pool 로그 `forecasting/results/flif-v1-ett-taum-pool.log`(local).
+- 도는 동안 commit하지 않고 code를 고치지 않는다.
+
+### commit
+- 이 항목, runner, 새 script, smoke `raw.txt`를 사전 고정 commit 하나로 묶는다. push하고 `ls-remote`로 확인한 뒤 시작한다.
