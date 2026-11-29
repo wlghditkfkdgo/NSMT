@@ -20006,3 +20006,104 @@ GitHub 원본 파일을 commit을 고정해 받아 읽었다(실행하지 않음
 | 저전력 1위 | **SpikF 대비만 확립.** 16칸 모두 SpikF보다 낮다(평균 11.11 vs 907.98 µJ, 칸 비율 평균 1.2 %). SpikeRNN · iSpikformer energy는 논문에 없고 우리가 세지 않았다. DNN 행 energy도 세지 않았다. | **문헌 숫자로는 가장 낮음, 측정 방식이 섞임.** 9.00 µJ vs 34.5 / 50.98 / 346.33 µJ이고, 278 mW는 단위가 달라 비교할 수 없다. 문헌 값에는 hardware 측정과 각자의 추정이 섞여 있다. 내부 비교로는 SF-de(7.80 µJ)의 1.15배로, 더 높다. |
 
 **commit:** 이 기록, `NSMT/anomaly_detection/DNN_baseline/`(사본 · settings · wrapper · 점검 · README · LICENSE_TSLib · MANIFEST), `cinc_mixer_v1/train_ad.py`(`--dnn` 경로), `scripts/run_ad_dnn.sh`, `scripts/addnn_driver.sh`, `results/check-addnn-20261129/`(요약기 · 재계산기 · dry · 점검 출력)를 commit · push한다. 해시는 다음 기록에 적는다. 그 commit에서 driver를 시작한다.
+
+## 2026-11-29 13:39 KST — 결과: TSLib DNN baseline 5개를 우리 AD pipeline으로(`flif-v1-ad-dnn`, 45 run, SKIP 0, 모두 sha `38d787d6b`). **AUC-PR 세 dataset 평균에서 튜닝한 SpkMixer(22.62 %)는 DNN 5개 중 2개(ETSformer 21.98, PatchTST 21.09)만 넘는다. Informer(27.72) · Autoformer(24.35) · FEDformer(24.29)보다 낮고, 학습 없는 train-deviation 점수(23.95)보다도 낮다.** 격차는 PSM에서 생긴다(우리 39.61 vs Informer 53.61 · Autoformer 47.31 · FEDformer 47.20). AD 규칙으로는 ETSformer · PatchTST에 better, Informer에 worse, Autoformer · FEDformer와는 no clear difference다. AUC-ROC 평균은 Informer(60.89) 다음 2위(57.45)다. energy는 DNN 하한의 1.7–8.6 %다
+
+**직전 commit:** `38d787d6b`(12:19 사전등록 · 구현). 그 commit에서 driver를 시작했다.
+
+### 실행
+- 명령(NSMT/에서): `SLOTS=0,1,2,3,0,1,2,3 nohup bash cinc_mixer_v1/scripts/addnn_driver.sh > /dev/null 2>&1 &`
+- 12:21:37 시작 → 13:37:03 pool 끝(RESULT 45, SKIP 0, sha 하나 = `38d787d6b`) → 요약기 → 독립 재계산(ALL CHECKS PASSED, 비교 40/40 일치) → 13:37:03 driver end. 예상 1–1.5시간 안이었다(75분).
+- **내 실수(밝힘):** driver를 띄우기 전에 GPU 사용 현황을 따로 확인하지 않았다. 다른 세션의 `nsmt_flif_v1` ETT pool(8 slot)이 같은 GPU 4장에서 돌고 있었고, 두 pool이 함께 돌았다. 메모리 부족이나 SKIP은 없었다(우리 쪽 SKIP 0). 영향은 시간뿐이라고 보지만, 다른 세션 run의 시간도 늘었을 것이다. 중간에 멈추면 돌던 run이 SKIP이 되므로 그대로 두었다. memory 규칙(`pool-slots-memory-check`)에 "GPU 확인은 별도 명령으로 먼저"를 더했다.
+- run 폴더 · checkpoint · TensorBoard는 local(`NSMT/anomaly_detection/log/...`)이고, `driver.log` · `pool_log.txt` · queue도 local이다. commit하는 것은 `raw.txt`와 요약 · 재계산 출력이다.
+
+### 결과 1: AUC(주 질문). seed 3개 평균, %
+| row | MSL AUC-PR / ROC | SMAP AUC-PR / ROC | PSM AUC-PR / ROC | 평균 AUC-PR | 평균 AUC-ROC |
+|---|---|---|---|--:|--:|
+| SpkMixer 튜닝(OR, test로 고름) | 16.04 / 65.42 | 12.21 / 46.77 | 39.61 / 60.15 | 22.62 | 57.45 |
+| SpkMixer 출발(11-19 G5, test로 안 고름) | 14.53 / 60.86 | 11.82 / 44.75 | 39.14 / 59.86 | 21.83 | 55.15 |
+| SpkMixer IAND-all(참고) | 15.32 / 62.90 | 11.67 / 44.44 | 39.55 / 60.23 | 22.18 | 55.86 |
+| SF-de(참고) | 14.21 / 59.36 | 11.57 / 44.29 | 39.15 / 59.82 | 21.64 | 54.49 |
+| **DNN Informer** | **17.24** / 60.00 | **12.29** / **49.33** | **53.61** / **73.34** | **27.72** | **60.89** |
+| DNN Autoformer | 14.17 / 54.68 | 11.59 / 45.75 | 47.31 / 66.09 | 24.35 | 55.51 |
+| DNN FEDformer | 14.49 / 55.73 | 11.17 / 44.20 | 47.20 / 66.23 | 24.29 | 55.39 |
+| DNN ETSformer | 14.20 / 59.84 | 10.95 / 39.95 | 40.80 / 61.67 | 21.98 | 53.82 |
+| DNN PatchTST | 14.35 / 59.93 | 11.48 / 44.07 | 37.45 / 58.29 | 21.09 | 54.09 |
+| 학습 없음: 무작위(11-03) | 10.53 / — | 12.79 / — | 27.75 / — | 17.02 | — |
+| 학습 없음: train-deviation 거리(11-03) | 14.02 / — | 10.56 / — | 47.26 / — | 23.95 | — |
+
+읽기:
+- **나쁜 쪽 먼저:**
+  - Informer가 세 dataset 모두에서 AUC-PR 1위다. 우리 튜닝 행은 MSL에서 2위, SMAP에서 2위(12.21 vs 12.29), PSM에서 DNN 다섯 중 넷(ETSformer 40.80 포함)보다 낮다.
+  - PSM에서 Autoformer · FEDformer는 학습 없는 train-deviation 거리(47.26)와 같은 수준이고, Informer만 그보다 높다. 우리는 그보다 7.65 %p 낮다.
+  - 우리 튜닝 행은 test AUC-PR로 고른 설정이다(낙관적). test로 고르지 않은 출발 행(G5)은 평균 21.83으로 PatchTST 하나만 넘는다.
+- **SMAP은 어느 model도 구분하지 못한다:** DNN 다섯(10.95–12.29) 모두 무작위(12.79)보다 낮다. AUC-ROC도 다섯 모두 50 미만이다. 50 미만이란 이상 구간에 오히려 더 낮은 점수를 준다는 뜻이다. 우리 행(46.77)도 마찬가지다.
+- **좋은 쪽:** MSL에서는 AUC-ROC 65.42로 DNN 다섯(54.68–60.00)보다 모두 높다. AUC-ROC 세 dataset 평균은 Informer 다음이다.
+- seed 사이 흔들림은 DNN 쪽이 매우 작다(AUC-PR 칸 안 범위 최대 1.93 %p, PSM ETSformer).
+
+### 결과 2: 비교 판정(AD 규칙; A = 튜닝 SpkMixer)
+규칙: seed마다 r = 100(A − B)/B, R = 세 dataset의 seed 평균 r의 평균. better = R ≥ +2 %이고 9쌍 중 6쌍 이상 높음, worse는 반대.
+
+| 지표 | vs ETSformer | vs PatchTST | vs Informer | vs Autoformer | vs FEDformer |
+|---|---|---|---|---|---|
+| AUC-PR | better(R +7.22, 6/3) | better(+7.98, 9/0) | **worse(−11.24, 1/8)** | 차이 없음(+0.80, 6/3; 평균 차 −0.0173) | 차이 없음(+1.32, 6/3; 평균 차 −0.0167) |
+| AUC-ROC | better(+8.00) | better(+6.17) | **worse(−4.70)** | 차이 없음(+4.31, 5/4) | better(+4.68) |
+| point-adjusted F1 | better(+4.27) | **worse(−2.79)** | 차이 없음(−0.26) | **worse(−3.73)** | 차이 없음(−1.19) |
+| raw F1 | 차이 없음 | better | **worse** | better | better |
+| energy A/B(상한) | 0.086 | 0.017 | 0.069 | 0.069 | 0.069 |
+
+- **Autoformer · FEDformer의 AUC-PR에서 R과 평균 차의 부호가 다르다.** R은 dataset별 비율의 평균이라 MSL · SMAP의 +5 ~ +13 %가 PSM의 −16 %를 상쇄한다. 평균 차는 값이 큰 PSM이 좌우해서 음수다. 그래서 "차이 없음"이지만 평균값은 DNN 쪽이 높다. 채택 기준(+0.001) 방식으로 읽으면 두 DNN이 앞선다.
+- 다섯 개 중 개수(튜닝 행): AUC-PR 평균이 높은 것 2/5, better 2/5, worse 1/5. AUC-ROC 4/5 · 3/5 · 1/5. point-adjusted F1 2/5(+0.001 이상은 1/5) · 1/5 · 2/5.
+- 출발 행(G5): AUC-PR 평균이 높은 것 1/5, point-adjusted F1은 다섯 모두에 worse다.
+
+### 결과 3: point-adjusted F1, 우리 pipeline 재실행 vs 원 논문 값(%p)
+| model | MSL | SMAP | PSM | 평균 | 재실행 평균 F1 | 논문 평균 F1 |
+|---|--:|--:|--:|--:|--:|--:|
+| ETSformer | −18.17 | −2.20 | +3.10 | −5.76 | 76.34 | 82.10 |
+| PatchTST | +0.55 | +0.01 | −0.24 | +0.11 | 81.31 | 81.20 |
+| Informer | −10.40 | +3.29 | +13.29 | +2.06 | 79.09 | 77.03 |
+| Autoformer | +1.83 | +5.20 | −5.05 | +0.66 | 81.81 | 81.15 |
+| FEDformer | +2.32 | −2.14 | −7.19 | −2.34 | 79.85 | 82.19 |
+
+- PatchTST와 Autoformer는 평균이 1 %p 안으로 재현됐다. ETSformer MSL(−18.17), Informer MSL(−10.40) · PSM(+13.29)은 크게 다르다.
+- 우리 튜닝 행(79.16)과 재실행 DNN을 비교하면, 평균이 높은 것은 ETSformer(+2.83)와 Informer(+0.08, 기준 +0.001 미만) 둘이다. 07:46 기록에서 논문 값과 비교했을 때는 Informer 하나였다.
+
+### 결과 4: energy(syops µJ; DNN은 module 연산만 센 하한)
+| | MSL | SMAP | PSM |
+|---|--:|--:|--:|
+| SpkMixer 튜닝 | 16.06 | 6.79 | 7.13 |
+| DNN(최소–최대) | 126.29–942.76 | 106.86–428.53 | 106.86–428.53 |
+
+- 튜닝 행은 DNN 하한의 1.7–8.6 %(비율 0.017–0.086)다. DNN에서 세지 않은 attention · auto-correlation 행렬곱과 FFT를 넣으면 비율은 더 작아진다.
+- parameter 수: 우리 44,672–98,816, DNN 232,565–857,838.
+
+### 학습 상태(사실)
+- DNN 45 run 중 44개가 마지막 epoch에서 validation 손실이 가장 낮았다(MSL 10 epoch 중 best = 10번째, SMAP · PSM 3 epoch 중 best = 3번째). 예외는 PSM Autoformer seed 2026(best = 2번째) 하나다.
+- 즉 원 설정의 epoch 상한(MSL 10, SMAP · PSM 3)에서 손실이 아직 내려가는 중이었다. 사용자 지시(원 설정, 튜닝 없음)대로 늘리지 않았다.
+
+### 사전 예상과 비교
+1. "튜닝 SpkMixer vs DNN의 AUC-PR은 5개 중 3개 이상이 no clear difference" → **틀림.** 2개(Autoformer, FEDformer)다. better 2, worse 1(Informer)이다. "DNN AUC-PR도 학습 없는 점수 근처"도 Informer(27.72; PSM 53.61)에서 틀렸다.
+2. "SMAP AUC-PR은 DNN도 무작위(12.79) 근처이거나 그보다 낮다" → **맞음.** 다섯 모두 10.95–12.29다.
+3. "재실행 point-adjusted F1 평균이 5개 중 3개 이상에서 논문보다 낮다" → **틀림.** 낮은 것은 2개(ETSformer, FEDformer)다. test set early stopping이 없어도 PatchTST · Autoformer · Informer는 평균에서 논문 값 이상이다.
+4. "DNN energy 하한은 세 dataset 모두 튜닝 SpkMixer의 5배 이상" → **맞음.** 가장 작은 배수는 MSL ETSformer 7.9배다. (PSM 값은 smoke에서 미리 본 뒤에 쓴 예상이다.)
+
+### 점검
+- driver: RESULT 45 / SKIP 0 / sha 하나 = 시작 HEAD. energy_check 45개 모두 ok.
+- `recheck_addnn.py`(raw 행을 요약기 없이 다시 읽고 다시 계산): ALL CHECKS PASSED. arm 평균 9개 일치, 비교 40/40 일치(`recheck_addnn.txt`).
+- 사전등록 점검(c1–c4 56 PASS, k0, dry 21, smoke)은 12:19 기록에 있다.
+
+### 한계
+- 우리 튜닝 행은 test AUC-PR로 골랐다. DNN은 튜닝하지 않았다. 이 차이는 우리 쪽에 유리하다.
+- DNN은 epoch 상한에서 아직 손실이 내려가는 중이었다(위). 상한을 늘리면 결과가 달라질 수 있지만, 그것은 원 설정이 아니다.
+- 9칸의 설정은 script가 아니라 dataset 공통 값이다.
+- TSLib 자체 학습과 다른 점: validation = train 마지막 20 %(당시 TSLib은 test set), ReduceLROnPlateau, 마지막 batch 유지, seed.
+- DNN energy는 하한이다. Autoformer와 FEDformer energy가 같게 나오는 것도 그 때문이다.
+- seed 3개, dataset 3개다. SMAP은 모든 model이 무작위보다 낮아서 model 구분에 쓸 수 없다.
+
+### 결론
+- 우리 AD pipeline에서 같은 조건으로 돌리면, 튜닝한 SpkMixer는 AUC-PR 평균에서 DNN 5개 중 2개만 넘는다. Informer에는 뚜렷하게 진다. 격차는 PSM에서 온다.
+- energy는 DNN 하한의 1.7–8.6 %다.
+- "AD에서 DNN에 가까운 정확도"는 AUC-PR 기준으로 아직 보이지 않는다. point-adjusted F1 기준으로도 5개 중 2개만 넘는다.
+- 다음 방향(PSM에서 무엇이 다른지 보기, 지표 결정 등)은 사용자 결정을 기다린다. AD 지표는 다음 주 PM과 정할 예정이다(04:52 기록).
+
+**commit:** 이 기록, `cinc_mixer_v1/results/flif-v1-ad-dnn/raw.txt`, `results/check-addnn-20261129/{summary_addnn.md, summary_addnn.json, recheck_addnn.txt}`. tag `exp/f-lif-pop-v3-addnn-20261129`(완료된 학습 run). 해시는 다음 기록에 적는다.
