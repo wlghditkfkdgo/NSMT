@@ -20151,3 +20151,40 @@ GitHub 원본 파일을 commit을 고정해 받아 읽었다(실행하지 않음
 4. (선택) DNN의 이론적 energy를 빠진 연산까지 해석적으로 다 센다. 주장의 방향은 바뀌지 않지만, 표에서 Autoformer와 FEDformer가 같은 값으로 나오는 문제가 사라진다.
 
 **commit:** 이 기록만 commit · push한다(code와 run은 바뀌지 않음). 해시는 다음 기록에 적는다.
+
+## 2026-11-30 01:24 KST — 사용자 질문 + 확인(학습 없음): 14:37 제안 1(test set을 선택용 · 보고용 절반으로 나누기)은 TSLib 평가 방식을 벗어나는가 → **벗어난다.** 보고에 쓰는 test 구간이 바뀌므로, 논문에 실린 TSLib 숫자와 직접 비교할 수 없게 된다. 지금 쓰는 "test AUC-PR로 설정 고르기"도 TSLib에 없는 절차다. TSLib 안에 머무는 대안은 label 없는 선택(validation 재구성 MSE)이다
+
+**직전 commit:** `0738cca34`(14:37 AD 주장 점검 기록).
+
+### 사용자 말(원문)
+> 1번은 TSLib를 벗어나는 행동이야?
+
+### TSLib code에서 확인한 것(checkout `dl_tslib/tslib`, commit 2665a31과 HEAD 4e938a1)
+- **validation:**
+  - 2665a31에서 PSM · MSL · SMAP loader는 `self.val = self.test`였다(data_loader.py 389 / 431 / 473줄). 즉 test set의 재구성 손실로 early stopping했다. label은 쓰지 않았다.
+  - SMD는 그때도 train 끝 20 %, SWaT는 test였다.
+  - commit `beb2cb0`(2023-09-14, "Update data_loader.py")에서 다섯 loader 모두 train 끝 20 %로 바뀌었다(HEAD 444 / 507 / 571 / 632 / 688줄). 우리 loader는 이쪽이다.
+- **평가**(`exp/exp_anomaly_detection.py`):
+  - 학습 중 validation 손실은 early stopping에만 쓴다(117줄).
+  - test는 **test 파일 전체**에서 한 번 계산한다.
+  - 임계값은 train 점수와 test 전체 점수를 합친 뒤 상위 `anomaly_ratio` %다(172–173줄).
+  - label은 마지막 지표 계산에서만 쓴다.
+- **설정 선택:** TSLib에는 설정을 고르는 절차가 없다. 실행 script에 고정값만 있고, 그 값을 어떻게 골랐는지는 쓰여 있지 않다.
+- **지표:** TSLib이 보고하는 것은 point-adjusted P / R / F1이다. AUC-PR · AUC-ROC는 같은 점수 위에 우리가 더한 지표다.
+
+### 답
+- **제안 1은 TSLib을 벗어난다.**
+  - 보고 구간이 test의 뒤 절반으로 바뀐다. 그러면 논문 표의 TSLib 숫자(test 전체)와 직접 비교할 수 없다.
+  - 임계값도 "train + test 절반"에서 정해지게 된다.
+  - 우리 pipeline 안의 비교(DNN 재실행 포함)는 같은 절반에서 다시 평가하면 공정하게 유지된다.
+- **지금 튜닝 행의 "test AUC-PR로 고르기"도 TSLib에 없는 절차다.** TSLib은 마지막 평가 전에 test label을 쓰지 않는다. 2665a31 시절에는 test 손실로 early stopping했지만, 그것도 label이 아니라 손실만 쓴 것이다. 그래서 TSLib 기준으로는 지금 방식이 제안 1보다 더 많이 벗어나 있다.
+- **TSLib 안에 머무는 대안:**
+  - (A) **label 없는 선택:** 설정마다 validation(train 끝 20 %) 재구성 MSE가 가장 낮은 것을 고르고, test 전체에서 보고한다.
+    - TSLib이 validation을 쓰는 방식(손실만)과 같다. 논문 숫자와도 비교할 수 있다.
+    - tune3 111 run 모두 `val_mse_best`가 기록돼 있으므로, 학습 없이 바로 다시 고를 수 있다.
+    - 한계 1: tune3의 단계별 후보는 앞 단계에서 test AUC-PR로 고른 설정을 바탕으로 만들었다. 그래서 후보 집합 자체에 test 선택의 흔적이 남는다. 완전히 깨끗하게 하려면 단계별 튜닝을 validation MSE 선택으로 다시 돌려야 한다(새 학습).
+    - 한계 2: 재구성 오차가 낮다고 검출이 좋다는 보장은 없다. 이상 구간까지 잘 복원하면 오히려 나빠질 수 있다.
+  - (B) **고정 설정:** TSLib script처럼 설정 하나를 정해 보고한다(예: G5). G5는 point-adjusted F1에서 DNN 다섯 모두보다 낮다(14:37 표).
+  - (C) **지금 행 그대로 + 선택 방식 공개.** 가장 약한 선택지다.
+
+**commit:** 이 기록만 commit · push한다. 해시는 다음 기록에 적는다.
