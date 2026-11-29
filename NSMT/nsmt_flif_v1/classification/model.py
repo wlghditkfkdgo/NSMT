@@ -642,10 +642,16 @@ class myModel(nn.Module):
         self.num_channels = num_channels
         
         _ps = int(kwargs.get('token_step', 0) or 0)
+        _tp = int(kwargs.get('token_pad', 0) or 0)    # MODI 2026-11-29 (patch x stride grid): 1 = pad one token step at the end
+        if _tp and _ps <= 0:
+            raise ValueError('token_pad needs token_step > 0 (the default path already pads one stride)')
         if _ps > 0:                                   # MODI 2026-11-26 (Sleep-EDF, (나)): token step = token_step, no end padding
             self.stride = _ps                         # (patch 1 + stride 1 on [B, C, L] = one token per time step, here one per epoch)
             self.num_patches = int((seq_len - data_patch_size) / (self.stride) + 1)
             self.padding_patch_layer = nn.Identity()
+            if _tp:                                   # MODI 2026-11-29: as the default path, with this step (PatchTST-style end padding)
+                self.padding_patch_layer = nn.ReplicationPad1d((0, self.stride))
+                self.num_patches = self.num_patches + 1
         else:                                         # default (unchanged): stride = patch // 2, replication pad of one stride
             self.num_patches = int((seq_len - data_patch_size) / (self.stride) + 1)
             self.padding_patch_layer = nn.ReplicationPad1d((0, self.stride))

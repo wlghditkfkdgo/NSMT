@@ -196,6 +196,9 @@ def parse_arguments():
     snn_arg.add_argument('--val_frac', type=float, default=0.1, help='share of the training part held out for validation')
     snn_arg.add_argument('--token_step', type=int, default=0,       # (--patch_stride is an older, unrelated option: dest stride)
                          help='MODI 2026-11-26: token step of myModel (0 = patch // 2 with end padding, the default; > 0 = this step, no padding)')
+    snn_arg.add_argument('--token_pad', type=int, choices=[0, 1], default=0,
+                         help='MODI 2026-11-29 (patch x stride grid): with --token_step > 0, 1 = replication pad of one token step at the end '
+                              '(PatchTST-style, as the default patch // 2 path); 0 = no padding (default, unchanged)')
     snn_arg.add_argument('--neo_readout', choices=['spike', 'mem', 'memd'], default='spike',
                          help='MODI 2026-11-27: Neocortex output to the hippocampus queries: spikes (default) or the last layer soma membrane before reset '
                               '(mem: through q_linear -> BN -> LIF; memd: BN only, used directly as the real-valued queries)')
@@ -358,6 +361,8 @@ class Config():
             _iso += f"_ap{args.aux_past}"
         if int(getattr(args, 'token_step', 0) or 0) > 0:                   # MODI 2026-11-26
             _iso += f"_ts{args.token_step}"
+        if int(getattr(args, 'token_pad', 0) or 0):                        # MODI 2026-11-29 (patch x stride grid)
+            _iso += "_tp"
         if str(getattr(args, 'data', '')).upper() == 'SLEEPEDF':           # MODI 2026-11-26 (Sleep-EDF, (나))
             _iso += f"_f{args.fold}_ctx{args.ctx_epochs}" + ("_cshuf" if getattr(args, 'ctx_shuffle', False) else "")
         if str(getattr(args, 'data', '')).upper() in ('CINC2017', 'SHD'):

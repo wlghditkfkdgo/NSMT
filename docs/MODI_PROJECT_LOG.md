@@ -13413,3 +13413,97 @@ membrane 출력의 energy 증가(MAC 2.22 M → 4.58 M)는 pop LIF와 같다. au
 
 ### commit / tag
 - 이 항목, 위 Git 산출물, 관행 조사 보고서와 조사 기록을 결과 commit 하나로 묶는다. tag `exp/nsmt-flif-neo-20261129-p32`(완료된 학습 run의 결과)를 단다. branch와 tag만 push한다.
+
+## 2026-11-29 14:48 KST — 사용자 요청 기록 + 사전 고정 + 구현 (학습 전): 입력 96에서 patch 길이 × stride 격자, suite `flif-v1-ett-pgrid` (180 run + Spikformer(DE) 0–12 run) — 튜닝한 pop LIF (나)(`rd_pop_lif_memd`)의 patch 길이 P {8, 12, 16, 24, 32, 48} × stride S {P/4, P/2, P} = 18점(token 3–46개) 가운데 validation으로 하나를 고르고, test 채택 기준(0.001, MSE와 MAE 모두)을 넘을 때만 지금 설정(P32 / S16)을 바꾼다. 새 option `--token_pad`(stride를 patch/2 밖으로 풀면서 끝 padding은 유지). 점검 ALL PASS(기본 경로 4 model 같음 + 저장 checkpoint의 test 재현, 명령줄 756 / 756 + 2412 / 2412 같음, 판정 script 19 / 19), smoke 19 / 19(점검 115개 통과, 기본 경로 첫 epoch이 rd / r1 run과 모든 자리까지 같음)
+
+### 사용자 요청 (11-29, 원문)
+"지금의 우리 look-back window가 336이라면, 입력 96에서 적절한 patch 길이와 slide를 탐색해보자."
+- 제가 먼저 바로잡은 점: 우리 ETT의 look-back(입력 길이)은 **96**이다. 336은 11-16 / 11-17 입력 길이 시험에서만 썼다.
+- 선택지 답(AskUserQuestion):
+  - 격자 범위: **"전체 격자 (Recommended)"** = P {8, 12, 16, 24, 32, 48} × S {P/4, P/2, P}, 새 run 180개.
+  - Spikformer(DE): **"고른 설정에서만 (Recommended)"** = 고른 점에서만 같은 설정으로 돌린다(그 점에 행이 없을 때만).
+  - 바꾸는 조건: **"test 채택 기준까지 확인 (Recommended)"** = validation으로 고른 점의 test 4칸 평균이 P32 / S16보다 MSE와 MAE 모두 0.001 이상 낮을 때만 바꾼다.
+- "slide"는 stride(patch 시작점 사이 간격)로 읽었다.
+
+### 확인하려는 것
+- 입력 96에서 patch 길이와 stride를 함께 바꾸면 튜닝한 pop LIF (나)의 ETT가 지금(P32 / S16, token 6개)보다 나아지는가?
+- token 수(3–46개)에 따라 정확도와 energy가 어떻게 움직이는가? 14:29 항목에서 token 6개는 Neocortex의 순서·기억을 거의 쓰지 않았고, token 24개(P8 / S4)는 썼지만 정확도가 낮았다. 이 격자가 token 수와 정확도의 관계를 보여 준다(순서·기억 평가는 이번에 하지 않는다).
+
+### 격자 (token 수 N = ⌊(96 − P) / S⌋ + 2, 끝 padding S개)
+| P \ S | P/4 | P/2 | P |
+|---|---|---|---|
+| 8 | S2: 46 | S4: 24 (있음, `flif-v1-ett-rd`) | S8: 13 |
+| 12 | S3: 30 | S6: 16 | S12: 9 |
+| 16 | S4: 22 | S8: 12 (있음, `flif-v1-ett-memdtune`) | S16: 7 |
+| 24 | S6: 14 | S12: 8 | S24: 5 |
+| 32 | S8: 10 | S16: 6 (있음, memdtune = 지금 설정) | S32: 4 |
+| 48 | S12: 6 | S24: 4 | S48: 3 |
+
+- 새 run: 15점 × ETTh2 / ETTm2 × H96 / H720 × seed 42 / 7 / 2026 = **180개**. ETTm2 먼저, token이 많은 점 먼저 돈다.
+- 있는 점 3개는 다시 돌리지 않는다: (8, 4)는 rd(sha `ebcf18399`), (16, 8)과 (32, 16)은 memdtune(`8f5e555be`)이다. 기본 경로는 python code가 바뀌어도 같고(점검 c1), 학습은 bit 단위로 재현된다(11-18).
+- model은 `COND=rd_pop_lif_memd`이고, `PATCH=P`(+ S ≠ P/2이면 `STRIDE=S`)만 덧붙인다. 나머지는 데이터셋 기본값이다(ETTh2: emb 64, heads 8, MLP 0.5, Neocortex 층 1; ETTm2: emb 64, heads 16, MLP 1, Neocortex 층 2; lr 0.0005, PE 0, WDX 1, VPE 4, patience 10, best validation weight로 test).
+
+### 고르는 규칙 (사전 고정, validation만; `forecasting/summarize_pgrid.py --stage select`)
+- 점수: v(c, d) = 6쌍(2 horizon × seed 3)에 걸친 (validation L1(c) / validation L1(8, 4) − 1)의 평균. validation L1은 checkpoint를 고를 때 쓴 값(RESULT `val_loss_best` = `best_epoch_val_epochs` 둘째 값)이다. 쌍은 같은 horizon, 같은 seed끼리다.
+- 데이터셋마다 18점 가운데 v가 가장 낮은 점을 고른다(같으면 P, 그다음 S 순서로 앞의 것).
+- 고른 점에 Spikformer(DE) 행이 없으면 2단계 대기열에 `spkall_lif`를 그 점으로 넣는다(데이터셋당 6 run, 0 / 6 / 12개). (8, 4)는 r1, (32, 16)은 `flif-v1-ett-p32`에 이미 있다.
+
+### 판정 (사전 고정, test; `--stage final`)
+- 지금 설정 = 두 데이터셋 모두 (32, 16)(11-29 11:20 이후 기준).
+- 두 데이터셋 모두 (32, 16)을 고르면 "바꾸지 않음"이다.
+- 아니면 고른 설정(데이터셋마다 고른 점, 12 run)의 4칸 평균이 지금 설정보다 **MSE와 MAE 모두 0.001 이상** 낮을 때만 바꾼다. energy 상한은 사용자 11-29 "SpikF 기준만"(SpikF 재실행 934.59 µJ의 1.5배)이다. 아니면 지금 설정을 그대로 둔다.
+- 함께 보고(판정에 쓰지 않음):
+  - 고른 설정 vs 지금 설정의 뚜렷한 차이 판정(R ≤ −1 %, 8 / 12쌍 이상).
+  - 고른 설정 vs 같은 설정의 Spikformer(DE): 두 판정과 energy 배율.
+  - SpikF 목표(0.3210 / 0.3545)와 SpikF 참조 3개.
+  - 점별 표(token 수, validation 점수, 사후 test 변화, energy), 데이터셋마다 validation 점수와 test 변화의 Spearman 상관(사후).
+- 멈추는 경우: SKIP, 빠진·중복·예상 밖 행, 다른 덮어쓰기(lr / emb / tl / wd / drop / bs / wu / auxs), seq 96 / wdx 1 / vpe 4 / pe 0이 아닐 때, 유한하지 않은 값, 격자 suite에 code 버전이 둘 이상일 때, `select.json`이 다시 계산한 값과 다를 때.
+
+### 사전 예상
+- 참고(memdtune 1·2단계, S = P/2): v는 ETTh2에서 P4 +0.50 %, P16 −0.21 %, P32 −0.28 %이고, ETTm2에서 P4 +0.30 %, P16 −0.45 %, P32 −0.57 %였다. 길수록 낮아지지만 16 → 32에서 거의 평평해진다.
+- **P1:** 두 데이터셋 모두 P ≥ 24인 점이 validation으로 뽑힌다. P ≥ 16인 점들 사이의 v 차이는 0.2 %p 안쪽이다.
+- **P2:** 지금 설정(P32 / S16)이 남는다. 다른 점이 뽑혀도 test 차이가 MSE나 MAE 가운데 하나에서 0.001에 못 미친다.
+- **P3:** P가 같으면 S = P/4(token이 더 많음)는 P ≥ 16에서 S = P/2보다 v가 낮지 않다. energy는 token 수에 따라 커진다(smoke에서 ETTh2 H96 1 epoch 기준 P8 / S2 19.4 µJ, P48 / S48 2.5 µJ).
+- **P4:** validation 점수와 test 변화의 Spearman 상관은 두 데이터셋 모두 양수다(memdtune: ETTm2 +0.95, ETTh2 +0.58).
+
+### 구현
+- `classification/model.py`: 새 인자 `token_pad`(0 / 1). `token_step` > 0이고 `token_pad` 1이면 입력 끝에 마지막 값을 stride만큼 복사해 붙이고(`nn.ReplicationPad1d((0, stride))`), token 수를 1 늘린다. `token_pad`만 주고 `token_step`이 없으면 멈춘다(기본 경로는 이미 stride 하나를 padding하기 때문).
+- `classification/config.py`: `--token_pad`(0 / 1, 기본 0). 1이면 폴더 이름에 `_tp`가 붙는다. `classification/load_model.py`: 이 값을 model에 넘긴다.
+- `forecasting/scripts/run_ett_dual.sh`, `run_ett_mixer.sh`: 새 env `STRIDE`.
+  - 값 점검: 양의 정수, P 이하, P/2가 아님(P/2는 기본 경로이므로 거절). 아니면 python 전에 멈춘다.
+  - 명령줄에 `--token_step S --token_pad 1`을 붙이고, tag·stdout·폴더 찾기에 `_s<S>`, RESULT에 `stride=`가 붙는다. 값을 정하지 않으면 명령줄, 폴더, RESULT가 지금과 같다.
+- 새 파일:
+  - `classification/check_tokenpad.py`(점검 c1–c4)
+  - `forecasting/summarize_pgrid.py`(고르기 / 판정), `forecasting/test_pgrid.py`(답 심기 시험), `forecasting/check_pgrid_smoke.py`(smoke 점검)
+  - `forecasting/scripts/check_pgrid_cmd.sh`(명령줄 점검), `forecasting/scripts/pgrid_driver.sh`(1단계 pool 180 → RESULT 180 / SKIP 0 확인 → 고르기 → 2단계 pool → 판정; 하나라도 어긋나면 멈춤)
+
+### 점검 결과 (모두 통과해야 시작; repository에 옮긴 뒤 다시 돌림)
+1. **`check_tokenpad.py --code classification --ref <고치기 전 사본>`: ALL PASS.**
+   - c1: 저장된 설정 4개(pop LIF (나) patch 8 / 32, Spikformer(DE) patch 8 / 32)에서 새 code와 고치기 전 code의 model이 parameter와 출력(train / eval mode)까지 같다.
+   - c2: 같은 설정을 `token_step P/2 + token_pad 1`로 만들면 기본 경로와 parameter·출력이 같다. 저장 checkpoint 4개가 엄격하게 읽히고 기록된 test를 재현한다(예: pop LIF (나) patch 32 ETTh2 H96 seed 42 0.287711 / 0.332624, Spikformer(DE) patch 32 0.286864 / 0.331971).
+   - c3: 18점 모두 token 수가 식과 같고 forward가 돈다. c4: `token_pad`만 주면 멈춘다.
+2. **`check_pgrid_cmd.sh`(가짜 python): ALL PASS.**
+   - 기존 조건: mixer 756 / 756, dual 2412 / 2412 같음(env 9가지 × 모든 COND × 2 데이터셋 × 2 horizon). 모두 python까지 갔다(6336 / 6336).
+   - 새 `STRIDE`: 96개 설정에서 `--token_step S --token_pad 1`만 더해지고 tag에 `_s<S>`가 붙는다.
+   - 잘못된 값 9개(S = P/2, S > P, 0, abc, 음수 등)는 거절된다.
+   - 대기열 180줄과 2단계에 나올 수 있는 Spikformer(DE) 180줄, 모두 360줄의 stdout 이름과 tag가 서로 다르다.
+3. **`test_pgrid.py`: 19 / 19 PASS.** 답 심기 9개(P24 / S12 선택과 대기열 12줄, 0.002 낮으면 바꿈, 0.0005면 그대로, 모두 나쁘면 (32, 16) 유지 + 빈 대기열, stride 점 선택 시 `STRIDE=4` 줄, token 수)와 멈춤 10개.
+4. **smoke**(`results/smoke-pgrid-20261129/raw.txt`, `EPOCHS=1`, sha 표기 `645257d7e` = commit 전 작업 사본): RESULT 19, SKIP 0, **`check_pgrid_smoke.py` ALL PASS(115개)**.
+   - 15개 새 점(ETTh2 H96 seed 42), P8 / S2 ETTm2 H720, Spikformer(DE) P16 / S4, 기본 경로 2개.
+   - `logargs.txt`의 patch_size / token_step / token_pad가 의도대로이고, stdout token 수가 식과 같다.
+   - **기본 경로 2개(pop LIF (나) = rd, Spikformer(DE) = r1)의 epoch 0 `best_log_0.csv` 줄과 `val_inner.csv` 4줄이 저장 run과 모든 자리까지 같다.**
+   - 최대 GPU memory: P8 / S2 ETTm2 H720 1.48 GB(279 s / epoch), P8 / S2 ETTh2 H96 1.12 GB, 나머지 0.7 GB 이하. GPU당 2 slot(8 slot)으로 한다(시작 직전 GPU 0–3 모두 비어 있음).
+
+### 실행
+- 명령(NSMT/에서): `tmux new-session -d -s flif_pgrid "bash nsmt_flif_v1/forecasting/scripts/pgrid_driver.sh 0,1,2,3,0,1,2,3"`
+- pool 로그: `forecasting/results/flif-v1-ett-pgrid-pool.log`(local). 대기열: `forecasting/scripts/queues/pgrid-{1,2}-20261129.txt`.
+- 도는 동안 commit하지 않고, runner와 import되는 `.py`를 고치지 않는다.
+
+### 한계
+- seed 3개다. validation도 같은 seed이고, 고르기는 validation만 본다.
+- pop LIF (나)만 격자를 돈다. Spikformer(DE)는 고른 점에서만, 다른 축(lr / emb / 층)은 튜닝하지 않는다.
+- (8, 4), (16, 8), (32, 16)은 다른 code 버전의 run을 쓴다(기본 경로가 같음은 c1 / smoke로 확인).
+- 순서·기억 평가와 기억 없는 대조는 이 격자에 없다. token 수가 많은 점이 이겨도 Neocortex가 순서·기억으로 점수를 냈다는 뜻은 아니다.
+
+### commit
+- 이 항목, code 3개, runner 2개, 새 파일 6개, smoke `raw.txt`를 사전 고정 commit 하나로 묶는다. push하고 확인한 뒤 driver를 시작한다.

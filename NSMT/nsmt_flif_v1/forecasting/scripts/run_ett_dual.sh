@@ -1,4 +1,8 @@
 #!/usr/bin/env bash
+# MODI 2026-11-29 (patch x stride grid, user request 11-29 "입력 96에서 적절한 patch 길이와 slide를 탐색해보자"): env STRIDE = the token
+#   step S (appends '--token_step S --token_pad 1': step S with the end padding of one step, as the default patch // 2 path). Checked
+#   before python: a positive integer <= the patch (PATCH, else the dataset value) and not patch / 2 (that is the default: leave STRIDE
+#   unset). Set: stdout name, --tag and the run folder lookup gain _s<S> (after _p<P>), RESULT gains stride=. Unset: unchanged.
 # MODI 2026-11-29 (Neocortex order / memory controls of the tuned pop LIF (na), user request 11-29): the rd_* family takes a last
 #   suffix _nml (--neo_memoryless: every token runs through the Neocortex alone, no state crosses tokens) or _nshuf (--neo_shuffle:
 #   the Neocortex reads the tokens in a random order per sample in training, the fixed default_rng(0) order in evaluation, outputs
@@ -187,7 +191,10 @@ NH=$(sed -nE 's/.* -nh ([0-9]+) .*/\1/p' <<<"$HP")
 if [ -n "$EMB" ]; then [[ $EMB =~ ^[1-9][0-9]*$ ]] && [ "$EMB" -ge 8 ] && [ -n "$NH" ] && [ $((EMB % NH)) -eq 0 ] || { echo "EMB: >= 8 and a multiple of -nh $NH"; exit 1; }; fi
 if [ -n "$PATCH" ]; then [[ $PATCH =~ ^[1-9][0-9]*$ ]] && [ $((PATCH % 2)) -eq 0 ] && [ "$PATCH" -le 48 ] || { echo "PATCH: an even number 2-48"; exit 1; }; fi
 if [ -n "$TL" ]; then [[ $TL =~ ^[1-6]$ ]] || { echo "TL: Neocortex layers 1-6"; exit 1; }; fi
-TX="$TX${EMB:+_e$EMB}${PATCH:+_p$PATCH}${TL:+_tl$TL}"; AF="${EMB:+-emb $EMB}${PATCH:+ --patch_size $PATCH}${TL:+ --time_layers $TL}"
+STRIDE=${STRIDE:-}                      # MODI 2026-11-29 (patch x stride grid): unset = unchanged
+if [ -n "$STRIDE" ]; then PEFF=${PATCH:-$(sed -nE 's/.*--patch_size ([0-9]+) .*/\1/p' <<<"$HP")}
+  [[ $STRIDE =~ ^[1-9][0-9]*$ ]] && [ -n "$PEFF" ] && [ "$STRIDE" -le "$PEFF" ] && [ $((STRIDE * 2)) -ne "$PEFF" ] || { echo "STRIDE: a positive integer <= the patch ${PEFF:-?}, not patch / 2 (the default: leave STRIDE unset)"; exit 1; }; fi
+TX="$TX${EMB:+_e$EMB}${PATCH:+_p$PATCH}${STRIDE:+_s$STRIDE}${TL:+_tl$TL}"; AF="${EMB:+-emb $EMB}${PATCH:+ --patch_size $PATCH}${TL:+ --time_layers $TL}${STRIDE:+ --token_step $STRIDE --token_pad 1}"
 LRF=${LR:-$(sed -nE 's/.* -lr ([^ ]+) .*/\1/p' <<<"$HP")}   # MODI 2026-11-24: the lr of the folder lookup (LR, else the dataset's -lr in HP)
 [ -n "$LRF" ] || { echo "no lr for the run folder lookup"; exit 1; }
 AUXS=${AUXS:-}                          # MODI 2026-11-20 (aux-target memory check): unset = unchanged
@@ -219,4 +226,4 @@ EOF
 [ -z "$VALS" ] && { echo "SKIP(result parse failed) ds=$DS pl=$PL cond=$COND seed=$S out=$OUT" | tee -a "$RES/raw.txt"; exit 1; }
 BE=$(cat "$D/log/best_epoch.txt" 2>/dev/null | tr ' ' ':')
 PAR=$(grep -a 'number of parameters' "$OUT" | grep -oE 'parameters : [0-9]+' | grep -oE '[0-9]+'); t1=$(date +%s)
-echo "RESULT exp=nsmt_flif_v1_ett_dual ds=$DS pl=$PL cond=$COND seed=$S $VALS best_epoch_val_epochs=$BE params=$PAR time_s=$((t1-t0)) seq_len=$SEQ${LR:+ lr=$LR}${WD:+ wd=$WD}${DROP:+ drop=$DROP} wdx=$WDX vpe=$VPE${BS:+ bs=$BS}${WU:+ wu=$WU}${EMB:+ emb=$EMB}${PATCH:+ patch=$PATCH}${TL:+ tl=$TL}${AUXS:+ auxs=$AUXS} pe=$PE sha=$SHA dir=$D" | tee -a "$RES/raw.txt"
+echo "RESULT exp=nsmt_flif_v1_ett_dual ds=$DS pl=$PL cond=$COND seed=$S $VALS best_epoch_val_epochs=$BE params=$PAR time_s=$((t1-t0)) seq_len=$SEQ${LR:+ lr=$LR}${WD:+ wd=$WD}${DROP:+ drop=$DROP} wdx=$WDX vpe=$VPE${BS:+ bs=$BS}${WU:+ wu=$WU}${EMB:+ emb=$EMB}${PATCH:+ patch=$PATCH}${STRIDE:+ stride=$STRIDE}${TL:+ tl=$TL}${AUXS:+ auxs=$AUXS} pe=$PE sha=$SHA dir=$D" | tee -a "$RES/raw.txt"
