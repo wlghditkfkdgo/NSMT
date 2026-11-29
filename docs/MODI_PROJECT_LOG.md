@@ -13733,3 +13733,76 @@ membrane 출력의 energy 증가(MAC 2.22 M → 4.58 M)는 pop LIF와 같다. au
 ### commit
 - 이 항목, A의 script와 표, B의 script와 smoke 결과를 한 commit으로 묶는다(분석 + 사전 고정, tag 없음). push한 뒤 평가를 시작한다.
 - **정정 (01:59, 같은 항목):** A의 "SpikF 재실행 대비로는 token 3–12개의 9점이 통과한다"는 잘못 센 것이다. token 12개 이하는 11점이고, 그중 P12 / S12(token 9개, MSE 여유 +0.0009)만 미달이므로 **10점이 통과한다**. md 파일의 표는 맞다.
+
+## 2026-11-30 02:17 KST — 결과: 원래 입력 96점 섞기 test 평가 (사전 고정 `ab43cab40`, suite `flif-v1-ett-rawshuf`, 7 model × 12 run, 학습 없음) — **원래 시점을 섞으면 7 model 모두 test MSE가 21.5–22.5 % 나빠진다(MAE 15.0–15.2 %, 84 run 모두 나빠짐). 그 폭은 model끼리 1 %p 안팎으로 거의 같다.** 지금 설정(pop LIF (나), patch 32)은 Spikformer(DE), 기억 없는 Neocortex, SpikF-LIF와 뚜렷한 차이가 없다. SpikF(GELU)보다는 오히려 1.04 %p 덜 나빠졌고, 12쌍 중 9쌍에서 덜 나빠졌다. 사전 규칙으로는 "덜 쓴다"이며, 규칙선(1 %p)을 겨우 넘었다. 제 예상 P4("SpikF와 차이 없음")는 틀렸다. 입력 순서 의존은 model 구조가 아니라 모든 model이 공유하는 부분에서 오는 것으로 보인다(추론)
+
+### 실행
+- 환경: `/home/yschoi/.conda/envs/snn_recall/bin/python`, GPU 0–3(시작 직전 4장 모두 비어 있었음).
+- 명령(classification/에서): 사전 고정 항목대로 우리 쪽 4 shard(`--shard i/4`)와 SpikF 쪽 2 shard(`--spikf_code <scratchpad>/spikf_ff425911c/NSMT/spikf_ref/forecasting --shard j/2`)를 동시에 돌렸다(01:59–02:16). 이어서 `--summarize`를 실행했다.
+- 84 run 모두 끝났다. 점검을 모두 통과했다: normal 재현, normal 복원, token 수, 유한값, 행 완전성, 칸마다 같은 test window.
+- run 시간 5–220 s.
+- model sha: 지금 설정 `8f5e555be`, patch 8 `ebcf18399`, 기억 없음 / SF-de patch 32 `146d0a22d`, SF-de patch 8 `546d16ba5`, SpikF / SpikF-LIF `ff425911c`.
+
+### 결과 (rand = window마다 무작위 순열 5번의 평균, r = 섞은 MSE / 원래 MSE − 1)
+| model | token | 원래 MSE / MAE | 섞은 MSE / MAE | r % MSE (min .. max) | r % MAE | r > 0 | SpikF 고정 순열 r % |
+|---|---|---|---|---|---|---|---|
+| pop LIF (나), patch 32 (지금) | 6 | 0.3204 / 0.3531 | 0.3779 / 0.4009 | +21.5 (+9.2 .. +39.0) | +15.0 | 12/12 | +23.2 |
+| pop LIF (나), patch 8 | 24 | 0.3230 / 0.3552 | 0.3830 / 0.4036 | +22.5 (+9.1 .. +42.4) | +15.2 | 12/12 | +22.5 |
+| 기억 없는 Neocortex, patch 32 | 6 | 0.3193 / 0.3525 | 0.3780 / 0.4009 | +22.0 (+9.1 .. +39.4) | +15.2 | 12/12 | +23.5 |
+| Spikformer(DE), patch 32 | 6 | 0.3197 / 0.3530 | 0.3781 / 0.4010 | +21.9 (+9.5 .. +38.7) | +15.0 | 12/12 | +23.2 |
+| Spikformer(DE), patch 8 | 24 | 0.3242 / 0.3564 | 0.3844 / 0.4043 | +22.5 (+7.0 .. +41.0) | +15.0 | 12/12 | +22.7 |
+| SpikF 재실행 (GELU) | 48 | 0.3222 / 0.3551 | 0.3833 / 0.4040 | +22.5 (+10.3 .. +40.1) | +15.2 | 12/12 | +22.0 |
+| SpikF-LIF 재실행 | 48 | 0.3199 / 0.3533 | 0.3781 / 0.4011 | +22.4 (+8.6 .. +43.4) | +15.2 | 12/12 | +21.9 |
+
+- 칸별 r(MSE, seed 3개 평균):
+  - H96이 크다: ETTh2 +27.5..+29.0 %, ETTm2 +37.6..+41.9 %.
+  - H720은 작다: ETTh2 +9.1..+11.2 %, ETTm2 +9.4..+11.6 %.
+  - 칸별·seed별 값은 `forecasting/results/flif-v1-ett-rawshuf.md`에 있다.
+- 사전 규칙 비교 (A − B, 12쌍):
+
+| A | B | r 차이 %p | r_A > r_B | 판정 |
+|---|---|---|---|---|
+| 지금 설정 | SF-de patch 32 | −0.34 | 5/12 | 뚜렷한 차이 없음 |
+| 지금 설정 | SpikF | −1.04 | 3/12 | A가 덜 쓴다 |
+| 지금 설정 | SpikF-LIF | −0.84 | 7/12 | 뚜렷한 차이 없음 |
+| SF-de patch 32 | SpikF | −0.70 | 4/12 | 뚜렷한 차이 없음 |
+| 지금 설정 | 기억 없는 Neocortex | −0.52 | 2/12 | 뚜렷한 차이 없음 |
+| patch 8 | SF-de patch 8 | +0.02 | 6/12 | 뚜렷한 차이 없음 |
+| patch 8 | 지금 설정 | +1.04 | 6/12 | 뚜렷한 차이 없음 |
+| SF-de patch 8 | SF-de patch 32 | +0.67 | 8/12 | 뚜렷한 차이 없음 |
+| patch 8 | SpikF | −0.00 | 7/12 | 뚜렷한 차이 없음 |
+
+- 예상 대조:
+  - P1(모두 "기댄다", +20 % 이상): 맞았다.
+  - P2(SF-de와 차이 없음): 맞았다.
+  - P3(기억 없는 것과 차이 없음): 맞았다.
+  - P4(SpikF와 차이 없음): 틀렸다. 지금 설정이 덜 쓴다고 나왔지만, 차이는 규칙선(1 %p)을 겨우 넘었다.
+  - P5(patch 8과 차이 없음): 맞았다. +1.04 %p이지만 6/12쌍이었다.
+
+### 해석
+- **측정:**
+  - 원래 순서를 지우면 모든 model이 같은 폭으로 나빠진다.
+  - 섞인 입력에서 나온 MSE도 0.378–0.384로 거의 같다.
+- **추론:**
+  - 순서가 사라지면 모든 model이 비슷한 예측으로 물러난다. 정규화에 쓰는 window 평균과 표준편차는 섞어도 그대로이므로, 수준 정보만 남는다.
+  - 그래서 입력 순서 의존은 Neocortex, attention, SpikF의 주파수 module 같은 구조 차이가 아니다. 모든 model이 공유하는 patch embedding과 flat head가 시점 위치를 읽는 데서 온다.
+  - 11-29의 token 섞기(head까지 섞으면 +21–23 %)와도 크기가 비슷하다.
+- **논문 관점:** 이 평가로는 "Neocortex가 입력 순서를 더 쓴다"는 근거가 나오지 않는다. SpikF와 SF-de도 같은 정도로 순서에 의존한다.
+
+### 한계
+- 원래 시점을 섞으면 patch 안의 모양도 깨진다. 그래서 r에는 "처음 보는 입력에서 무너지는 정도"가 섞여 있다.
+- seed는 3개다. SpikF는 저자 설정 그대로 재실행한 checkpoint이고, 튜닝하지 않았다.
+- 순열 하나당 5번 반복했다.
+
+### 산출물
+- Git: `forecasting/results/flif-v1-ett-rawshuf/{ours_shard0..3of4, spikf_shard0..1of2}.jsonl`, `forecasting/results/flif-v1-ett-rawshuf.{json,md}`.
+- local만: 평가 stdout `forecasting/results/flif-v1-ett-rawshuf-{ours0..3,spikf0..1}.log`, scratchpad의 SpikF code 사본.
+
+### 결론
+- 원래 입력 순서 의존은 7 model 모두 같다(약 22 %).
+- 지금 설정은 SpikF보다 조금 덜 의존한다(−1.04 %p, 규칙선 근처).
+- 다음은 사용자 결정대로 (나)(τ를 token 수에 맞춘 Neocortex)다. 사용자가 이 결과와 token 표를 본 뒤 시작한다.
+
+### commit / tag
+- 이 항목과 위 Git 산출물을 결과 commit 하나로 묶는다.
+- tag `exp/nsmt-flif-neo-20261130-rawshuf`를 단다(완료된 학습 없는 평가의 결과). branch와 tag만 push한다.
