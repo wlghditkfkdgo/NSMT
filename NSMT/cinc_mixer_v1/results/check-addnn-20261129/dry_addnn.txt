@@ -1,0 +1,22 @@
+PASS summarizer runs on 45 planted rows (rc 0) 
+PASS aucpr tuned vs ETSformer: A better R +11.1111 (want A better +11.1111), energy 0.1000
+PASS aucpr tuned vs PatchTST: A worse R -9.0909 (want A worse -9.0909), energy 0.1000
+PASS aucpr tuned vs Informer: no clear difference R +0.0000 (want no clear difference +0.0000), energy 0.1000
+PASS aucpr tuned vs Autoformer: no clear difference R +1.0101 (want no clear difference +1.0101), energy 0.1000
+PASS aucpr tuned vs FEDformer: R -0.2849 (< 2), 6 higher -> no clear difference
+PASS pa_f1 tuned vs ETSformer: A better R +11.1111 (want A better +11.1111), energy 0.1000
+PASS pa_f1 tuned vs PatchTST: A worse R -9.0909 (want A worse -9.0909), energy 0.1000
+PASS pa_f1 tuned vs Informer: no clear difference R +0.0000 (want no clear difference +0.0000), energy 0.1000
+PASS pa_f1 tuned vs Autoformer: no clear difference R +1.0101 (want no clear difference +1.0101), energy 0.1000
+PASS pa_f1 tuned vs FEDformer: R -0.2849 (< 2), 6 higher -> no clear difference
+PASS count tuned aucpr {'mean_higher': 2, 'bar_0001': 2, 'better': 1, 'worse': 1}
+PASS 40 comparisons (want 40)
+PASS recheck passes on the planted rows (rc 0)
+PASS recheck fails on a tampered verdict (rc 2)
+PASS SKIP line: summarizer stops (rc 2) STOP: SKIP line in <scratchpad>/addnn_dry2/bad_SKIP_line/flif-v1-ad-dnn/raw.txt
+PASS missing seed: summarizer stops (rc 2) STOP: missing seeds ETSformer MSL: ['42', '7']
+PASS duplicate row: summarizer stops (rc 2) STOP: duplicate row ETSformer MSL 2026
+PASS nan value: summarizer stops (rc 2) STOP: missing / non-finite field or energy_check != ok: ETSformer MSL 2026
+PASS energy_check FAIL: summarizer stops (rc 2) STOP: missing / non-finite field or energy_check != ok: ETSformer MSL 2026
+PASS second sha: summarizer stops (rc 2) STOP: more than one sha in <scratchpad>/addnn_dry2/bad_second_sha/flif-v1-ad-dnn/raw.txt: ['dryrun0', 'other00']
+ALL DRY CHECKS PASSED

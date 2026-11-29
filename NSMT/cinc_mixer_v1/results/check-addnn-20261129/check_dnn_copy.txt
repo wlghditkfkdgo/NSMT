@@ -1,0 +1,80 @@
+/home/yschoi/.conda/envs/snn_recall/lib/python3.10/site-packages/torch/functional.py:478: UserWarning: torch.meshgrid: in an upcoming release, it will be required to pass the indexing argument. (Triggered internally at  ../aten/src/ATen/native/TensorShape.cpp:2894.)
+  return _VF.meshgrid(tensors, **kwargs)  # type: ignore[attr-defined]
+PASS MANIFEST commit 2665a31 = settings commit
+PASS c1 models/Informer.py: identical to the original except 3 rewritten import line(s) [4, 5, 6]
+PASS c1 models/Autoformer.py: identical to the original except 3 rewritten import line(s) [4, 5, 6]
+PASS c1 models/FEDformer.py: identical to the original except 5 rewritten import line(s) [4, 5, 6, 7, 8]
+PASS c1 models/ETSformer.py: identical to the original except 2 rewritten import line(s) [3, 4]
+PASS c1 models/PatchTST.py: identical to the original except 3 rewritten import line(s) [3, 4, 5]
+PASS c1 layers/Embed.py: identical to the original except 0 rewritten import line(s) []
+PASS c1 layers/AutoCorrelation.py: identical to the original except 0 rewritten import line(s) []
+PASS c1 layers/Autoformer_EncDec.py: identical to the original except 0 rewritten import line(s) []
+PASS c1 layers/SelfAttention_Family.py: identical to the original except 1 rewritten import line(s) [5]
+PASS c1 layers/Transformer_EncDec.py: identical to the original except 0 rewritten import line(s) []
+PASS c1 layers/FourierCorrelation.py: identical to the original except 0 rewritten import line(s) []
+PASS c1 layers/MultiWaveletCorrelation.py: identical to the original except 0 rewritten import line(s) []
+PASS c1 layers/ETSformer_EncDec.py: identical to the original except 0 rewritten import line(s) []
+PASS c1 utils/masking.py: identical to the original except 0 rewritten import line(s) []
+PASS c1 models/__init__.py: identical to the original except 0 rewritten import line(s) []
+PASS c1 layers/__init__.py: identical to the original except 0 rewritten import line(s) []
+PASS c1 utils/__init__.py: identical to the original except 0 rewritten import line(s) []
+PASS c1 LICENSE: identical to the original except 0 rewritten import line(s) []
+PASS c2 RUN_DEFAULTS = run.py argparse defaults (50 keys)
+PASS c3 MSL: Autoformer.sh and Transformer.sh agree on every key but the model
+PASS c3 MSL/ETSformer.sh = MSL/Autoformer.sh with the model swapped + pred_len 100, d_layers 3
+PASS c3 MSL ETSformer: configs() = run.py parser on its script
+PASS c3 MSL PatchTST: configs() = run.py parser on the dataset pattern
+PASS c3 MSL/Informer.sh = MSL/Autoformer.sh with the model swapped
+PASS c3 MSL Informer: configs() = run.py parser on its script
+PASS c3 MSL Autoformer: configs() = run.py parser on its script
+PASS c3 MSL/FEDformer.sh = MSL/Autoformer.sh with the model swapped
+PASS c3 MSL FEDformer: configs() = run.py parser on its script
+PASS c3 SMAP: Autoformer.sh and Transformer.sh agree on every key but the model
+PASS c3 SMAP ETSformer: configs() = run.py parser on the dataset pattern
+PASS c3 SMAP PatchTST: configs() = run.py parser on the dataset pattern
+PASS c3 SMAP Informer: configs() = run.py parser on the dataset pattern
+PASS c3 SMAP Autoformer: configs() = run.py parser on its script
+PASS c3 SMAP FEDformer: configs() = run.py parser on the dataset pattern
+PASS c3 PSM: Autoformer.sh and Transformer.sh agree on every key but the model
+PASS c3 PSM ETSformer: configs() = run.py parser on the dataset pattern
+PASS c3 PSM PatchTST: configs() = run.py parser on the dataset pattern
+PASS c3 PSM Informer: configs() = run.py parser on the dataset pattern
+PASS c3 PSM Autoformer: configs() = run.py parser on its script
+PASS c3 PSM FEDformer: configs() = run.py parser on the dataset pattern
+PASS c4 MSL ETSformer: parameters (65 tensors, 271355 values) and eval / train outputs identical to the original (max |diff| eval 0, train 0), output (4, 100, 55)
+PASS c4 MSL PatchTST: parameters (54 tensors, 454756 values) and eval / train outputs identical to the original (max |diff| eval 0, train 0), output (4, 100, 55)
+PASS c4 MSL Informer: parameters (88 tensors, 504174 values) and eval / train outputs identical to the original (max |diff| eval 0, train 0), output (4, 100, 55)
+PASS c4 MSL Autoformer: parameters (37 tensors, 325431 values) and eval / train outputs identical to the original (max |diff| eval 0, train 0), output (4, 100, 55)
+fourier enhanced block used!
+modes=32, index=[2, 4, 5, 7, 8, 10, 11, 13, 14, 15, 16, 17, 18, 20, 22, 25, 26, 27, 28, 29, 30, 31, 32, 33, 34, 35, 38, 41, 42, 43, 45, 48]
+fourier enhanced block used!
+modes=32, index=[0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24]
+ fourier enhanced cross attention used!
+modes_q=25, index_q=[0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24]
+modes_kv=32, index_kv=[1, 4, 6, 7, 8, 11, 12, 14, 15, 16, 17, 18, 19, 20, 22, 24, 25, 26, 27, 28, 32, 33, 37, 38, 39, 40, 41, 43, 45, 46, 47, 49]
+PASS c4 MSL FEDformer: parameters (73 tensors, 857838 values) and eval / train outputs identical to the original (max |diff| eval 0, train 0), output (4, 100, 55)
+PASS c4 SMAP ETSformer: parameters (65 tensors, 232565 values) and eval / train outputs identical to the original (max |diff| eval 0, train 0), output (4, 100, 25)
+PASS c4 SMAP PatchTST: parameters (54 tensors, 454756 values) and eval / train outputs identical to the original (max |diff| eval 0, train 0), output (4, 100, 25)
+PASS c4 SMAP Informer: parameters (88 tensors, 484914 values) and eval / train outputs identical to the original (max |diff| eval 0, train 0), output (4, 100, 25)
+PASS c4 SMAP Autoformer: parameters (37 tensors, 310041 values) and eval / train outputs identical to the original (max |diff| eval 0, train 0), output (4, 100, 25)
+fourier enhanced block used!
+modes=32, index=[2, 4, 5, 7, 8, 10, 11, 13, 14, 15, 16, 17, 18, 20, 22, 25, 26, 27, 28, 29, 30, 31, 32, 33, 34, 35, 38, 41, 42, 43, 45, 48]
+fourier enhanced block used!
+modes=32, index=[0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24]
+ fourier enhanced cross attention used!
+modes_q=25, index_q=[0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24]
+modes_kv=32, index_kv=[1, 4, 6, 7, 8, 11, 12, 14, 15, 16, 17, 18, 19, 20, 22, 24, 25, 26, 27, 28, 32, 33, 37, 38, 39, 40, 41, 43, 45, 46, 47, 49]
+PASS c4 SMAP FEDformer: parameters (73 tensors, 827058 values) and eval / train outputs identical to the original (max |diff| eval 0, train 0), output (4, 100, 25)
+PASS c4 PSM ETSformer: parameters (65 tensors, 232565 values) and eval / train outputs identical to the original (max |diff| eval 0, train 0), output (4, 100, 25)
+PASS c4 PSM PatchTST: parameters (54 tensors, 454756 values) and eval / train outputs identical to the original (max |diff| eval 0, train 0), output (4, 100, 25)
+PASS c4 PSM Informer: parameters (88 tensors, 484914 values) and eval / train outputs identical to the original (max |diff| eval 0, train 0), output (4, 100, 25)
+PASS c4 PSM Autoformer: parameters (37 tensors, 310041 values) and eval / train outputs identical to the original (max |diff| eval 0, train 0), output (4, 100, 25)
+fourier enhanced block used!
+modes=32, index=[2, 4, 5, 7, 8, 10, 11, 13, 14, 15, 16, 17, 18, 20, 22, 25, 26, 27, 28, 29, 30, 31, 32, 33, 34, 35, 38, 41, 42, 43, 45, 48]
+fourier enhanced block used!
+modes=32, index=[0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24]
+ fourier enhanced cross attention used!
+modes_q=25, index_q=[0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24]
+modes_kv=32, index_kv=[1, 4, 6, 7, 8, 11, 12, 14, 15, 16, 17, 18, 19, 20, 22, 24, 25, 26, 27, 28, 32, 33, 37, 38, 39, 40, 41, 43, 45, 46, 47, 49]
+PASS c4 PSM FEDformer: parameters (73 tensors, 827058 values) and eval / train outputs identical to the original (max |diff| eval 0, train 0), output (4, 100, 25)
+ALL CHECKS PASSED

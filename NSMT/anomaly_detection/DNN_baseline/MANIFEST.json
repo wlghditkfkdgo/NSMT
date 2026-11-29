@@ -1,0 +1,205 @@
+{
+ "repo": "https://github.com/thuml/Time-Series-Library",
+ "commit": "2665a3143dae12d1cbcc31ddd396bbff48773bce",
+ "files": {
+  "models/Informer.py": {
+   "copy": "models/Informer.py",
+   "md5_original": "07611bb94be78590c41a72ab4ccc353b",
+   "md5_copy": "473cd3639ca75c19d96a20d284334275",
+   "changed": [
+    {
+     "line": 4,
+     "original": "from layers.Transformer_EncDec import Decoder, DecoderLayer, Encoder, EncoderLayer, ConvLayer",
+     "copy": "from ..layers.Transformer_EncDec import Decoder, DecoderLayer, Encoder, EncoderLayer, ConvLayer"
+    },
+    {
+     "line": 5,
+     "original": "from layers.SelfAttention_Family import ProbAttention, AttentionLayer",
+     "copy": "from ..layers.SelfAttention_Family import ProbAttention, AttentionLayer"
+    },
+    {
+     "line": 6,
+     "original": "from layers.Embed import DataEmbedding",
+     "copy": "from ..layers.Embed import DataEmbedding"
+    }
+   ]
+  },
+  "models/Autoformer.py": {
+   "copy": "models/Autoformer.py",
+   "md5_original": "396cb7f1e34322e8cd9da74861d22952",
+   "md5_copy": "6d7a54f8b4f7277a8672f36c1df6794e",
+   "changed": [
+    {
+     "line": 4,
+     "original": "from layers.Embed import DataEmbedding, DataEmbedding_wo_pos",
+     "copy": "from ..layers.Embed import DataEmbedding, DataEmbedding_wo_pos"
+    },
+    {
+     "line": 5,
+     "original": "from layers.AutoCorrelation import AutoCorrelation, AutoCorrelationLayer",
+     "copy": "from ..layers.AutoCorrelation import AutoCorrelation, AutoCorrelationLayer"
+    },
+    {
+     "line": 6,
+     "original": "from layers.Autoformer_EncDec import Encoder, Decoder, EncoderLayer, DecoderLayer, my_Layernorm, series_decomp",
+     "copy": "from ..layers.Autoformer_EncDec import Encoder, Decoder, EncoderLayer, DecoderLayer, my_Layernorm, series_decomp"
+    }
+   ]
+  },
+  "models/FEDformer.py": {
+   "copy": "models/FEDformer.py",
+   "md5_original": "fe716935ab712d6dc064ddd873d42fef",
+   "md5_copy": "13bec439cf3aeef14b124d0659cb977d",
+   "changed": [
+    {
+     "line": 4,
+     "original": "from layers.Embed import DataEmbedding",
+     "copy": "from ..layers.Embed import DataEmbedding"
+    },
+    {
+     "line": 5,
+     "original": "from layers.AutoCorrelation import AutoCorrelationLayer",
+     "copy": "from ..layers.AutoCorrelation import AutoCorrelationLayer"
+    },
+    {
+     "line": 6,
+     "original": "from layers.FourierCorrelation import FourierBlock, FourierCrossAttention",
+     "copy": "from ..layers.FourierCorrelation import FourierBlock, FourierCrossAttention"
+    },
+    {
+     "line": 7,
+     "original": "from layers.MultiWaveletCorrelation import MultiWaveletCross, MultiWaveletTransform",
+     "copy": "from ..layers.MultiWaveletCorrelation import MultiWaveletCross, MultiWaveletTransform"
+    },
+    {
+     "line": 8,
+     "original": "from layers.Autoformer_EncDec import Encoder, Decoder, EncoderLayer, DecoderLayer, my_Layernorm, series_decomp",
+     "copy": "from ..layers.Autoformer_EncDec import Encoder, Decoder, EncoderLayer, DecoderLayer, my_Layernorm, series_decomp"
+    }
+   ]
+  },
+  "models/ETSformer.py": {
+   "copy": "models/ETSformer.py",
+   "md5_original": "de8920cb8706e25e0fbb8b8005e436ea",
+   "md5_copy": "da5a18b55f1ea5b470b2626f0fa6a6ff",
+   "changed": [
+    {
+     "line": 3,
+     "original": "from layers.Embed import DataEmbedding",
+     "copy": "from ..layers.Embed import DataEmbedding"
+    },
+    {
+     "line": 4,
+     "original": "from layers.ETSformer_EncDec import EncoderLayer, Encoder, DecoderLayer, Decoder, Transform",
+     "copy": "from ..layers.ETSformer_EncDec import EncoderLayer, Encoder, DecoderLayer, Decoder, Transform"
+    }
+   ]
+  },
+  "models/PatchTST.py": {
+   "copy": "models/PatchTST.py",
+   "md5_original": "df7997990a824f73a61c3e1436c9c6b2",
+   "md5_copy": "2451df58eeb0919b3dae6fc44b87d8f6",
+   "changed": [
+    {
+     "line": 3,
+     "original": "from layers.Transformer_EncDec import Encoder, EncoderLayer",
+     "copy": "from ..layers.Transformer_EncDec import Encoder, EncoderLayer"
+    },
+    {
+     "line": 4,
+     "original": "from layers.SelfAttention_Family import FullAttention, AttentionLayer",
+     "copy": "from ..layers.SelfAttention_Family import FullAttention, AttentionLayer"
+    },
+    {
+     "line": 5,
+     "original": "from layers.Embed import PatchEmbedding",
+     "copy": "from ..layers.Embed import PatchEmbedding"
+    }
+   ]
+  },
+  "layers/Embed.py": {
+   "copy": "layers/Embed.py",
+   "md5_original": "c78d8f988e5d1544158c1c808eb5db1e",
+   "md5_copy": "c78d8f988e5d1544158c1c808eb5db1e",
+   "changed": []
+  },
+  "layers/AutoCorrelation.py": {
+   "copy": "layers/AutoCorrelation.py",
+   "md5_original": "36216800f7debc64d063625e6843ac09",
+   "md5_copy": "36216800f7debc64d063625e6843ac09",
+   "changed": []
+  },
+  "layers/Autoformer_EncDec.py": {
+   "copy": "layers/Autoformer_EncDec.py",
+   "md5_original": "9e60a6b27b8a1419b5cfe2c4873a2183",
+   "md5_copy": "9e60a6b27b8a1419b5cfe2c4873a2183",
+   "changed": []
+  },
+  "layers/SelfAttention_Family.py": {
+   "copy": "layers/SelfAttention_Family.py",
+   "md5_original": "10e4db44417c74167de3600ed0b0ef26",
+   "md5_copy": "19461bfd7a87d78578241932451c90f5",
+   "changed": [
+    {
+     "line": 5,
+     "original": "from utils.masking import TriangularCausalMask, ProbMask",
+     "copy": "from ..utils.masking import TriangularCausalMask, ProbMask"
+    }
+   ]
+  },
+  "layers/Transformer_EncDec.py": {
+   "copy": "layers/Transformer_EncDec.py",
+   "md5_original": "3722a1b85513a03297e31130c0f5e16b",
+   "md5_copy": "3722a1b85513a03297e31130c0f5e16b",
+   "changed": []
+  },
+  "layers/FourierCorrelation.py": {
+   "copy": "layers/FourierCorrelation.py",
+   "md5_original": "fc0d0a16ae1dbe8f55e03780d68d101e",
+   "md5_copy": "fc0d0a16ae1dbe8f55e03780d68d101e",
+   "changed": []
+  },
+  "layers/MultiWaveletCorrelation.py": {
+   "copy": "layers/MultiWaveletCorrelation.py",
+   "md5_original": "4c0f95f31f69d5204f3783dee336532d",
+   "md5_copy": "4c0f95f31f69d5204f3783dee336532d",
+   "changed": []
+  },
+  "layers/ETSformer_EncDec.py": {
+   "copy": "layers/ETSformer_EncDec.py",
+   "md5_original": "66208178b47d5e09eb72d0ad96cdcf0b",
+   "md5_copy": "66208178b47d5e09eb72d0ad96cdcf0b",
+   "changed": []
+  },
+  "utils/masking.py": {
+   "copy": "utils/masking.py",
+   "md5_original": "973dad6ad8c5e312cc7d518c9a105867",
+   "md5_copy": "973dad6ad8c5e312cc7d518c9a105867",
+   "changed": []
+  },
+  "models/__init__.py": {
+   "copy": "models/__init__.py",
+   "md5_original": "d41d8cd98f00b204e9800998ecf8427e",
+   "md5_copy": "d41d8cd98f00b204e9800998ecf8427e",
+   "changed": []
+  },
+  "layers/__init__.py": {
+   "copy": "layers/__init__.py",
+   "md5_original": "d41d8cd98f00b204e9800998ecf8427e",
+   "md5_copy": "d41d8cd98f00b204e9800998ecf8427e",
+   "changed": []
+  },
+  "utils/__init__.py": {
+   "copy": "utils/__init__.py",
+   "md5_original": "d41d8cd98f00b204e9800998ecf8427e",
+   "md5_copy": "d41d8cd98f00b204e9800998ecf8427e",
+   "changed": []
+  },
+  "LICENSE": {
+   "copy": "LICENSE_TSLib",
+   "md5_original": "322425f0f27b5c921418153c4635e39e",
+   "md5_copy": "322425f0f27b5c921418153c4635e39e",
+   "changed": []
+  }
+ }
+}

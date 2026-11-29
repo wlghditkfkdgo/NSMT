@@ -1,0 +1,13 @@
+smoke (2026-11-29): 5 DNN x PSM x seed 42 end-to-end through run_ad_dnn.sh (RES / LOG in the scratchpad, not part of any results suite); test metrics NOT read (only time, memory, params, energy_check, syops energy)
+GPU sharing: 2 runs on GPU 1, 2 on GPU 2, 1 on GPU 3; k0 run on GPU 0 at the same time
+cond=dnn_Informer	epochs_run=3	syn_energy_uJ=141.900857	energy_check=ok	params=484914	time_s=221
+cond=dnn_Autoformer	epochs_run=3	syn_energy_uJ=141.985644	energy_check=ok	params=310041	time_s=268
+cond=dnn_PatchTST	epochs_run=3	syn_energy_uJ=428.528700	energy_check=ok	params=454756	time_s=301
+cond=dnn_ETSformer	epochs_run=3	syn_energy_uJ=106.857815	energy_check=ok	params=232565	time_s=368
+cond=dnn_FEDformer	epochs_run=3	syn_energy_uJ=141.985644	energy_check=ok	params=827058	time_s=729
+dnn_Autoformer peak_mem_GB 0.42
+dnn_ETSformer peak_mem_GB 1.39
+dnn_FEDformer peak_mem_GB 0.30
+dnn_Informer peak_mem_GB 0.23
+dnn_PatchTST peak_mem_GB 0.79
+RESULT 5, SKIP 0

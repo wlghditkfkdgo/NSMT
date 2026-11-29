@@ -19870,3 +19870,139 @@ GitHub 원본 파일을 commit을 고정해 받아 읽었다(실행하지 않음
 - local에 둔다: `driver.log`, `pool_log_*.txt`, queue · lock, run 폴더의 checkpoint · TensorBoard event, PDF와 pdftotext 텍스트.
 
 **commit:** 이 기록과 04:52 기록, 위 파일을 `exp/f-lif-pop-v3`에 commit · push하고 annotated tag `exp/f-lif-pop-v3-adtune3-20261129`를 붙인다.
+
+## 2026-11-29 12:19 KST — 사용자 결정 3개 + 사전등록 · 구현 · 점검(본 학습 전): TSLib DNN baseline 5개(ETSformer · PatchTST · Informer · Autoformer · FEDformer)를 **우리 AD 학습 · 평가 code로, 원 설정 그대로** 돌린다(5 model × MSL / SMAP / PSM × seed 3 = 45 run). 그 뒤 AUC를 비교한다. + 질문 3 답(학습 없음)
+
+**직전 commit:** `032c4a317`(07:46 tune3 결과, tag `exp/f-lif-pop-v3-adtune3-20261129`).
+
+### 사용자 말(원문)
+> 1. 재실행할 필요는 없을 것 같아.
+> 2. TSLib DNN 5개를 현재 작업하고 있는 '폴더' 내의 'anomaly_detaction' 폴더에 'DNN baseline' 폴더를 만들고 그 안에 구현을 진행해줘. 그리고 'anomaly_detaction' 내의 우리 모델과 "같은 dataloader, train, 등의 파일"로 실험해줘. 즉, 'model 구현 python 파일만' 별도로 github에서 가져오고 우리 학습 환경에 맞추어 수정한 다음 우리 모델이 학습 및 평가하는 코드로 학습/평가 수행해줘.
+> - 그리고 나서 AUC를 비교해보자.
+> - 각 모델을 튜닝할 필요는 없어. 원 논문에서 명시하고 있는 setting 값을 그대로 유지하자.
+> 3. 지금 그러면 ETT와 MIT-BIH에 대해서는
+> - 1위 성능
+> - 순서 사용 근거 확립
+> - 저전력 측면 1위
+> 가 확립된 상태인 거지?
+
+### 결정 기록
+- **1:** 04:52에 물은 NSMT 80/20 재실행은 하지 않는다. MIT-BIH는 지금의 70:30(NSMT 원문이 밝힌 분할, 저자 파일) 그대로다.
+- **2, 폴더(내 해석):** 작업 폴더 `NSMT/`에 있는 `NSMT/anomaly_detection/`을 "anomaly_detaction 폴더"로 읽었다. 이 폴더에는 dataset과 script만 있다. 우리 AD 학습 · 평가 code(`train_ad.py`, `ad_wrap.py`, `data_provider/`, `ad_metrics.py`)는 `NSMT/cinc_mixer_v1/`에 있다.
+  - 그래서 model 파일은 `NSMT/anomaly_detection/DNN_baseline/`에 둔다. Python package 이름이어야 하므로 공백 대신 `_`를 썼다.
+  - 학습 · 평가는 `cinc_mixer_v1/train_ad.py --dnn <name>`으로 한다.
+  - 다른 위치를 원하면 옮긴다.
+
+### 사전등록: DNN baseline 5개를 우리 pipeline으로
+**출처 code:** TSLib(https://github.com/thuml/Time-Series-Library) commit `2665a3143dae12d1cbcc31ddd396bbff48773bce`(2023-03-31).
+- TimesNet arXiv판(2023-04-12, 우리가 인용하는 Table 15) 바로 전 commit이다.
+- PatchTST의 normalisation이 바뀐 2024-06-03 전이다. 그래서 One Fits All Table 27(PatchTST)이 나온 시기의 code이기도 하다.
+- 지금 HEAD(`4e938a17`)와 다섯 model의 동작 차이는 두 곳이다. FEDformer의 head 수가 고정 8에서 `n_heads`(기본 8)로 바뀌었고, PatchTST encoder norm이 LayerNorm에서 BatchNorm으로 바뀌었다.
+- MIT licence이므로 `LICENSE_TSLib`를 함께 둔다.
+
+**가져온 파일과 고친 것:**
+- 가져온 파일: `models/{ETSformer, PatchTST, Informer, Autoformer, FEDformer}.py`, 이들이 import하는 `layers/` 8개, `utils/masking.py`.
+- 고친 것은 **import 17줄뿐**이다. `from layers.X`를 `from ..layers.X`로, `from utils.masking`을 `from ..utils.masking`으로 바꿨다.
+  - 이유: `cinc_mixer_v1/`에 같은 이름의 `layers.py` · `utils.py`가 있다.
+- `vendor_tslib.py`가 checkout의 commit을 확인한 뒤 복사하고, `MANIFEST.json`에 원본 · 사본 md5와 바뀐 줄을 적는다.
+
+**설정(원 설정, 튜닝 없음; `DNN_baseline/settings.py`):**
+- 원 논문에는 model별 AD 설정이 없다.
+  - TimesNet 부록: "All the baselines that we reproduced are implemented based on configurations of the original paper or official code."
+  - One Fits All은 baseline을 TimesNet에서 인용했다고 쓰고, PatchTST의 AD 설정은 밝히지 않는다.
+- 그래서 실제 값은 TSLib `run.py` 기본값과 `scripts/anomaly_detection/<DS>/<Model>.sh`에서 온다.
+- **script가 있는 칸은 15칸 중 6칸이다:** MSL의 Autoformer · ETSformer · FEDformer · Informer, SMAP Autoformer, PSM Autoformer.
+- **나머지 9칸**(SMAP · PSM의 ETSformer · FEDformer · Informer, 세 dataset의 PatchTST)은 script가 없다. 그 dataset의 Transformer 계열 script들이 쓰는 공통 값을 쓴다.
+  - 공통 값: d_model 128, d_ff 128, e_layers 3, batch 128, lr 1e-4, anomaly ratio 1, window 100, patience 3.
+  - epoch: MSL 10, SMAP 3, PSM 3.
+  - 이 값은 Autoformer.sh와 Transformer.sh에서 같다. MSL에서는 Informer · FEDformer · ETSformer.sh와도 같다(점검 c3).
+  - ETSformer는 MSL/ETSformer.sh의 추가 값 pred_len 100, d_layers 3을 쓴다. model 안에 e_layers = d_layers assert가 있다.
+  - PatchTST는 model 파일 기본값(patch 16, stride 8)을 쓴다.
+- 나머지는 run.py 기본값이다: n_heads 8, d_layers 1, factor 1, dropout 0.1, moving_avg 25, activation gelu, dec_in 7 등.
+- `train_ad.py`는 run을 시작하기 전에 lr · batch · epoch · patience · anomaly ratio · window · weight decay 0을 `check_training()`으로 다시 대조한다. 다르면 멈춘다.
+
+**우리 pipeline(사용자 지시) — 우리 model과 같은 것:**
+- `data_provider` loader(window 100, step 1, train 파일 기준 standardise)
+- AdamW(weight decay 0 = TSLib의 Adam), ReduceLROnPlateau
+- validation MSE early stopping(patience 3), best-validation weight로 test
+- 점수: step마다 채널 평균 제곱오차, 이어 붙인 window 위에서 계산
+- 임계값: train + test 점수 상위 1 %
+- 지표: AUC-PR, AUC-ROC, point-adjusted · raw P / R / F1(`ad_metrics.py`)
+
+**TSLib 자체 학습(2665a31)과 다른 점(우리 code를 쓰므로 생김; 결과 해석에 영향):**
+- **validation:** 당시 TSLib loader는 `self.val = self.test`였다. 즉 TimesNet 표의 DNN 숫자는 test set 손실로 early stopping해서 얻은 것이다. 우리 loader는 이후 TSLib처럼 train 파일의 마지막 20 %를 validation으로 쓴다.
+- **lr 일정:** TSLib은 `lradj type1`(epoch 1 뒤부터 매 epoch 절반)이고, 우리는 ReduceLROnPlateau다.
+- **마지막 batch:** TSLib은 덜 찬 마지막 batch를 버리고(`drop_last=True`, test 포함), 우리는 버리지 않는다.
+- **seed:** TSLib은 2021, 우리는 42 / 7 / 2026이다.
+
+**정규화:** 각 model 자기 것 그대로다. PatchTST만 `anomaly_detection` 안에서 window를 정규화하고, 나머지 넷은 하지 않는다. model 밖에서 더하는 것은 없다. 우리 SpkMixer는 window 정규화(11-29 사용자 결정)라서, 이 부분은 서로 다르다.
+
+**energy:**
+- 우리 행과 같은 방식이다. test loader 전체에서 syops를 돌리고, 실수 입력이므로 거의 모든 연산이 MAC다.
+- syops는 module 연산만 센다. attention · auto-correlation의 행렬곱, FFT, series decomposition은 세지 않는다. 그래서 DNN energy는 **하한**이다(`rule=dnn_syops_modules`).
+- 그 결과 Autoformer와 FEDformer는 smoke에서 같은 값(141.99 µJ)이 나왔다. 두 model이 서로 다른 부분이 세지지 않기 때문이다.
+
+**run:**
+- 45개, suite `flif-v1-ad-dnn`, seed 42 / 7 / 2026.
+- queue 순서: SMAP → PSM → MSL, 각 dataset 안에서 FEDformer → Autoformer → Informer → ETSformer → PatchTST.
+- 명령(NSMT/에서, 이 기록의 commit에서): `SLOTS=0,1,2,3,0,1,2,3 nohup bash cinc_mixer_v1/scripts/addnn_driver.sh`.
+- driver 절차: queue 45줄(중복 없음) → `gpu_pool2.sh` → RESULT 45 / SKIP 0 / sha 하나 = 시작 HEAD 확인 → `summarize_addnn.py` → `recheck_addnn.py` → "driver end". 하나라도 어긋나면 STOP이다.
+- driver는 run code(`train_ad.py`, `run_ad_dnn.sh`, `DNN_baseline/`)에 commit 안 된 변경이 있으면 시작하지 않는다.
+- pool이 도는 동안 commit하지 않는다.
+
+**비교 · 판정(`results/check-addnn-20261129/summarize_addnn.py`):**
+- **주 질문(사용자):** AUC로 우리 model이 DNN 5개를 이기는가. 주 지표는 AUC-PR이고, AUC-ROC를 함께 본다. point-adjusted F1과 raw F1도 같은 형식으로 적는다.
+- **A(우리 쪽):**
+  - SpkMixer 튜닝(OR, 11-29 AD model): test AUC-PR로 고른 설정이라 낙관적이다.
+  - SpkMixer 출발(11-19 G5): test로 고르지 않았으므로, 튜닝 안 한 DNN과 더 공정한 짝이다.
+- **B:** DNN 5개 각각. A 2개 × B 5개 × 지표 4개 = 40개 비교다.
+- **규칙(AD 규칙):** seed마다 r = 100(A − B)/B, R = 세 dataset의 seed 평균 r의 평균이다.
+  - A better: R ≥ +2 %이고 9쌍 중 6쌍 이상 높음. A worse는 그 반대다. 나머지는 no clear difference다.
+  - 함께 적는 것: 세 dataset 평균 차이(채택 기준 읽기: +0.001 이상), syops energy 비율 A/B(DNN energy가 하한이므로 이 비율은 상한).
+  - 5개 중 몇 개를 이기는지 세어 적는다(평균이 높음 / +0.001 이상 / better / worse).
+- **재현(설명용, 판정 없음):** DNN 재실행 point-adjusted F1에서 원 논문 값을 뺀 값을 칸마다 적는다.
+- **참고 행:** SpkMixer IAND-all(tune3 res 단계), SF-de(11-18), 학습 없는 점수(11-03, AUC-PR만).
+
+**사전 예상(확신 낮음; 결과를 보기 전):**
+1. DNN의 AUC-PR도 우리 model과 학습 없는 점수 근처에 있을 것이다. 튜닝한 SpkMixer vs DNN은 AUC-PR에서 5개 중 3개 이상이 "no clear difference"일 것이다.
+2. SMAP AUC-PR은 DNN도 무작위(12.79 %) 근처이거나 그보다 낮을 것이다.
+3. 재현: 우리 pipeline에서 돌린 DNN의 point-adjusted F1 평균은 5개 중 3개 이상에서 원 논문 값보다 낮을 것이다. 원 논문은 test set으로 early stopping했기 때문이다.
+4. energy: DNN energy 하한은 세 dataset 모두 튜닝한 SpkMixer의 5배 이상일 것이다.
+   - 이 예상은 smoke에서 PSM energy를 이미 본 뒤에 썼다. PSM에서 DNN은 106.9–428.5 µJ, 우리는 7.13 µJ였다.
+
+**점검(모두 통과; 파일 `results/check-addnn-20261129/`):**
+- **c1–c4**(`DNN_baseline/check_dnn_copy.py` → `check_dnn_copy.txt`, PASS 56개, ALL CHECKS PASSED):
+  - c1: 사본 18개는 원본과 같다. 다른 곳은 manifest에 적은 import 17줄뿐이고 md5가 맞는다.
+  - c2: `RUN_DEFAULTS`는 run.py argparse 기본값 50개(AST)와 같다.
+  - c3: 15칸 모두 `configs()`가 TSLib 자신의 run.py parser 결과와 같다. parser에는 그 칸의 script를 넣었고, script가 없으면 dataset 공통 값을 넣었다. 공통 값이 script들 사이에서 같다는 점검도 통과했다.
+  - c4: 15칸 모두, checkout에서 import한 원 model과 우리 `DNNReconstructor`가 같은 seed에서 parameter, eval 출력, train 출력(같은 dropout seed) 모두 비트 단위로 같다(max |diff| 0).
+- **k0 기본 경로**(`k0_repro.txt`): 고친 `train_ad.py`로 끝난 SNN run(MSL `spkmx_lif_muxlin_or_lr0.002_L1_e32_ep1` seed 2026, tune2)을 다시 돌렸다. time_s · sha · dir을 뺀 RESULT 48개 항목이 모두 같다.
+- **dry**(`dry_addnn.py` → `dry_addnn.txt`, 21개, ALL DRY CHECKS PASSED):
+  - 심은 DNN 행으로 미리 정한 판정이 나왔다: better R +11.11 %, worse −9.09 %, no clear difference 0 / +1.01 / −0.28 %(6/9 높음).
+  - energy 비율 0.1, 개수 세기, 비교 40개도 맞다. 독립 재계산은 통과하고, 판정을 바꿔 넣으면 실패한다.
+  - 다음 경우 요약기가 멈춘다(exit 2): SKIP, seed 빠짐, 중복, nan, energy_check FAIL, sha 두 개.
+- **smoke**(`smoke_addnn.txt`): 5 model × PSM × seed 42를 runner로 처음부터 끝까지 돌렸다.
+  - **test 지표는 읽지 않았다**(stdout의 [test] 줄을 가리고 시간 · 메모리 · energy만 읽음). smoke run은 scratchpad에 있고, 본 suite에 들어가지 않는다.
+  - RESULT 5, SKIP 0, energy_check 모두 ok, 최대 GPU 메모리 0.23–1.39 GB, 시간 221–729 s(GPU당 2개).
+  - parameter 수는 c4와 같다: Informer 484,914, Autoformer 310,041, PatchTST 454,756, ETSformer 232,565, FEDformer 827,058.
+- **첫 smoke 시도 실패(내 실수):** `cd … && ( … ) &` 형태로 띄워서 `cd`가 background 쪽에만 걸렸다. 그래서 DNN 5개가 main tree에서 runner를 찾지 못했다(rc 127, 학습 없음). 경로를 명시해 다시 돌렸다.
+
+**예상 시간:** PSM 한 run이 221–729 s이고, SMAP은 test가 5배, MSL은 10 epoch다. 45 run / 8 slot이면 약 1–1.5시간이다(어림).
+
+**한계(미리 밝힘):**
+- 9칸의 설정은 script가 아니라 dataset 공통 값이다.
+- 위 학습 차이(특히 validation) 때문에 원 논문 F1이 재현되지 않을 수 있다. 재현되지 않아도 이 run은 "우리 pipeline에서의 DNN"으로 비교에 쓴다.
+- DNN energy는 하한이다.
+- 우리 튜닝 행은 test로 골랐다.
+- seed는 3개다.
+
+### 질문 3 답(학습 없음; 값은 해당 기록 그대로)
+**짧게: 셋 다 확립된 상태는 아니다.** ETT는 1위 성능이 아니다. MIT-BIH는 문헌 숫자로는 1위지만 비교 조건을 확인하지 않았다. 순서 근거는 MIT-BIH에서만 성능 기여까지 보였다. 저전력은 두 과제 모두 일부 baseline과만 비교했다.
+
+| | ETT(16칸 평균, 입력 96; baseline = SpikF 논문 SNN 3행 + DNN 5행) | MIT-BIH(baseline = MIT-BIH SNN 분류 model 문헌 행) |
+|---|---|---|
+| 1위 성능 | **아니다.** MSE 0.3716으로 SpikF(0.3700) 다음이다(−0.0016). MAE는 0.3815 vs 0.3819로 0.0004 앞서지만 기준 +0.001에 못 미친다. 판정 NOT PASSED(11-25 13:30). SpikeRNN · iSpikformer · DNN 5행은 넘는다(MSE 여유 +0.0044 이상). | **문헌 숫자로는 1위, 조건 미확인.** IAND 98.59 % / macro-F1 92.21 %. 문헌 다섯 행은 정확도 최고 98.40, F1 최고 89.09다(11-28 23:57). 문헌 행의 분할 · class 구성 · F1 방식은 확인하지 않았다(사용자 결정 4로 보류). 우리 분할은 beat 단위 무작위 70:30이다. 이 행들은 NSMT Table 5에서 옮긴 것이라 원 논문 확인이 필요하다. 내부 비교로는 SF-de(91.94)와 차이 없음이다(+0.27 %p, 채택 기준 +0.1 %p는 통과). |
+| 순서 사용 근거 | **쓰지만, 성능에 필요하다는 근거는 없다.** ETTh1 · ETTm1에서 mixer 입력만 섞으면 MSE +4.98 %(12/12, 11-27 23:11)이고, SF-de보다 더 의존한다(+4.49 %p, 12/12, 11-28 13:10). 그러나 기억 없는 mixer neuron도 차이가 없다(+0.28 %, 11-27 23:38). SF-de와 정확도 차이도 없다(−0.36 %). ETTh2 · ETTm2에서는 섞어도 +0.73 %(근거 없음, 11-27 23:29)다. | **우리 model 안에서는 확립(seed 3, 한 분할).** head가 token 평균이라 순서는 몸통을 거쳐야 head에 간다. mixer 입력 섞기 −35.06 %p(3/3, ADD model), IAND 기억 없음 −1.13 %p(3/3, worse)이고, 그 이득은 모두 순서 사용이다(순서 몫 +1.87 %p, 11-29 00:07). 그러나 위치 bias가 있는 SF-de도 순서를 크게 쓴다(−26.47 %p). SpkMixer가 순서 덕에 SF-de보다 낫다는 근거는 없다(+0.27 %p). |
+| 저전력 1위 | **SpikF 대비만 확립.** 16칸 모두 SpikF보다 낮다(평균 11.11 vs 907.98 µJ, 칸 비율 평균 1.2 %). SpikeRNN · iSpikformer energy는 논문에 없고 우리가 세지 않았다. DNN 행 energy도 세지 않았다. | **문헌 숫자로는 가장 낮음, 측정 방식이 섞임.** 9.00 µJ vs 34.5 / 50.98 / 346.33 µJ이고, 278 mW는 단위가 달라 비교할 수 없다. 문헌 값에는 hardware 측정과 각자의 추정이 섞여 있다. 내부 비교로는 SF-de(7.80 µJ)의 1.15배로, 더 높다. |
+
+**commit:** 이 기록, `NSMT/anomaly_detection/DNN_baseline/`(사본 · settings · wrapper · 점검 · README · LICENSE_TSLib · MANIFEST), `cinc_mixer_v1/train_ad.py`(`--dnn` 경로), `scripts/run_ad_dnn.sh`, `scripts/addnn_driver.sh`, `results/check-addnn-20261129/`(요약기 · 재계산기 · dry · 점검 출력)를 commit · push한다. 해시는 다음 기록에 적는다. 그 commit에서 driver를 시작한다.

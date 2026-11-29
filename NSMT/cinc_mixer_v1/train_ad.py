@@ -18,6 +18,9 @@ Training follows train_forecast.py: AdamW, ReduceLROnPlateau on the validation l
 Outputs: log/best_log_0.csv, train_0 / val_0 TensorBoard events, logargs.txt, final+result.csv, model_state/{config.pt,
 best+model.pt (= best-validation weights)}.
 usage: python train_ad.py --data MSL --root_path <dataset/MSL> --seq_len 100 --anomaly_ratio 1 [--holdout] --model spkMixer ...
+2026-11-29 DNN baselines: --dnn <ETSformer|PatchTST|Informer|Autoformer|FEDformer> trains a TSLib model of
+NSMT/anomaly_detection/DNN_baseline (TSLib commit 2665a31, original settings; checked by DNN_baseline.check_training) with the same
+loaders, loop, early stopping, scores and metrics; energy = syops module ops (lower bound, final_test_dnn). Without --dnn nothing changes.
 """
 import argparse
 import csv
@@ -67,7 +70,8 @@ def split_args():
     ap.add_argument('--patience', type=int, default=3)
     ap.add_argument('--num_workers', type=int, default=2)
     ap.add_argument('--ad_norm', choices=['window', 'mean', 'none'], default='window')   # 2026-11-29 AD tuning (ad_wrap.Reconstructor norm)
-    fc, rest = ap.parse_known_args()
+    ap.add_argument('--dnn', default=None)        # 2026-11-29 DNN baselines: a TSLib model of NSMT/anomaly_detection/DNN_baseline
+    fc, rest = ap.parse_known_args()              # instead of the Reconstructor (None = the SNN path, unchanged)
     sys.argv = sys.argv[:1] + rest
     return fc
 
@@ -212,6 +216,58 @@ def final_test(args, fc, model, train_dl, test_dl, out_dir):
     return met
 
 
+def load_dnn():
+    """2026-11-29: the DNN_baseline package of NSMT/anomaly_detection (appended to sys.path, so the top-level layers / utils of this
+    folder keep precedence; the package uses relative imports)."""
+    p = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), 'anomaly_detection')
+    if p not in sys.path:
+        sys.path.append(p)
+    import DNN_baseline
+    return DNN_baseline
+
+
+@torch.no_grad()
+def scores_dnn(model, dl, device):
+    """2026-11-29 DNN baselines: as scores() (channel mean of the squared error per step over the concatenated windows), with the
+    reconstruction model(x) of the TSLib model (TSLib exp_anomaly_detection.test: anomaly_criterion(batch_x, outputs).mean(-1))."""
+    model.eval(); model.train_mode = 'testing'
+    out_s, out_y = [], []
+    for x, y in dl:
+        x = x.float().to(device)
+        rec = model(x)
+        out_s.append(((x - rec) ** 2).mean(-1).reshape(-1).cpu().numpy())
+        out_y.append(y.reshape(-1).numpy())
+    return np.concatenate(out_s), np.concatenate(out_y)
+
+
+def final_test_dnn(args, fc, model, train_dl, test_dl, out_dir):
+    """2026-11-29 DNN baselines: the same scores, threshold and metrics as final_test (ad_metrics); energy = syops over the test
+    loader as for the SNN rows (every counted op is a MAC for real-valued inputs). syops counts module ops only: the attention /
+    auto-correlation matrix products, FFTs and series decomposition of these models are not modules, so the energy is a LOWER bound
+    (rule dnn_syops_modules)."""
+    os.makedirs(out_dir, exist_ok=True)
+    test_s, test_y = scores_dnn(model, test_dl, args.device)
+    train_s, _ = scores_dnn(model, train_dl, args.device)
+    met = ad_metrics(train_s, test_s, test_y, fc.anomaly_ratio)
+    x0 = next(iter(test_dl))[0]
+    with open(os.path.join(out_dir, 'model+info+per+layer.txt'), 'w', encoding='utf-8') as fo:
+        ops, params, rate = get_model_complexity_info(model=model, input_res=(tuple(x0.shape[1:]),), dataloader=test_dl, as_strings=False,
+                                                      print_per_layer_stat=True, verbose=False, ost=fo)
+    syn_uJ = get_energy_consumption(O_ac=ops[1], O_mac=ops[2], unit='u')
+    ok = all(math.isfinite(float(v)) for v in list(met.values()) + [syn_uJ]) and syn_uJ > 0
+    head = ['weights', 'val_mse_best', 'best_epoch', 'epochs_run'] + list(met) + \
+           ['total_op_M', 'AC_op_M', 'MAC_op_M', 'params_M', 'syops_firing_rate', 'syn_energy_uJ', 'rule', 'energy_check', 'dnn', 'tslib_commit']
+    row = ['best', f'{args.best_val_loss:.6f}', str(args.best_epoch), str(args.epochs_run)] + \
+          [f'{v:.6f}' if isinstance(v, float) else str(v) for v in met.values()] + \
+          [f'{ops[0] / 1e6:.4f}', f'{ops[1] / 1e6:.4f}', f'{ops[2] / 1e6:.4f}', f'{params / 1e6:.6f}', f'{rate:.6f}', f'{syn_uJ:.6f}',
+           'dnn_syops_modules', 'ok' if ok else 'FAIL', fc.dnn, args.tslib_commit[:7]]
+    with open(os.path.join(out_dir, 'final+result.csv'), 'w', newline='') as f:
+        w = csv.writer(f); w.writerow(head); w.writerow(row)
+    print(f"[test] aucpr={met['aucpr']:.6f} aucroc={met['aucroc']:.6f} raw_f1={met['raw_f1']:.6f} pa_f1={met['pa_f1']:.6f} "
+          f"energy (syops modules, lower bound) {syn_uJ:.4f} uJ (check {'ok' if ok else 'FAIL'})", flush=True)
+    return met
+
+
 def main():
     fc = split_args()
     cfg = parse_arguments()
@@ -230,12 +286,25 @@ def main():
     else:
         fit_dl = train_dl
     args.num_classes, args.num_channels = 1, int(train_set.train.shape[1])   # channel-mixing tokens; the classification head is dropped
+    if fc.dnn:                                                         # 2026-11-29 DNN baselines (TSLib models, original settings)
+        DB = load_dnn()
+        if fc.ad_norm != 'window':
+            raise SystemExit('STOP: --ad_norm is for the Reconstructor; a DNN keeps its own normalisation')
+        dcfg = DB.check_training(fc.dnn, args.data, args.lr, args.batch_size, args.epoch, fc.patience, fc.anomaly_ratio, args.seq_len,
+                                 args.weight_decay)
+        args.dnn_cfg, args.tslib_commit = dict(vars(dcfg)), DB.TSLIB_COMMIT
     args.print_info()
-    model = Reconstructor(LOAD_MODEL[args.model](args, True), args.embed_dim, args.seq_len, args.num_channels, bias=args.bias,
-                          norm=fc.ad_norm).to(args.device)
+    if fc.dnn:
+        model = DB.DNNReconstructor(fc.dnn, args.data, args.num_channels, dcfg).to(args.device)
+    else:
+        model = Reconstructor(LOAD_MODEL[args.model](args, True), args.embed_dim, args.seq_len, args.num_channels, bias=args.bias,
+                              norm=fc.ad_norm).to(args.device)
     functional.reset_net(model)
     n_params = sum(p.numel() for p in model.parameters() if p.requires_grad)
-    print(f'creating model >> number of parameters : {n_params}  tokens {model.num_patches}  channels {model.C}  T_h {model.T}', flush=True)
+    if fc.dnn:
+        print(f'creating model >> number of parameters : {n_params}  dnn {fc.dnn} (TSLib {DB.TSLIB_COMMIT[:7]})  channels {args.num_channels}', flush=True)
+    else:
+        print(f'creating model >> number of parameters : {n_params}  tokens {model.num_patches}  channels {model.C}  T_h {model.T}', flush=True)
     args.model_params = n_params
     opt = torch.optim.AdamW(model.parameters(), lr=args.lr, weight_decay=args.weight_decay)
     sched = get_scheduler(args.scheduler, opt, max_lr=args.lr, min_lr=min(1e-6, args.lr * 1e-2), max_epochs=args.epoch)
@@ -279,7 +348,7 @@ def main():
     else:
         model.load_state_dict(torch.load(ckpt, map_location=args.device))
         _, test_dl = data_provider(da, 'test')
-        final_test(args, fc, model, train_dl, test_dl, args.save_log_path)
+        (final_test_dnn if fc.dnn else final_test)(args, fc, model, train_dl, test_dl, args.save_log_path)
     print(f'done in {time.time() - t0:.0f}s')
     if torch.cuda.is_available():
         print(f'peak_mem_GB {torch.cuda.max_memory_allocated() / 2 ** 30:.2f}')
