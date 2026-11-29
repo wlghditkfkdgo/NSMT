@@ -13591,3 +13591,68 @@ membrane 출력의 energy 증가(MAC 2.22 M → 4.58 M)는 pop LIF와 같다. au
 
 ### commit / tag
 - 이 항목과 위 Git 산출물을 결과 commit 하나로 묶는다. tag `exp/nsmt-flif-neo-20261129-pgrid`(완료된 학습 run의 결과)를 단다. branch와 tag만 push한다.
+
+## 2026-11-30 01:28 KST — 분석 (학습 없음): token 수에 따른 test 오차, energy, Neocortex 발화율 — patch 32를 SNN 특성으로 설명할 수 있는가 (사용자 질문 11-30) — **energy는 token 수에 거의 정비례하고(E = 1.53 + 1.05 N µJ, r = 0.998), test 오차도 token이 적을수록 낮다(순위 상관 MSE +0.91 / MAE +0.96). 그러나 patch 32(token 6개)에서는 Neocortex가 spike를 거의 내지 않는다.** 입력 neuron 0.036 %, 층 0 0.27 %, 층 1 0.61 %이고, patch 8(token 24개)에서는 1.26 / 3.92 / 9.44 %다. 층 발화율과 token 수의 순위 상관은 +0.98이다. Neocortex neuron의 time constant(막전위가 새는 속도, 4 / 8 / 16 / 32 step)에 비해 6 step이 짧다는 계산과 맞는다. 그러므로 SNN 특성은 "patch 32는 energy를 1/3로 줄이면서 정확도를 잃지 않는다"는 근거는 되지만, "patch 32에서 Neocortex가 일한다"는 근거는 되지 못한다
+
+### 사용자 질문 (11-30, 원문)
+- "1. 설정이 관행적이지 않아서 리뷰어가 지적할 확률이 있어. - 해당 설정에 대한 충분한 과학/수학적 이유를 SNN 특성에 맞추어 설명할 수 있으면 괜찮아. 2. 순서 섞은 실험은 어떻게 됐어?"
+- 질문 2의 답은 2026-11-29 14:29 항목(suite `flif-v1-ett-p32`)에 이미 있다. 이 항목은 질문 1을 위해 저장된 run만 다시 읽은 분석이다.
+
+### 무엇을 했나
+- 새 script `NSMT/nsmt_flif_v1/forecasting/neo_rate_by_tokens.py`를 만들었다. 학습은 하지 않고 저장된 RESULT 줄과 run마다의 `log/neuron_energy.csv`만 읽는다.
+  - 대상은 튜닝한 pop LIF (나)(`rd_pop_lif_memd`)의 17점, 점마다 12 run(ETTh2 / ETTm2 × H96 / H720 × seed 42 / 7 / 2026)이다.
+  - 출처: `flif-v1-ett-pgrid`의 새 15점(sha `9f4332aa7`), `flif-v1-ett-memdtune`의 P32 / S16(sha `8f5e555be`), `flif-v1-ett-rd`의 P8 / S4(sha `ebcf18399`).
+  - 점 수와 run 구성이 맞지 않거나, 파일이 없거나, 값이 유한하지 않으면 멈춘다.
+- 발화율 = neuron module 출력의 spike 수 / 출력 원소 수(`energy.FiringRateRecorder`)를 12 run 평균한 값이다. 층 1은 ETTm2에만 있어 6 run 평균이다.
+- LIF 계산은 `neurons.py`의 Euler 갱신 v ← v + (I − v)/τ를 그대로 쓴 산수다. 정지 상태에서 같은 전류 I가 n step 들어오면 v_n = I(1 − (1 − 1/τ)^n)이다.
+- 명령(forecasting/에서): `python neo_rate_by_tokens.py` → `forecasting/results/flif-v1-ett-pgrid-neorate.md`.
+
+### 결과 (측정)
+| P | S | token | test MSE / MAE | energy µJ | Neocortex 입력 % | 층 0 % | 층 1 % (ETTm2) | hippocampus 입력 % |
+|---|---|---|---|---|---|---|---|---|
+| 32 | 32 | 4 | 0.3192 / 0.3525 | 5.33 | 0.029 | 0.156 | 0.284 | 12.65 |
+| 32 | 16 | 6 | 0.3204 / 0.3531 | 7.98 | 0.036 | 0.274 | 0.611 | 12.02 |
+| 16 | 16 | 7 | 0.3202 / 0.3536 | 8.17 | 0.132 | 0.837 | 1.953 | 12.51 |
+| 8 | 8 | 13 | 0.3222 / 0.3547 | 14.09 | 0.232 | 1.708 | 3.872 | 11.98 |
+| 8 | 4 | 24 | 0.3230 / 0.3552 | 25.90 | 1.260 | 3.915 | 9.436 | 10.37 |
+| 8 | 2 | 46 | 0.3255 / 0.3570 | 49.58 | 3.760 | 7.203 | 14.899 | 9.23 |
+
+- 17점 전체 표는 `forecasting/results/flif-v1-ett-pgrid-neorate.md`에 있다.
+- energy: E = 1.53 + 1.051 N µJ (17점, Pearson r = 0.9980).
+- token 수 N과의 순위 상관(17점): test MSE +0.91, MAE +0.96, Neocortex 입력 발화율 +0.89, 층 0 +0.98, 층 1 +0.98, hippocampus 입력 −0.91.
+- P32 / S16의 run별 범위(%): Neocortex 입력 0.010–0.104, 층 0 0.056–0.638, 층 1 0.298–1.168. P8 / S4: 0.610–2.053, 2.205–5.976, 6.391–11.404.
+- 같은 token 수에서도 점마다 차이가 있다. 예를 들어 token 6개인 P48 / S12는 층 0이 0.90 %다. 발화율은 token 수만으로 정해지지 않는다.
+
+### LIF 산수 (Neocortex member τ 4 / 8 / 16 / 32)
+| step n | τ 4 충전 % | τ 8 | τ 16 | τ 32 |
+|---|---|---|---|---|
+| 6 | 82.2 | 55.1 | 32.1 | 17.3 |
+| 24 | 99.9 | 95.9 | 78.8 | 53.3 |
+
+- n step 안에 member 혼자 문턱(1)에 닿으려면 일정 전류가 1 / (1 − (1 − 1/τ)^n) 이상이어야 한다.
+  - n = 6: τ 4 1.22, τ 8 1.81, τ 16 3.11, τ 32 5.77.
+  - n = 24: 1.00 / 1.04 / 1.27 / 1.88.
+- 실제 spike는 member들의 가중합을 soma(τ_s 2)가 한 번 더 걸러 낸다. 학습된 가중치에 따라 달라지므로 이 표는 경향만 보여 준다.
+
+### 해석 (추론은 추론으로 표시)
+- **측정된 것:**
+  - energy는 token 수에 비례한다.
+  - test 오차는 token이 적을수록 낮다. 다만 사후 관찰이고, validation 고르기는 이와 달랐다(11-29 21:37 항목).
+  - Spikformer(DE)도 patch 8 → 32에서 좋아졌다(11-29 14:29 F2, R −1.22 %, 12 / 12).
+  - patch 32에서 Neocortex는 거의 spike를 내지 않는다.
+- **추론 1:** 6 step은 느린 member(τ 16, 32)가 입력을 다 모으기에 짧다. 그래서 spike가 드물다.
+- **추론 2:** spike가 드물 때 hippocampus로 넘어가는 Neocortex 값은 주로 실수 막전위(`--neo_readout memd`)다. 그래서 patch 32의 Neocortex는 spike 계산을 거의 하지 않는다.
+- **추론 3:** 이것은 14:29 항목의 결과와 맞는다. 순서를 섞거나 기억을 꺼도 변화가 없었고, 기억 없는 Neocortex가 같거나 조금 나았다.
+- **논문 방어:** SNN 특성(energy = 시냅스 연산 수)은 "token 수를 줄인 이유"를 수식과 측정으로 뒷받침한다. 그러나 같은 SNN 산수가 "그 설정에서는 Neocortex가 거의 작동하지 않는다"는 것도 보여 준다. reviewer가 두 번째 질문을 하면 지금 자료로는 반박할 수 없다.
+
+### 한계
+- 학습 없는 재분석이다. 발화율과 정확도의 인과는 시험하지 않았다.
+- seed 3개다. 17점의 정확도 순위 상관은 사후 관찰이다.
+- τ를 token 수에 맞춘 model(예: 6 step에 맞는 작은 τ)은 돌리지 않았다(not run).
+
+### 결론
+- patch 32는 "정확도를 잃지 않고 energy를 1/3로 줄이는 설정"으로 방어할 수 있다. 근거는 측정값 세 가지다: energy 비례, test 오차 경향, Spikformer(DE)도 같은 이득.
+- 같은 설정에서 Neocortex의 T = N contribution은 보일 수 없다. 방향은 사용자 결정이다.
+
+### commit
+- 이 항목, script, `forecasting/results/flif-v1-ett-pgrid-neorate.md`를 commit 하나로 묶는다(분석 commit, tag 없음). branch만 push한다.
