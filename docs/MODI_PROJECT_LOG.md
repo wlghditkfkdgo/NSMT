@@ -13293,3 +13293,123 @@ membrane 출력의 energy 증가(MAC 2.22 M → 4.58 M)는 pop LIF와 같다. au
 - 이 항목, runner 2개, 새 파일 5개, smoke `raw.txt`를 사전 고정 commit 하나로 묶는다.
 - push하고 확인한 뒤 tmux `flif_p32`에서 driver를 시작한다. 도는 동안에는 commit하지 않고 code를 고치지 않는다.
 - 관행 조사(3)의 보고서와 조사 기록은 결과 commit에 넣는다(지금 작성 중).
+
+## 2026-11-29 14:29 KST — 결과: patch 32 batch (사전 고정 `146d0a22d`, suite `flif-v1-ett-p32`, 48 run + 학습 없는 평가 60개) — **같은 patch 32에서는 튜닝한 pop LIF (나)가 Spikformer(DE)보다 앞서지 않는다**(F1: 채택 기준 미달, R +0.20 %, 12쌍 중 5쌍만 낮음, 여유 MSE −0.0006 / MAE −0.0001, energy 1.04배). patch 8에서의 앞섬은 patch 길이에서 왔다. Spikformer(DE)도 patch 32에서 R −1.22 %(12 / 12쌍), 여유 0.0044 / 0.0034로 좋아진다. **Neocortex 기억을 끄고 다시 학습한 model이 MSE 0.0011, MAE 0.0006 더 낮다**(채택 기준은 MAE에서 미달, 뚜렷한 차이 없음). Neocortex가 순서를 섞어 읽게 해도 차이가 없다. 튜닝한 model(token 6개)은 순서·기억에 거의 기대지 않는다(body −0.07 %, memoff +0.10 %). patch 8(token 24개) model은 기댄다(+1.67 % / +2.34 %, 11 / 12 run). 제 사전 예상 P4의 일부("patch 8도 거의 안 기댄다")는 틀렸다. patch 길이 관행 조사 보고서(요청 3)도 함께 넣는다
+
+### 나쁜 결과와 틀린 예상 (먼저)
+1. **F1:** 같은 patch 32에서 Spikformer(DE)가 4칸 평균으로 조금 낫다(0.3197 / 0.3530 vs 0.3204 / 0.3531). 두 판정 모두 차이 없음이다. 11:20 항목의 "튜닝한 pop LIF (나)가 Spikformer(DE)(patch 8)보다 낫다"(R −1.03 %, 11 / 12쌍, 여유 0.0038 / 0.0033)는 patch 길이를 맞추지 않은 비교였다.
+2. **G1:** 기억 없는 Neocortex(`--neo_memoryless`, token마다 따로 돎)로 학습한 model이 4칸 중 3칸에서 낮고 1칸은 같다(12쌍 중 9쌍 낮음).
+   - 4칸 평균 0.3193 / 0.3525로 이 batch의 patch 32 model 가운데 가장 좋다.
+   - 기억 없는 model을 튜닝한 model 대신 채택하는지 보면: MSE 여유 0.0011은 기준(0.001)을 넘지만 MAE 0.0006은 넘지 못한다 → 미달. 뚜렷한 차이 규칙도 R −0.37 %(튜닝한 model 기준 +0.37 %)로 차이 없음이다.
+   - 즉 이 설정에서 Neocortex의 token 축 기억은 이득이 없고, 평균으로는 조금 손해 쪽이다.
+3. **학습 없는 평가:** ETTh2 H96에서는 튜닝한 model의 token 순서를 섞거나 기억을 끄면 test가 오히려 좋아진다(body −1.27 %, memoff −1.10 %, seed 3개 모두 음수). ETTm2 H96에서만 기댄다(body +1.08 %, memoff +1.50 %, seed 3개 모두 양수). 그러나 ETTm2 H96도 다시 학습한 기억 없는 model과 차이가 없다(0.1751 vs 0.1756). 쓰이지만 필요하지는 않다는 뜻이다.
+4. **SpikF 비교:** Spikformer(DE) patch 32도 사용자 목표(≤ 0.3210 / ≤ 0.3545)를 넘는다. 여유는 SpikF 논문값 대비 +0.0018 / +0.0020으로 튜닝한 model(+0.0011 / +0.0019)보다 크다. "SpikF를 넘는다"는 우리 model만의 성질이 아니다. patch 32 model 5개 모두 SpikF-LIF 재실행(0.3199 / 0.3533)은 채택 기준으로 넘지 못한다.
+5. **사전 예상 대조:**
+   - P1(F1 "같은 patch에서는 앞서지 않는다", 두 판정 모두 차이 없음): **맞음.**
+   - P2(Spikformer(DE)도 patch 32에서 R −0.5 ~ −1 %): **방향은 맞고 크기는 범위를 넘었다**(R −1.22 %, 12 / 12쌍, 사전 규칙 "좋음", 채택 기준 통과).
+   - P3(aux32 = 튜닝한 model, 표시 없음): **맞음**(R +0.00 %, 여유 +0.0000 / −0.0001, F3 표시 없음).
+   - P4(body는 두 patch 모두 "거의 안 기댄다", memoff r > body r): **patch 8 부분이 틀렸다.** patch 8 model은 body +1.67 %(11 / 12)로 "기댄다"이고 memoff도 +2.34 %(11 / 12)로 "기댄다"다. patch 32는 "거의 안 기댄다"로 맞다. memoff r > body r는 두 patch 모두 맞다(patch 32는 +0.10 vs −0.07로 둘 다 0 근처).
+     - 틀린 이유(사후 추정): 11-20의 +0.30 %는 spike를 읽는 기준 model이었고, 이번 patch 8 model은 membrane을 그대로 query로 쓰는 (나)다.
+   - P5(G1 / G2 "이득이 보이지 않음"): **판정은 맞음.** 다만 G1은 방향이 기억 없는 쪽으로 기울었다(위 2).
+
+### 판정 (사전 고정 `forecasting/summarize_p32.py`; R = 12쌍 MSE 비 − 1의 평균, 여유 = B − A, 양수면 A가 낫다)
+| id | A | B | R % | A가 낮은 쌍 | 뚜렷한 차이 | 여유 MSE / MAE | energy A/B | A를 B 대신 채택 | B를 A 대신 채택 |
+|---|---|---|---|---|---|---|---|---|---|
+| F1 | 튜닝한 pop LIF (나), patch 32 | Spikformer(DE), patch 32 | +0.20 | 5/12 | 차이 없음 | −0.0006 / −0.0001 | 1.04 | 미달 | 미달 |
+| F2 | Spikformer(DE), patch 32 | Spikformer(DE), patch 8 | −1.22 | 12/12 | 좋음 | +0.0044 / +0.0034 | 0.30 | 통과 | 미달 |
+| F3 | pop LIF (나)+aux, patch 32 | 튜닝한 pop LIF (나), patch 32 | +0.00 | 9/12 | 차이 없음 | +0.0000 / −0.0001 | 1.00 | 미달 | 미달 |
+| F4 | pop LIF (나)+aux, patch 32 | pop LIF (나)+aux, patch 8 | −0.50 | 9/12 | 차이 없음 | +0.0018 / +0.0017 | 0.31 | 통과 | 미달 |
+| G1 | 튜닝한 pop LIF (나), patch 32 | 기억 없는 Neocortex, patch 32 | +0.37 | 3/12 | 차이 없음 | −0.0011 / −0.0006 | 1.00 | 미달 | 미달 |
+| G2 | 튜닝한 pop LIF (나), patch 32 | 순서 섞은 Neocortex, patch 32 | +0.04 | 4/12 | 차이 없음 | −0.0001 / +0.0002 | 1.00 | 미달 | 미달 |
+
+- 읽기(사전 규칙): **F1 "같은 patch에서는 앞서지 않는다"**, **G1 기억 "이득이 보이지 않음"**, **G2 순서 "이득이 보이지 않음"**, F3 표시 없음.
+
+### 칸별 test MSE / MAE (seed 3개 평균)
+| model | ETTh2 H96 | ETTh2 H720 | ETTm2 H96 | ETTm2 H720 | 4칸 평균 | energy µJ |
+|---|---|---|---|---|---|---|
+| 튜닝한 pop LIF (나), patch 32 | 0.2887 / 0.3331 | 0.4167 / 0.4330 | 0.1756 / 0.2526 | 0.4005 / 0.3937 | 0.3204 / 0.3531 | 7.98 |
+| Spikformer(DE), patch 32 | 0.2880 / 0.3326 | 0.4150 / 0.4325 | 0.1753 / 0.2532 | 0.4006 / 0.3937 | 0.3197 / 0.3530 | 7.68 |
+| pop LIF (나)+aux, patch 32 | 0.2894 / 0.3332 | 0.4169 / 0.4332 | 0.1754 / 0.2527 | 0.3998 / 0.3936 | 0.3204 / 0.3532 | 7.99 |
+| 기억 없는 Neocortex, patch 32 | 0.2865 / 0.3315 | 0.4149 / 0.4322 | 0.1751 / 0.2526 | 0.4006 / 0.3936 | 0.3193 / 0.3525 | 7.95 |
+| 순서 섞은 Neocortex, patch 32 | 0.2883 / 0.3328 | 0.4173 / 0.4334 | 0.1755 / 0.2533 | 0.4000 / 0.3938 | 0.3203 / 0.3533 | 7.98 |
+| pop LIF (나), patch 8 | 0.2912 / 0.3352 | 0.4208 / 0.4371 | 0.1763 / 0.2530 | 0.4037 / 0.3954 | 0.3230 / 0.3552 | 25.90 |
+| pop LIF (나)+aux, patch 8 | 0.2881 / 0.3341 | 0.4216 / 0.4372 | 0.1767 / 0.2533 | 0.4022 / 0.3951 | 0.3222 / 0.3549 | 25.95 |
+| Spikformer(DE), patch 8 | 0.2903 / 0.3355 | 0.4249 / 0.4403 | 0.1767 / 0.2534 | 0.4048 / 0.3963 | 0.3242 / 0.3564 | 25.82 |
+| SpikF (논문) | 0.2900 / 0.3360 | 0.4160 / 0.4360 | 0.1750 / 0.2510 | 0.4050 / 0.3970 | 0.3215 / 0.3550 | — |
+| SpikF 재실행 | 0.2905 / 0.3355 | 0.4183 / 0.4358 | 0.1749 / 0.2524 | 0.4053 / 0.3965 | 0.3222 / 0.3551 | 934.59 |
+| SpikF-LIF 재실행 | 0.2861 / 0.3311 | 0.4177 / 0.4360 | 0.1728 / 0.2507 | 0.4030 / 0.3956 | 0.3199 / 0.3533 | 785.46 |
+
+### patch 32 model vs SpikF 참조 (여유 = 참조 − model, 채택 기준 0.001)
+| model | SpikF (논문) | SpikF 재실행 | SpikF-LIF 재실행 |
+|---|---|---|---|
+| 튜닝한 pop LIF (나) | +0.0011 / +0.0019 (통과) | +0.0019 / +0.0019 (통과) | −0.0005 / +0.0002 (미달) |
+| Spikformer(DE) | +0.0018 / +0.0020 (통과) | +0.0025 / +0.0020 (통과) | +0.0002 / +0.0003 (미달) |
+| pop LIF (나)+aux | +0.0011 / +0.0018 (통과) | +0.0019 / +0.0019 (통과) | −0.0005 / +0.0002 (미달) |
+| 기억 없는 Neocortex | +0.0022 / +0.0025 (통과) | +0.0030 / +0.0026 (통과) | +0.0006 / +0.0008 (미달) |
+| 순서 섞은 Neocortex | +0.0012 / +0.0017 (통과) | +0.0020 / +0.0017 (통과) | −0.0004 / −0.0000 (미달) |
+
+- 다섯 model 모두 사용자 목표(≤ 0.3210 / ≤ 0.3545)를 넘는다.
+
+### 학습 없는 평가 (`classification/order_eval_p32.py`, 반복 5번; r = 바뀐 test MSE / 정상 test MSE − 1)
+| model | token | body r % (최소 .. 최대) | r > 0 run | 순서 | neo r % | memoff r % (최소 .. 최대) | r > 0 run | 기억 | all r % |
+|---|---|---|---|---|---|---|---|---|---|
+| 튜닝한 pop LIF (나), patch 32 | 6 | −0.07 (−1.44 .. +1.50) | 5/12 | 거의 안 기댐 | −0.07 | +0.10 (−1.17 .. +2.17) | 6/12 | 거의 안 기댐 | +22.7 |
+| pop LIF (나), patch 8 | 24 | +1.67 (−0.55 .. +4.30) | 11/12 | 기댐 | +1.67 | +2.34 (−0.16 .. +5.22) | 11/12 | 기댐 | +21.4 |
+| pop LIF (나)+aux, patch 32 | 6 | −0.35 (−2.25 .. +0.63) | 7/12 | 거의 안 기댐 | −0.35 | −0.31 (−2.33 .. +0.72) | 8/12 | 거의 안 기댐 | +23.1 |
+| Spikformer(DE), patch 32 | 6 | +0.00 (점검: 0) | 0/12 | — | — | — | — | — | +23.0 |
+| 기억 없는 Neocortex, patch 32 | 6 | +0.00 (점검: 0) | 0/12 | — | — | — | — | — | +23.1 |
+
+- body r %, 칸별(seed 42 / 7 / 2026):
+
+| model | ETTh2 H96 | ETTh2 H720 | ETTm2 H96 | ETTm2 H720 |
+|---|---|---|---|---|
+| 튜닝한, patch 32 | −1.27 (−0.97 / −1.44 / −1.39) | −0.27 (−0.15 / −0.34 / −0.33) | +1.08 (+1.50 / +0.73 / +1.01) | +0.18 (−0.01 / +0.40 / +0.16) |
+| patch 8 | +0.64 (−0.55 / +2.25 / +0.23) | +1.65 (+0.69 / +2.99 / +1.26) | +3.53 (+3.68 / +2.62 / +4.30) | +0.87 (+0.66 / +1.68 / +0.26) |
+| aux32 | −1.76 (−2.25 / −1.60 / −1.42) | −0.19 (+0.01 / −0.48 / −0.09) | +0.47 (+0.38 / +0.39 / +0.63) | +0.09 (+0.11 / +0.07 / +0.08) |
+
+- memoff r %, 칸별(seed 42 / 7 / 2026):
+
+| model | ETTh2 H96 | ETTh2 H720 | ETTm2 H96 | ETTm2 H720 |
+|---|---|---|---|---|
+| 튜닝한, patch 32 | −1.10 (−1.10 / −1.04 / −1.17) | −0.26 (−0.00 / −0.29 / −0.48) | +1.50 (+2.17 / +0.95 / +1.38) | +0.26 (+0.04 / +0.49 / +0.24) |
+| patch 8 | +1.92 (−0.16 / +5.22 / +0.69) | +2.09 (+0.84 / +3.87 / +1.56) | +4.33 (+4.37 / +3.44 / +5.17) | +1.04 (+0.76 / +1.75 / +0.60) |
+| aux32 | −1.83 (−2.33 / −1.77 / −1.39) | −0.13 (+0.02 / −0.56 / +0.16) | +0.56 (+0.47 / +0.49 / +0.72) | +0.14 (+0.18 / +0.11 / +0.15) |
+
+- 점검: 4 shard 모두 "all checks passed"(정상 순서의 test 재현, pe 0, token 수 6 / 24, sf32·nml32의 body = 정상, pop LIF model의 body = neo, 변형 뒤 정상 값 복귀, 모든 값 유한). 다섯 model 모두 all(head도 엉뚱한 자리를 읽음)은 +21 ~ +23 %다. ETT의 순서 정보는 여전히 flat head가 token 자리를 읽어서 얻는다(11-20 결론과 같음).
+
+### 해석 (사후, 판정에 쓰지 않음)
+- 튜닝으로 patch 32(token 6개)를 고르면서, ETT에서 Neocortex의 token 축 역할(순서·기억)이 사실상 꺼졌다. 기억 없는 Neocortex가 같거나 조금 낫다.
+- token 24개(patch 8)에서는 Neocortex가 순서·기억을 쓴다. 그러나 그 model은 정확도가 낮다(0.3230 vs 0.3204). patch 8에서 기억 없는 Neocortex로 다시 학습하는 비교는 이 batch에 없으므로, token 24개에서 기억이 이득을 주는지는 모른다.
+- Neocortex T = N contribution을 ETT로 보이려면, token 수가 많으면서 정확도도 유지되는 설정이 있어야 한다. 사용자가 요청한 patch 길이 × stride 격자(token 3–46개)가 그 자료가 된다. 단, 그 격자는 pop LIF (나)만 돌리고 기억 없는 대조는 없다.
+- 기준 model은 11-29 사용자 규칙대로 튜닝한 pop LIF (나)로 둔다. 이 결과로 자동으로 바꾸지 않는다. 바꿀지는 사용자 결정이다.
+
+### 실행
+- 환경: `/home/yschoi/.conda/envs/snn_recall/bin/python`, GPU 0–3에 GPU당 2 slot(8 slot), 다른 대화의 작업과 함께 돌았다.
+- 명령(NSMT/에서): `tmux new-session -d -s flif_p32 "bash nsmt_flif_v1/forecasting/scripts/p32_driver.sh 0,1,2,3,0,1,2,3"`
+  - pool 12:16:43 시작 → 14:09:19 RESULT 48 / 48, SKIP 0 → 평가 4 shard(`order_eval_p32.py --shard g/4`) → `--summarize` → `summarize_p32.py` → 14:27:31 ALL DONE.
+- code 버전: 새 run 모두 sha `146d0a22d`. 비교 기준 run: 튜닝한 model `8f5e555be`(memdtune), patch 8 pop LIF `ebcf18399`(rd), Spikformer(DE) patch 8 `546d16ba5`(r1).
+- seed 42 / 7 / 2026. 설정: patch 32, 나머지는 데이터셋 기본값(ETTh2: emb 64, heads 8, MLP 0.5, Neocortex 층 1; ETTm2: emb 64, heads 16, MLP 1, Neocortex 층 2), lr 0.0005, PE 0, WDX 1, VPE 4, patience 10, best validation weight로 test.
+- run 시간(s, 최소–최대): Spikformer(DE) ETTh2 508–725 / ETTm2 1111–1414, aux32 452–650 / 1489–2020, nml32 466–689 / 1103–1721, nshuf32 498–626 / 1656–2321. 평가는 model당 12–216 s.
+- 가장 좋은 epoch은 0–8이다(`summary.md`의 목록).
+
+### 산출물
+- Git: `forecasting/results/flif-v1-ett-p32/{raw.txt, summary.md, decision.json}`, `forecasting/results/flif-v1-ett-p32-order/shard{0..3}of4.jsonl`, `forecasting/results/flif-v1-ett-p32-order.{json,md}`, run 48개의 text 산출물(`logargs.txt`, `log/{best_epoch.txt, best_log_0.csv, final+result.csv, model+info+per+layer.txt, neuron_energy.csv, val_inner.csv}`, `log/last/{final+result.csv, model+info+per+layer.txt, neuron_energy.csv}`) under `forecasting/log/flif-v1-ett-p32/`.
+- local만: checkpoint(`model_state/`), TensorBoard event(`log/train_0`, `log/val_0`), stdout, pool 로그 `forecasting/results/flif-v1-ett-p32-pool.log`, 평가 shard 로그 `forecasting/results/flif-v1-ett-p32-order-shard*.log`.
+
+### 관행 조사 (요청 3, 학습과 별개)
+- 보고서 `NSMT/reports/ETT patch 길이 관행 조사.md`, 조사 기록 `NSMT/research_notes/ETT patch 길이 관행 조사/{dnn_patch_settings.md, snn_patch_settings.md, token_count_evidence.md}`.
+- 요점:
+  - 입력 96에서 DNN patch model의 관행은 patch 16 / stride 8, token 12개다(TSLib PatchTST는 code에 고정, CARD / xPatch 공식 script도 같음). 입력 96에 32 / 16을 쓴 공식 script는 찾지 못했다.
+  - token 6개 자체는 선례가 있다: TimeXer(같은 두 데이터셋, 입력 96, patch 16 / 16), SegRNN(segment 4 / 2), Pathformer(후보에 32 포함).
+  - SpikF 공개 code는 입력 96을 길이 2짜리 patch 48개로 자른다(논문 Table 7의 "d_patch 32"는 embedding 폭).
+  - patch ≥ 24 또는 token ≤ 8을 쓴 SNN forecaster는 찾지 못했다. 입력 96의 ETTh2 / ETTm2에서 patch 길이를 바꿔 본 발표 연구도 없다.
+  - 권고: 논문에 "PatchTST를 따랐다"나 "SpikF와 같다"고 쓰지 않는다. "validation으로 고른 hyperparameter, token 수는 TimeXer와 같다"로 쓰고, energy 관점을 함께 든다.
+- 이 보고서는 다른 agent가 문헌·code를 읽어 쓴 것이다. 표의 token 수 가운데 출처가 직접 적지 않은 값은 그 code의 식으로 계산했다.
+
+### 한계
+- seed 3개다. Spikformer(DE)와 (나)+aux는 patch만 바꿨고 다른 축은 튜닝하지 않았다(튜닝한 model은 120 run 튜닝에서 patch 32를 골랐다).
+- ETT의 flat head가 token 자리를 읽으므로 순서 정보가 head로 들어온다. 이 batch로는 "Neocortex가 순서로 점수를 낸다"를 보이기 어렵다. 더 직접적인 시험(token 평균 head)은 하지 않았다.
+- 학습 없는 평가의 "기댄다"는 이득이 아니다.
+
+### commit / tag
+- 이 항목, 위 Git 산출물, 관행 조사 보고서와 조사 기록을 결과 commit 하나로 묶는다. tag `exp/nsmt-flif-neo-20261129-p32`(완료된 학습 run의 결과)를 단다. branch와 tag만 push한다.
