@@ -20188,3 +20188,47 @@ GitHub 원본 파일을 commit을 고정해 받아 읽었다(실행하지 않음
   - (C) **지금 행 그대로 + 선택 방식 공개.** 가장 약한 선택지다.
 
 **commit:** 이 기록만 commit · push한다. 해시는 다음 기록에 적는다.
+
+## 2026-11-30 01:30 KST — 사용자 결정 + 사전등록(학습 없음, 계산 전): AD 설정을 label 없이 다시 고른다. 기준은 validation 재구성 MSE다. 고른 설정의 test 지표를 DNN 5개와 다시 비교한다(01:24 대안 (A)). + 확인한 사실 하나와 14:37 표현 정정
+
+**직전 commit:** `8395e3be9`(01:24 TSLib 평가 방식 확인 기록).
+
+### 사용자 말(원문)
+> (A) 진행
+
+### 계산 전에 확인한 사실(밝힘)
+- **우리 AD run(holdout 0)의 validation은 학습 데이터와 겹친다.**
+  - `data_provider/data_loader.py`(404 / 447 / 490 / 534 / 583줄): `self.train = data`, `self.val = self.train[int(len * 0.8):]`.
+  - `train_ad.py`는 `--holdout`이 없으면 `fit_dl = train_dl`(train 파일 전체)로 학습한다(287줄).
+  - 즉 validation(train 끝 20 %)은 학습에도 쓰인 데이터다. TSLib HEAD의 loader와 같다(beb2cb0 이후).
+  - tune3 · tune2 · iand · DNN의 run은 모두 holdout 0이다. 따라서 `val_mse_best`는 떼어 둔 데이터의 오차가 아니라, 학습 데이터 일부에서 잰 재구성 오차다.
+  - 예상되는 영향: 이 점수로 고르면, 학습 데이터를 더 잘 외우는 설정(용량이 크거나 epoch이 많은 것)이 유리할 수 있다.
+  - `--holdout` 경로(앞 80 %로 학습, 뒤 20 %로 validation)는 code에 있다. 그러나 tune3 후보에는 그 run이 없다. 깨끗하게 하려면 새 학습이 필요하다.
+- **정정(14:37 기록):** "DNN은 튜닝하지 않았고, validation도 train 끝 20 %로 깨끗하다"에서 "깨끗하다"는 "test를 쓰지 않는다"는 뜻으로만 맞다. validation은 학습 데이터와 겹친다. 12:19 기록과 README의 "validation on the last 20 % of the training file"은 사실이지만, 겹친다는 점을 밝히지 않았다.
+
+### 사전등록: 규칙(`results/check-advalsel-20261130/valsel_ad.py` docstring; 이 commit에 고정, 계산 전)
+- **후보 집합(dataset별):** tune3 단계 선택 파일(`selection_<stage>_rows.json`, 단계 epochs / width / depth / patch / lr / res)에 나온 후보 tag 전체, 중복은 하나로 친다.
+  - 행 조건: holdout 0, seed 42 / 7 / 2026. 출처 suite는 energy / iand / tune2 / tune3다.
+- **점수:** `val_mse_best`의 seed 평균.
+- **선택:** 점수가 가장 낮은 후보. 차이가 1e-12 이하면 seed 평균 energy가 낮은 쪽, 그다음은 목록에서 먼저 나온 쪽.
+- **test label과 test 점수는 선택에 쓰지 않는다.** 11-29 사용자 잔차 규칙은 test 지표가 필요하므로 적용하지 않는다.
+- **보고:**
+  - 고른 설정의 test 지표(AUC-PR, AUC-ROC, point-adjusted F1, raw F1, energy).
+  - DNN 5개 각각과 AD 규칙 비교. 규칙 · 평균 차이 · energy 비율 계산은 `summarize_addnn.py`와 같다.
+  - 참조: 튜닝 행(test로 고른 OR), 출발 G5.
+  - "비교할 만하다"의 세 읽기(14:37): (가) 가장 약한 DNN 이상, (나) DNN 평균 대비 %(X는 정하지 않고 값만), (다) "A worse"가 5개 중 2개 이하.
+  - 설명용: 후보 집합 안에서 점수와 test AUC-PR의 Spearman 순위 상관, 고른 후보의 test AUC-PR 순위.
+- **멈춤(exit 2):** seed 빠짐, 중복 행, 유한하지 않은 값, energy_check ≠ ok, 출처 suite의 SKIP 줄.
+- **자체 점검:** 이 script로 다시 계산한 "튜닝 행 vs DNN" 비교 20개가 `summary_addnn.json`과 같아야 한다(1e-9).
+
+### 사전 예상(확신 낮음; 계산 전)
+1. validation이 학습 데이터와 겹치므로, 고른 설정은 세 dataset 중 2개 이상에서 tune3의 test 선택과 다를 것이다.
+2. 점수와 test AUC-PR의 Spearman 상관은 세 dataset 중 2개 이상에서 |ρ| < 0.5일 것이다. 즉 validation MSE는 검출 성능을 잘 따라가지 않는다고 본다.
+3. 고른 설정의 평균 AUC-PR은 튜닝 행(22.62)보다 낮고, DNN 5개 중 평균에서 넘는 것은 2개 이하일 것이다.
+
+### 한계(미리 밝힘)
+- 위의 validation 겹침.
+- 후보 집합은 tune3이 앞 단계에서 test AUC-PR로 고른 설정을 바탕으로 만든 것이다. 그래서 후보 목록 자체에 test 선택의 흔적이 남는다.
+- seed 3개.
+
+**commit:** 이 기록과 `valsel_ad.py`(계산 전)만 commit · push한다. 해시는 다음 기록에 적는다. 그다음에 계산한다.
