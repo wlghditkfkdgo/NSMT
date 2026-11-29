@@ -13082,3 +13082,94 @@ membrane 출력의 energy 증가(MAC 2.22 M → 4.58 M)는 pop LIF와 같다. au
 ### commit
 - 이 항목, runner, 새 script 6개, smoke `raw.txt`를 사전 고정 commit 하나로 묶는다. push하고 확인한 뒤 tmux `flif_tune`에서 driver를 시작한다.
 - 도는 동안에는 commit하지 않고 code를 고치지 않는다.
+
+## 2026-11-29 11:20 KST — 결과: ETT 튜닝으로 pop LIF (나)를 기준 model로 삼을지 (사전 고정 `8f5e555be`, suite `flif-v1-ett-memdtune`, 120 run) — **사용자 규칙을 통과했다: 기준 model = 튜닝한 pop LIF (나)(ETT는 두 데이터셋 모두 patch 32).** 4칸 평균 MSE 0.32038 / MAE 0.35311로 목표(≤ 0.3210 / ≤ 0.3545)를 넘는다. 다만 MSE 여유는 SpikF 논문값 대비 0.0011(목표 대비 0.0006)뿐이고, 4칸 중 2칸(ETTh2 H720, ETTm2 H96)의 MSE는 SpikF 논문값보다 나쁘다. 이긴 설정은 Neocortex token이 6개(지금 24개)다. Spikformer(DE)와 pop LIF (나)+aux는 patch 32로 돌리지 않았다. 제 사전 예상 P1(목표에 닿지 못함)은 틀렸다
+
+### 나쁜 점과 제 실수 먼저
+- **제 사전 예상 P1이 틀렸다.** "목표에 닿지 못해 기준 model은 pop LIF (나)+aux가 된다"고 적었는데, 튜닝한 pop LIF (나)가 통과했다. P2(T "뚜렷한 차이 없음")와 P3(emb 128과 patch 4는 이기지 못함)는 맞았다.
+- **통과 여유가 좁다.**
+  - MSE: 0.32038, 목표 0.3210까지 0.0006, SpikF 논문값 0.3215까지 0.0011.
+  - seed별 4칸 평균 MSE(seed 42 / 7 / 2026): 0.3201 / 0.3209 / 0.3202. 세 seed가 따로도 목표 아래지만, seed 7은 0.0001 차이다.
+  - MAE는 여유가 있다: 0.3533 / 0.3535 / 0.3525, 평균 0.35311.
+- **칸별로 보면 4칸 중 2칸의 MSE가 SpikF 논문값보다 나쁘다.**
+  - 나쁜 칸: ETTh2 H720 0.4167 vs 0.4160, ETTm2 H96 0.1756 vs 0.1750.
+  - 좋은 칸: ETTh2 H96 0.2887 vs 0.2900, ETTm2 H720 0.4005 vs 0.4050.
+  - 평균 통과는 ETTm2 H720(−0.0045)이 주로 만든다. MAE는 ETTm2 H96만 나쁘다(0.2526 vs 0.2510).
+- **SpikF-LIF 재실행(0.3199 / 0.3533, 다른 대화의 수정 baseline)은 MSE에서 넘지 못한다**(−0.0005). 사용자 규칙의 비교 대상(SpikF 논문값)은 아니다.
+- **튜닝 효과 T는 사전 규칙으로 "뚜렷한 차이 없음"이다.** R −0.76 %로 12/12쌍이 낮지만 R ≤ −1 %에 못 미친다. 채택 기준(0.001)으로는 통과한다(+0.0026 / +0.0021).
+- **비교가 공정하지 않다.** 튜닝은 pop LIF (나)만 했다. Spikformer(DE)와 pop LIF (나)+aux는 patch 8 그대로다.
+  - 이긴 축이 patch 길이다. 다른 대화(f_lif_pop_v3, `origin/exp/f-lif-pop-v3`의 `docs/PROJECT_LOG.md` 11-23 23:07 항목, tag `-sfpt16`)에서는 SF-de(Spikformer(DE)에 해당)를 그쪽 튜닝 model과 같은 patch 16으로 돌리자 두 model의 차이가 없어졌다(R +0.16 %, 6/12).
+  - 그래서 Spikformer(DE) 대비 "좋음"(R −1.03 %, 11/12쌍)이 model 때문인지 patch 때문인지 이 batch로는 가릴 수 없다.
+- **contribution 쪽 문제:** patch 32(보폭 16)에서 Neocortex token은 6개다(지금 24개). "Neocortex가 token 축을 따라 기억한다"는 주장의 근거가 약해진다. patch 32에서 순서·기억 통제(섞기, 기억 끄기)는 아직 하지 않았다.
+- 가장 좋은 epoch은 여전히 이르다(epoch 0–7, 11–18 epoch에서 멈춤). 빠른 과적합은 그대로다.
+
+### 무엇을 했나
+- 사전 고정(`8f5e555be`, 05:38 항목) 그대로 돌렸다. driver `memdtune_driver.sh 0,1,2,3,0,1,2,3`, tmux `flif_tune`.
+  - 1단계 96 run: 05:39:53 → 10:29:49. RESULT 96 / 96, SKIP 0.
+  - 2a 12 run: → 10:52:56. RESULT 108 / 108, SKIP 0.
+  - 2b 12 run: → 11:17:42. RESULT 120 / 120, SKIP 0.
+  - 이어서 최종 고르기와 `summarize_memdtune.py`. ALL DONE 11:17:43.
+- code 버전: 튜닝 run 모두 `8f5e555be`. 지금 설정은 rd `ebcf18399`, Spikformer(DE)는 r1 `546d16ba5`.
+- emb 256 / patch 2가 대기열에 없어서 모든 단계를 GPU당 2개(8 slot)로 돌렸다.
+
+### 고르기 (validation만; 숫자 = 6쌍 평균 val L1 상대 변화, 음수가 좋음)
+| 축 | ETTm2 | ETTh2 |
+|---|---|---|
+| lr 0.00025 / 0.001 | +0.02 / +0.06 % → 0.0005 유지 | +0.12 / +0.11 % → 0.0005 유지 |
+| emb 32 / 128 | **−0.12 %** (5/6쌍) / +0.31 % | **−0.14 %** (3/6쌍) / +0.42 % |
+| patch 4 / 16 | +0.30 % / **−0.45 %** (6/6쌍) | +0.50 % / **−0.21 %** (4/6쌍) |
+| Neocortex 층 | 1층 **−0.07 %** (4/6쌍) / 3층 −0.01 % | 2층 **−0.03 %** (3/6쌍) / 3층 +0.10 % |
+| 2a: patch 32 | **−0.57 %** (6/6쌍) | **−0.28 %** (4/6쌍) |
+| 2b: 합친 설정 | emb 32 + patch 32 + 1층: −0.45 % | emb 32 + patch 32 + 2층: +0.06 % |
+| **최종 (v 최저)** | **patch 32** (lr 0.0005, emb 64, 층 2) | **patch 32** (lr 0.0005, emb 64, 층 1) |
+
+- ETTh2의 2층 승리(−0.03 %, 3/6쌍)는 사실상 잡음이지만, 규칙("v < 0이면 이김")대로 2b에 넣었다.
+- 사후: validation 점수와 test MSE 변화의 Spearman 상관은 ETTm2 +0.95, ETTh2 +0.58이다(설정 11개). 11-24 범위 2(seed 42 하나)보다 validation 고르기가 test를 잘 따랐다.
+- 사후: ETTh2 합친 설정은 validation +0.06 %로 지고 test는 −0.99 %로 가장 좋았다. 규칙대로 고르지 않았다.
+
+### 판정 (test, 사전 규칙; `results/flif-v1-ett-memdtune/summary.md`)
+| model | ETTh2 H96 | ETTh2 H720 | ETTm2 H96 | ETTm2 H720 | 4칸 평균 | energy µJ |
+|---|---|---|---|---|---|---|
+| **튜닝한 pop LIF (나)** | 0.2887 / 0.3331 | 0.4167 / 0.4330 | 0.1756 / 0.2526 | 0.4005 / 0.3937 | **0.3204 / 0.3531** | **7.98** |
+| pop LIF (나), 지금 설정 | 0.2912 / 0.3352 | 0.4208 / 0.4371 | 0.1763 / 0.2530 | 0.4037 / 0.3954 | 0.3230 / 0.3552 | 25.90 |
+| pop LIF (나)+aux | 0.2881 / 0.3341 | 0.4216 / 0.4372 | 0.1767 / 0.2533 | 0.4022 / 0.3951 | 0.3222 / 0.3549 | 25.95 |
+| Spikformer(DE) | 0.2903 / 0.3355 | 0.4249 / 0.4403 | 0.1767 / 0.2534 | 0.4048 / 0.3963 | 0.3242 / 0.3564 | 25.82 |
+| SpikF (논문) | 0.2900 / 0.3360 | 0.4160 / 0.4360 | 0.1750 / 0.2510 | 0.4050 / 0.3970 | 0.3215 / 0.3550 | — |
+| SpikF 재실행 | 0.2905 / 0.3355 | 0.4183 / 0.4358 | 0.1749 / 0.2524 | 0.4053 / 0.3965 | 0.3222 / 0.3551 | 934.59 |
+| SpikF-LIF 재실행 | 0.2861 / 0.3311 | 0.4177 / 0.4360 | 0.1728 / 0.2507 | 0.4030 / 0.3956 | 0.3199 / 0.3533 | 785.46 |
+
+- **사용자 규칙:** 0.32038 ≤ 0.3210이고 0.35311 ≤ 0.3545다. **통과 → 기준 model = 튜닝한 pop LIF (나)다.**
+- 함께 보고 (두 판정):
+
+| 비교 | 사전 규칙 (R, 낮은 쌍) | 판정 | 여유 MSE / MAE | energy 배율 | 채택 기준 |
+|---|---|---|---|---|---|
+| T: 튜닝 − 지금 설정 | −0.76 %, 12/12 | 뚜렷한 차이 없음 | +0.0026 / +0.0021 | 0.31 | 통과 |
+| 튜닝 − Spikformer(DE) (튜닝 안 함, 공정하지 않음) | −1.03 %, 11/12 | **좋음** | +0.0038 / +0.0033 | 0.31 | 통과 |
+| 튜닝 − pop LIF (나)+aux | | | +0.0018 / +0.0018 | 0.31 | |
+| SpikF 논문값 대비 | | | +0.0011 / +0.0019 | — | 통과 |
+| SpikF 재실행 대비 | | | +0.0019 / +0.0019 | 0.009 | 통과 |
+| SpikF-LIF 재실행 대비 | | | −0.0005 / +0.0002 | 0.010 | 통과 못 함 |
+
+- **energy:** patch 32는 token이 줄어 energy가 내려간다. 7.98 µJ로 지금 설정의 0.31배, SpikF 재실행의 0.009배다. 세 과제 후보 조건(Spikformer(DE)의 1.5배 이하)도 ETT에서는 문제가 없다.
+- 가장 좋은 epoch : 그때 val : 돈 epoch(튜닝 run): ETTh2 5 / 3 / 4(H96), 3 / 4 / 5(H720); ETTm2 2 / 3 / 7(H96), 2 / 1 / 0(H720). seed 순서는 42 / 7 / 2026이다. run 시간은 ETTh2 416–472 s, ETTm2 1090–1387 s다.
+
+### 결론
+- **사용자 규칙(11-29)에 따라 기준 model은 튜닝한 pop LIF (나)다.** ETT 설정은 두 데이터셋 모두 patch 32이고, 나머지는 rd 설정 그대로다.
+  - 분류 과제(MIT-BIH, Sleep-EDF)의 pop LIF (나)는 rd 설정 그대로다.
+- runner 기본값은 바꾸지 않았다. 지금은 `PATCH=32`를 따로 줘야 한다. 기본값으로 둘지는 사용자 결정을 기다린다.
+- 이 결론은 seed 3개, 튜닝한 쪽이 pop LIF (나)뿐이라는 조건에서다. 통과 여유가 좁다(MSE 0.0006).
+
+### 다음 후보 (사용자 결정 대기; 하지 않았다)
+1. **공정성 확인:** Spikformer(DE)와 pop LIF (나)+aux를 patch 32로 돌린다(각 12 run). 앞선 이유가 model인지 patch인지 가린다.
+2. **patch 32에서 Neocortex가 하는 일:** 학습 없이 token 섞기와 기억 끄기 평가를 한다. token 6개에서도 순서와 기억을 쓰는지 본다.
+3. seed 늘리기(사용자가 11-29에 미뤄 둠).
+
+### 산출물
+- Git: `results/flif-v1-ett-memdtune/{raw.txt, select_1.json, select_2a.json, select_final.json, summary.md, decision.json}`.
+- Git: run 120개마다 text 파일 10개(`logargs.txt`, `log/{best_epoch.txt, best_log_0.csv, final+result.csv, model+info+per+layer.txt, neuron_energy.csv, val_inner.csv}`, `log/last/{final+result.csv, model+info+per+layer.txt, neuron_energy.csv}`), `log/flif-v1-ett-memdtune/` 아래 1200개.
+- local만: checkpoint(`model_state/`), TensorBoard event(`log/train_0`, `log/val_0`), stdout 120개, pool 로그 `results/flif-v1-ett-memdtune-pool.log`.
+- 대기열 파일(`scripts/queues/memdtune-{1,2a,2b}-20261129.txt`)은 pool이 읽으면서 비웠다. 내용은 `select_*.json`과 RESULT 줄로 다시 만들 수 있다.
+
+### commit
+- 이 항목과 위 산출물을 commit 하나로 묶는다. tag는 `exp/nsmt-flif-neo-20261129-tune`이다(이 항목의 commit은 tag로 찾는다).
+- branch `exp/nsmt-flif-neo`와 이 tag만 push한다.
