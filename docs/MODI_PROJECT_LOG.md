@@ -13656,3 +13656,80 @@ membrane 출력의 energy 증가(MAC 2.22 M → 4.58 M)는 pop LIF와 같다. au
 
 ### commit
 - 이 항목, script, `forecasting/results/flif-v1-ett-pgrid-neorate.md`를 commit 하나로 묶는다(분석 commit, tag 없음). branch만 push한다.
+
+## 2026-11-30 01:56 KST — 사용자 결정 기록 + 분석 (학습 없음): pop LIF (나)의 token 수별 SpikF 비교 표 + 사전 고정: 원래 입력 96점을 섞는 test 평가 (suite `flif-v1-ett-rawshuf`, 7 model × 12 run, 학습 없음) — **SpikF 논문값 대비 채택 기준(MSE와 MAE 모두 0.001)을 넘는 것은 token 4–7개의 5점뿐이다(P32 / S32, P48 / S24, P24 / S24, 지금 P32 / S16, P16 / S16). token 13개 이상은 MSE가 SpikF 논문값보다 나쁘다. SpikF-LIF 재실행은 어느 token 수도 넘지 못한다**
+
+### 사용자 요청 (11-30, 원문)
+- "1. (나) 이후에 (가)를 선택하되, (나)를 시작하기 전에 pop LIF (나) 모델의 다른 token 개수(patch 길이) 실험들은 SpikF 대비 예측 성능이 어땠는지 비교 표를 제시해줘. 2. 순서 섞기 실험을 test 시에 original token 부터 섞으면 어떻게 되는지와 SpikF, SF-de 모델에도 적용하여 비교해줘. 결과 표를 작성해줘."
+- 결정 기록:
+  - 순서는 (나) → (가)다. (나)는 11-30 01:28 항목의 "τ를 token 수에 맞춘 Neocortex"다.
+  - (나)는 아직 시작하지 않는다. 이 표를 사용자가 본 뒤에 시작한다.
+- 요청 2의 해석(내 해석, 보고에 밝힘): "original token부터 섞기"는 patch로 자르기 전의 원래 입력 96 시점을 섞는 것이다.
+  - 모든 model에 같은 조작을 할 수 있는 유일한 위치다. SpikF는 길이 2 patch 48개, 우리는 patch 32 / 8이다.
+  - SpikF 공개 code에도 같은 조작(`batch_x[:, shuffle_indexs, :]`, 입력 96점의 고정 순열)이 주석으로 남아 있다.
+
+### A. token 수별 SpikF 비교 (결과, 학습 없음)
+- 새 script `NSMT/nsmt_flif_v1/forecasting/compare_tokens_spikf.py` → `forecasting/results/flif-v1-ett-tokens-vs-spikf.md`.
+- 대상: 튜닝한 pop LIF (나)의 저장된 input-96 설정 19점이다. 다른 설정은 같고 patch 길이 / stride만 다르다. 점마다 12 run이다.
+  - pgrid 15점(sha `9f4332aa7`).
+  - memdtune P4 / S2, P16 / S8, P32 / S16(`8f5e555be`).
+  - rd P8 / S4(`ebcf18399`).
+- SpikF 참조값은 `summarize_rd.spikf_refs()`에서 읽는다.
+- 4칸 평균 = 칸마다 seed 3개 평균을 낸 뒤 4칸을 평균한 값이다. 여유 = 참조 − model이다.
+
+| P / S | token | MSE / MAE | vs SpikF 논문 | vs SpikF 재실행 | vs SpikF-LIF 재실행 | energy µJ |
+|---|---|---|---|---|---|---|
+| 48 / 48 | 3 | 0.3208 / 0.3532 | +0.0007 / +0.0018 (미달) | 통과 | 미달 | 4.49 |
+| 32 / 32 | 4 | 0.3192 / 0.3525 | +0.0023 / +0.0025 (통과) | 통과 | +0.0007 / +0.0008 (미달) | 5.33 |
+| 48 / 24 | 4 | 0.3197 / 0.3525 | +0.0018 / +0.0025 (통과) | 통과 | 미달 | 5.99 |
+| 24 / 24 | 5 | 0.3201 / 0.3532 | +0.0014 / +0.0018 (통과) | 통과 | 미달 | 6.25 |
+| 32 / 16 (지금) | 6 | 0.3204 / 0.3531 | +0.0011 / +0.0019 (통과) | 통과 | −0.0005 / +0.0002 (미달) | 7.98 |
+| 16 / 16 | 7 | 0.3202 / 0.3536 | +0.0013 / +0.0014 (통과) | 통과 | 미달 | 8.17 |
+| 16 / 8 | 12 | 0.3208 / 0.3539 | +0.0007 / +0.0011 (미달) | 통과 | 미달 | 13.96 |
+| 8 / 4 | 24 | 0.3230 / 0.3552 | −0.0015 / −0.0002 (미달) | 미달 | 미달 | 25.90 |
+| 8 / 2 | 46 | 0.3255 / 0.3570 | −0.0040 / −0.0020 (미달) | 미달 | 미달 | 49.58 |
+| 4 / 2 | 48 | 0.3261 / 0.3578 | −0.0046 / −0.0028 (미달) | 미달 | 미달 | 49.77 |
+
+- 19점 전체와 칸별 값은 md 파일에 있다. SpikF 재실행 대비로는 token 3–12개의 9점이 통과한다(token 9개 P12 / S12만 MSE에서 미달). SpikF energy(934.59 µJ) 대비는 0.5–5.3 %다.
+- 한계: test 값이다. 이 표로 설정을 고르면 test로 고르는 셈이다(11-29 21:37 항목). seed는 3개다.
+
+### B. 사전 고정: 원래 입력 96점 섞기 (학습 없음)
+- **script:** `NSMT/nsmt_flif_v1/classification/order_eval_raw.py`(docstring에 전부 있음).
+- **model (12 run씩):**
+  - 우리 code: pop LIF (나) patch 32(지금 설정), pop LIF (나) patch 8, 기억 없는 Neocortex patch 32, Spikformer(DE)(SF-de) patch 32, SF-de patch 8.
+  - SpikF: SpikF 재실행(GELU), SpikF-LIF 재실행.
+    - checkpoint는 다른 worktree `wt-flif-pop-v3`의 suite `spikf-act-ett`(sha `ff425911c`)에 있고, 읽기만 한다.
+    - code는 `git archive ff425911c NSMT/spikf_ref/forecasting`으로 scratchpad에 꺼낸 것이다. worktree 현재 code와 같음을 확인했다.
+- **변형:**
+  - normal: 저장된 test MSE / MAE를 재현해야 한다(|차이| ≤ 2e-6).
+  - rand: window마다 96 시점의 무작위 순열을 쓴다. 7 channel에는 같은 순열이다. 생성기 seed는 1000 + r, 5번 반복한다. window i는 늘 같은 순열을 받으므로 모든 model이 같은 섞인 입력을 본다.
+  - fixed: SpikF code의 고정 순열이다.
+- **정규화:** 두 쪽 모두 window 평균(우리는 표준편차까지)으로 정규화하므로 섞기에 영향을 받지 않는다. 정답(미래 값)은 바꾸지 않는다.
+- **판정 (사전 고정):**
+  - "입력 순서에 기댄다" = rand r 평균 ≥ +0.5 %이고 12 run 중 10개 이상에서 r > 0.
+  - A가 B보다 입력 순서를 더 쓴다 = 평균 r_A − r_B ≥ 1 %p이고 12쌍(칸, seed) 중 8쌍 이상에서 r_A > r_B. 반대도 같은 규칙이고, 아니면 "뚜렷한 차이 없음".
+- **점검:**
+  - 모든 run에서 normal이 log를 재현해야 하고, 평가 후 normal이 그대로 돌아와야 한다.
+  - token 수가 맞아야 하고 값이 모두 유한해야 한다.
+  - 칸마다 모든 model의 test window 수와 입력 합계가 1e-9 안에서 같아야 한다.
+- **smoke (R = 1, ETTh2 H96 seed 42, 7 model): 모두 통과했다.**
+  - normal이 log와 같았다.
+  - window는 모두 2785개이고, 입력 합계는 모두 −2371460.616261이다.
+  - rand r: 지금 설정 +29.8 %, patch 8 +29.2 %, 기억 없는 Neocortex +30.6 %, SF-de patch 32 +29.9 %, SF-de patch 8 +29.8 %, SpikF +28.8 %, SpikF-LIF +28.3 %.
+  - 산출물: `forecasting/results/smoke-rawshuf-20261130/{ours,spikf}.txt`.
+- **smoke에서 고친 것:** SpikF의 `utils` 폴더가 우리 `classification/utils.py`에 가려져 import가 실패했다. SpikF 쪽 평가에서는 우리 폴더를 import 경로에서 뺐다.
+- **사전 예상:**
+  - P1: 7 model 모두 "기댄다"이고 평균 r은 +20 % 이상이다.
+  - P2: 지금 설정 vs SF-de patch 32는 뚜렷한 차이가 없다.
+  - P3: 지금 설정 vs 기억 없는 Neocortex도 차이가 없다.
+  - P4: 지금 설정 vs SpikF도 차이가 없다.
+  - P5: patch 8 vs patch 32(pop LIF (나))도 차이가 없다.
+- **해석의 한계 (미리 적음):** 원래 시점을 섞으면 patch 안의 모양까지 깨진다. 그래서 큰 r은 "순서를 쓴다"는 뜻과 함께 "처음 보는 입력에서 얼마나 무너지는가"도 섞어서 잰다.
+- **명령 (classification/에서, GPU 0–3):**
+  - `CUDA_VISIBLE_DEVICES=i python order_eval_raw.py --shard i/4` (i = 0..3)
+  - `CUDA_VISIBLE_DEVICES=j python order_eval_raw.py --spikf_code <scratchpad>/spikf_ff425911c/NSMT/spikf_ref/forecasting --shard j/2` (j = 0, 1)
+  - 끝나면 `python order_eval_raw.py --summarize` → `forecasting/results/flif-v1-ett-rawshuf.{json,md}`.
+
+### commit
+- 이 항목, A의 script와 표, B의 script와 smoke 결과를 한 commit으로 묶는다(분석 + 사전 고정, tag 없음). push한 뒤 평가를 시작한다.
+- **정정 (01:59, 같은 항목):** A의 "SpikF 재실행 대비로는 token 3–12개의 9점이 통과한다"는 잘못 센 것이다. token 12개 이하는 11점이고, 그중 P12 / S12(token 9개, MSE 여유 +0.0009)만 미달이므로 **10점이 통과한다**. md 파일의 표는 맞다.
