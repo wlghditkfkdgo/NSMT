@@ -20232,3 +20232,82 @@ GitHub 원본 파일을 commit을 고정해 받아 읽었다(실행하지 않음
 - seed 3개.
 
 **commit:** 이 기록과 `valsel_ad.py`(계산 전)만 commit · push한다. 해시는 다음 기록에 적는다. 그다음에 계산한다.
+
+## 2026-11-30 01:32 KST — 결과(학습 없음): label 없이 validation MSE로 다시 고르면, AD 성능이 튜닝 전 출발(G5) 수준으로 돌아간다. **평균 AUC-PR 21.87 %(6개 중 5위, 평균에서 넘는 DNN은 PatchTST 하나)이고, point-adjusted F1 67.72 %는 DNN 다섯 모두에 뚜렷하게 진다.** MSL F1이 41.69로 무너진 것이 주원인이다. validation MSE는 test 검출 성능을 따라가지 않는다(Spearman ρ: MSL −0.10, SMAP +0.13, PSM +0.63; PSM은 반대 방향). AUC-PR · AUC-ROC · raw F1은 "가장 약한 DNN 이상"과 "DNN 과반에 뚜렷하게 지지 않음"을 통과한다
+
+**직전 commit:** `69aafd324`(01:30 사전등록, 계산 전).
+
+### 실행
+- 명령(cinc_mixer_v1/에서): `/home/yschoi/.conda/envs/snn_recall/bin/python -B results/check-advalsel-20261130/valsel_ad.py` → rc 0.
+- 사전등록한 script를 고치지 않고 그대로 처음 돌렸다.
+- 자체 점검: 다시 계산한 "튜닝 행 vs DNN" 비교 20개가 `summary_addnn.json`과 같다(PASS 20/20). 멈춤 조건(빠짐, 중복, nan, energy_check, SKIP)에는 하나도 걸리지 않았다.
+- 출력: `results/check-advalsel-20261130/valsel_ad.{md,json}`.
+
+### 고른 설정(후보 15개씩, seed 평균 validation MSE 최소)
+| dataset | label 없이 고른 설정 | test로 고른 설정(튜닝 행) | Spearman(val MSE, test AUC-PR) | 고른 설정의 test AUC-PR 순위 | 튜닝 행의 val MSE 순위 |
+|---|---|---|--:|--:|--:|
+| MSL | `or_lr0.002_L1_ep30`(출발 설정, epoch 상한 30) | `or_lr0.001_L2_p4_ep1` | −0.100 | 13 / 15 | 9 / 15 |
+| SMAP | `or_lr0.002_L1_ep30`(출발 설정, epoch 상한 30) | `or_lr0.002_L1_ep1` | +0.132 | 10 / 15 | 11 / 15 |
+| PSM | `iand_lr0.002_L1_e128_ep3`(폭 128) | `or_lr0.004_L1_b2_p20_ep3` | +0.628 | 12 / 15 | 15 / 15 |
+
+- 상관이 음수여야 "validation MSE가 낮을수록 AUC-PR이 높다"는 뜻이다. MSL · SMAP은 0에 가깝다. PSM은 양수(+0.63)라서 오히려 반대 방향이다.
+- 예상대로 학습 데이터를 더 잘 맞추는 설정이 뽑혔다. MSL · SMAP은 가장 오래 학습하는 설정(ep30), PSM은 가장 넓은 설정(폭 128)이다. validation이 학습 데이터와 겹치기 때문이다(01:30 기록).
+- PSM 후보 `iand_lr0.002_L1`과 `…_ep30`은 val MSE · test 값이 같다. 둘 다 patience 3으로 같은 epoch에서 멈췄기 때문이다(학습은 비트 단위로 재현됨).
+
+### test 지표(seed 평균, %) · energy(µJ)
+| row | MSL AUC-PR / ROC / PA-F1 | SMAP | PSM | 평균 AUC-PR | 평균 AUC-ROC | 평균 PA-F1 | 평균 raw F1 | 평균 energy |
+|---|---|---|---|--:|--:|--:|--:|--:|
+| **SpkMixer label 없이 고름** | 14.62 / 61.26 / **41.69** | 11.88 / 44.97 / 67.88 | 39.10 / 59.78 / 93.57 | **21.87** | 55.34 | **67.72** | 5.13 | 12.63 |
+| SpkMixer test로 고름(튜닝 행) | 16.04 / 65.42 / 74.75 | 12.21 / 46.77 / 67.15 | 39.61 / 60.15 / 95.59 | 22.62 | 57.45 | 79.16 | 5.20 | 9.99 |
+| SpkMixer 출발 G5 | 14.53 / 60.86 / 41.29 | 11.82 / 44.75 / 68.35 | 39.14 / 59.86 / 92.63 | 21.83 | 55.15 | 67.42 | 5.23 | 9.95 |
+| DNN ETSformer | 14.20 / 59.84 / 66.86 | 10.95 / 39.95 / 67.30 | 40.80 / 61.67 / 94.86 | 21.98 | 53.82 | 76.34 | 5.11 | 113.33 |
+| DNN PatchTST | 14.35 / 59.93 / 79.25 | 11.48 / 44.07 / 68.83 | 37.45 / 58.29 / 95.84 | 21.09 | 54.09 | 81.31 | 4.58 | 599.94 |
+| DNN Informer | 17.24 / 60.00 / 73.66 | 12.29 / 49.33 / 73.21 | 53.61 / 73.34 / 90.39 | 27.72 | 60.89 | 79.09 | 8.57 | 144.26 |
+| DNN Autoformer | 14.17 / 54.68 / 80.88 | 11.59 / 45.75 / 76.32 | 47.31 / 66.09 / 88.24 | 24.35 | 55.51 | 81.81 | 4.48 | 144.34 |
+| DNN FEDformer | 14.49 / 55.73 / 80.89 | 11.17 / 44.20 / 68.62 | 47.20 / 66.23 / 90.04 | 24.29 | 55.39 | 79.85 | 4.61 | 144.34 |
+
+### "비교할 만하다"의 세 읽기(label 없이 고른 행)
+| 지표 | 평균 | DNN 최소 / 평균 / 최대 | 6개 중 순위 | (가) 가장 약한 DNN 이상 | (나) DNN 평균 대비 | worse 개수 | (다) worse ≤ 2 |
+|---|--:|---|--:|---|--:|--:|---|
+| AUC-PR | 21.87 | 21.09 / 23.89 / 27.72 | 5 | 통과 | −8.46 % | 1 / 5(Informer) | 통과 |
+| AUC-ROC | 55.34 | 53.82 / 55.94 / 60.89 | 4 | 통과 | −1.08 % | 1 / 5(Informer) | 통과 |
+| point-adjusted F1 | 67.72 | 76.34 / 79.68 / 81.81 | 6 | **실패** | −15.01 % | **5 / 5** | **실패** |
+| raw F1 | 5.13 | 4.48 / 5.47 / 8.57 | 2 | 통과 | −6.24 % | 2 / 5(ETSformer, Informer) | 통과 |
+
+AD 규칙(label 없이 고른 행 vs DNN):
+- AUC-PR: ETSformer에 better(R +2.45 %, 6/3; 그러나 평균 차 −0.0012), PatchTST에 better(+3.25 %, 9/0), Informer에 worse(−15.22 %, 0/9), Autoformer · FEDformer와 차이 없음(−3.87 / −3.31 %, 6/3).
+- AUC-ROC: ETSformer · PatchTST에 better, Informer에 worse, Autoformer · FEDformer와 차이 없음.
+- point-adjusted F1: 다섯 모두에 worse(R −12.62 ~ −17.81 %). MSL에서 −37 ~ −48 %다.
+- raw F1: PatchTST · Autoformer · FEDformer에 better, ETSformer · Informer에 worse.
+- energy: DNN 하한의 1.61–14.55 %(dataset별). PSM에서 폭 128을 골라서 튜닝 행보다 1.39배 높다(12.63 vs 9.99 µJ).
+
+label 없이 고른 행 vs test로 고른 행(AD 규칙): AUC-PR worse(−4.28 %, 0/9), AUC-ROC worse(−3.60 %, 0/9), point-adjusted F1 worse(−15.07 %, 2/7), raw F1 차이 없음.
+
+### 사전 예상과 비교
+1. "고른 설정은 2개 이상 dataset에서 test 선택과 다르다" → **맞음.** 세 dataset 모두 다르다.
+2. "Spearman |ρ| < 0.5가 2개 이상 dataset" → **맞음.** MSL −0.10, SMAP +0.13이다. PSM은 +0.63인데, 방향이 반대(val MSE가 낮을수록 AUC-PR도 낮음)다.
+3. "평균 AUC-PR이 튜닝 행보다 낮고, 평균에서 넘는 DNN은 2개 이하" → **맞음.** 21.87 < 22.62이고, 넘는 것은 PatchTST 1개다.
+
+### 해석
+- **튜닝 행의 "비교할 만한 성능"은 test 선택에 기대고 있었다.** 특히 MSL에서 epoch 1로 짧게 학습한 설정(point-adjusted F1 74.75)이 컸다. label 없이 고르면 MSL은 오래 학습한 설정으로 가고, F1이 41.69로 떨어진다.
+- **재구성 오차를 낮추는 것과 이상 검출은 같은 방향이 아니다.** 학습을 더 하면 재구성 오차는 낮아지지만, 이상 구간도 잘 복원해 버려서 검출이 나빠지는 것으로 보인다. 다만 이것은 추측이고, 확인하지 않았다.
+- **TSLib 방식 안에서 주장할 수 있는 것:**
+  - AUC-PR · AUC-ROC에서 DNN 범위 안이다(가장 약한 DNN 이상, Informer에만 뚜렷하게 짐).
+  - energy는 DNN 하한의 1.6–14.6 %다.
+  - point-adjusted F1에서는 비교할 만하다고 말할 수 없다.
+- **같이 밝혀야 할 것:** 학습 없는 train-deviation 거리(AUC-PR 23.95)가 label 없이 고른 행(21.87)보다 높다.
+
+### 한계
+- validation이 학습 데이터와 겹친다(01:30). `--holdout`으로 떼어 둔 validation을 쓰면 다른 설정이 뽑힐 수 있다. 그러려면 새 학습이 필요하다.
+- 다만 PSM에서는 상관의 방향 자체가 반대여서, 떼어 둔 validation을 써도 재구성 오차 기준이 검출 성능을 따라간다는 보장은 없다.
+- 후보 집합은 앞 단계의 test 선택을 바탕으로 만든 것이다. 그래도 고른 설정 둘(MSL · SMAP)은 출발 설정 + epoch 상한 30으로, test 선택의 영향을 거의 받지 않은 후보다.
+- seed 3개.
+
+### 결론
+- label 없는 선택(TSLib 방식)으로는 AD 성능이 출발 G5 수준이다. AUC-PR · AUC-ROC는 DNN 범위 안이고, point-adjusted F1은 DNN 다섯 모두보다 낮다.
+- 다음 방향은 사용자 결정을 기다린다. 후보:
+  - (a) 이 행을 본 결과로 쓰고 AUC 기준으로만 "비교할 만하다"고 주장한다.
+  - (b) `--holdout`으로 떼어 둔 validation을 써서 다시 고른다(새 학습).
+  - (c) 튜닝 행을 쓰되 test 선택을 밝히고, 이 행을 함께 보고한다.
+
+**commit:** 이 기록과 `results/check-advalsel-20261130/valsel_ad.{md,json}`. tag `exp/f-lif-pop-v3-advalsel-20261130`(분석, 학습 없음). 해시는 다음 기록에 적는다.
