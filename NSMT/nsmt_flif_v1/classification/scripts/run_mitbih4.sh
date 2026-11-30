@@ -1,4 +1,9 @@
 #!/usr/bin/env bash
+# MODI 2026-11-30 (Neocortex memory / order controls of pop LIF (na) on MIT-BIH, user decision 11-30 "진행"): the rd_* family takes a
+#   last suffix _nml (--neo_memoryless: every token runs through the Neocortex alone, no state crosses tokens) or _nshuf
+#   (--neo_shuffle: the Neocortex reads the tokens in a random order per sample in training, the fixed default_rng(0) order in
+#   evaluation, outputs put back), as the ETT runner (11-29): rd_<n>_<spk|mem|memd>[_acc][_nml|_nshuf]. The stdout name and the run
+#   folder carry COND (and the folder _nomem / _nshuf). Other conditions and the rd_* conditions without the suffix: unchanged.
 # MODI 2026-11-23 (hyperparameter range 2, user decision 11-23): env BS = batch size (unset = 512) and WU = warmup epochs of the
 #   cosine schedule, a whole number >= 0 (appends '--lr_warmup $WU'; unset = int(0.2 x epochs) = 6 of 30, as before; 0 = none). When
 #   set, the folder tag gains _b<BS> / _w<WU>, the run folder _wu<WU> and RESULT bs= / wu=. Unset: command line, folder and RESULT
@@ -149,12 +154,13 @@ case $COND in
     [ -n "${ML:-}" ] && LAYERS=${ML#L} ;;
   rd_*)                                                               # MODI 2026-11-27 (approved plan 1-snuggly-galaxy.md):
     RB=${COND#rd_}; RX=""; AUX=0                                      # rd_<lif|flif|pop_lif>_<spk|mem|memd>[_acc] = the msn SpikeDE
+    CX=""; case $RB in *_nml) RB=${RB%_nml}; CX="--neo_memoryless" ;; *_nshuf) RB=${RB%_nshuf}; CX="--neo_shuffle" ;; esac   # MODI 2026-11-30
     [[ $RB == *_acc ]] && { RB=${RB%_acc}; RX="--aux_past rand"; AUX=0.1; }   # base (rd_pop_lif_spk = nsmt4q_pop_lif_msn_sde) with that
     RR=${RB##*_}; RN=${RB%_*}                                         # Neocortex neuron and readout; _acc = accumulation aux, 0.9 CE + 0.1 MSE
     case $RN in lif) NF="--neo_neuron lif --neo_where both" ;; flif) NF="--neo_neuron flif --neo_where both --neo_alpha $ALPHA" ;;
       pop_lif) NF="--neo_neuron pop_lif --neo_where both --pop_soma_init 0.5" ;; *) echo "bad cond $COND"; exit 1 ;; esac
     case $RR in spk) ;; mem|memd) RX="--neo_readout $RR${RX:+ $RX}" ;; *) echo "bad cond $COND"; exit 1 ;; esac
-    CF="--model myModel $NF --hippo_T 4 --hippo_xattn --hippo_xattn_mode query --neo_grad 1.0 --neo_res ms --neuron_all lif${RX:+ $RX}" ;;
+    CF="--model myModel $NF --hippo_T 4 --hippo_xattn --hippo_xattn_mode query --neo_grad 1.0 --neo_res ms --neuron_all lif${RX:+ $RX}${CX:+ $CX}" ;;
   *) echo "bad cond $COND"; exit 1 ;;
 esac
 LAYERS=${LAYERS:-1}

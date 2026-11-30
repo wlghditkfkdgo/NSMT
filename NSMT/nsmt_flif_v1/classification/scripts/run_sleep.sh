@@ -7,6 +7,9 @@
 #         + MODI 2026-11-27: q_pop_<lif|flif>_cshuf (context shuffled), q_pop_<lif|flif>_nml (memoryless Neocortex)
 #         + MODI 2026-11-27 (user decision 11-27, default neuron set LIF / f-LIF / pop LIF): q_lif | q_flif | kv_lif | kv_flif (plain
 #           spikeDE LIF / f-LIF Neocortex, flags as run_rhythm_addneo.sh); the suffixes also apply to q_lif / q_flif
+#         + MODI 2026-11-30 (Neocortex memory / order controls of pop LIF (na), user decision 11-30): suffix _nshuf (--neo_shuffle:
+#           the Neocortex reads the tokens in a random order per sample in training, the fixed default_rng(0) order in evaluation,
+#           outputs put back), e.g. q_pop_lif_memd_nshuf; the hippocampus keeps the true order. Without it: unchanged.
 # Writes one RESULT (or SKIP) line to nsmt_flif_v1/classification/results/<suite>/raw.txt.
 set -u
 COND=$1; FOLD=$2; GPU=$3
@@ -20,6 +23,7 @@ while :; do                              # (--ctx_shuffle), _nml = memoryless Ne
   case $BASE in                          # _mem = Neocortex membrane readout (--neo_readout mem), _acc = past-reconstruction aux
     *_cshuf) XF="$XF --ctx_shuffle"; BASE=${BASE%_cshuf} ;;        # (--aux_past rand, alpha 0.1); suffixes combine, query forms only
     *_nml)   XF="$XF --neo_memoryless"; BASE=${BASE%_nml} ;;
+    *_nshuf) XF="$XF --neo_shuffle"; BASE=${BASE%_nshuf} ;;        # MODI 2026-11-30: Neocortex reads the tokens in a shuffled order
     *_acc)   XF="$XF --aux_past rand"; AL=0.1; BASE=${BASE%_acc} ;;
     *_mem)   XF="$XF --neo_readout mem"; BASE=${BASE%_mem} ;;
     *_memd)  XF="$XF --neo_readout memd"; BASE=${BASE%_memd} ;;      # MODI 2026-11-27 (plan 1-snuggly-galaxy.md): membrane as the queries

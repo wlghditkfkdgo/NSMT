@@ -13991,3 +13991,134 @@ r = 바꾼 test MSE / 원래 − 1 (%). body = Neocortex와 hippocampus에 들�
 - local만: checkpoint, TensorBoard event, stdout, pool 로그(`forecasting/results/flif-v1-ett-taum-pool.log`), shard 로그.
 - 실행: 03:00:15에 시작했고, stage 1(RESULT 60 / 60, SKIP 0)은 04:45:58, ALL DONE은 05:00:44다. code sha는 `ab70bb531` 하나다.
 - 이 항목과 위 산출물을 commit 하나로 묶고 annotated tag `exp/nsmt-flif-neo-20261130-taum`을 단다. 이 항목은 자기 commit을 tag로 가리킨다. branch와 tag만 push한다.
+
+## 2026-11-30 10:07 KST — 사용자 결정 기록 + 사전 고정 + 구현 (학습 전): (가) 첫 단계 — pop LIF (나)의 Neocortex 기억 / 순서 대조를 MIT-BIH와 Sleep-EDF에서 다시 학습 (18 run = 대조 16 + 재현 2) + 학습 없는 의존도 평가 16개. 점검 ALL PASS(명령줄 869 / 869 같음, 판정 test 22 / 22, smoke 26 / 26, 의존도 평가 smoke 4 / 4). + 사용자 질문 2(MUX 없는 양방향 Neocortex)에 대한 기존 근거 기록
+
+### 사용자 결정 / 질문 (11-30, 원문)
+- "1. [16 run + 학습 없는 의존도 평가] 진행"
+- "2. Pop lif (나)의 neo cortex를 (다른 세션에서 진행하고 있는 것과 유사한, mux 없는) 양방향 neo로 교체하는 것은 어떻게 생각해?"
+  - 학습 없이 기존 기록으로 답한다. 아래 "질문 2의 기존 근거" 참고. 실험은 사용자 결정 뒤에 한다.
+
+### 목적
+- 기준 pop LIF (나)(query pop LIF msn SpikeDE, Neocortex soma 막전위를 query로 씀)는 11-29 rd batch에서 Spikformer(DE)를 넘었다. MIT-BIH +0.51 %p(seed 3개 모두), Sleep-EDF +0.67 %p(fold 5개 중 3개)다.
+- 그 이득이 Neocortex의 기억이나 순서에서 오는지 본다. 기억을 끈 대조와 순서를 섞은 대조를 다시 학습해 비교한다.
+
+### 설계
+- **새 run (18개, suite `flif-v1-sleep-ctl` / `flif-v1-mitbih-ctl`):**
+  - Sleep-EDF, lr 0.003, folds 0–4, seed 42:
+    - `q_pop_lif_memd_nml`(기억 끈 Neocortex), `q_pop_lif_memd_nshuf`(순서 섞은 Neocortex): 10 run.
+    - `q_pop_lif_memd` fold 0: 저장된 `flif-v1-sleep5` run의 재현.
+  - MIT-BIH, seed 42 / 7 / 2026, 30 epoch, lr 0.01:
+    - `rd_pop_lif_memd_nml`, `rd_pop_lif_memd_nshuf`: 6 run.
+    - `rd_pop_lif_memd` seed 42: 저장된 `flif-v1-mitbih-rd` run의 재현.
+  - 대조의 뜻:
+    - `_nml`(`--neo_memoryless`): Neocortex가 token마다 따로 돌아 token 사이로 상태가 넘어가지 않는다.
+    - `_nshuf`(`--neo_shuffle`): Neocortex가 학습 때 표본마다 무작위 순서, 평가 때 고정 순서로 token을 읽고 출력은 제자리로 돌린다. hippocampus는 원래 순서다.
+- **재사용:** 기준 run과 Spikformer(DE)는 `summarize_rd.load_mitbih` / `load_sleep`로 11-29 요약과 같은 행을 읽는다.
+  - MIT-BIH: `flif-v1-mitbih-rd`, `-r1`.
+  - Sleep: `flif-v1-sleep5`와 Sleep 참조 suite들.
+  - 저장된 기준값:
+    - MIT-BIH macro-F1 91.96 / 91.67 / 91.51(seed 42 / 7 / 2026), energy 7.71–7.94 µJ.
+    - Sleep 77.32 / 78.24 / 73.43 / 76.73 / 67.80(fold 0–4), 16.25–17.10 µJ.
+- **재현 관문:** 재현 run은 저장된 기준 행과 time_s / sha / dir를 뺀 모든 field가 문자 그대로 같아야 한다. 아니면 판정을 멈춘다.
+  - rd 이후 바뀐 python은 `--token_pad`(기본값 꺼짐)뿐이다. runner의 기존 조건 명령줄도 같다(아래 점검).
+- **구현:**
+  - `classification/scripts/run_mitbih4.sh`: `rd_*`가 마지막 접미사 `_nml` / `_nshuf`를 받는다(ETT runner 11-29와 같은 줄).
+  - `classification/scripts/run_sleep.sh`: 접미사 `_nshuf` → `--neo_shuffle`.
+  - 접미사가 없으면 명령줄은 그대로다. stdout 이름과 run 폴더에 조건 이름이 들어가고, 폴더에는 `_nomem` / `_nshuf`가 붙는다.
+  - 새 script:
+    - `classification/scripts/{ctl_driver.sh, check_ctl_cmd.sh}`
+    - `classification/{order_eval_ctl.py, summarize_ctl.py, test_summarize_ctl.py, check_ctl_smoke.py}`
+
+### 판정 (사전 고정, `summarize_ctl.py` docstring)
+- **비교 A − B (macro-F1 %p, MIT-BIH seed 3쌍, Sleep fold 5쌍):**
+  - C1 기준 − 기억 끈 대조(기억의 이득). C2 기준 − 순서 섞은 대조(순서의 이득).
+  - C3 기준 − Spikformer(DE)(11-29와 같음).
+  - C4 기억 끈 대조 − Spikformer(DE). C5 순서 섞은 대조 − Spikformer(DE).
+- **두 판정을 함께 낸다:**
+  - 뚜렷한 차이(과제별 기존 규칙): MIT-BIH 평균 ≥ +0.5 %p이고 3쌍 중 2쌍 이상 양수. Sleep 평균 ≥ +1.0 %p이고 5쌍 중 4쌍 이상 양수. 반대는 같은 규칙으로 "worse"다.
+  - 채택 기준(사용자 11-27): 평균 ≥ +0.1 %p이고 energy ≤ 1.5배.
+- **결정(과제마다):**
+  - 기억의 이득 "보임" = C1이 채택 기준 통과.
+  - 순서의 이득 "보임" = C2가 채택 기준 통과.
+  - 그 과제에서 Neocortex contribution "보임" = C3 통과이고 (기억 또는 순서의 이득 보임).
+- **멈추는 경우:** 줄 빠짐, 중복, SKIP, NaN, 예상 밖 조건, 설정 불일치(MIT-BIH epoch / lr / val / wdx / pe / aux, Sleep epoch / batch / seed), suite 안의 sha 둘, 두 새 suite의 sha가 다름, 재현 불일치.
+
+### 학습 없는 의존도 (`order_eval_ctl.py`, 11-29 `order_eval_p32.py`와 같은 정의)
+- **대상:** 기준 pop LIF (나)(MIT-BIH 3 + Sleep 5), 기억 끈 대조(3 + 5, 점검용).
+- **방식:** 표본마다 token 순서를 따로 섞는다(MIT-BIH 11 token, Sleep 16 token = 대상 epoch과 앞 15개). 생성기 seed는 1000 + r이고 R = 5다.
+- **변형:**
+  - normal: 원래 순서.
+  - body: 두 경로를 같이 섞고 hippocampus 출력은 제자리로 돌린다.
+  - neo: Neocortex만 섞는다.
+  - memoff: 기억을 끈다.
+  - all: body와 같되 제자리로 돌리지 않는다. MIT-BIH는 head가 평균이라 body와 같다(점검). Sleep은 head가 마지막 자리를 읽으므로 참고용이다.
+- **점검:**
+  - normal이 기록된 macro-F1을 재현한다(1e-6).
+  - 기준 model은 body = neo, 기억 끈 model은 body = normal이다. 위치 bias가 없어 hippocampus가 순서를 보지 못하기 때문이다. 예측 일치 기준은 MIT-BIH 99.99 % 이상, Sleep 99.95 % 이상이다.
+  - MIT-BIH는 all = body다.
+  - 끝나면 normal 값이 정확히 돌아와야 한다.
+- **읽기:** drop = normal − 변형 macro-F1(%p)이다.
+  - "기댄다": MIT-BIH 평균 ≥ 0.5 %p이고 3개 중 2개 이상 양수. Sleep 평균 ≥ 1.0 %p이고 5개 중 4개 이상 양수.
+  - 아니면 "거의 안 기댄다"다. 의존은 이득이 아니다.
+
+### 사전 예상
+- P1: 재현 run 두 개가 모두 저장값과 같다.
+- P2: C1, C2는 두 과제 모두 "뚜렷한 차이 없음"이다.
+- P3: 채택 기준으로는 네 칸(과제 × 대조) 중 많아야 하나가 통과한다. 그래서 두 과제 모두 contribution "보이지 않음"이다.
+- P4: 기준 model은 두 과제에서 순서와 기억에 "기댄다".
+  - 이것은 예상이 아니다. 아래 smoke(R = 1)에서 이미 body drop이 MIT-BIH +18.56 %p, Sleep +8.48 %p로 나왔다. 확인으로만 적는다.
+  - 11-21 MIT-BIH에서도 의존만 있고 이득은 없었다.
+
+### 점검 (모두 통과해야 시작)
+- **명령줄** (`check_ctl_cmd.sh`, 가짜 python):
+  - 기존 조건 869 / 869가 같았다(MIT-BIH 728, Sleep 141; 1546 / 1738이 python까지 감).
+  - 새 접미사 12개는 정확히 `--neo_memoryless` / `--neo_shuffle` 하나만 더해졌다. tag와 stdout 이름에는 조건 이름이 들어갔다.
+  - 잘못된 조건 4개는 python 전에 거절됐다(비query Sleep 조건의 `_nshuf`, 모르는 neuron).
+  - 대기열 18줄의 stdout 이름과 (tag, 과제, seed / fold)는 모두 달랐다.
+  - 일부러 고치기 전 runner를 "고친 뒤"로 넣으면 FAILED(rc 1, 실패 35줄)가 난다. 점검이 오류를 잡는다는 확인이다.
+- **판정 script test** (`test_summarize_ctl.py`): 22 / 22 통과했다.
+  - 심은 답: 대조 0.3 %p 낮음 → 채택 통과지만 뚜렷한 차이는 아님. 대조 같음 → 보이지 않음. 순서 대조만 0.6 / 1.2 %p 낮음 → "better". 대조가 0.6 %p 높음 → "worse".
+  - 멈춰야 하는 경우 11가지: 위 목록과 재현이 1e-6 다를 때.
+- **smoke** (1 epoch, suite `smoke-ctl-{mitbih,sleep}-20261130`, 4 run): `check_ctl_smoke.py` 26 / 26 통과했다.
+  - logargs의 `neo_memoryless` / `neo_shuffle`, 폴더 `_nomem` / `_nshuf`, token 수(MIT-BIH 11, Sleep 16), 값이 유한한지를 확인했다.
+  - 최대 GPU memory는 run당 3.0 GB 이하다. 그래서 GPU당 2개(8 slot)로 돌린다.
+  - 참고(1 epoch): Sleep의 기억 끈 대조는 Neocortex 발화율이 0.0000이다. MIT-BIH는 0.0022다.
+- **의존도 평가 smoke** (`order_eval_ctl.py --smoke`, R = 1): 4 / 4 통과했다.
+  - 저장된 기준 run의 macro-F1을 그대로 재현했다(MIT-BIH 0.919580, Sleep 0.773209).
+  - body와 neo의 예측 일치는 100 %, 기억 끈 model의 body와 normal 일치도 100 %다.
+- **준비 중 고친 것:** `rhythm_eval.metrics`가 (지표, 혼동행렬) 두 값을 돌려주는 것을 하나로 받아 Sleep smoke가 멈췄다. 고친 뒤 다시 돌려 통과했다.
+
+### 실행
+- 명령(NSMT/에서): `tmux new-session -d -s flif_ctl "bash nsmt_flif_v1/classification/scripts/ctl_driver.sh 0,1,2,3,0,1,2,3"`
+- 순서: 18 run pool(Sleep 먼저) → Sleep RESULT 11 / MIT-BIH RESULT 7, SKIP 0 확인 → 의존도 평가 4 shard → `summarize_ctl.py`.
+- 대기열 `classification/scripts/queues/ctl-20261130.txt`, pool 로그 `classification/results/flif-v1-cls-ctl-pool.log`(local).
+- 도는 동안 commit하지 않고 code를 고치지 않는다.
+
+### 질문 2의 기존 근거: MUX 없는 양방향 Neocortex (학습 없음, 다른 세션 기록을 읽기만 함)
+- **출처:** 다른 세션(`exp/f-lif-pop-v3`)의 11-05 qmx 실험.
+  - 이 branch의 query model(commit `90d9371e6`)을 복사해 Neocortex를 양방향으로 바꿨다. 방향별 1층, 2번 쌓기다.
+  - 그 대조 "양방향 OR"(두 방향 spike의 OR, 문 없음)가 사용자가 말한 MUX 없는 양방향과 같은 구조다.
+  - 원문: `wt-flif-pop-v3/docs/PROJECT_LOG.md` 11-05 11:05 / 19:52 / 22:20.
+- **양방향 OR vs 한 방향 query (V3, seed 3개):**
+
+  | neuron | ETT R % (12쌍 중 낮음, energy) residual OR / IAND | MIT-BIH macro-F1 한 방향 → 양방향 residual OR / IAND |
+  |---|---|---|
+  | LIF | −0.65 (9, 1.08) / −0.28 (6, 1.05) | 91.84 → 92.31 / 92.23 |
+  | f-LIF | −0.19 (6, 1.11) / +0.07 (5, 1.09) | 92.21 → 92.03 / 92.11 |
+  | pop LIF | +0.20 (5, 1.19) / +0.45 (4, 1.18) | 92.17 → 92.30 / 92.08 |
+  | pop f-LIF | −0.17 (7, 1.34) / +0.26 (3, 1.33) | 92.02 → 92.26 / 91.98 |
+
+  - 당시 판정: 64행 모두 "뚜렷한 차이 없음"이었다. 지금의 채택 기준(11-27)으로 다시 판정하지는 않았다.
+  - pop LIF는 ETT에서 오히려 조금 나쁘고, MIT-BIH는 +0.13 / −0.09 %p다. energy는 MIT-BIH 1.03–1.14배, ETT 1.18–1.19배다.
+- **그때와 지금 model의 차이:** 그 뒤 기준이 여러 번 바뀌었다.
+  - Neocortex membrane shortcut(msn).
+  - 위치 bias 끔.
+  - 범위 1 설정(WDX / VPE).
+  - Neocortex 막전위를 query로 쓰는 (나)(memd).
+  - ETT 튜닝(patch 32).
+  - 특히 memd에서는 두 방향의 출력이 spike가 아니라 실수 막전위다. 그래서 "OR"로 합칠 수 없고, 합치는 방식(평균, 합, 이어 붙이기 + Linear 등)을 새로 정해야 한다.
+- **구조에서 따지면(추론):** Sleep은 head가 마지막 token(대상 epoch)만 읽는다. 뒤 방향 Neocortex는 마지막 token에서 시작하므로, 그 자리에서는 아무 맥락도 보지 못한 상태다. 그래서 Sleep의 대상 query에 뒤 방향이 보탤 정보는 거의 없다. MIT-BIH(평균 head)와 ETT(flat head)에서는 모든 token이 양쪽 맥락을 얻는다.
+
+### commit
+- 이 항목, runner 두 개, 새 script, smoke `raw.txt`를 사전 고정 commit 하나로 묶는다. push하고 `ls-remote`로 확인한 뒤 시작한다.
