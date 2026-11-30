@@ -14122,3 +14122,118 @@ r = 바꾼 test MSE / 원래 − 1 (%). body = Neocortex와 hippocampus에 들�
 
 ### commit
 - 이 항목, runner 두 개, 새 script, smoke `raw.txt`를 사전 고정 commit 하나로 묶는다. push하고 `ls-remote`로 확인한 뒤 시작한다.
+
+## 2026-11-30 10:58 KST — 결과: (가) 첫 단계 — pop LIF (나)의 Neocortex 기억 / 순서 대조, MIT-BIH와 Sleep-EDF (사전 고정 `c75bce3a9`, 18 run + 학습 없는 의존도 평가 16개) — **채택 기준으로는 두 과제 모두 "Neocortex contribution 보임"이다.** 기억을 끈 대조와 순서를 섞은 대조가 기준보다 모두 낮다. MIT-BIH −0.35 / −0.67 %p(3 / 3 seed), Sleep −0.71 / −0.45 %p(4 / 5, 2 / 5 fold). 뚜렷한 차이 규칙을 넘은 것은 MIT-BIH 순서 대조 하나다(+0.67 %p, 3 / 3, "better"). Sleep은 뚜렷한 차이가 하나도 없고, 순서의 이득은 fold 1 하나가 만든다(사후). 제 예상 P2(일부)와 P3은 틀렸다. 그리고 제 판정 script 실수로 driver가 마지막 단계에서 멈췄다. 고친 뒤 판정만 다시 돌렸다(재학습 없음)
+
+### 내 실수와 틀린 예상 (먼저)
+- **판정 script가 재현 관문에서 잘못 멈췄다.**
+  - Sleep RESULT 줄에는 stdout 경로(`out=`)가 있다. 경로에는 날짜, suite, sha가 들어가 재현 run에서는 당연히 다르다.
+  - 사전 고정 문서에는 "time_s / sha / dir 외 모든 field가 같아야 한다"고 적었고, `out`을 빼는 것을 잊었다.
+  - 가짜 답을 심은 test도 새 행의 경로를 바꾸지 않아 이것을 잡지 못했다.
+  - 불일치 field는 `out` 하나였다. 측정값은 Sleep 37개, MIT-BIH 39개 field가 모두 문자 그대로 같았다.
+- **고친 것(10:58, pool이 끝난 뒤):**
+  - `summarize_ctl.py`의 제외 목록에 `out`을 넣었다. 파일 경로이고 측정값이 아니다.
+  - `test_summarize_ctl.py`는 새 행의 `dir` / `out` 경로를 바꾸게 했다. 옛 규칙으로 돌리면 이 test가 실패하는 것을 확인했고(STOP, `out`), 고친 규칙으로는 22 / 22 통과했다.
+  - 그다음 `summarize_ctl.py`만 다시 돌렸다. 학습 run과 의존도 평가는 driver가 낸 그대로다.
+- **사전 고정에서 벗어난 점:** 재현 관문의 제외 목록에 `out` 한 개를 더한 것뿐이다. 판정 규칙과 비교 대상은 그대로다.
+- **예상 확인:**
+  - P1 맞음: 재현 run 둘 다 저장값과 같다.
+  - **P2 일부 틀림:** MIT-BIH 순서 대조(C2)는 "better"(+0.67 %p, 3 / 3)다. 나머지 셋(MIT-BIH C1, Sleep C1 / C2)은 예상대로 "뚜렷한 차이 없음"이다.
+  - **P3 틀림:** 채택 기준으로 네 칸(과제 × 대조)이 모두 통과했고, 두 과제 모두 "보임"이다.
+  - P4 확인: 두 과제 모두 순서와 기억에 "기댄다"(smoke에서 이미 본 것).
+
+### 실행
+- `tmux flif_ctl`, `ctl_driver.sh`, code sha `c75bce3a9`.
+  - 10:08:48 시작. 10:52:56 stage 1 끝: Sleep RESULT 11 / 11, MIT-BIH 7 / 7, SKIP 0.
+  - 의존도 평가 4 shard는 모두 "all checks passed"였고, `order_eval_ctl.py --summarize`도 통과했다.
+  - 10:55:45 `summarize_ctl.py` STOP(위 실수). 10:58에 고친 판정을 다시 돌렸다(`results/flif-v1-cls-ctl-rerun.log`, local).
+- run 시간은 481–1809 s다.
+
+### 판정 (`classification/results/flif-v1-cls-ctl/{summary.md, decision.json}`)
+macro-F1 %p, A − B, 같은 seed / fold끼리 짝.
+
+| 과제 | id | A − B | 평균 | 양수 쌍 | 뚜렷한 차이 | energy A/B | 채택 기준 |
+|---|---|---|---|---|---|---|---|
+| MIT-BIH | C1 | 기준 − 기억 끈 대조 | +0.35 | 3/3 | 없음 | 1.04 | 통과 |
+| MIT-BIH | C2 | 기준 − 순서 섞은 대조 | +0.67 | 3/3 | **better** | 1.01 | 통과 |
+| MIT-BIH | C3 | 기준 − Spikformer(DE) | +0.51 | 3/3 | better | 1.04 | 통과 |
+| MIT-BIH | C4 | 기억 끈 대조 − Spikformer(DE) | +0.16 | 2/3 | 없음 | 1.00 | 통과 |
+| MIT-BIH | C5 | 순서 섞은 대조 − Spikformer(DE) | −0.16 | 1/3 | 없음 | 1.04 | 미달 |
+| Sleep | C1 | 기준 − 기억 끈 대조 | +0.71 | 4/5 | 없음 | 1.05 | 통과 |
+| Sleep | C2 | 기준 − 순서 섞은 대조 | +0.45 | 2/5 | 없음 | 1.03 | 통과 |
+| Sleep | C3 | 기준 − Spikformer(DE) | +0.67 | 3/5 | 없음 | 1.04 | 통과 |
+| Sleep | C4 | 기억 끈 대조 − Spikformer(DE) | −0.04 | 4/5 | 없음 | 1.00 | 미달 |
+| Sleep | C5 | 순서 섞은 대조 − Spikformer(DE) | +0.22 | 3/5 | 없음 | 1.02 | 통과 |
+
+- 결정: 두 과제 모두 기억의 이득 "보임", 순서의 이득 "보임", Neocortex contribution "보임"(채택 기준).
+
+### 칸별 macro-F1 (%)
+| model | MIT-BIH 42 / 7 / 2026 | 평균 | energy µJ | Sleep fold 0 / 1 / 2 / 3 / 4 | 평균 | energy µJ |
+|---|---|---|---|---|---|---|
+| 기준 pop LIF (나) | 91.96 / 91.67 / 91.51 | 91.71 | 7.86 | 77.32 / 78.24 / 73.43 / 76.73 / 67.80 | 74.70 | 16.79 |
+| 기억 끈 대조 | 91.28 / 91.51 / 91.29 | 91.36 | 7.54 | 75.07 / 76.81 / 72.94 / 75.56 / 69.57 | 73.99 | 16.06 |
+| 순서 섞은 대조 | 91.15 / 90.96 / 91.01 | 91.04 | 7.81 | 77.43 / 74.89 / 73.77 / 75.62 / 69.54 | 74.25 | 16.38 |
+| Spikformer(DE) | 91.45 / 91.26 / 90.89 | 91.20 | 7.54 | 77.98 / 76.23 / 72.83 / 74.66 / 68.45 | 74.03 | 16.12 |
+
+- **쌍별 차이 (기준 − 대조):**
+  - MIT-BIH 기억 끈 대조: +0.68 / +0.16 / +0.22. 순서 섞은 대조: +0.81 / +0.71 / +0.50.
+  - Sleep 기억 끈 대조: +2.25 / +1.43 / +0.49 / +1.17 / −1.77. 순서 섞은 대조: −0.11 / +3.35 / −0.34 / +1.11 / −1.74.
+- **Neocortex 발화율(rho_neo):**
+  - MIT-BIH: 기준 0.0821, 기억 끈 대조 0.0028, 순서 섞은 대조 0.0244.
+  - Sleep: 0.1500 / 0.0039 / 0.0480.
+- 재현 run: MIT-BIH seed 42와 Sleep fold 0이 저장된 run과 측정값 전부 같다. 그래서 저장된 기준 run을 짝으로 썼다.
+
+### 학습 없는 의존도 (`classification/results/flif-v1-cls-ctl-order.md`, R = 5)
+drop = normal − 변형 macro-F1 %p (양수 = 섞거나 기억을 끄면 나빠짐).
+
+| 과제 | model | normal | body drop (단위별) | 평균 | 순서 | memoff drop (단위별) | 평균 | 기억 | all drop |
+|---|---|---|---|---|---|---|---|---|---|
+| MIT-BIH | 기준 | 91.71 | +18.77 / +14.04 / +24.00 | +18.93 | 기댄다 | +42.73 / +38.86 / +42.43 | +41.34 | 기댄다 | +18.93 |
+| MIT-BIH | 기억 끈 대조 | 91.36 | 0 / 0 / 0 | 0 | (점검) | — | — | — | 0 |
+| Sleep | 기준 | 74.70 | +8.68 / +3.38 / +6.13 / +3.88 / +4.30 | +5.28 | 기댄다 | +14.31 / +8.12 / +16.94 / +15.56 / +12.81 | +13.55 | 기댄다 | +11.27 |
+| Sleep | 기억 끈 대조 | 73.99 | 0 × 5 | 0 | (점검) | — | — | — | +11.12 |
+
+- 모든 점검을 통과했다:
+  - 기록된 macro-F1 재현(1e-6).
+  - 기준 body = neo, 기억 끈 대조 body = normal.
+  - MIT-BIH all = body.
+  - 끝난 뒤 normal 복원.
+
+### 해석 (추론은 추론으로 표시)
+- **측정된 것:**
+  - 두 과제에서 기준은 두 대조보다 평균이 높고, Spikformer(DE)보다도 높다. energy는 1.04배다.
+  - MIT-BIH는 seed 3개 모두 같은 방향이다. 순서 대조와의 차이(+0.50 ~ +0.81)는 사전 규칙의 "better"다.
+  - 순서 섞은 대조는 Spikformer(DE)보다도 낮다(−0.16). 기억 끈 대조는 Spikformer(DE)보다 조금 높다(+0.16).
+- **추론 1:** MIT-BIH에서 기준이 Spikformer(DE)보다 나은 몫(+0.51)은 Neocortex가 token을 원래 순서로 쌓는 데서 온다. 순서를 섞으면 그 몫이 사라지고 오히려 조금 해가 된다. 11-21의 결합 위치 시험((나) model)에서는 test 때 순서에 기대기만 하고 정확도 이득은 없었다. 이번에는 다시 학습한 대조와 비교했고, 세 seed 모두 이득이 같은 방향이다.
+- **Sleep은 약하다(사후):**
+  - 순서의 이득 +0.45는 fold 1(+3.35)이 만든다. fold 1을 빼면 −0.27이다.
+  - 기억의 이득 +0.71은 4 / 5 fold가 양수지만, fold 4에서는 −1.77이다.
+  - Spikformer(DE) 대비 +0.67도 3 / 5다.
+  - 채택 기준(+0.1)은 넘지만, fold 사이 흔들림(±2 %p)에 비해 작다.
+- **ETT와의 대비:** ETT(patch 32)에서는 기억 끈 / 순서 섞은 대조가 기준과 같거나 나았다(11-29, 11-30 05:03). Neocortex contribution이 보이는 곳은 분류 과제 쪽이다. 이것은 (가) 방향과 맞는다.
+
+### 한계
+- MIT-BIH seed 3개, Sleep fold 5개(fold당 seed 1개)다. 채택 기준(+0.1 %p)은 seed 흔들림보다 작다. MIT-BIH 기준 seed 사이 범위는 0.45 %p다.
+- 대조는 기준과 같은 설정으로 한 번씩만 학습했다. 대조에 맞춘 튜닝은 하지 않았다.
+- MIT-BIH는 검증 분할 없이 마지막 epoch로 test한다(ECG framework 그대로). 고르기 단계는 없다.
+- 비교는 과제 2개 × 대조 2개다. 여러 번 비교해서 우연히 통과했을 가능성이 있다. 그래서 뚜렷한 차이 판정을 함께 본다.
+
+### 결론
+- 채택 기준으로는 두 과제 모두 "Neocortex contribution 보임"이다.
+- 가장 강한 근거는 MIT-BIH 순서 대조다. seed 3개 모두 +0.5 %p 이상이고, 사전 규칙의 "better"다.
+- Sleep은 채택 기준만 넘었고, 근거가 약하다.
+- 다음 단계는 사용자 결정이다. 후보(제안만, 실행하지 않음):
+  - (a) MIT-BIH seed를 늘려 순서 대조를 확인한다.
+  - (b) Sleep에 seed를 더한다.
+  - (c) 기본 neuron 3종(LIF / f-LIF) 대조를 붙인다.
+  - (d) 양방향 Neocortex(질문 2)를 MIT-BIH에서 시험한다.
+
+### 산출물과 commit
+- 결과:
+  - `classification/results/flif-v1-{mitbih,sleep}-ctl/raw.txt`
+  - `classification/results/flif-v1-cls-ctl/{summary.md, decision.json}`
+  - `classification/results/flif-v1-cls-ctl-order/shard{0..3}of4.jsonl`, `classification/results/flif-v1-cls-ctl-order.{json,md}`
+- run마다 text 산출물: MIT-BIH 7 run × 6 파일, Sleep 11 run × 11 파일(`logargs.txt`, `log/` / `log/last/`의 csv / txt), 모두 163개.
+- 고친 script: `summarize_ctl.py`, `test_summarize_ctl.py`.
+- local만: checkpoint, TensorBoard event, stdout, pool 로그, shard 로그, rerun 로그.
+- 이 항목과 위 파일을 commit 하나로 묶고 annotated tag `exp/nsmt-flif-neo-20261130-ctl`을 단다(완료된 학습 run). branch와 tag만 push한다.

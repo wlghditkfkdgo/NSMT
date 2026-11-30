@@ -39,6 +39,8 @@ def edit(l, task, cond, off, sha='abc1234', time_s='999'):
     for k in keys:
         l = re.sub(rf' {k}=([0-9.]+)', lambda m: f' {k}={float(m.group(1)) + off:.6f}', l, count=1)
     l = re.sub(r' time_s=\S+', f' time_s={time_s}', l)
+    l = re.sub(r' dir=\S+', ' dir=/new/run/folder', l)                # MODI 11-30 10:58: the new runs have new paths (dir, Sleep out)
+    l = re.sub(r' out=\S+', ' out=/new/run.stdout', l)
     return re.sub(r' sha=\S+', f' sha={sha}', l)
 
 

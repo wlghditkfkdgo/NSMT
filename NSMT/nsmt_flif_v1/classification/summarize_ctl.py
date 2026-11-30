@@ -9,7 +9,8 @@ suites, no unexpected row in a new suite):
                            select_sleep.check (epochs 30, batch 64, seed 42)
   base pop LIF (나) and Spikformer(DE): summarize_rd.load_mitbih / load_sleep (flif-v1-mitbih-rd + -r1; flif-v1-sleep5 + the Sleep
        reference suites), as in the 11-29 rd summary.
-Reproduction (gate): each reproduction row must equal the stored base row in every field except time_s / sha / dir (string-identical);
+Reproduction (gate): each reproduction row must equal the stored base row in every field except time_s / sha / dir / out (the run time,
+code version and the two file paths; 'out' added 11-30 10:58 after the first run stopped on it -- correction logged) (string-identical);
 otherwise STOP (the stored base is then not a valid pair for the new controls).
 Comparisons (A − B, macro-F1 in %p over the 3 seed / 5 fold pairs; summarize_rd.clear and summarize_rd.adoption):
   C1 base − memoryless control   (memory gain)      C2 base − order-shuffled control   (order gain)
@@ -38,7 +39,8 @@ COND = {'mitbih': {'base': 'rd_pop_lif_memd', 'nml': 'rd_pop_lif_memd_nml', 'nsh
 NEW = {'mitbih': 'flif-v1-mitbih-ctl', 'sleep': 'flif-v1-sleep-ctl'}
 NAME = {'base': 'pop LIF (나)', 'nml': 'memoryless Neocortex', 'nshuf': 'order-shuffled Neocortex', 'SF': 'Spikformer(DE)'}
 TASKN = {'mitbih': 'MIT-BIH', 'sleep': 'Sleep-EDF'}
-SKIPK = ('time_s', 'sha', 'dir')
+SKIPK = ('time_s', 'sha', 'dir', 'out')   # MODI 2026-11-30 10:58 correction: 'out' (the Sleep stdout path, which carries date / suite / sha)
+                                          # was missing; it is a file path like dir, not a measured value
 COMPS = [('C1', 'base', 'nml'), ('C2', 'base', 'nshuf'), ('C3', 'base', 'SF'), ('C4', 'nml', 'SF'), ('C5', 'nshuf', 'SF')]
 
 
