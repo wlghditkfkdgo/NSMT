@@ -1,4 +1,9 @@
 #!/usr/bin/env bash
+# MODI 2026-11-30 (bidirectional Neocortex + learnable tau, user decision 11-30 "1. 둘 다 2. 평균, 합, 방향별 BN 후 합, 방향마다 채널 절반
+#   concat, 채널별 gate"): the rd_* family also takes a last suffix _bd<mean|sum|bnsum|half|gate> (--neo_bidir_merge <m>: a second,
+#   reverse-order Neocortex on the shared input projection, last-layer soma membranes merged into the query input; memd readout only)
+#   or _ltau (--neo_learn_tau 1: every Neocortex neuron learns its time constants; needs WDX=1). The stdout name and the run folder
+#   carry COND (folder _bd<m> / _ltau). Other conditions and the rd_* conditions without these suffixes: unchanged.
 # MODI 2026-11-30 ((나): Neocortex time constants matched to the token step, user decision 11-30): env PT = the 4 population member
 #   time constants (appends '--pop_taus PT'). Checked before python: population Neocortex conditions only, 4 comma-separated numbers
 #   each > 1, not the default 4,8,16,32. Set: stdout name, --tag and the run folder lookup gain _pt<PT with - for ,> (after _tl),
@@ -154,12 +159,15 @@ case $COND in                     # MODI 2026-10-29: dual-path models, B-form se
   nsmt4q_pop_flif_msn_fire_same)CF="--model myModel --neo_neuron pop_flif --neo_where both --neo_alpha 0.5 --pop_soma_init 1.0 --hippo_T 4 --hippo_xattn --hippo_xattn_mode query --neo_grad 1.0 --neo_res ms --neo_band same --neo_pop fire --pop_taus 2,2,2,2" ;;
   rd_*)                           # MODI 2026-11-27 (approved plan 1-snuggly-galaxy.md): rd_<lif|flif|pop_lif>_<spk|mem|memd>[_acc] = the
     RB=${COND#rd_}; RX=""           # msn SpikeDE base (rd_pop_lif_spk = nsmt4q_pop_lif_msn_sde) with that Neocortex neuron, Neocortex readout
-    CX=""; case $RB in *_nml) RB=${RB%_nml}; CX="--neo_memoryless" ;; *_nshuf) RB=${RB%_nshuf}; CX="--neo_shuffle" ;; esac   # MODI 2026-11-29
+    CX=""; case $RB in *_nml) RB=${RB%_nml}; CX="--neo_memoryless" ;; *_nshuf) RB=${RB%_nshuf}; CX="--neo_shuffle" ;; *_bdmean|*_bdsum|*_bdbnsum|*_bdhalf|*_bdgate) BM=${RB##*_bd}; RB=${RB%_bd*}; CX="--neo_bidir_merge $BM" ;;
+      *_ltau) RB=${RB%_ltau}; CX="--neo_learn_tau 1" ;; esac   # MODI 2026-11-30 (bidirectional / learnable tau)   # MODI 2026-11-29
     [[ $RB == *_acc ]] && { RB=${RB%_acc}; RX="--aux_past rand --past_aux_w 0.1"; }   # (spikes / membrane via q_linear / membrane as the
     RR=${RB##*_}; RN=${RB%_*}                                                          # queries) and, with _acc, the accumulation aux
     case $RN in lif) NF="--neo_neuron lif --neo_where both" ;; flif) NF="--neo_neuron flif --neo_where both --neo_alpha 0.5" ;;
       pop_lif) NF="--neo_neuron pop_lif --neo_where both --pop_soma_init 0.5" ;; *) echo "bad cond $COND"; exit 1 ;; esac
     case $RR in spk) ;; mem|memd) RX="--neo_readout $RR${RX:+ $RX}" ;; *) echo "bad cond $COND"; exit 1 ;; esac
+    if [[ $CX == --neo_bidir_merge* ]] && { [ "$RR" != memd ] || [[ $RX == *aux_past* ]]; }; then echo "bad cond $COND: _bd<m> needs the memd readout without _acc"; exit 1; fi   # MODI 2026-11-30
+    if [ "$CX" = "--neo_learn_tau 1" ] && [ "$RN" != lif ] && [ "$RN" != pop_lif ]; then echo "bad cond $COND: _ltau for lif / pop_lif only"; exit 1; fi   # MODI 2026-11-30
     CF="--model myModel $NF --hippo_T 4 --hippo_xattn --hippo_xattn_mode query --neo_grad 1.0 --neo_res ms --neuron_all lif${RX:+ $RX}${CX:+ $CX}" ;;
   *) echo "bad cond $COND"; exit 1 ;;
 esac
@@ -184,6 +192,7 @@ if [ "$PE" != 0 ] && [ "$PE" != 1 ]; then echo "PE: 0 (default, no relative posi
 PEF=""; [ "$PE" = 0 ] && PEF="--ssa_pe 0"
 WDX=${WDX:-1}; VPE=${VPE:-4}            # MODI 2026-11-21: default = hyperparameter range 1 (adopted); WDX=0 VPE=1 = before 11-21
 if [ "$WDX" != 0 ] && [ "$WDX" != 1 ]; then echo "WDX: 1 (default, BN / bias without weight decay) or 0 (as before 11-21)"; exit 1; fi
+if [[ $CF == *"--neo_learn_tau 1"* ]] && [ "$WDX" != 1 ]; then echo "_ltau needs WDX=1 (no weight decay on the time constants)"; exit 1; fi   # MODI 2026-11-30
 [[ $VPE =~ ^[1-9]$ ]] || { echo "VPE: validations per epoch, 4 (default), 1 (as before 11-21) or 2-9"; exit 1; }
 R1F=""; [ "$WDX" = 1 ] && R1F="--wd_exclude_1d 1"; [ "$VPE" != 1 ] && R1F="$R1F --val_per_epoch $VPE"
 BS=${BS:-}; WU=${WU:-}                  # MODI 2026-11-23 (hyperparameter range 2): unset = unchanged

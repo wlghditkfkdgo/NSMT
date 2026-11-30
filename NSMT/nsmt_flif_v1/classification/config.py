@@ -202,6 +202,12 @@ def parse_arguments():
     snn_arg.add_argument('--neo_readout', choices=['spike', 'mem', 'memd'], default='spike',
                          help='MODI 2026-11-27: Neocortex output to the hippocampus queries: spikes (default) or the last layer soma membrane before reset '
                               '(mem: through q_linear -> BN -> LIF; memd: BN only, used directly as the real-valued queries)')
+    snn_arg.add_argument('--neo_bidir_merge', choices=['none', 'mean', 'sum', 'bnsum', 'half', 'gate'], default='none',
+                         help='MODI 2026-11-30: MUX-free bidirectional Neocortex with --neo_readout memd; merge of the forward / reverse last-layer '
+                              'soma membranes into the query input (none = unidirectional, unchanged)')
+    snn_arg.add_argument('--neo_learn_tau', type=int, choices=[0, 1], default=0,
+                         help='MODI 2026-11-30: 1 = every Neocortex neuron learns its time constants per unit (and branch; soma tau_s per unit), '
+                              'tau = 1 + exp(rho), no weight decay (needs --wd_exclude_1d 1); 0 = fixed (unchanged)')
     snn_arg.add_argument('--aux_past', choices=['none', 'rand'], default='none',
                          help='MODI 2026-11-27: accumulation aux = reconstruct the token d back (d random in 1..t) from the Neocortex output at t (weight --alpha)')
     snn_arg.add_argument('--ctx_shuffle', action='store_true', default=False,
@@ -359,6 +365,10 @@ class Config():
             _iso += f"_nro{args.neo_readout}"
         if getattr(args, 'aux_past', 'none') != 'none':
             _iso += f"_ap{args.aux_past}"
+        if getattr(args, 'neo_bidir_merge', 'none') != 'none':             # MODI 2026-11-30
+            _iso += f"_bd{args.neo_bidir_merge}"
+        if int(getattr(args, 'neo_learn_tau', 0) or 0):                     # MODI 2026-11-30
+            _iso += "_ltau"
         if int(getattr(args, 'token_step', 0) or 0) > 0:                   # MODI 2026-11-26
             _iso += f"_ts{args.token_step}"
         if int(getattr(args, 'token_pad', 0) or 0):                        # MODI 2026-11-29 (patch x stride grid)

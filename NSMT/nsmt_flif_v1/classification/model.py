@@ -182,6 +182,16 @@ class Embedding(nn.Module):
         # Residual dropout
         # self.dropout = nn.Dropout(dropout)
 
+    def current(self, x):
+        """MODI 2026-11-30 (bidirectional Neocortex, half width): the neuron's input current of forward() -- emb_linear then BN --
+        as [T, B, D, N'] (the 'DN' layout the neuron takes), without running the neuron. No position embedding."""
+        if self.pos is not None:
+            raise NotImplementedError('Embedding.current: no position embedding')
+        T, B = x.shape[0], x.shape[1]
+        x = self.emb_linear(x.flatten(0, 1))                      # [T*B, N', D]
+        x = self.emb_bn(x.transpose(-1, -2).contiguous())         # [T*B, D, N']
+        return x.reshape(T, B, self.embed_dim, -1).contiguous()
+
     def forward(self, x:torch.tensor, pe=True, return_pre=False, extra=None):
         T, B, _,_ = x.shape
 
@@ -703,6 +713,20 @@ class myModel(nn.Module):
         # stage 6: bidirectional neocortex -- a second embedding + time_block run over the REVERSED token axis; the two
         # spike outputs are fused by OR (max) after flipping the reverse one back, so the fused output stays 0/1
         self.neo_bidir = bool(kwargs.get('neo_bidir', False))
+        # MODI 2026-11-30 (user decision 11-30, MUX-free bidirectional Neocortex with the membrane readout): neo_bidir_merge = how the
+        # last-layer soma membranes of the forward (m_f) and reverse (m_b, flipped back) Neocortex are merged into the query input
+        # (then q_bn as before): mean (m_f + m_b) / 2, sum m_f + m_b, bnsum BN_f(m_f) + BN_b(m_b), half = [m_f; m_b] with each
+        # direction D/2 wide (no projection), gate g * m_f + (1 - g) * m_b, g = sigmoid(a * m_f + b * m_b + c) per channel (a = b =
+        # c = 0 at init: the mean). The reverse direction shares encoding_neo's input projection (emb_linear + BN) and has its own
+        # embedding neuron and Neocortex layers. 'none' (default) = unchanged. neo_learn_tau: every Neocortex neuron (embedding
+        # neuron and layers, both directions) learns its time constants per unit (and member; the soma's tau_s per unit), tau = 1 +
+        # exp(rho) (neurons.LIFNeuron.enable_learnable_tau); 0 (default) = the fixed values, unchanged.
+        self.neo_bidir_merge = str(kwargs.get('neo_bidir_merge', 'none'))
+        self.neo_learn_tau = bool(int(kwargs.get('neo_learn_tau', 0)))
+        if self.neo_bidir_merge not in ('none', 'mean', 'sum', 'bnsum', 'half', 'gate'):
+            raise ValueError("neo_bidir_merge in {none, mean, sum, bnsum, half, gate}")
+        if self.neo_bidir_merge == 'half' and embed_dim % 2:
+            raise ValueError('neo_bidir_merge half needs an even embed_dim')
         # MODI 2026-10-23: 'pop_lif' = population LIF with soma (alpha 1); 'popk_lif' / 'popk_flif' = soma-less population streams
         # (the K members fire themselves, as stream_mixer.StreamNeurons) whose K = len(pop_taus) streams become the K = T_h steps
         # of the hippocampus cross-attention (stream k is the key / value of hippocampus step k; requires hippo_xattn, T_h = K)
@@ -778,10 +802,18 @@ class myModel(nn.Module):
                     pop_taus=tuple(kwargs.get('pop_taus', (4., 8., 16., 32.))), pop_soma_init=kwargs.get('pop_soma_init', None),
                     reset=str(kwargs.get('neo_reset', 'spikede')),                       # MODI 2026-10-31
                     pop_soma=('none' if self.neo_pop == 'fire' else 'lif'))              # MODI 2026-11-13 (STFT test)
-        emb_neuron = (build_neo_neuron(neo_neuron, embed_dim, self.T, 'DN', **_neo)
+        _lt = {'learn_tau': True} if self.neo_learn_tau else {}        # MODI 2026-11-30: Neocortex neurons only (not swap_sj_neurons)
+        if self.neo_learn_tau and (neo_neuron not in ('lif', 'pop_lif') or neo_where != 'both' or self.neo_streams or self.neo_band != 'none'
+                                   or self.neo_pop != 'soma'):
+            raise NotImplementedError("neo_learn_tau: a 'lif' / 'pop_lif' Neocortex (neo_where both, soma, no streams / bands)")
+        emb_neuron = (build_neo_neuron(neo_neuron, embed_dim, self.T, 'DN', **_neo, **_lt)
                       if (neo_neuron != 'sj_lif' and neo_where == 'both' and not self.neo_streams) else None)
-        mlp_fn = ((lambda: build_neo_neuron(neo_neuron, embed_dim, self.T, 'ND', **_neo))
+        mlp_fn = ((lambda: build_neo_neuron(neo_neuron, embed_dim, self.T, 'ND', **_neo, **_lt))
                   if (neo_neuron != 'sj_lif' and not self.neo_streams) else None)
+        self._bd_dim = embed_dim // 2 if self.neo_bidir_merge == 'half' else embed_dim   # MODI 2026-11-30: width of each direction
+        if self.neo_bidir_merge == 'half':                             # each direction's Neocortex layers are D/2 wide
+            mlp_fn = lambda: build_neo_neuron(neo_neuron, embed_dim // 2, self.T, 'ND', **_neo, **_lt)
+        _bd_neuron = lambda: build_neo_neuron(neo_neuron, embed_dim, self.T, 'DN', **_neo, **_lt)   # reverse embedding neuron (local: no lambda on the module)
         _T = self.T
         _t = torch.arange(_T, dtype=torch.float32)
         if self.roll_mode == 'rand':
@@ -859,7 +891,7 @@ class myModel(nn.Module):
           self.time_block = TemporalBlock(T=self.T,
                                         num_layers=time_num_layers,
                                         patch_size=data_patch_size,
-                                        embed_dim=embed_dim,
+                                        embed_dim=self._bd_dim,        # MODI 2026-11-30: embed_dim unless neo_bidir_merge half
                                         lif_bias=lif_bias,
                                         num_heads=num_heads,
                                         tau=self.neo_tau,
@@ -1007,6 +1039,27 @@ class myModel(nn.Module):
             with torch.random.fork_rng(devices=[]):
                 self.aux_past_dec = nn.Sequential(nn.Linear(embed_dim + self.num_patches - 1, embed_dim), nn.GELU(),
                                                   nn.Linear(embed_dim, self.tok_dim))
+        if self.neo_bidir_merge != 'none':                             # MODI 2026-11-30 (MUX-free bidirectional Neocortex)
+            if (self.neo_readout != 'memd' or self.neo_bidir or self.neo_memoryless or self.neo_shuffle is not None or self.token_shuffle is not None
+                    or self.aux_past != 'none' or neo_neuron not in ('lif', 'pop_lif', 'flif', 'pop_flif') or neo_where != 'both'
+                    or self.encoding_neo.pos is not None):
+                raise NotImplementedError('neo_bidir_merge: the memd query form (unidirectional controls, aux_past, old neo_bidir and '
+                                          'position embeddings excluded), spikeDE Neocortex neuron with neo_where both')
+            # built in a forked RNG after every other module: the global RNG state after construction is the one of the
+            # unidirectional model (same data order); except for half (its forward layers are D/2 wide), every module the
+            # unidirectional model has starts from the same values
+            with torch.random.fork_rng(devices=[]):
+                if self.neo_bidir_merge != 'half':
+                    self.encoding_neo_bdlif = _bd_neuron()             # reverse embedding neuron on the shared input current
+                self.time_block_bd = TemporalBlock(T=self.T, num_layers=time_num_layers, patch_size=data_patch_size,
+                                                   embed_dim=self._bd_dim, lif_bias=lif_bias, num_heads=num_heads, tau=self.neo_tau,
+                                                   recurrent=self.neo_recurrent, rec_gate=self.neo_rec_gate, exact=self.neo_exact,
+                                                   mutual=False, neuron_fn=mlp_fn)
+                self.time_block_bd.apply(self._init_weights)
+            if self.neo_bidir_merge == 'bnsum':
+                self.neo_bd_bn_f, self.neo_bd_bn_b = nn.BatchNorm1d(embed_dim), nn.BatchNorm1d(embed_dim)
+            if self.neo_bidir_merge == 'gate':
+                self.neo_bd_gate = nn.Parameter(torch.zeros(3, embed_dim))   # rows a, b, c of g = sigmoid(a m_f + b m_b + c)
 
         if ((self.train_mode != 'training') and (self.train_mode != 'pre_training')):
             for module in self.modules():
@@ -1246,6 +1299,8 @@ class myModel(nn.Module):
             o = self.time_block(e, org_seq)
             inv = torch.argsort(perm, dim=1)                                 # back to the original token positions
             return permute_tokens_det(e, inv), permute_tokens_det(o, inv)
+        if getattr(self, 'neo_bidir_merge', 'none') != 'none':              # MODI 2026-11-30: bidirectional, membranes merged
+            return self._neo_bidir(neo_in, org_seq)
         if getattr(self, 'neo_res', 'none') == 'ms':                        # MODI 2026-11-08: Neocortex membrane shortcut
             e, u0 = self.encoding_neo(neo_in, return_pre=True)               # u0 = the embedding neuron's input current [N, B, 1, D]
             return e, self.time_block(e, org_seq, u0=u0, readout=getattr(self, 'neo_readout', 'spike'))
@@ -1263,6 +1318,40 @@ class myModel(nn.Module):
             o_r = self.time_block_rev(e_r, org_seq).flip(0)
             o = torch.maximum(o, o_r)
         return e, o
+
+    def _neo_bidir(self, neo_in, org_seq=None):
+        """MODI 2026-11-30 (user decision 11-30): MUX-free bidirectional Neocortex with the membrane readout (memd). The forward
+        direction is the unidirectional msn path unchanged (m_f = last-layer soma membrane before reset); the reverse direction reads
+        the same input current (encoding_neo's emb_linear + BN, shared) in reversed token order through its own embedding neuron and
+        Neocortex layers (time_block_bd), and its membrane is flipped back (m_b). Returns (forward embedding spikes, merged membrane)
+        [N, B, 1, D]; the merged membrane goes to q_bn as the unidirectional one did. half: one D-wide embedding neuron runs on the
+        current whose channels :D/2 are in forward and D/2: in reversed token order (the neurons are channel-independent, so this is
+        two D/2 neurons), then two D/2-wide Neocortex stacks; query = [m_f; m_b]."""
+        enc, mode = self.encoding_neo, self.neo_bidir_merge
+        if mode == 'half':
+            h = self._bd_dim
+            cur = enc.current(neo_in)                                        # [N, B, D, 1]
+            mix = torch.cat([cur[:, :, :h], cur[:, :, h:].flip(0)], dim=2)
+            e = enc.emb_lif(mix).transpose(-1, -2).contiguous()             # [N, B, 1, D]
+            u = mix.transpose(-1, -2).contiguous()
+            m_f = self.time_block(e[..., :h].contiguous(), org_seq, u0=u[..., :h].contiguous(), readout='memd')
+            m_b = self.time_block_bd(e[..., h:].contiguous(), org_seq, u0=u[..., h:].contiguous(), readout='memd').flip(0)
+            return e[..., :h], torch.cat([m_f, m_b], dim=-1)
+        e, u0 = enc(neo_in, return_pre=True)                                 # forward direction: the unidirectional path
+        m_f = self.time_block(e, org_seq, u0=u0, readout='memd')
+        u_r = u0.flip(0)                                                     # [N, B, 1, D], reversed token order
+        e_r = self.encoding_neo_bdlif(u_r.transpose(-1, -2).contiguous()).transpose(-1, -2).contiguous()
+        m_b = self.time_block_bd(e_r, org_seq, u0=u_r, readout='memd').flip(0)
+        if mode == 'mean':
+            return e, (m_f + m_b) / 2
+        if mode == 'sum':
+            return e, m_f + m_b
+        if mode == 'bnsum':
+            bn = lambda b, x: b(x.reshape(-1, x.shape[-1])).reshape(x.shape)
+            return e, bn(self.neo_bd_bn_f, m_f) + bn(self.neo_bd_bn_b, m_b)
+        a, b, c = self.neo_bd_gate                                           # gate
+        g = torch.sigmoid(a * m_f + b * m_b + c)
+        return e, g * m_f + (1 - g) * m_b
 
     def aux_pair(self, rec_x, org_x):
         """MODI 2026-11-20 (aux-target memory check, user decision 11-20): pairs the reconstruction made from the Neocortex output of

@@ -14237,3 +14237,105 @@ drop = normal − 변형 macro-F1 %p (양수 = 섞거나 기억을 끄면 나빠
 - 고친 script: `summarize_ctl.py`, `test_summarize_ctl.py`.
 - local만: checkpoint, TensorBoard event, stdout, pool 로그, shard 로그, rerun 로그.
 - 이 항목과 위 파일을 commit 하나로 묶고 annotated tag `exp/nsmt-flif-neo-20261130-ctl`을 단다(완료된 학습 run). branch와 tag만 push한다.
+
+## 2026-11-30 23:42 KST — 사용자 결정 기록 + 사전 고정 + 구현 (학습 전): MUX 없는 bidirectional Neocortex (membrane merge 5종: mean / sum / BN per direction + sum / half-width concat / per-channel gate)와 learnable τ Neocortex, MIT-BIH (LIF, pop LIF) + ETT (pop LIF (나), patch 32), suite `flif-v1-mitbih-bdlt` / `flif-v1-ett-bdlt` (111 run = 108 + reproduction 3). python이 바뀐다 (opt-in option 2개, 기본 경로 그대로). 점검 ALL PASS (functional test 91 / 91, 판정 test 30 / 30, 명령줄 3174 / 3174 같음 + 새 suffix 24 + 거절 10 + queue 111 줄 distinct, smoke 111 / 111, ETT 기본 경로 epoch 0 = 저장 run). + literature report (ETT에서 순서를 body가 쓰지 않는 이유) + 내 대화 속 설명 정정
+
+### 사용자 질문 / 결정 (11-30, 원문)
+- 22:3x 질문: "[soma는 맞추지 않았습니다. τ_s = 2가 그대로라서, soma는 시점 단위로 보면 예전보다 4배 빨리 잊습니다.] 에 대해서 1. soma만 f-LIF neuron으로 변경하는 것은 어떻게 생각해? 2. 아니면 tau가 학습가능한 변수로 학습되는 것은? neocortex가 ETT에서 기여하지 않는다면, ETT를 제외하고 MIT-BIH와 Sleep에 대해서만 논문을 작성해야 할까? 이런 시점에서 다시 한번 [MUX 없는 양방향 Neocortex]에 대해서 고려해줘. 만약 [MUX 없는 양방향 Neocortex]을 시도해본다면, - standard LIF/ pop LIF 뉴런으로 시도해보고 - 실수 막전위를 query로 쓰는 것과 자연스럽게 합치기 위해, 두 방향의 각 memebrane potential을 평균/합/concat/Gate(linear 기반) 으로 합치기"
+- 23:1x 결정 (내 질문 1–6에 대한 답): "1. 둘 다 2. 평균, 합, 방향별 BN 후 합, 방향마다 채널 절반 concat, 채널별 gate 이렇게 실험해줘. 3. MIT-BIH, ETT 일부 먼저 진행 4. 뻄 5. 역방향 입력 투영 공유 (이후 결과보고 공유를 뺄지 결정) 6. ETT 포함하되, 최대한 ETT에서도 contribution을 주장할 수 있게 하자."
+- 같은 메시지의 질문: DH-SNN 설명과 pop LIF와의 차이, ETT에서 순서를 쓰지 않는 이유에 대한 선행 문헌 (literature report `NSMT/reports/ETT에서 순서 정보 미사용 근거.md`, notes `NSMT/research_notes/ETT에서 순서 정보 미사용 근거/`, 이 commit에 포함).
+- 표기 지적: "'한 걸음 뒤'과 같이 억지로 한글로 번역하지 말고 영어 notation/definition 써달라고 여러번 이야기했는데." 이 항목부터 정의와 notation은 영어로 쓴다.
+
+### 내 대화 속 설명의 정정 (log에는 없던 문장)
+- 11-30 τ-matching 설명에서 "soma는 시점 단위로 보면 예전보다 4배 빨리 잊는다"고 했다. **틀렸다.** τ_s = 2는 token step 단위이고, token step이 4 samples → 16 samples가 되었으므로 sample 단위로는 **4배 느리게** 잊는다 (soma half-life 4 → 16 samples). branch와 같은 규칙으로 맞추면 τ_s' = 1 / (1 − (1 − 1/2)^4) = 1.067이다. soma는 6 step이면 98 % 차므로 firing을 막던 원인도 아니었다. 사용자 질문 1의 전제가 이 오류에서 나왔다.
+
+### 목적
+- (A) MUX 없는 bidirectional Neocortex: 지금 query는 token t까지의 과거만 본다 (forward direction만). 분류처럼 window 전체를 보고 답하는 과제에서 미래 쪽 token의 membrane potential을 query에 더하면 이득이 있는지 본다. 11-05 다른 session의 spike-OR bidirectional은 차이가 없었지만, membrane을 query로 쓰는 지금 구조(memd)에서는 시험한 적이 없다.
+- (B) learnable τ: Neocortex neuron의 time constant를 고정값(pop LIF branch 4 / 8 / 16 / 32, soma 2; LIF 2) 대신 unit (와 branch)마다 학습한다 (DH-SNN, Zheng et al. Nat. Commun. 2024 방식). patch가 바뀔 때 손으로 τ를 맞출 필요가 없어지고, 학습된 τ가 과제가 원하는 memory 길이를 보여 준다.
+- (A)와 (B)는 따로 바꾼다 (한 run에 하나).
+
+### 설계
+- **Variant v (rd_* 조건의 마지막 suffix):**
+  - `_bdmean`: q_in = (m_f + m_b) / 2
+  - `_bdsum`: q_in = m_f + m_b
+  - `_bdbnsum`: q_in = BN_f(m_f) + BN_b(m_b) (BatchNorm1d(D) per direction)
+  - `_bdhalf`: q_in = [m_f ; m_b], 각 direction의 Neocortex layer가 D/2 wide (projection 없음)
+  - `_bdgate`: g = σ(a ⊙ m_f + b ⊙ m_b + c), q_in = g ⊙ m_f + (1 − g) ⊙ m_b, a, b, c ∈ R^D, 초기값 0 (init에서 mean과 정확히 같음)
+  - `_ltau`: learnable τ
+  - 모두 그 뒤는 지금과 같다: q = q_bn(q_in) (real-valued query, q_linear / query LIF 없음).
+- **notation:** m_f = forward Neocortex의 last-layer soma membrane potential before reset (memd readout), m_b = reversed token order로 돈 Neocortex의 같은 값을 원래 순서로 flip한 것, [N, B, 1, D].
+- **reverse direction (사용자 결정 5, shared input projection):** encoding_neo의 emb_linear + BN 출력 (input current u0)을 token 축으로 뒤집어, 따로 둔 embedding neuron (`encoding_neo_bdlif`)과 따로 둔 Neocortex layers (`time_block_bd`, membrane shortcut 포함)에 넣는다. half는 D-wide embedding neuron 하나를 channel :D/2 = forward order, D/2: = reversed order인 current에 돌린다 (neuron은 channel-independent이므로 D/2 neuron 두 개와 같다; unit test로 확인).
+- **reverse module은 forked RNG 안에서 모든 module 뒤에 만든다.** 그래서 full-width variant (mean / sum / bnsum / gate)는 unidirectional model이 가진 모든 tensor가 같은 seed에서 같은 값으로 시작하고, 생성 뒤 global RNG 상태도 같다 (data order 같음). half는 forward layer가 D/2 wide라 init stream이 다르다.
+- **learnable τ:** τ[d, k] = 1 + exp(ρ[d, k]) (항상 > 1; per-step decay factor d = 1 − 1/τ = sigmoid(ρ)), ρ 초기값 log(τ_k − 1) → 초기 τ = 고정값. pop LIF: branch τ per unit per branch [D, 4] + soma τ_s per unit [D]; LIF: τ per unit [D, 1]. Neocortex neuron만 (encoding_neo + time_block; hippocampus neuron은 고정). weight decay 없음 (WDX=1의 no-decay group; WDX=0이면 거절). 같은 lr.
+- **f-LIF는 뺀다** (사용자 결정 4). 기본 3 neuron 규칙에서 벗어남.
+- **과제와 run (suite `flif-v1-mitbih-bdlt`, `flif-v1-ett-bdlt`; 111 run):**
+  - reproduction 3 (queue 맨 앞): ETT `rd_pop_lif_memd` ETTh2 H96 seed 42 patch 32 (stored `flif-v1-ett-memdtune`), MIT-BIH `rd_pop_lif_memd` / `rd_lif_memd` seed 42 (stored `flif-v1-mitbih-rd`).
+  - ETT (72): `rd_pop_lif_memd_<v>` × ETTm2 / ETTh2 × H96 / H720 × seed 42 / 7 / 2026, PATCH=32 (stride 16, token 6).
+  - MIT-BIH (36): `rd_<pop_lif|lif>_memd_<v>` × seed 42 / 7 / 2026, 30 epoch, lr 0.01.
+  - **"ETT 일부"의 해석 (내 선택, 사용자 확인 전):** ETT 기준 model인 pop LIF (나)만 돌리고 LIF는 돌리지 않는다. cell은 scope 4칸을 모두 써서 기존 12쌍 규칙을 그대로 쓴다. 다르게 뜻했다면 LIF ETT 72 run 또는 cell 축소로 바꾼다.
+  - Sleep-EDF는 돌리지 않는다 (사용자 결정 3; head가 읽는 target epoch이 맨 끝이라 reverse direction에서는 첫 step이 되어 문맥이 없다).
+- **비교 대상 (저장된 run, 재학습 없음):**
+  - MIT-BIH: unidirectional fixed-τ `rd_pop_lif_memd` macro-F1 91.96 / 91.67 / 91.51 (seed 42 / 7 / 2026), `rd_lif_memd` 91.69 / 91.67 / 91.59; Spikformer(DE) `spkall_lif` (`flif-v1-mitbih-r1`).
+  - ETT: tuned pop LIF (나) patch 32 (`flif-v1-ett-memdtune`, 12 run), Spikformer(DE) patch 32 (`flif-v1-ett-p32` `spkall_lif`, 12 run).
+
+### 판정 (사전 고정, `summarize_bdlt.py` docstring)
+- 비교 (pair = MIT-BIH seed, ETT cell × seed): V-uni = <n>_<v> vs 같은 neuron의 unidirectional fixed-τ; V-SF = <n>_<v> vs Spikformer(DE); 점검 bdsum vs bdmean, bdgate vs bdmean.
+- 두 판정을 함께 낸다:
+  - clear difference: MIT-BIH 평균 ≥ +0.5 %p이고 ≥ 2/3 seed; ETT R ≤ −1 %이고 ≥ 8/12 (worse는 반대).
+  - adoption bar (사용자 11-27): MIT-BIH ≥ +0.1 %p, ETT margin ≥ 0.001 (MSE와 MAE 모두), energy (syops) ≤ 1.5×.
+- **결정 (과제 × neuron):**
+  - bidirectional "shown" ⇔ **primary merge = bdmean**이 unidirectional 대비 adoption bar 통과. (MIT-BIH에는 validation이 없어 5개 중 test로 고르면 낙관적이므로 primary를 미리 정한다.)
+  - 다른 merge가 통과하면 "candidate (chosen on test)"로만 적는다. ETT는 validation loss가 가장 낮은 merge도 적는다 (report only).
+  - learnable τ "adopt" ⇔ ltau가 fixed-τ 대비 adoption bar 통과.
+- report only: syops가 세지 않는 merge elementwise 연산 (token × channel당 mean 2, sum 1, bnsum 1 add (BN은 syops가 셈), half 0, gate 7)을 4.6 pJ로 쳐서 옆에 적는다 (상한). 학습된 τ 분포 (`tau_report_bdlt.py`: Neocortex neuron × branch별 initial / median / 10–90 % / 10 % 넘게 짧아진·길어진 unit 비율).
+- 멈추는 경우: 빠진 줄, 중복, SKIP, NaN, 예상 밖 조건, 설정 불일치 (MIT-BIH epoch / lr / val / wdx / pe / aux; ETT patch / pe / wdx / vpe / seq_len, 다른 override), suite 안 sha 둘, 두 suite sha 다름, reproduction 불일치 (time_s / sha / dir / out 외 모든 field가 문자 그대로 같아야 함).
+
+### 사전 예상 (smoke 수치를 보기 전에 씀)
+- P1 MIT-BIH bidirectional: 어느 merge도 clear difference가 아니다 (두 neuron). primary bdmean은 두 neuron 모두 "not shown".
+- P2 ETT bidirectional: 모든 merge가 no clear difference이고 adoption below (token 6개, flatten head가 순서를 가져감).
+- P3 bdsum vs bdmean: no clear difference (q_bn이 배율을 지우고 ε만 다름).
+- P4 learnable τ: 두 과제 모두 no clear difference, adoption 미달.
+- P5 학습된 τ: ETT에서는 느린 branch (τ 16, 32)의 median이 초기값보다 짧아진다; MIT-BIH에서는 대부분의 branch median 변화가 10 % 안쪽.
+- P6 energy (syops): full-width bidirectional 1.02–1.08× unidirectional, half ≤ 1.00×, ltau 1.00×.
+
+### 한계
+- full-width bidirectional은 parameter가 약 28 % 늘어난다 (MIT-BIH 1.08 M → 1.38 M). 이득이 나와도 capacity 효과와 구별하는 대조 (같은 크기의 unidirectional)는 이번에 없다.
+- half는 forward layer 폭이 D/2로 바뀌어 unidirectional과 폭·init이 함께 다르다.
+- MIT-BIH는 validation이 없어 secondary merge는 test로 고른 것이 된다.
+- seed 3개. f-LIF, Sleep, ETT LIF는 돌리지 않는다.
+- learnable τ는 Neocortex만, 같은 lr; τ 전용 lr은 시험하지 않는다.
+
+### 구현 (python, 모두 opt-in; 기본값이면 명령줄·계산 그대로)
+- `classification/neurons.py`: `LIFNeuron.enable_learnable_tau()` / `current_tau()`, `Soma.enable_learnable_tau()` / `current_tau_s()`. 호출하지 않으면 rhs와 soma는 예전과 같은 tensor (`self.tau` buffer, float `tau_s`)로 같은 연산을 한다.
+- `classification/layers.py`: `build_neo_neuron(..., learn_tau=False)` ('lif' / 'pop_lif' with soma만); `spikes_and_charge`는 learnable τ를 거절 (고정값을 읽으므로).
+- `classification/model.py`: kwargs `neo_bidir_merge` (none / mean / sum / bnsum / half / gate), `neo_learn_tau` (0 / 1); `Embedding.current()` (neuron 없이 input current); `myModel._neo_bidir()`; reverse module (`encoding_neo_bdlif`, `time_block_bd`, `neo_bd_bn_f/b`, `neo_bd_gate`)은 forked RNG 안에서 마지막에 생성. memd query form에서만 쓸 수 있고, unidirectional control (_nml / _nshuf), aux_past, old neo_bidir, position embedding과는 같이 못 쓴다.
+- `classification/{config.py, load_model.py}`: `--neo_bidir_merge`, `--neo_learn_tau`; run 폴더 tag `_bd<m>` / `_ltau` (기본값이면 tag 없음).
+- `classification/utils.py` `make_adamw`: 이름이 `tau_rho` / `tau_s_rho`로 끝나는 parameter는 no-decay group; WDX=0에서 이런 parameter가 있으면 거절. 이전 model에는 없으므로 grouping 그대로.
+- runner `classification/scripts/run_mitbih4.sh`, `forecasting/scripts/run_ett_dual.sh`: rd_* 마지막 suffix `_bdmean|_bdsum|_bdbnsum|_bdhalf|_bdgate` → `--neo_bidir_merge <m>`, `_ltau` → `--neo_learn_tau 1`. python 전에 거절: _bd는 memd readout이 아니거나 _acc와 함께면, _ltau는 lif / pop_lif가 아니거나 WDX=0이면.
+- 새 script: `classification/scripts/{bdlt_driver.sh, check_bdlt_cmd.sh}`, `classification/{summarize_bdlt.py, test_summarize_bdlt.py, tau_report_bdlt.py, check_bdlt_smoke.py, check_bdlt_model.py}`.
+
+### 점검 (모두 ALL PASS, 학습 전)
+- `check_bdlt_model.py` 91 / 91 (GPU, 학습 없음, MIT-BIH test batch 8):
+  - full-width bidirectional 4종: unidirectional model의 모든 tensor가 같은 seed에서 같은 값으로 시작하고, 생성 뒤 global RNG 상태도 같다. 추가 module은 `time_block_bd` / `encoding_neo_bdlif` / merge뿐. half는 RNG가 다르다 (설계대로).
+  - gate의 init 출력 = mean 출력 (bit 단위). gradient가 reverse direction과 gate에 닿는다. half의 D-wide embedding neuron은 channel-independent (channel을 섞어 넣으면 spike도 같은 순서로 섞여 나옴).
+  - learnable τ: Neocortex neuron만 (pop LIF: input + 2 layer × (branch τ [384, 4] + soma τ_s [384]); LIF: 3 × [384, 1]), 초기 τ = 고정값, init 출력이 fixed-τ model과 같음 (logits 차이 0, query input 차이 ≤ 9.5e-7), no weight decay, WDX=0 거절, 모든 τ에 gradient.
+  - parameter: full-width bidirectional 1.08 M → 1.38 M (1.28×), half 0.94 M (0.86×), ltau +5.8 K (pop LIF).
+  - peak GPU memory (MIT-BIH batch 512, 한 training step): unidirectional 1.56 GiB, gate 1.98, half 1.58, ltau 1.68 GiB → GPU당 2 run (8 slot).
+- `test_summarize_bdlt.py` 30 / 30: 심어 둔 offset으로 결정 (shown / not shown / candidate / energy over / ETT validation-selected / ETT margin 한쪽 미달) + 멈춤 17종 (빠진 줄, 중복, SKIP, NaN, 예상 밖 조건, 설정, sha 둘, suite 간 sha, ETT patch / override / reproduction 개수, 두 과제 reproduction 1e-6 차이).
+- `check_bdlt_cmd.sh` (가짜 python): 기존 조건 3174 / 3174 같음 (MIT-BIH 1016, ETT 2158; 거절도 같음), 새 suffix 24개가 기준 명령 + 정확히 그 flag, stdout 이름과 tag에 조건, 잘못된 조건 10개 python 전에 거절, queue 111 줄 모두 python에 닿고 stdout 이름·(tag, 과제, cell, seed) 중복 없음.
+- smoke (1 epoch, suite `smoke-bdlt-mitbih-20261130` 9 run, `smoke-bdlt-ett-20261130` 8 run, 17 / 17 RESULT, SKIP 0; `check_bdlt_smoke.py` 111 / 111):
+  - logargs, run 폴더 tag, token 수 (MIT-BIH 11, ETT 6), 유한값, ltau checkpoint의 τ (Neocortex만, ETTh2는 layer 1개라 4 tensor) 확인.
+  - **ETT 기본 경로:** unidirectional smoke run의 epoch 0 행과 epoch 0 inner validation 4개가 저장된 `flif-v1-ett-memdtune` run (ETTh2 H96 seed 42)과 문자 그대로 같다.
+  - 1 epoch 뒤 energy (syops, unidirectional smoke 대비, report only): MIT-BIH full-width 1.000–1.025×, half 0.980 / 0.997×, ltau 0.983 / 0.985×; ETT (ETTh2 H96) full-width 1.006–1.019×, half 1.000×, ltau 1.000×; ETTm2 H720 gate 11.93 µJ.
+  - 1 epoch 뒤 τ 변화 (최대 상대 변화): MIT-BIH pop LIF 0.54, LIF 0.67 (lr 0.01), ETT 0.025 (lr 0.0005).
+- **내 실수 (점검 중 발견, 학습 전 수정):** (1) `tau_report_bdlt.py`가 ETT checkpoint key 앞의 `inner.` (Forecaster wrapper)를 처리하지 않아 batch 끝에서 멈췄을 것이다 → 고치고 smoke checkpoint로 확인 (`--suites` 옵션 추가). (2) smoke check의 stdout 찾기가 부분 문자열이라 unidirectional run에 suffix run 파일까지 잡았다 → 정확한 접두어로 수정. (3) smoke check가 ETTh2의 Neocortex layer 수(1)를 2로 가정했다 → logargs `time_num_layers`로 수정.
+
+### 참고: DH-SNN과 pop LIF (사용자 질문, 대화에서 답함; 출처 Zheng et al. Nat. Commun. 15:277 (2024), 공식 code eva1801/DH-SNN)
+- DH-LIF: branch current i_d^{t+1} = α_d i_d^t + (1 − α_d) W_d x^{t+1}, soma u^{t+1} = β u^t + (1 − β) Σ_d i_d^{t+1} − u_th o^t; α_d = sigmoid(α̂_d) per neuron per branch, β = sigmoid(β̂) per neuron, 모두 학습; 입력 synapse를 neuron마다 무작위로 branch에 나눠 (mask) branch마다 다른 입력을 받음; branch → soma는 가중치 없는 합.
+- pop LIF와의 차이: (1) 모든 branch가 같은 current I_t를 받음 (DH-SNN의 W_d = w_d W인 특수한 경우), (2) τ가 고정이고 모든 unit이 같은 4 / 8 / 16 / 32, (3) branch → soma에 unit별 학습 가중치 (init 0.5), (4) step 수가 6–16 token (DH-SNN은 100–1000 time step). 이번 `_ltau`는 (2)를 DH-SNN 쪽으로 옮긴 것이다. DH-SNN 논문에서도 learnable이 fixed보다 나은 경우는 주로 초기값이 맞지 않을 때였다.
+
+### 실행
+- NSMT/에서 `tmux new-session -d -s flif_bdlt "bash nsmt_flif_v1/classification/scripts/bdlt_driver.sh 0,1,2,3,0,1,2,3"`; queue `classification/scripts/queues/bdlt-20261130.txt` (local), pool log `classification/results/flif-v1-cls-bdlt-pool.log` (local).
+- reproduction 3개가 queue 맨 앞이다. 끝나는 대로 저장 run과 비교하고, 다르면 pool을 멈춘다.
+- 도는 동안 commit하지 않고 runner와 import되는 .py를 고치지 않는다.
+- 이 항목, 위 code, smoke raw.txt, literature report와 notes를 commit 하나로 묶어 `exp/nsmt-flif-neo`에 push한 뒤 시작한다 (snapshot, 완료된 학습 아님; 결과 항목에서 tag).

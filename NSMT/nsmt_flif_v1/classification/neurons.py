@@ -110,9 +110,19 @@ class Soma(nn.Module):
         self.threshold = float(threshold)
         self.surrogate_scale = float(surrogate_scale)                # O2: pinned 코드가 넘기는 5.0
 
+    def enable_learnable_tau(self):
+        """MODI 2026-11-30 (learnable tau, user decision 11-30 "둘 다"): tau_s becomes one learnable value per unit,
+        tau_s = 1 + exp(rho_s) (always > 1), rho_s initialised to log(tau_s - 1) (per-step decay factor d = 1 - 1/tau_s =
+        sigmoid(rho_s)). Without this call the soma reads the float tau_s exactly as before."""
+        self.tau_s_rho = nn.Parameter(torch.full((self.weight.shape[0],), math.log(self.tau_s - 1.), dtype=self.weight.dtype))
+
+    def current_tau_s(self):
+        rho = self._parameters.get('tau_s_rho')                     # MODI 2026-11-30: None unless enable_learnable_tau()
+        return self.tau_s if rho is None else 1. + torch.exp(rho)
+
     def forward(self, u, v):                                         # u: [B, D, K]   v: [B, D]
         a = (self.weight * u).sum(-1)                                # 구성원 혼합 -> 소마 입력 전류
-        charge = v + (a - v) / self.tau_s
+        charge = v + (a - v) / self.current_tau_s()
         s = arctan_spike(charge - self.threshold, self.surrogate_scale)
 
         if self.reset_mode == 'zero':                                     # MODI 2026-10-31
@@ -249,6 +259,23 @@ class LIFNeuron(nn.Module):
             raise ValueError(f'{type(self).__name__} is a single neuron: give one tau '
                              f'(a population is PopulationFLIF)')
 
+    def enable_learnable_tau(self):
+        """MODI 2026-11-30 (learnable tau, user decision 11-30 "둘 다"; DH-SNN-style per-unit time constants): every unit and
+        member gets its own learnable time constant tau[d, k] = 1 + exp(rho[d, k]) (always > 1; per-step decay factor
+        d = 1 - 1/tau = sigmoid(rho)), rho initialised to log(tau_k - 1) of the fixed values; a soma (PopulationFLIF soma='lif')
+        learns its tau_s per unit the same way. The fixed buffer `tau` stays (member count, initial values). Without this call
+        rhs reads the buffer exactly as before."""
+        if not bool((self.tau > 1.).all()):
+            raise ValueError('learnable tau needs every initial tau > 1')
+        rho = torch.log(self.tau.double() - 1.).to(self.tau.dtype)
+        self.tau_rho = nn.Parameter(rho.reshape(1, -1).expand(self.size, -1).clone())   # [D, K]
+        if self.has_soma:
+            self.soma.enable_learnable_tau()
+
+    def current_tau(self):
+        rho = self._parameters.get('tau_rho')                       # MODI 2026-11-30: None unless enable_learnable_tau()
+        return self.tau if rho is None else 1. + torch.exp(rho)
+
     @property
     def num_members(self):
         return self.tau.numel()
@@ -266,7 +293,8 @@ class LIFNeuron(nn.Module):
         #  u: [B, D, K] v_k   x: [B, D] I_k   ->   F_k: [B, D, K],  s_k: [B, D, K] or None
         """F_k and the member spikes; members that do not fire (soma='lif') have no reset term."""
         # MODI 2026-11-13 (frequency bands): x [B, D, K] = one current per member (branch); [B, D] = the same current for all
-        drift = ((x if x.ndim == u.ndim else x.unsqueeze(-1)) - u) / self.tau   # (-v + I) / tau
+        tau = self.current_tau()                                      # MODI 2026-11-30: the buffer unless learnable tau
+        drift = ((x if x.ndim == u.ndim else x.unsqueeze(-1)) - u) / tau   # (-v + I) / tau
         if not self.members_fire:
             return drift, None
         look = u + 1. * drift                                        # v + dt * drift, dt = 1 (spikeDE)
@@ -274,7 +302,7 @@ class LIFNeuron(nn.Module):
         if self.reset_mode != 'spikede':                                  # MODI 2026-10-31: reset applied after the update
             return drift, s
 
-        return drift - (s.detach() * self.threshold) / self.tau, s
+        return drift - (s.detach() * self.threshold) / tau, s
 
     def reset_gain(self):
         """Coefficient of F_t in v_{t+1} (Euler: h)."""
@@ -386,7 +414,7 @@ class LIFNeuron(nn.Module):
             out, soma, drive = self.emit(nxt, s, soma)
             spikes.append(out)
             if pre_single:                                            # MODI 2026-11-27: same arithmetic as rhs (look = u + 1. * drift)
-                live.append((u + 1. * ((x[t].unsqueeze(-1) - u) / self.tau)).reshape(B, D))
+                live.append((u + 1. * ((x[t].unsqueeze(-1) - u) / self.current_tau())).reshape(B, D))
             elif analog == 'pre':                                     # MODI 2026-11-27: the soma membrane before its reset
                 if self.soma.reset_mode != 'subtract':                   # (v_after = charge - theta s.detach() -> charge = v_after + theta s)
                     raise ValueError("analog 'pre' needs the subtractive soma reset")

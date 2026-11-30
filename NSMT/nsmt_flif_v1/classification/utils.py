@@ -253,13 +253,18 @@ def make_adamw(model, lr, weight_decay, exclude_1d=False):
     """MODI 2026-11-20 (hyperparameter range 1): AdamW over model.parameters(). exclude_1d = True puts every parameter with fewer
     than 2 dimensions or a name ending in '.bias' (here: the BatchNorm weights and biases) in a group without weight decay (timm's
     rule); False = torch.optim.AdamW(model.parameters(), lr, weight_decay) exactly as before."""
+    # MODI 2026-11-30 (learnable tau): the time-constant parameters (names ending in 'tau_rho' / 'tau_s_rho') never get weight decay
+    # (decay would pull every tau toward 2); they need exclude_1d. No model before 11-30 has them: grouping unchanged.
+    has_rho = any(n.endswith(('tau_rho', 'tau_s_rho')) for n, _ in model.named_parameters())
     if not exclude_1d:
+        if has_rho:
+            raise ValueError('learnable tau needs --wd_exclude_1d 1 (no weight decay on the time constants)')
         return torch.optim.AdamW(model.parameters(), lr=lr, weight_decay=weight_decay)
     decay, no_decay = [], []
     for n, p in model.named_parameters():
         if not p.requires_grad:
             continue
-        (no_decay if (p.ndim <= 1 or n.endswith('.bias')) else decay).append(p)
+        (no_decay if (p.ndim <= 1 or n.endswith('.bias') or n.endswith(('tau_rho', 'tau_s_rho'))) else decay).append(p)
     return torch.optim.AdamW([{'params': decay, 'weight_decay': weight_decay}, {'params': no_decay, 'weight_decay': 0.}],
                              lr=lr, weight_decay=weight_decay)
 

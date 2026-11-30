@@ -601,6 +601,8 @@ def spikes_and_charge(n, x):
     so spikes == (H - theta >= 0) exactly (arctan_spike's forward). -> (spikes [T, B, out_features], H - theta, same shape)"""
     if x.ndim != 3:
         raise ValueError('Expected [T, B, D] current')
+    if 'tau_rho' in n._parameters:                                    # MODI 2026-11-30: this helper reads the fixed tau / tau_s
+        raise NotImplementedError('spikes_and_charge: not with learnable tau')
     T, B, D = x.shape
     n._check_length(T)
     u = x.new_zeros(B, D, n.num_members)
@@ -629,7 +631,7 @@ def spikes_and_charge(n, x):
 
 
 def build_neo_neuron(kind, size, T, layout, tau=2., alpha=.5, method='pred', step=1., memory=0, pop_taus=(4., 8., 16., 32.),
-                     pop_soma_init=None, reset='spikede', pop_soma='lif'):
+                     pop_soma_init=None, reset='spikede', pop_soma='lif', learn_tau=False):
     """'lif' / 'flif': neurons.py classes wrapped in NeoNeuron; `T` = spiking steps (sizes the kernel table).
     'sj_lif' is handled by the callers (they keep their own spikingjelly LIF, constructed exactly as in nsmt_base)."""
     common = dict(tau=tau, threshold=1., surrogate_scale=5., step=step, max_length=int(T), reset=reset)   # reset: MODI 2026-10-31
@@ -655,6 +657,10 @@ def build_neo_neuron(kind, size, T, layout, tau=2., alpha=.5, method='pred', ste
                 n.soma.weight.fill_(float(pop_soma_init))
     else:
         raise ValueError(f"build_neo_neuron needs 'lif', 'flif', 'pop_flif', 'pop_lif' or 'pop_rec', got {kind!r}")
+    if learn_tau:                                                     # MODI 2026-11-30 (learnable tau): tau = 1 + exp(rho) per unit
+        if kind not in ('lif', 'pop_lif') or pop_soma != 'lif':       # (and member), the soma's tau_s per unit (neurons.py)
+            raise NotImplementedError("learnable tau: 'lif' / 'pop_lif' (with its soma) only")
+        n.enable_learnable_tau()
     return NeoNeuron(n, layout)
 
 

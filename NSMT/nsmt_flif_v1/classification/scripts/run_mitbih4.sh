@@ -1,4 +1,9 @@
 #!/usr/bin/env bash
+# MODI 2026-11-30 (bidirectional Neocortex + learnable tau, user decision 11-30 "1. 둘 다 2. 평균, 합, 방향별 BN 후 합, 방향마다 채널 절반
+#   concat, 채널별 gate"): the rd_* family also takes a last suffix _bd<mean|sum|bnsum|half|gate> (--neo_bidir_merge <m>: a second,
+#   reverse-order Neocortex on the shared input projection, last-layer soma membranes merged into the query input; memd readout only)
+#   or _ltau (--neo_learn_tau 1: every Neocortex neuron learns its time constants; needs WDX=1). The stdout name and the run folder
+#   carry COND (folder _bd<m> / _ltau). Other conditions and the rd_* conditions without these suffixes: unchanged.
 # MODI 2026-11-30 (Neocortex memory / order controls of pop LIF (na) on MIT-BIH, user decision 11-30 "진행"): the rd_* family takes a
 #   last suffix _nml (--neo_memoryless: every token runs through the Neocortex alone, no state crosses tokens) or _nshuf
 #   (--neo_shuffle: the Neocortex reads the tokens in a random order per sample in training, the fixed default_rng(0) order in
@@ -154,12 +159,15 @@ case $COND in
     [ -n "${ML:-}" ] && LAYERS=${ML#L} ;;
   rd_*)                                                               # MODI 2026-11-27 (approved plan 1-snuggly-galaxy.md):
     RB=${COND#rd_}; RX=""; AUX=0                                      # rd_<lif|flif|pop_lif>_<spk|mem|memd>[_acc] = the msn SpikeDE
-    CX=""; case $RB in *_nml) RB=${RB%_nml}; CX="--neo_memoryless" ;; *_nshuf) RB=${RB%_nshuf}; CX="--neo_shuffle" ;; esac   # MODI 2026-11-30
+    CX=""; case $RB in *_nml) RB=${RB%_nml}; CX="--neo_memoryless" ;; *_nshuf) RB=${RB%_nshuf}; CX="--neo_shuffle" ;; *_bdmean|*_bdsum|*_bdbnsum|*_bdhalf|*_bdgate) BM=${RB##*_bd}; RB=${RB%_bd*}; CX="--neo_bidir_merge $BM" ;;
+      *_ltau) RB=${RB%_ltau}; CX="--neo_learn_tau 1" ;; esac   # MODI 2026-11-30 (bidirectional / learnable tau)   # MODI 2026-11-30
     [[ $RB == *_acc ]] && { RB=${RB%_acc}; RX="--aux_past rand"; AUX=0.1; }   # base (rd_pop_lif_spk = nsmt4q_pop_lif_msn_sde) with that
     RR=${RB##*_}; RN=${RB%_*}                                         # Neocortex neuron and readout; _acc = accumulation aux, 0.9 CE + 0.1 MSE
     case $RN in lif) NF="--neo_neuron lif --neo_where both" ;; flif) NF="--neo_neuron flif --neo_where both --neo_alpha $ALPHA" ;;
       pop_lif) NF="--neo_neuron pop_lif --neo_where both --pop_soma_init 0.5" ;; *) echo "bad cond $COND"; exit 1 ;; esac
     case $RR in spk) ;; mem|memd) RX="--neo_readout $RR${RX:+ $RX}" ;; *) echo "bad cond $COND"; exit 1 ;; esac
+    if [[ $CX == --neo_bidir_merge* ]] && { [ "$RR" != memd ] || [[ $RX == *aux_past* ]]; }; then echo "bad cond $COND: _bd<m> needs the memd readout without _acc"; exit 1; fi   # MODI 2026-11-30
+    if [ "$CX" = "--neo_learn_tau 1" ] && [ "$RN" != lif ] && [ "$RN" != pop_lif ]; then echo "bad cond $COND: _ltau for lif / pop_lif only"; exit 1; fi   # MODI 2026-11-30
     CF="--model myModel $NF --hippo_T 4 --hippo_xattn --hippo_xattn_mode query --neo_grad 1.0 --neo_res ms --neuron_all lif${RX:+ $RX}${CX:+ $CX}" ;;
   *) echo "bad cond $COND"; exit 1 ;;
 esac
@@ -169,6 +177,7 @@ if [ "$PE" != 0 ] && [ "$PE" != 1 ]; then echo "PE: 0 (default, no relative posi
 PEF=""; [ "$PE" = 0 ] && PEF="--ssa_pe 0"
 WDX=${WDX:-1}                           # MODI 2026-11-21: default = hyperparameter range 1 (adopted); WDX=0 = before 11-21
 if [ "$WDX" != 0 ] && [ "$WDX" != 1 ]; then echo "WDX: 1 (default, BN / bias without weight decay) or 0 (as before 11-21)"; exit 1; fi
+if [[ $CF == *"--neo_learn_tau 1"* ]] && [ "$WDX" != 1 ]; then echo "_ltau needs WDX=1 (no weight decay on the time constants)"; exit 1; fi   # MODI 2026-11-30
 R1F=""; WXT=""; [ "$WDX" = 1 ] && { R1F="--wd_exclude_1d 1"; WXT=_wdx; }
 if [ -n "${VPE:-}" ]; then echo "VPE: ETT only"; exit 1; fi
 BS=${BS:-}; WU=${WU:-}                  # MODI 2026-11-23 (hyperparameter range 2): unset = unchanged
