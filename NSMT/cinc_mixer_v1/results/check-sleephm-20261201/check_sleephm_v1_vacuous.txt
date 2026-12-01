@@ -1,0 +1,9 @@
+check_sleephm.py v1 (2026-12-01 ~21:50 KST, before the k4 / k5 rewrite; output copied from the session, k0 / k1 / k2 / k3 lines omitted
+here because the final run repeats them unchanged). v1 ran k4 on the FULL models at random init (Linear weights x 10, BN warmed on
+160 real Sleep samples). The block output rate was 0.135 for both SpkMixer and SF-de = the embedding rate: the token mixer / SSA did
+not fire (a probe gave mixer output rate 0.000 at weight scales 1, 3 and 10). Hence:
+PASS k4 memoryless SpkMixer: context replaced -> max |d logits| 0.0                 <- vacuous (nothing crosses tokens anyway)
+PASS k4 SF-de without position bias: context order permuted -> max |d logits| 0.00e+00   <- vacuous
+FAIL k4 base SpkMixer: context order permuted -> max |d logits| 0.0000 (> 1e-3)    <- the mixer did not fire
+Fix: k4 at the token-mixer level with dense random spike inputs (as the 11-27 memoryless check m2), firing required; k5 also
+requires the token mixer to fire.

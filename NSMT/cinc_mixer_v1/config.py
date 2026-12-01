@@ -145,6 +145,16 @@ def parse_arguments():
     snn_arg.add_argument('--mixer_share', action='store_true', default=False, help='2026-11-27 spkMixer: the reverse directional stack shares the forward stack weights')
     snn_arg.add_argument('--token_memory', choices=['on', 'off'], default='on', help='2026-11-27 spkMixer: off = every token-axis neuron resets its membrane after each token (memoryless control)')
     snn_arg.add_argument('--token_shuffle', action='store_true', default=False, help='2026-11-28 spkMixer: random token order per sample in training and evaluation (order-only control)')
+    # 2026-12-01 (exp/f-lif-pop-v3, PROJECT_LOG "Sleep-EDF SpkMixer order test" / "ETT token-mean head"; user 12-01 "(가)/(나) 진행")
+    snn_arg.add_argument('--token_step', type=int, default=0,
+                         help='2026-12-01 spkMixer / myModel: token step (0 = patch // 2 with end padding, the default, unchanged; > 0 = this step, no padding)')
+    snn_arg.add_argument('--cls_read', choices=['mean', 'last'], default='mean',
+                         help='2026-12-01 classification readout of spkMixer / myModel --hippo_ssa: token mean (default, unchanged) or the last token (Sleep-EDF target epoch)')
+    snn_arg.add_argument('--ctx_epochs', type=int, default=16, help='2026-12-01 Sleep-EDF (SLEEPEDF): the target epoch and the ctx_epochs - 1 epochs before it (1..16)')
+    snn_arg.add_argument('--ctx_shuffle', action='store_true', default=False,
+                         help='2026-12-01 Sleep-EDF: the context epochs in a random order per sample (target last), training / validation / test')
+    snn_arg.add_argument('--fc_head', choices=['flat', 'mean'], default='flat',
+                         help='2026-12-01 forecasting head: flat = Linear(N*D -> H) on the flattened tokens (default, unchanged); mean = Linear(D -> H) on the token mean (order-blind head)')
     # 2026-11-18 (exp/f-lif-pop-v3, neuron implementation / placement, user request 11-18)
     snn_arg.add_argument('--neuron_all', choices=['sj_lif', 'lif'], default='sj_lif', help='myModel --hippo_ssa: every spikingjelly LIF -> the spikeDE LIF of the SpkMixer')
     snn_arg.add_argument('--spk_neuron_scope', choices=['all', 'mixer'], default='all', help='spkMixer population: all = every neuron layer; mixer = only the token-axis neurons (directional stacks + fusion), embedding / MLP the single neuron of the same family')
@@ -293,6 +303,14 @@ class Config():
             _iso += "_tmoff"
         if getattr(args, 'token_shuffle', False):                         # 2026-11-28 order-only control
             _iso += "_tshuf"
+        if int(getattr(args, 'token_step', 0) or 0) > 0:                  # 2026-12-01 (absent for every earlier configuration)
+            _iso += f"_ts{args.token_step}"
+        if getattr(args, 'cls_read', 'mean') != 'mean':
+            _iso += f"_rd{args.cls_read}"
+        if getattr(args, 'fc_head', 'flat') != 'flat':
+            _iso += f"_fh{args.fc_head}"
+        if str(getattr(args, 'data', '')).upper() == 'SLEEPEDF':
+            _iso += f"_f{args.fold}_ctx{args.ctx_epochs}" + ("_cshuf" if getattr(args, 'ctx_shuffle', False) else "")
         if str(getattr(args, 'data', '')).upper() in ('CINC2017', 'SHD'):
             _iso += f"_f{args.fold}" + ("_ce" if getattr(args, 'loss_kind', 'cal') == 'ce' and str(args.data).upper() == 'CINC2017' else '')
             if getattr(args, 'crop_tokens', 0):

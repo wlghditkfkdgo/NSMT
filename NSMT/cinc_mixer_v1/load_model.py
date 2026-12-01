@@ -22,7 +22,18 @@ def _neo_kwargs(args):
                 tau_calib=getattr(args, 'tau_calib', True),                                         # MODI 2026-10-23 (popk streams)
                 stream_rev=getattr(args, 'stream_rev', False), neo_stream_fuse=getattr(args, 'neo_stream_fuse', 'none'),   # MODI 2026-10-24
                 ms_shortcut=getattr(args, 'ms_shortcut', False),                                   # 2026-11-08 membrane shortcut
-                **({'neuron_all': args.neuron_all} if getattr(args, 'neuron_all', 'sj_lif') != 'sj_lif' else {}))   # 2026-11-18 (default call unchanged)
+                **({'neuron_all': args.neuron_all} if getattr(args, 'neuron_all', 'sj_lif') != 'sj_lif' else {}),   # 2026-11-18 (default call unchanged)
+                **_token_variants(args))                                                             # 2026-12-01 (default: none)
+
+
+def _token_variants(args):
+    """2026-12-01 (Sleep-EDF SpkMixer order test): token step and classification readout, passed only when not the default."""
+    kw = {}
+    if int(getattr(args, 'token_step', 0) or 0) > 0:
+        kw['token_step'] = int(args.token_step)
+    if getattr(args, 'cls_read', 'mean') != 'mean':
+        kw['cls_read'] = args.cls_read
+    return kw
 
 
 def _check_ms(args):
@@ -214,6 +225,7 @@ def _mixer_variants(args):
     if getattr(args, 'token_shuffle', False):                         # 2026-11-28 order-only control (seed = the run seed)
         kw['token_shuffle'] = True
         kw['token_shuffle_seed'] = int(args.seed)
+    kw.update(_token_variants(args))                                  # 2026-12-01 token step / last-token readout
     return kw
 
 

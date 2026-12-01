@@ -296,8 +296,13 @@ class SpkMixer(nn.Module):
                  pop_taus=(4., 8., 16., 32.), bias=False, tau=2.0, train_mode='training', in_channels=1, pop_soma_init=None,
                  mixer_comb='or', connect_f='IAND', tau_calib=True, band='none', taxis='rep', gain_table=None, mix_pool='none',
                  mixer_ms=False, mixer_reset='spikede', neuron_scope='all', mixer_share=False, token_memory='on', token_shuffle=False,
-                 token_shuffle_seed=0, **kwargs):
+                 token_shuffle_seed=0, token_step=0, cls_read='mean', **kwargs):
         super().__init__()
+        if cls_read not in ('mean', 'last'):                                 # 2026-12-01 classification readout
+            raise ValueError("cls_read must be 'mean' or 'last'")
+        self.cls_read, self.token_step = cls_read, int(token_step or 0)
+        if self.token_step > 0 and (band != 'none' or taxis != 'rep' or token_shuffle):
+            raise NotImplementedError('token_step: rep layout, no band, no token_shuffle')
         self.token_shuffle = bool(token_shuffle)                             # 2026-11-28 order-only control (private generators only)
         if self.token_shuffle:
             if mixer != 'lif' or band != 'none' or taxis != 'rep':
@@ -352,7 +357,11 @@ class SpkMixer(nn.Module):
             T_h = 1                                                           # no repeats: the token axis is the only spiking axis
         self.train_mode = train_mode
         self.patch_size, self.stride = data_patch_size, data_patch_size // 2
-        self.num_patches = int((seq_len - data_patch_size) / self.stride + 1) + 1
+        if self.token_step > 0:                                               # 2026-12-01: this step, no end padding (tokens())
+            self.stride = self.token_step
+            self.num_patches = int((seq_len - data_patch_size) / self.stride + 1)
+        else:                                                                 # default (unchanged)
+            self.num_patches = int((seq_len - data_patch_size) / self.stride + 1) + 1
         self.T_h = self.T = int(T_h)                                          # repetition axis (embedding / MLP); the mixer runs N
         self.padding_patch_layer = nn.ReplicationPad1d((0, self.stride))
         self.mixer_kind, self.mixer_comb, self.connect_f = mixer, mixer_comb, connect_f
@@ -432,7 +441,7 @@ class SpkMixer(nn.Module):
         if x.dim() != 3:
             x = x.unsqueeze(1)
         B = x.shape[0]
-        xp = self.padding_patch_layer(x)
+        xp = x if getattr(self, 'token_step', 0) > 0 else self.padding_patch_layer(x)   # 2026-12-01: no end padding with token_step
         p = xp.unfold(dimension=-1, size=self.patch_size, step=self.stride)   # [B, C, N, P]
         tok = p.permute(0, 2, 1, 3).reshape(B, p.shape[2], -1)                  # [B, N, C*P]
         if tok.shape[1] != self.num_patches:
@@ -496,7 +505,7 @@ class SpkMixer(nn.Module):
                     h = blk(h, fn)
         if tok_ax:                                                            # back to the usual [1, B, N, D]
             h, e, m0 = (z.permute(2, 1, 0, 3).contiguous() for z in (h, e, m0))
-        feat = h.mean(2)                                                      # token mean [T_h, B, D]
+        feat = h[:, :, -1] if getattr(self, 'cls_read', 'mean') == 'last' else h.mean(2)   # token mean [T_h, B, D] (2026-12-01: or last token)
         z = self.head(feat).mean(0)                                           # Spikformer-style readout
         return z, e, m0, feat.mean(0), h
 

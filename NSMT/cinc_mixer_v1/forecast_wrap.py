@@ -14,6 +14,9 @@ and output ends for the NSMT forecasting ones (nsmt_flif_v1/forecasting/ours.py)
                  undoing the window normalisation.
 
 The inner classification head is replaced by nn.Identity (unused, no parameters). Loss / metrics are in train_forecast.py.
+2026-12-01 (exp/f-lif-pop-v3, PROJECT_LOG "ETT token-mean head"; user 12-01 "(가)/(나) 진행"): head_kind 'mean' = Linear(D -> H) on
+the token mean of the per-token spikes (an order-blind head: token order can reach the forecast only through the body). The
+default 'flat' is the head above, unchanged.
 The dual-path auxiliary decoder (weak_decoder) is never called here (plain forecasting loss), so it gets no gradient.
 
 2026-10-31 (exp/f-lif-pop-v3, copied from exp/nsmt-flif-neo dcfdc4811, see ETT_PROVENANCE.md): + kind 'spkmix' for
@@ -33,8 +36,11 @@ __all__ = ['Forecaster']
 
 
 class Forecaster(nn.Module):
-    def __init__(self, inner, embed_dim, pred_len, bias=False):
+    def __init__(self, inner, embed_dim, pred_len, bias=False, head_kind='flat'):
         super().__init__()
+        if head_kind not in ('flat', 'mean'):                              # 2026-12-01
+            raise ValueError("head_kind must be 'flat' or 'mean'")
+        self.head_kind = head_kind
         if isinstance(inner, NeoMixer):
             self.kind = 'mixer'
         elif isinstance(inner, myModel) and inner.hippo_ssa:
@@ -49,13 +55,15 @@ class Forecaster(nn.Module):
         self.inner.head = nn.Identity()
         self.num_patches, self.pred_len = inner.num_patches, int(pred_len)
         self.T = getattr(inner, 'T', None)
-        self.head = nn.Linear(embed_dim * self.num_patches, self.pred_len, bias=bias)
+        self.head = nn.Linear(embed_dim * (1 if head_kind == 'mean' else self.num_patches), self.pred_len, bias=bias)
         trunc_normal_(self.head.weight, std=.02)
         if self.head.bias is not None:
             nn.init.constant_(self.head.bias, 0)
         if getattr(inner, '_pool_taps', None) is not None:                  # 2026-11-03 head input forms: classification only
             raise NotImplementedError('--head_pool is for the classification head only (head_pool.py)')
         self.tap = drop_classification_term(inner)                         # 2026-11-03 H1 (head_mem.py): None without --head_mem
+        if self.tap is not None and head_kind != 'flat':
+            raise NotImplementedError('--head_mem is implemented for the flat head only')
         if self.tap is not None:                                           # + Linear(N * D -> H) on the per-token charge, zero init
             self.mem_readout = zero_linear(embed_dim * self.num_patches, self.pred_len)
 
@@ -97,7 +105,7 @@ class Forecaster(nn.Module):
         x = x / stdev
         z = x.permute(0, 2, 1).reshape(B * C, 1, L)
         f = self.features(z)
-        y = self.head(f.reshape(B * C, -1))
+        y = self.head(f.mean(1) if self.head_kind == 'mean' else f.reshape(B * C, -1))   # 2026-12-01: mean = token mean [B*C, D]
         if self.tap is not None:                                           # 2026-11-03 H1: the charge, pooled as the spikes
             y = y + self.mem_readout(self.tap.charge.mean(0).reshape(B * C, -1))
         y = y.reshape(B, C, self.pred_len).permute(0, 2, 1)                # [B, H, C]

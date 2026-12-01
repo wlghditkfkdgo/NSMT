@@ -518,9 +518,18 @@ class myModel(nn.Module):
         self.stride = data_patch_size // 2
         self.num_channels = num_channels
         
-        self.num_patches = int((seq_len - data_patch_size) / (self.stride) + 1)
-        self.padding_patch_layer = nn.ReplicationPad1d((0, self.stride))
-        self.num_patches = self.num_patches + 1
+        _ts = int(kwargs.get('token_step', 0) or 0)  # 2026-12-01 (exp/f-lif-pop-v3, Sleep-EDF): token step = token_step, no end padding
+        if _ts > 0:                                   # (patch 1 + step 1 on [B, C, L] = one token per epoch)
+            self.stride = _ts
+            self.num_patches = int((seq_len - data_patch_size) / (self.stride) + 1)
+            self.padding_patch_layer = nn.Identity()
+        else:                                         # default (unchanged)
+            self.num_patches = int((seq_len - data_patch_size) / (self.stride) + 1)
+            self.padding_patch_layer = nn.ReplicationPad1d((0, self.stride))
+            self.num_patches = self.num_patches + 1
+        self.cls_read = str(kwargs.get('cls_read', 'mean'))   # 2026-12-01: classification readout, token mean (default) or last token
+        if self.cls_read not in ('mean', 'last'):
+            raise ValueError("cls_read must be 'mean' or 'last'")
         self.T = self.num_patches
         # stage 9: multichannel tokens (a token = P time steps x C channels, flattened) and a Spikformer-style Hippo-only
         # with its own number of repetitions T_h (SSA does not need T = N). Defaults keep the ECG model unchanged.
@@ -894,7 +903,7 @@ class myModel(nn.Module):
     def _training(self, x_hippo, x_neo):
         x_data = x_hippo.clone().detach().transpose(0, 2).contiguous().mean(2, keepdim=True)
         if x_neo is None:                               # no_neo: no reconstruction aux, no distill
-            return self.head(x_hippo.mean(2)).mean(0), x_data, x_data, self.org_x, self.org_x
+            return self.head(self._read(x_hippo)).mean(0), x_data, x_data, self.org_x, self.org_x
         rec_x = self.weak_decoder(x_neo, x_hippo) #[T BxC 1 P]
         org_x = self.org_x
         if getattr(self, 'neo_streams', False):                        # MODI 2026-10-23: every stream reconstructs the same target
@@ -902,17 +911,21 @@ class myModel(nn.Module):
 
         assert org_x.shape == rec_x.shape, f"original x_time' shape is {org_x.shape}, and reconstructed x_time' shape is {rec_x.shape}"
 
-        z = self.head(x_hippo.mean(2)).mean(0)
+        z = self.head(self._read(x_hippo)).mean(0)
 
         return z, x_data, x_neo, org_x, rec_x
+
+    def _read(self, x):
+        """2026-12-01: [T, B, N, D] -> [T, B, D], token mean (default) or the last token (cls_read 'last')."""
+        return x[:, :, -1] if getattr(self, 'cls_read', 'mean') == 'last' else x.mean(2)
 
     
     def _testing(self, x):
         
         if self.gating == 'ablation':
-            return self.head(x.mean(2)).mean(0)
+            return self.head(self._read(x)).mean(0)
         else:
-            return self.head(x.mean(2)).mean(0), x.clone().detach()
+            return self.head(self._read(x)).mean(0), x.clone().detach()
     
 
     # TODO

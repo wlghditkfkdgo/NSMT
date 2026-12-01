@@ -1,0 +1,34 @@
+PASS sleep main case runs
+PASS sleep lr selection {'base': '0.003', 'memoryless': '0.003', 'cshuf': '0.003', 'sfde': '0.001', 'sfde_pe0': '0.003'}
+PASS sleep C1 +5.00 %p A better
+PASS sleep C2 +0.50 %p no clear difference, adoption pass
+PASS sleep C3 at the selected lrs (sfde 0.001: base - (base - 0.012)) +1.20 %p A better, energy 1.111
+PASS sleep same-lr 0.003 C3 +0.20 %p no clear difference
+PASS sleep D1 order used (rho 2.00)
+PASS sleep D2 +1.80 %p SpkMixer depends more
+PASS sleep claim supported with accuracy
+PASS sleep claim supported by mechanism only when C2 fails the adoption bar (-0.05 %p)
+PASS sleep D1 no evidence (3/5 folds) -> not supported
+PASS sleep stops on skip (STOP: SKIP line in raw.txt)
+PASS sleep stops on missing (STOP: 49 rows, missing [('base', '0.001', '0')])
+PASS sleep stops on dup (STOP: duplicate ('base', '0.001', '0'))
+PASS sleep stops on nan (STOP: ('base', '0.001', '0') macro_f1=nan)
+PASS sleep stops on sha (STOP: sha labels ['abc1234', 'def5678'] (want one))
+PASS ett main case runs
+PASS ett M1 R -7.273 % A better, adoption pass (d -0.0400)
+PASS ett M3 R +1.493 % A worse, energy 1.111
+PASS ett head effect base +2.00 % A worse
+PASS ett flat-head F1 no clear difference
+PASS ett D1 order used (+5.00 %)
+PASS ett D2 +3.50 %p SpkMixer depends more
+PASS ett base flat mixer -2 % no evidence
+PASS ett claim supported with accuracy
+PASS ett claim supported by mechanism only when M1 fails the adoption bar
+PASS ett D1 no evidence (+0.5 %) -> not supported
+PASS ett stops on skip (STOP: SKIP line in raw.txt)
+PASS ett stops on missing (STOP: 95 rows, missing [('base', 'flat', 'ETTh1', '96', '42')])
+PASS ett stops on dup (STOP: duplicate ('base', 'flat', 'ETTh1', '96', '42'))
+PASS ett stops on nan (STOP: ('base', 'flat', 'ETTh1', '96', '42') mse=nan)
+PASS ett stops on sha (STOP: sha labels ['abc1234', 'def5678'] (want one))
+PASS ett stops on lr (STOP: unexpected row ds=ETTh1 tag=spkmx_lif_muxlin_iand_lr0.0005_L2_nsmt pl=96 s)
+ALL 33 CHECKS PASSED

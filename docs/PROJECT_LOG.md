@@ -20716,3 +20716,215 @@ label 없이 고른 행 vs test로 고른 행(AD 규칙): AUC-PR worse(−4.28 %
 - 결과(Git): `NSMT/cinc_mixer_v1/results/flif-v1-fc-exchange-nsmt/{raw.txt, energy_recount.csv}`, `NSMT/cinc_mixer_v1/results/check-exnsmt-20261201/{selected.json, summary_exnsmt.md, summary_exnsmt.json, order_*.{json,txt}, recheck_exnsmt.txt, stop_check.txt, posthoc_exnsmt.py, posthoc_exnsmt.txt}`.
 - 로컬만: driver.log, pool_log.txt, queue `scripts/queues/flif-v1-fc-exchange-nsmt-20261201.txt`, checkpoint · TensorBoard event.
 - commit: 이 기록 + 위 결과 파일. tag `exp/f-lif-pop-v3-exnsmt-20261201`(완료된 학습 run). 사전등록은 `d876eb667`이다.
+
+## 2026-12-01 21:40 KST — 사용자 결정 "(가)/(나) 진행" + 질문 답(AD 선택지 다시 설명, 학습 없음) + 사전등록 · 구현 · 점검(본 학습 전): (가) SpkMixer로 Sleep-EDF 순서 실험(suite `flif-v1-sleep-spk`, 5 arm × lr 2 × fold 5 = 50 run), (나) ETTh1 · ETTm1 token 평균 head 예측(suite `flif-v1-ett-hmean`, 4 arm × head 2 × 4칸 × seed 3 = 96 run, NSMT script 설정)
+
+> 사용자 원문: "(가)/(나) 진행 / - AD 선택지에 대한 설명 다시 해줘."
+
+**앞 기록의 commit:** 19:01 결과 기록은 `f38e103a1`이다(tag `exp/f-lif-pop-v3-exnsmt-20261201`).
+
+- **branch / base:** `exp/f-lif-pop-v3`, base `f38e103a1`. 이 기록의 commit이 학습 code다.
+- (가) · (나)는 17:40 · 19:01 기록의 다음 후보다. (다) Electricity는 하지 않는다.
+
+### 1. 질문 답: AD 선택지 (a) / (b) / (c)(11-30 01:32 기록, 학습 없음)
+- **배경:** AD 튜닝(11-29 tune3)은 설정을 **test AUC-PR로 골랐다.** 이는 TSLib 평가 방식에 없는 절차다(11-30 01:24).
+- **label 없이 고른 결과:** 11-30 01:32에 label 없이(validation 재구성 MSE로) 다시 고르자 성능이 튜닝 전 출발점(G5) 수준으로 돌아갔다.
+  - 평균 AUC-PR 21.87 %(6개 중 5위, 넘는 DNN은 PatchTST 하나).
+  - AUC-ROC 55.34 %.
+  - point-adjusted F1 67.72 %(DNN 5개 모두에 뚜렷하게 짐; MSL 41.69).
+  - energy는 DNN 하한의 1.6–14.6 %.
+- **test로 고른 튜닝 결과(비교용):** AUC-PR 평균 22.62 %(ETSformer · PatchTST 두 개만 넘음), point-adjusted F1 79.16 %(Informer 하나만 넘음).
+- **선택지:**
+  - **(a) label 없이 고른 행을 본 결과로 쓴다.** "AUC 기준으로 DNN과 비교할 만하고, 전력은 훨씬 낮다"만 주장하고, point-adjusted F1에서는 진다고 밝힌다. 새 학습이 없고 절차가 TSLib와 맞는다. 대신 숫자가 가장 약하다.
+  - **(b) 학습 데이터와 겹치지 않는 validation(`--holdout`)을 떼어 다시 고른다.** 새 학습이 필요하다. 지금 validation은 학습 구간과 겹쳐 선택이 부정확했을 수 있으므로, 더 정당한 선택이 될 수 있다. 다만 PSM에서는 validation MSE와 검출 성능의 관계가 반대 방향(ρ +0.63; MSE가 낮을수록 AUC-PR도 낮음)이었다. 그래서 숫자가 나아진다는 보장은 없다.
+  - **(c) test로 고른 튜닝 행을 쓰되, test로 골랐음을 밝히고 (a)의 행을 함께 보고한다.** 숫자는 가장 좋지만, reviewer가 test 선택을 문제 삼을 수 있다.
+- **내 의견(12-01 14:38과 같음):** AD는 SpkMixer의 강점(순서 · 축적)과 맞지 않는 과제다. 그래서 AD는 "저전력 + AUC로 비교할 만함"의 보조 결과로 두는 것이 맞다. 그 용도라면 (a)가 가장 방어하기 쉽다. 결정은 사용자(와 PM)에게 남긴다. 실행하는 것은 없다.
+
+### 2. (가) Sleep-EDF SpkMixer 순서 실험(suite `flif-v1-sleep-spk`)
+- **목적:** head가 문맥의 순서를 볼 수 없는 분류 과제에서 다음 두 가지를 본다.
+  1. 학습된 SpkMixer 몸통이 문맥 순서를 쓰는가(test에서 섞기).
+  2. 순서를 쓰는 것이 정확도를 올리는가(순서 없이 학습한 같은 model, 순서를 모르는 SF-de와 비교).
+  - MIT-BIH 다음의 두 번째 근거 후보다.
+- **data · 분할(다른 세션 `exp/nsmt-flif-neo`의 Sleep protocol 그대로; MODI_PROJECT_LOG 11-26):**
+  - Sleep-EDF-20, Fpz-Cz, 30초 epoch, 5단계(W / N1 / N2 / N3(S3 + S4) / REM).
+  - 입력은 epoch마다 Welch spectrum 60 bin이다(0.5–30 Hz, 0.5 Hz 간격, log10). 표본 = 목표 epoch와 같은 밤의 앞 15 epoch(문맥 16). token = epoch 하나(patch 1, step 1, 16 token)다.
+  - 정규화는 학습 목표 epoch의 bin별 평균 · 표준편차로 한다.
+  - 피험자 단위 5 fold: fold f의 test는 피험자 4f..4f+3, validation은 그다음 2명, 학습은 나머지 14명이다.
+  - 파일은 `cinc_mixer_v1/dataset`(main tree `nsmt_flif_v1/classification/dataset`으로의 symlink)에 있다.
+    - `sleepedf20_fpzcz.npz` sha256 `e6bfd3e1e82330ad3a312d047fbe764ffa30a24d17a9049eb78770c1c304c498`
+    - `sleepedf20_fpzcz_psd.npz` sha256 `fe777ce7ba16052b8333673f0c7e38ac913ba2b8b3282d36af1738ff3e28c648`
+  - code는 다른 세션 `bda15a523`의 `SleepPsdSet` · `sleep_psd_build` · `sleep_fold`를 `rhythm_data.py`로 복사했다. 다른 세션의 code는 바꾸지 않았다.
+- **readout:** head는 **마지막 token(= 목표 epoch)만** 읽는다(`--cls_read last`, 다른 세션의 `--head_pool last`와 같음).
+  - head는 문맥 token을 직접 보지 않는다. 그래서 문맥과 그 순서는 token mixer(SpkMixer mixer / SF-de SSA)를 거쳐야만 head에 닿는다.
+  - token 평균 head는 쓰지 않는다. 목표 epoch를 문맥과 섞어 버려 과제가 바뀌기 때문이다.
+- **학습(다른 세션 `run_sleep.sh`와 같은 줄):**
+  - seed 42, 30 epoch, batch 64, eval batch 256.
+  - AdamW wd 1e-4, timm cosine(max_lr 0.005), 일반 CE(class weight 없음).
+  - emb 384, heads 8, mlp 1, block 1, mixer 층 2(방향마다), tau 2, T_h 4, 편향 없음.
+  - 선택은 validation macro-F1이 가장 좋은 epoch의 weight다.
+- **arm(LIF만, §6):**
+
+| arm | 인자 | 뜻 |
+|---|---|---|
+| base | `--model spkMixer --mixer lif --mixer_comb muxlin --connect_f IAND --hippo_T 4` | MIT-BIH 기준 구조 |
+| memoryless | base + `--token_memory off` | mixer의 token 축 neuron이 token마다 reset. 문맥이 목표 token에 닿지 못함(목표 epoch만 보는 분류기, parameter 같음) |
+| cshuf | base + `--ctx_shuffle` | 문맥 15 epoch를 표본마다 무작위 순서로(목표는 마지막). 학습 중에는 epoch마다 새 순서, 평가 때는 고정 순서. 순서만 뺀 같은 model |
+| sfde | `--model myModel --hippo_ssa --hippo_T 4 --neuron_all lif` | SF-de(SSA, 상대 위치 bias 켬) |
+| sfde_pe0 | sfde + `--ssa_pe 0` | 위치 bias 끔. 문맥에 대해 순서를 모름(= 다른 세션 Sleep run의 Spikformer(DE)와 같은 설정) |
+
+- **lr:** 각 arm에서 {0.001, 0.003}를 5 fold 모두 학습한다. 다른 세션은 Spikformer(DE)에 0.001, Neocortex model에 0.003을 골랐다.
+  - arm마다 5 fold 평균 best validation macro-F1이 높은 lr을 고른다. 차이가 1e-12 이하면 energy가 낮은 쪽, 그다음 작은 lr이다.
+  - 같은 lr끼리의 비교는 보고만 한다.
+- **run 수:** 5 × 2 × 5 = **50**.
+- **순서 평가(학습 없음, `order_eval_sleep.py`):** 고른 lr의 base / memoryless / sfde / sfde_pe0, best-validation checkpoint로 각 fold의 test 전체를 평가한다.
+  - 섞지 않은 macro-F1은 기록값과 1e-6 안에서 같아야 한다. 다르면 멈춘다.
+  - 문맥 15 epoch를 표본마다 섞는다(순열 seed 0 / 1 / 2, 목표 epoch는 마지막에 둠).
+  - embedding · MLP는 token마다 따로 작동하고 head는 목표 token만 읽는다. 그래서 입력 문맥 섞기 = token mixer가 보는 순서 섞기다.
+  - ρ = 섞었을 때 macro-F1이 떨어진 양(%p, 양수 = 순서에 의존)이다.
+- **판정(`summarize_sleepspk.py`에 학습 전 고정):**
+  - 정확도(11-26 Sleep 규칙): fold별 d = macro-F1 차(%p)다. 평균 ≥ +1.0 %p이고 5 fold 중 4 이상 양수이면 "A better", 대칭이면 "A worse", 그 밖은 "no clear difference"다.
+  - 채택 기준(사용자 11-27): 평균 d ≥ +0.1 %p이고 energy 비율(syops `syn_energy_uJ`) ≤ 1.5배.
+  - 비교(각자 고른 lr): C1 base vs memoryless(문맥 · 기억의 몫), **C2 base vs cshuf(순서의 몫)**, C3 base vs sfde, C4 base vs sfde_pe0, C5 sfde vs sfde_pe0.
+  - **D1(주 판정):** base ρ 평균 ≥ 1.0 %p이고 4 / 5 fold 이상 떨어짐 → "order used", 그 밖은 "no evidence".
+  - D2: fold별 ρ_base − ρ_sfde. 평균 ≥ +1 %p이고 4 / 5 이상 크면 "SpkMixer depends more", 대칭이면 "SF-de depends more", 그 밖은 "no difference"다.
+  - **주장 수준:**
+    - D1 = order used이고 C2가 채택 기준을 통과하면 "supported with accuracy".
+    - D1 = order used이지만 C2가 통과하지 못하면 "supported by mechanism only".
+    - 그 밖은 "not supported".
+- **보고만:** 우리 sfde_pe0과 다른 세션의 Spikformer(DE) 저장 run을 fold별로 비교한다(같은 설정, 다른 code base).
+  - lr 0.001: 76.56 / 74.18 / 72.64 / 75.67 / 66.26, 평균 73.06(`flif-v1-sleep-lr` fold 0 + `flif-v1-sleep` fold 1–4, sha `ff583b0bc`).
+  - lr 0.003: 77.98 / 76.23 / 72.83 / 74.66 / 68.45, 평균 74.03(`flif-v1-sleep-lr` fold 0 + `flif-v1-sleep2` fold 1–4).
+
+### 3. (나) ETT token 평균 head(suite `flif-v1-ett-hmean`)
+- **목적:** ETT의 flat head는 token 위치를 직접 읽는다. 그래서 몸통이 순서를 쓸 필요가 없었다(11-27 기억 없는 대조 = 같은 정확도; Exchange도 같음).
+  - head를 token 평균(`Linear(D → H)`, 순서를 모르는 head)으로 바꾸면, 순서는 몸통을 거쳐야만 예측에 닿는다.
+  - 이때 다음 두 가지를 본다.
+    1. SpkMixer 몸통이 순서를 쓰는가.
+    2. 순서를 모르는 같은 크기 대조(기억 없는 SpkMixer, 위치 bias 없는 SF-de)보다 정확한가.
+- **설정(사용자 19:01 지시대로 NSMT 데이터셋별 script의 인자를 그대로):**
+  - ETTh1(`nsmt_base/forecasting/scripts/upstream_ETTh1_96.sh`): patch 8, emb 32, heads 2, mlp 1, time_layers 2, lr 5e-4, keep_ratio 0.25, alpha 0.8.
+  - ETTm1(`upstream_ETTm1_96.sh`): patch 8, emb 64, heads 8, mlp 1, time_layers 2, lr 1e-3, alpha 0.5. keep_ratio는 script에서 0.1 / 0.15 / 0.2 / 0.3을 돌리고, 여기서는 0.2를 쓴다(이 두 model의 예측에서는 쓰이지 않음, alpha도 같음).
+  - 공통: batch 64, epoch ≤ 50, patience 3, seq 96, label_len 48, layers 1, ReduceLROnPlateau, L1 학습, best-validation weight test.
+  - weight decay 0.06(NSMT config 기본값)과 tau 2는 `run_fc_spk.sh`의 값이다.
+  - data는 ETT-small loader(12 / 4 / 4개월 분할)다.
+    - `ETTh1.csv` sha256 `f18de3ad269cef59bb07b5438d79bb3042d3be49bdeecf01c1cd6d29695ee066`
+    - `ETTm1.csv` sha256 `6ce1759b1a18e3328421d5d75fadcb316c449fcd7cec32820c8dafda71986c9e`
+- **arm:** {base(LIF SpkMixer muxlin IAND), memoryless(`TMEM=off`), sfde, sfde_pe0} × head {flat, mean}이다. 칸은 ETTh1 / ETTm1 × H96 / H720(ETTh1 · ETTm1 순서 작업과 같은 4칸), seed는 42 / 7 / 2026이다. run 수는 4 × 2 × 4 × 3 = **96**이다.
+  - token 평균 head에서는 memoryless와 sfde_pe0이 model 전체로 순서를 모른다.
+- **판정(`summarize_etthmean.py`에 학습 전 고정):**
+  - 정확도는 ETT 규칙을 쓴다. r = 100(MSE_A − MSE_B) / MSE_B, R = 4칸의 seed 평균 r의 평균이다. R ≤ −1 %이고 12쌍 중 8 이상 낮으면 "A better", 대칭이면 "A worse"다. MAE도 같다.
+  - 채택 기준: 평균 MSE와 MAE가 모두 0.001 이상 낮고 energy ≤ 1.5배.
+  - token 평균 head(주): M1 base vs memoryless, M2 base vs sfde_pe0, M3 base vs sfde, M4 sfde vs sfde_pe0.
+  - flat head(보고): F1–F4. head 효과(보고): arm마다 mean vs flat.
+  - 순서(`order_eval_hm.py` = `order_eval_fc.py` 사본에 (dataset, H, seed) key와 run의 head를 더함): mixer · head · full 섞기, 순열 seed 3개.
+    - **D1(주): token 평균 head base의 mixer 섞기**가 R ≥ +1 %이고 12 run 중 8 이상 증가하면 "order used"다.
+    - D2: 짝 d_base(mixer) − d_sfde(SSA), token 평균 head. 평균 ≥ +1 %p이고 8 이상 크면 "SpkMixer depends more"다.
+    - token 평균 head에서 head 섞기는 예측을 바꿀 수 없다(재검사가 |d| ≤ 1e-3 %를 확인).
+  - **주장 수준:**
+    - D1 = order used이고 M1이 채택 기준을 통과하면 "supported with accuracy".
+    - D1만이면 "supported by mechanism only".
+    - 그 밖은 "not supported".
+- **energy:** 판정은 syops `syn_energy_uJ`로 한다(사용자 11-24). `energy_recount_ett.py`(flat head 보정)는 head가 flat이라고 가정하므로 이 suite에는 돌리지 않는다(not run).
+
+### 4. 구현(기본 경로 불변; §5 k0 · r1)
+- `config.py`: 새 인자는 `--token_step`, `--cls_read {mean, last}`, `--ctx_epochs`, `--ctx_shuffle`, `--fc_head {flat, mean}`이다. 기본값이 아니면 run 폴더에 `_ts1` / `_rdlast` / `_fhmean` / `_f<fold>_ctx16[_cshuf]`가 붙는다.
+- `model.py`(myModel): `token_step > 0`이면 그 step으로 끝 padding 없이 patch를 만들고, `cls_read last`이면 마지막 token을 읽는다. 기본 경로의 계산은 그대로다.
+- `spk_mixer.py`(SpkMixer): 같은 두 옵션을 더했다. `token_step`일 때 기본 num_patches 계산(stride 0으로 나눔)을 건너뛴다. 첫 smoke 점검에서 이 나눗셈 오류가 났고, 고쳤다.
+- `load_model.py`: 두 옵션은 기본값이 아닐 때만 전달한다.
+- `forecast_wrap.py`: `Forecaster(head_kind='flat' | 'mean')`. mean = `Linear(D → H)`(token 평균)이다. `train_forecast.py`는 `--fc_head`를 넘긴다.
+- `rhythm_data.py`: data `SLEEPEDF`와 `SleepPsdSet`을 더했다. `perm_seed`는 순서 평가 전용의 고정 순열이다.
+- `rhythm_eval.py`: SLEEPEDF의 score는 macro-F1이다.
+- `train_rhythm.py`: epoch마다 `set_epoch`(문맥 섞기)를 부른다. 이 속성이 없는 data는 그대로다.
+- `scripts/run_sleep_spk.sh`(새 파일): `run_sleep_spk.sh <arm> <fold> <gpu>`, env `SUITE`, `LR`(0.001 | 0.003). tag는 `sl_<arm>_lr<lr>`이다.
+- `scripts/run_fc_spk.sh`: DS로 ETTh1 / ETTm1을 받는다(`HP=nsmt`만 허용; lr은 dataset의 NSMT 값만 허용). `HEAD=mean` → `--fc_head mean`, tag `_hmean`이다. Exchange 명령은 그대로다.
+- `scripts/sleephm_driver.sh`(새 파일): 한 pool에 146줄을 넣는다(Sleep 먼저, ETT는 ETTm1 · H720 먼저).
+  - 순서: RESULT 50 + 96 / SKIP 0 / sha 하나 = HEAD → Sleep lr 선택 → Sleep 순서 평가 4개 → Sleep 요약 → ETT 순서 평가 8개 → ETT 요약 → 재검사 → driver end.
+  - 실패하면 STOP한다.
+- `results/check-sleephm-20261201/`: `k0_run.py`, `check_sleephm.py`, `check_runner.sh`, `dry_sleephm.py`, `order_eval_sleep.py`, `order_eval_hm.py`, `summarize_sleepspk.py`, `summarize_etthmean.py`, `recheck_sleephm.py`.
+
+### 5. 점검(모두 통과; 실수 포함)
+- **`check_sleephm.py` · `.txt`(29 PASS):**
+  - k0: 바꾸기 전 code(HEAD `f38e103a1` 사본)와 지금 code가 기본 설정 5개에서 비트 단위로 같다. 설정은 CinC식 분류 SpkMixer / SF-de, 예측 flat head SpkMixer / SF-de / 기억 없는 SpkMixer다. 학습 · 평가 출력과 parameter 전부를 비교했고, 출력이 0이 아니어야 통과다.
+  - k1: Sleep data. fold 0 test 피험자는 0–3, validation은 4–5다. x는 [60, 16]이고 마지막 token이 목표 epoch다. 문맥 섞기는 목표를 마지막에 두고, 문맥 집합을 유지하며, epoch마다 새 순서 / 평가 때 고정 순서를 쓴다. `perm_seed`를 확인했다.
+  - k2: token step 1의 token은 epoch spectrum을 순서대로 담는다(SpkMixer · SF-de).
+  - k3: 두 model 모두 logit = head(마지막 token)다.
+  - k4(token mixer 단위, 촘촘한 spike 입력, BN warm-up, 발화해야 통과):
+    - 기억 없는 SpkMixer mixer는 문맥을 바꿔도 마지막 token 출력이 같다(발화율 0.006).
+    - 위치 bias 없는 SF-de SSA는 순서를 바꿔도 같다(0.039).
+    - base mixer와 위치 bias 있는 SSA는 바뀐다.
+  - k5: token 평균 head는 `Linear(32 → 96)`이고 출력 = head(token 평균)이다. 기억 없는 SpkMixer와 위치 bias 없는 SF-de에 token 평균 head를 붙이면, patch token 순서를 바꿔도 예측이 정확히 같다. base는 바뀐다(mixer 발화율 0.18–0.34).
+  - **내 실수(점검이 무의미하게 통과하거나 틀린 기대를 함):**
+    1. 첫 k0 helper는 무작위 초기값에서 모든 출력이 0이어서 무의미했다. Linear weight를 25배로 키우고 "출력이 0이 아니어야 통과"를 더했다.
+    2. 첫 k4는 model 전체로 시험했다. mixer · SSA가 전혀 발화하지 않아, 기억 없는 model과 위치 bias 없는 SF-de 항목이 **무의미하게 통과**했고 base 항목만 실패했다(`check_sleephm_v1_vacuous.txt`). 11-27 기억 없는 점검처럼 mixer 단위로 바꿨다.
+    3. SSA는 촘촘한 입력에서도 발화하지 않았다. 이 점검에서만 attention 척도를 30배로 했다.
+    4. 위치 bias 있는 SSA가 순서에 반응하지 않았다. 원인은 상대 위치 bias 표가 0으로 시작하는 학습 parameter라는 것이다. 즉 학습 전의 SF-de는 위치 bias가 있어도 순서를 모른다. 이 점검에서만 표를 N(0, 3)으로 채웠다.
+    5. k5 첫 통과 때 기억 없는 model과 SF-de의 mixer 발화율이 4e-5(spike 1–2개)였다. 사실상 무의미한 통과였다. 첫 block을 더 키워 발화율 0.18–0.26에서 다시 통과시켰고, 문턱을 발화율 > 0.01로 올렸다.
+- **`check_runner.sh` · `.txt`(stub python으로 인자만 찍음):**
+  - r1: Exchange 명령 240개(첫 시험 192 + NSMT 설정 48)의 학습 인자가 바꾸기 전 runner와 글자까지 같다(240 / 240).
+  - r2: 새 146줄이 기대한 인자를 모두 가진다. stdout 이름과 (log_dir, tag, fold) key가 146개 모두 다르다.
+  - r3: 잘못된 조합 6개(ETTh1의 HP 없음, ETTm1 lr 5e-4, HEAD=bad, Sleep lr 0.01, arm bad, fold 5)를 거절한다.
+  - **내 실수(점검 script 자체):**
+    1. v1은 subshell 안의 counter로 폴더를 나눠 같은 파일을 반복해서 읽었다.
+    2. v2는 runner 인자를 `bash` 앞에 두어 env가 그것을 명령으로 실행했다.
+    3. v3 stub은 `echo`를 써서 `-e`를 먹었다("-e 30 없음"으로 실패).
+    - 세 번 모두 "실패"로 드러났고, 무의미하게 통과한 적은 없다. 지금은 `printf`와 `mktemp`를 쓴다.
+- **`dry_sleephm.py` · `.txt`(33 PASS):** 가짜 행으로 두 요약기를 시험했다.
+  - lr 선택, C1–C5, 같은-lr 보고, D1 / D2, 세 주장 수준을 손 계산과 대조했다.
+  - ETT M1 · M3, head 효과, flat 비교, D1 / D2, 주장 수준을 대조했다.
+  - SKIP / 빠짐 / 중복 / nan / sha 섞임 / lr 틀림에서 exit 2로 멈춘다.
+- **smoke**(1 epoch; `results/check-sleephm-smoke-20261201`, `-smoke2-`; RESULT 13 / SKIP 0):
+  - Sleep 5 arm: 1 epoch 46–81 s(작업 13개가 GPU를 나눠 쓸 때), 최대 GPU 메모리 0.29 / 0.42 GB.
+  - ETTm1 H720 8개: epoch당 120–166 s, run 전체 248–309 s.
+  - run 단위 재검사 항목이 13 / 13 맞았다(CSV = RESULT, `config.pt`의 인자, best epoch).
+  - token 평균 head의 syops energy는 flat의 약 1/5이었다(예: sfde 7.72 vs 41.55 µJ, base 8.90 vs 42.94 µJ, 1 epoch).
+- **순서 평가 smoke:**
+  - `order_eval_sleep.py`(smoke base checkpoint를 fold 0–4로 복제한 가짜 raw): 다시 계산한 macro-F1이 기록값과 같고 끝까지 돈다.
+  - `order_eval_hm.py`(1행 사본)는 이 기록을 쓰는 동안 돌고 있다. 결과는 commit 전에 아래 "추가"에 적는다.
+- **내 실수(smoke 중 runner 수정):** Sleep smoke 5개가 `run_sleep_spk.sh`를 실행하는 동안 그 파일을 고쳤다(RES / LOG env 받기). 상시 규칙 "실행 중인 script를 고치지 않는다"를 어겼다.
+  - 그 결과 SpkMixer 3개(base, memoryless, cshuf)의 RESULT 줄이 사라졌다. 학습은 끝났다.
+  - 이 3개를 `-smoke2-` suite(fold 1)로 다시 돌렸고, 정상이었다. 본 학습에는 영향이 없다.
+
+### 6. 범위 · 한계
+- **LIF만 쓴다.** 기본 neuron 세트 규칙(LIF · f-LIF · pop LIF)은 구조 비교용이고, 이번은 같은 구조의 순서 · 기억 대조다(Exchange와 같은 판단). 사용자가 원하면 더한다.
+- Sleep은 seed 하나(42) × 5 fold다. 다른 세션 protocol과 같다. 20-fold 표준 평가는 not run이다.
+- ETT 칸은 4개, seed는 3개다. NSMT script 설정 하나만 쓰고 튜닝은 없다.
+- ETT 판정 energy는 syops뿐이다. head 보정 재계산은 not run이다.
+
+### 7. 사전 예상(확신 정도 함께)
+| # | 예상 | 확신 |
+|---|---|---|
+| P1 | Sleep D1 base "order used"(ρ ≥ 1 %p, 4 / 5) | 중간(60 %) |
+| P2 | Sleep C1 base vs memoryless "A better"(문맥이 도움) | 높음(75 %) |
+| P3 | Sleep C2 base vs cshuf "no clear difference". 채택 기준 통과 여부는 반반 | 낮음 |
+| P4 | Sleep C3 · C4(SF-de 대비) "no clear difference" | 중간(55 %) |
+| P5 | memoryless ρ = 0(구조상). sfde_pe0은 \|ρ\| ≤ 0.05 %p | 높음 |
+| P6 | 우리 sfde_pe0은 다른 세션 Spikformer(DE) 값과 비트 단위로 같지 않다. 평균 차는 1.5 %p 안 | 낮음 |
+| P7 | ETT: 모든 arm에서 token 평균 head가 flat보다 나쁘다(head 효과 "A worse") | 높음(80 %) |
+| P8 | ETT D1 base token 평균 head mixer 섞기 "order used" | 높음(75 %) |
+| P9 | ETT M1 · M2(base vs 순서 모르는 대조, token 평균 head) "A better" | 중간(60 %) |
+| P10 | ETT M3 base vs sfde(bias 있음, token 평균 head) "no clear difference" | 낮음 |
+| P11 | ETT flat head F1–F4 "no clear difference" | 중간(65 %) |
+| P12 | 시간: pool 약 3.5–4.5시간, driver end는 12-02 01:30–02:30 | 낮음 |
+
+### 8. 실행
+- commit · push 뒤 `NSMT/`에서 실행한다. GPU 사용 상황은 따로 확인한다.
+
+```
+SLOTS=0,1,2,3,0,1,2,3 nohup bash cinc_mixer_v1/scripts/sleephm_driver.sh > /dev/null 2>&1 &
+```
+
+- slot은 GPU당 2개다. run당 메모리는 0.3–0.4 GB(Sleep)이다. 다른 세션의 m1 batch가 같은 GPU를 쓴다.
+- **pool이 도는 동안 commit하지 않는다.** 결과는 driver end 뒤 따로 기록한다.
+
+**commit:**
+- 이 기록과 §4의 code · scripts.
+- `results/check-sleephm-20261201/` 전체(점검 · 요약 · 재검사 script와 출력 txt).
+- `results/check-sleephm-smoke-20261201/raw.txt`, `results/check-sleephm-smoke2-20261201/raw.txt`.
+- log(run 폴더, stdout)는 로컬에만 둔다.
+
+**추가(21:47, commit 전):** `order_eval_hm.py` smoke(1행 사본, ETTm1 H720 base token 평균 head, 1 epoch checkpoint)가 끝났다. 결과는 `results/check-sleephm-20261201/order_eval_smoke.txt`에 있다.
+- 항등 순열 점검을 통과했다.
+- 다시 계산한 MSE(0.770243)가 기록값과 같다.
+- head 섞기 변화는 +0.00 %로, token 평균 head가 순서를 보지 못함을 확인했다.
+- mixer 섞기와 full 섞기 값이 같았다(−3.47 %). token 평균 head에서는 예상대로다.
+- `run_fc_spk.sh` 머리 주석의 시각 "21:xx"를 "21:40"으로 바꿨다. 주석만 바뀌어 명령은 같다.

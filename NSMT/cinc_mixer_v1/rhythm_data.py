@@ -134,6 +134,81 @@ class ShdSet(Dataset):
 
 
 # --------------------------------------------------------------------------------------------------------------- build
+# ---------------------------------------------------------------------------------------------- Sleep-EDF (2026-12-01)
+# Copied from exp/nsmt-flif-neo bda15a523 NSMT/nsmt_flif_v1/classification/{rhythm_data.py: SleepPsdSet, sleep_psd_build;
+# oc_data.py: SL_NPZ, SL_PSD_NPZ, CTX_MAX, sleep_fold} (the other session's Sleep-EDF protocol, MODI_PROJECT_LOG 2026-11-26), so
+# the SpkMixer sees the same data, splits and context as that session's Sleep runs. Data: the same files (dataset/ is a symlink to
+# that tree's classification/dataset). Sleep-EDF-20 (Fpz-Cz, 20 subjects), 30-s epochs, stages W / N1 / N2 / N3 (S3 + S4) / REM;
+# the Welch spectrum of every epoch (2-s Hann segments, 50 % overlap, 0.5 Hz bins, 0.5..30 Hz = 60 bins, log10(uV^2/Hz + 1e-6)).
+SL_DIR = os.path.join(HERE, 'dataset', 'sleep_edf20')
+SL_NPZ = os.path.join(SL_DIR, 'sleepedf20_fpzcz.npz')
+SL_PSD_NPZ = os.path.join(SL_DIR, 'sleepedf20_fpzcz_psd.npz')
+CTX_MAX = 16
+
+
+def sleep_fold(subj_of_target, fold):
+    """5 folds of 4 subjects (fold f tests subjects 4f..4f+3); validation = the next 2 subjects (cyclic); training = the other 14."""
+    test = set(range(4 * fold, 4 * fold + 4))
+    val = {(4 * fold + 4) % 20, (4 * fold + 5) % 20}
+    s = subj_of_target
+    return np.isin(s, sorted(set(range(20)) - test - val)), np.isin(s, sorted(val)), np.isin(s, sorted(test))
+
+
+class SleepPsdSet(Dataset):
+    """sample i = the target epoch t[i] and the L - 1 epochs before it in the same night, x = [60 bins, L epochs] (bins normalised with
+    the training targets), label = the stage of the target (last) epoch. shuffle_ctx = the L - 1 context epochs of every sample in a
+    random order, the target epoch stays last; the permutation is drawn from (seed, epoch, sample): a new one every training epoch
+    (set_epoch), a fixed one for validation / test (epoch -1). perm_seed (2026-12-01, the test-time order evaluation only): a fixed
+    permutation from (perm_seed, sample) instead; None = unchanged."""
+    def __init__(self, z, ctx, y, idx, with_index=False, shuffle_ctx=False, seed=0, perm_seed=None):
+        self.z, self.ctx, self.y, self.idx, self.with_index = z, ctx, y, idx, with_index
+        self.shuffle_ctx, self.seed, self.epoch = bool(shuffle_ctx), int(seed), -1
+        self.perm_seed = perm_seed
+
+    def set_epoch(self, epoch):
+        self.epoch = int(epoch)
+
+    def __len__(self):
+        return len(self.idx)
+
+    def __getitem__(self, i):
+        j = self.idx[i]
+        c = self.ctx[j]
+        if self.perm_seed is not None and len(c) > 2:
+            rng = np.random.default_rng([int(self.perm_seed), 7919, int(j)])
+            c = np.concatenate([c[:-1][rng.permutation(len(c) - 1)], c[-1:]])
+        elif self.shuffle_ctx and len(c) > 2:
+            rng = np.random.default_rng([self.seed, self.epoch + 1, int(j)])
+            c = np.concatenate([c[:-1][rng.permutation(len(c) - 1)], c[-1:]])
+        x = torch.from_numpy(np.ascontiguousarray(self.z[c].T))                  # [60, L]
+        return (x, int(self.y[j]), int(j)) if self.with_index else (x, int(self.y[j]))
+
+
+def sleep_psd_build(args, seed=0):
+    d = np.load(SL_NPZ)                                                     # labels / targets / nights only (not the raw signal)
+    lab, tgt, off = d['lab'], d['tgt'], d['off']
+    rec = np.repeat(np.arange(len(d['subj'])), np.diff(off)); subj = d['subj'][rec]
+    psd = np.load(SL_PSD_NPZ)['psd']
+    t = np.where(tgt)[0]
+    trm, vam, tem = sleep_fold(subj[t], int(args.fold))
+    mu, sd = psd[t[trm]].mean(0), psd[t[trm]].std(0)
+    z = ((psd - mu) / sd).astype(np.float32)
+    L = int(args.ctx_epochs)
+    if not 1 <= L <= CTX_MAX:
+        raise ValueError(f'ctx_epochs 1..{CTX_MAX}')
+    ctx = t[:, None] - np.arange(L - 1, -1, -1)[None]
+    if (rec[ctx] != rec[t][:, None]).any():
+        raise RuntimeError('context crosses a night boundary')
+    y = lab[t]
+    tr, va, te = np.where(trm)[0], np.where(vam)[0], np.where(tem)[0]
+    sh = bool(getattr(args, 'ctx_shuffle', False))
+    return dict(train=SleepPsdSet(z, ctx, y, tr, False, sh, seed), val=SleepPsdSet(z, ctx, y, va, True, sh, seed),
+                test=SleepPsdSet(z, ctx, y, te, True, sh, seed),
+                num_classes=5, num_channels=psd.shape[1], seq_len=L, counts=np.bincount(y[tr], minlength=5),
+                info=dict(split_sizes=(len(tr), len(va), len(te)), ctx_epochs=L, fold=int(args.fold),
+                          test_subjects=sorted(set(subj[t[tem]].tolist())), val_subjects=sorted(set(subj[t[vam]].tolist()))))
+
+
 def build(args, seed):
     """Returns dict(train=Dataset, val=Dataset(eval), test=Dataset(eval), num_classes, num_channels, seq_len, counts, info)."""
     data = str(args.data).upper()
@@ -161,6 +236,8 @@ def build(args, seed):
                    seq_len=T, counts=np.bincount(ytr[tr], minlength=20),
                    info=dict(n_train=len(ytr), n_test=len(yte), split_sizes=(len(tr), len(va), len(yte)), steps=T))
         return out
+    if data == 'SLEEPEDF':                                                  # 2026-12-01 (Sleep-EDF SpkMixer order test)
+        return sleep_psd_build(args, seed)
     raise ValueError(f'unknown data {args.data}')
 
 

@@ -136,7 +136,8 @@ def main():
     _, val_dl = data_provider(da, 'val')
     _, test_dl = data_provider(da, 'test')
     args.print_info()
-    model = Forecaster(LOAD_MODEL[args.model](args, True), args.embed_dim, fc.pred_len, bias=args.bias).to(args.device)
+    model = Forecaster(LOAD_MODEL[args.model](args, True), args.embed_dim, fc.pred_len, bias=args.bias,
+                       head_kind=getattr(args, 'fc_head', 'flat')).to(args.device)              # 2026-12-01: + token-mean head
     functional.reset_net(model)
     n_params = sum(p.numel() for p in model.parameters() if p.requires_grad)
     print(f'creating model >> number of parameters : {n_params}  tokens {model.num_patches}  T {model.T}'

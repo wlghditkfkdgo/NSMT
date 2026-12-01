@@ -1,0 +1,13 @@
+order-eval smoke (2026-12-01 ~21:45 KST, checkpoints of the 1-epoch smoke runs; no decision uses these numbers)
+== order_eval_sleep.py on a fake raw: the smoke2 base run (fold 1) listed as folds 0-4 ==
+sl_base_lr0.003 fold 0: macro-F1 69.22 (logged 69.22) | context shuffled 69.13 / 69.22 / 68.90 -> d -0.13 %p
+sl_base_lr0.003 fold 1: macro-F1 69.22 (logged 69.22) | context shuffled 69.13 / 69.22 / 68.90 -> d -0.13 %p
+sl_base_lr0.003 fold 2: macro-F1 69.22 (logged 69.22) | context shuffled 69.13 / 69.22 / 68.90 -> d -0.13 %p
+sl_base_lr0.003 fold 3: macro-F1 69.22 (logged 69.22) | context shuffled 69.13 / 69.22 / 68.90 -> d -0.13 %p
+sl_base_lr0.003 fold 4: macro-F1 69.22 (logged 69.22) | context shuffled 69.13 / 69.22 / 68.90 -> d -0.13 %p
+done 5
+== order_eval_hm.py, copy that accepts 1 row (the 12-row check replaced), smoke run ETTm1 H720 base token-mean head ==
+test 10801
+identity-permutation check passed (mixer, head, full give the unshuffled MSE exactly)
+spkmx_lif_muxlin_iand_lr0.001_L2_nsmt_hmean ETTm1 H720 seed 42: MSE 0.770243 (logged 0.770243) | mixer -3.47 % MSE, +3.51 % MAE | head +0.00 % MSE, +0.00 % MAE | full -3.47 % MSE, +3.51 % MAE
+done 1

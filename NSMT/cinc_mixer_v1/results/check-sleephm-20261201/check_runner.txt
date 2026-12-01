@@ -1,0 +1,10 @@
+PASS r1 240 / 240 Exchange commands string-identical to the runner before the change
+PASS r2 146 / 146 new commands carry the expected flags
+PASS r2 146 distinct stdout names and 146 distinct (log_dir, tag, fold) keys
+PASS r3 ETTh1 without HP=nsmt refused: ETTh1: HP=nsmt only
+PASS r3 ETTm1 with lr 5e-4 refused: HP=nsmt: LR must be 0.001 (NSMT script of ETTm1)
+PASS r3 HEAD=bad refused: bad HEAD
+PASS r3 Sleep LR 0.01 refused: bad LR 0.01 (0.001|0.003)
+PASS r3 Sleep arm bad refused: bad arm bad
+PASS r3 Sleep fold 5 refused: bad fold 5
+ALL RUNNER CHECKS PASSED

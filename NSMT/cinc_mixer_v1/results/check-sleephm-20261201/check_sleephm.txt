@@ -1,0 +1,30 @@
+PASS k0 same 5 configurations ['cls_spk', 'cls_ssa', 'fc_spk', 'fc_spk_tm', 'fc_ssa']
+PASS k0 cls_spk: outputs (train / eval) and 72 parameters bit-identical, outputs non-trivial
+PASS k0 cls_ssa: outputs (train / eval) and 61 parameters bit-identical, outputs non-trivial
+PASS k0 fc_spk: outputs (train / eval) and 72 parameters bit-identical, outputs non-trivial
+PASS k0 fc_spk_tm: outputs (train / eval) and 72 parameters bit-identical, outputs non-trivial
+PASS k0 fc_ssa: outputs (train / eval) and 61 parameters bit-identical, outputs non-trivial
+PASS k1 fold 0 test subjects [0, 1, 2, 3], validation [4, 5]
+PASS k1 60 bins x 16 epochs, 5 classes
+PASS k1 sample shape (60, 16)
+PASS k1 context = the target epoch and the 15 epochs before it, target last
+PASS k1 last token = the target epoch spectrum
+PASS k1 ctx_shuffle keeps the target last (and the label)
+PASS k1 ctx_shuffle: same context set, different order
+PASS k1 ctx_shuffle: a new order every training epoch
+PASS k1 ctx_shuffle: a fixed (shuffled) order in evaluation
+PASS k1 perm_seed: fixed shuffled context, target last
+PASS k2 SpkMixer tokens [T_h 4, B, 16, 60] = the epoch spectra in order (no padding)
+PASS k2 SF-de tokens = the epoch spectra in order
+PASS k3 SpkMixer logits = head(last token) (block output rate 0.135)
+PASS k3 SF-de logits = head(last token) (block output rate 0.135)
+PASS k4 memoryless SpkMixer mixer, context replaced: last-token output unchanged (max |d| 0.00e+00), module fires (rate 0.006)
+PASS k4 SF-de SSA without position bias, context order permuted: last-token output unchanged (max |d| 0.00e+00), module fires (rate 0.039)
+PASS k4 base SpkMixer mixer, context order permuted: last-token output changes (max |d| 1.000), module fires (rate 0.008)
+PASS k4 SF-de SSA with position bias, context order permuted: last-token output changes (max |d| 1.000), module fires (rate 0.043)
+PASS k5 mean head Linear(D 32 -> H 96), weight (96, 32)
+PASS k5 mean-head output = head(token mean) (token rate 0.050)
+PASS k5 memoryless SpkMixer + mean head: patch tokens permuted -> max |d forecast| 0.00e+00 (order-blind), token mixer rate 1.80e-01
+PASS k5 SF-de without bias + mean head: patch tokens permuted -> max |d forecast| 0.00e+00 (order-blind), token mixer rate 2.62e-01
+PASS k5 base SpkMixer + mean head: patch tokens permuted -> max |d forecast| 0.2777 (> 1e-3, order reaches the forecast), mixer rate 3.38e-01
+ALL 29 CHECKS PASSED
