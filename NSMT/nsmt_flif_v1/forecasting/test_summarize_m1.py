@@ -132,6 +132,7 @@ def main():
             ok('C 32/16 report from bdlt', abs(C['C 32/16']['R']) < 1e-9)
             t = [r for r in out['taus'] if r['point'] == '8/4' and r['part'] == 'layer 0' and r['tau'] == 'branch 0']
             ok('tau table reads checkpoints', len(t) == 1 and abs(t[0]['median'] - 4.5) < 1e-6 and t[0]['longer'] == 1.0, str(t))
+            ok('tau table coverage: 12 runs x 4 units per row', all(r['runs'] == 12 and r['units'] == 48 for r in out['taus']), str({(r['runs'], r['units']) for r in out['taus']}))
             ok('summary.md written', os.path.isfile(os.path.join(tmp, 'forecasting', 'results', 'flif-v1-ett-m1', 'summary.md')))
         breaks = {
             'missing row': lambda R: R['flif-v1-ett-m1'].pop(5),
@@ -142,6 +143,8 @@ def main():
             'second sha': lambda R: R['flif-v1-ett-ltaup'].__setitem__(0, R['flif-v1-ett-ltaup'][0].replace('sha=abc1234', 'sha=def5678')),
             'reproduction differs': lambda R: R['flif-v1-ett-m1-repro'].__setitem__(1, R['flif-v1-ett-m1-repro'][1].replace(' mae=', ' mae=9 x=')),
             'setting mismatch pe=1': lambda R: R['flif-v1-ett-m1'].__setitem__(7, R['flif-v1-ett-m1'][7].replace(' pe=0 ', ' pe=1 ')),
+            'non-default wd (audit 200 counterexample)': lambda R: R['flif-v1-ett-m1'].__setitem__(0, R['flif-v1-ett-m1'][0].replace(' pe=0 ', ' wd=0.1 pe=0 ')),
+            'non-default wd in part C': lambda R: R['flif-v1-ett-ltaup'].__setitem__(2, R['flif-v1-ett-ltaup'][2].replace(' pe=0 ', ' wd=0.1 pe=0 ')),
         }
         for name, f in breaks.items():
             R2 = {k: list(v) for k, v in R.items()}

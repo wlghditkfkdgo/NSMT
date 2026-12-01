@@ -9,7 +9,7 @@ import os
 import sys
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-EXTRA = ('emb', 'tl', 'lr', 'pt', 'bs', 'wu', 'drop', 'auxs', 'head')
+EXTRA = ('emb', 'tl', 'lr', 'pt', 'bs', 'wu', 'drop', 'auxs', 'head', 'wd')   # 12-01 audit 200: + wd
 REF = {(None, None): 'flif-v1-ett-rd', ('32', '8'): 'flif-v1-ett-pgrid', ('32', None): 'flif-v1-ett-memdtune'}
 
 

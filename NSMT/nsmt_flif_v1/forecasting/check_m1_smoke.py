@@ -32,7 +32,7 @@ WANT = {'smoke-m1-20261201': {('rd_pop_lif_memd', 'ETTh1', '96', None), ('rd_pop
         'smoke-m1id-20261201': {('rd_pop_lif_memd', 'ETTh2', '96', (None, None)), ('rd_pop_lif_memd', 'ETTh2', '96', ('32', '8')),
                                 ('rd_pop_lif_memd', 'ETTh2', '96', ('32', None))}}
 STORED = {(None, None): 'flif-v1-ett-rd', ('32', '8'): 'flif-v1-ett-pgrid', ('32', None): 'flif-v1-ett-memdtune'}
-EXTRA = ('emb', 'tl', 'lr', 'pt', 'bs', 'wu', 'drop', 'auxs')
+EXTRA = ('emb', 'tl', 'lr', 'pt', 'bs', 'wu', 'drop', 'auxs', 'wd')   # 12-01 audit 200: + wd
 FAILS = []
 
 

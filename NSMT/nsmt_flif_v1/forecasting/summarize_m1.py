@@ -47,7 +47,8 @@ H = ('96', '720')
 BAR, EMAX = 0.001, 1.5
 CONDS = {'base': 'rd_pop_lif_memd', 'nml': 'rd_pop_lif_memd_nml', 'nshuf': 'rd_pop_lif_memd_nshuf', 'sf': 'spkall_lif'}
 NAMES = {'base': 'pop LIF (나)', 'nml': 'memoryless Neocortex', 'nshuf': 'order-shuffled Neocortex', 'sf': 'Spikformer(DE)'}
-EXTRA = ('emb', 'tl', 'lr', 'pt', 'bs', 'wu', 'drop', 'auxs')
+EXTRA = ('emb', 'tl', 'lr', 'pt', 'bs', 'wu', 'drop', 'auxs', 'wd')   # every optional RESULT field of both runners except patch / stride / head
+# (12-01 audit 200: 'wd' was missing, a non-default weight decay row would have been accepted; no queued run sets WD)
 POINTS = {'8/4': (None, None, 24), '16/8': ('16', None, 12), '32/8': ('32', '8', 10)}
 NEO = (('input', 'encoding_neo.emb_lif.neuron'), ('layer 0', 'time_block.Mem.0.lif.neuron'), ('layer 1', 'time_block.Mem.1.lif.neuron'))
 
@@ -208,7 +209,7 @@ def tau_table(M):
     for (p, part, nm, t0), vs in acc.items():
         v = torch.cat(vs)
         q = torch.quantile(v, torch.tensor([.1, .5, .9], dtype=v.dtype)).tolist()
-        out.append(dict(point=p, part=part, tau=nm, init=t0, median=q[1], q10=q[0], q90=q[2],
+        out.append(dict(point=p, part=part, tau=nm, init=t0, runs=len(vs), units=int(v.numel()), median=q[1], q10=q[0], q90=q[2],
                         shorter=float((v < 0.9 * t0).double().mean()), longer=float((v > 1.1 * t0).double().mean())))
     order = list(POINTS) + ['32/16']
     out.sort(key=lambda r: (order.index(r['point']), r['part'], r['init'] if r['tau'] != 'soma' else 1e9))
@@ -331,10 +332,12 @@ def main(argv=None):
     for lab, r in rate.items():
         L.append(f'| {lab} | ' + ' | '.join('—' if r[nm] is None else f'{r[nm][0]:.2f} ({r[nm][1]:.2f} .. {r[nm][2]:.2f})' for nm, _ in NEO) + ' |')
     if taus:
-        L += ['', '## Learned time constants (part C; tau = 1 + exp(rho); all units of the 12 runs per point)', '',
-              '| point | Neocortex neuron | tau | initial | median | 10 % .. 90 % | units shorter by > 10 % | longer by > 10 % |', '|---|---|---|---|---|---|---|---|']
+        L += ['', '## Learned time constants (part C; tau = 1 + exp(rho); runs / units = the checkpoints and units behind each row: ETTh2 has one '
+              'Neocortex layer, so layer 1 rows come from the 6 ETTm2 runs only)', '',
+              '| point | Neocortex neuron | tau | runs | units | initial | median | 10 % .. 90 % | units shorter by > 10 % | longer by > 10 % |',
+              '|---|---|---|---|---|---|---|---|---|---|']
         for r in taus:
-            L.append(f"| {r['point']} | {r['part']} | {r['tau']} | {r['init']:g} | {r['median']:.3f} | {r['q10']:.3f} .. {r['q90']:.3f} | "
+            L.append(f"| {r['point']} | {r['part']} | {r['tau']} | {r['runs']} | {r['units']} | {r['init']:g} | {r['median']:.3f} | {r['q10']:.3f} .. {r['q90']:.3f} | "
                      f"{100 * r['shorter']:.1f} % | {100 * r['longer']:.1f} % |")
     L += ['', 'Reliance (no training): ' + ('see ' + SU + '-order.md' if rel else 'not available when this summary was written'), '',
           'Best epoch : best val : epochs run : step, run time (new suites):', '']

@@ -65,9 +65,11 @@ def main(argv=None):
                     acc.setdefault((task, neu, part(k), nm, t0), []).append(v)
     if not acc:
         raise SystemExit('STOP: no _ltau rows')
+    # MODI 2026-12-01 (audit 198 fix): 'runs' / 'units' are counted per row (the checkpoints and units behind that row). Before, every row
+    # showed the task x neuron run count, so the ETT layer-1 rows said 12 runs although only the 6 ETTm2 runs have a layer 1 (ETTh2: 1 layer).
     L = ['# Learned Neocortex time constants (_ltau runs; tau = 1 + exp(rho))', '',
-         '| task | neuron | Neocortex neuron | tau | initial | median | 10 % .. 90 % | units shorter by > 10 % | units longer by > 10 % | runs |',
-         '|---|---|---|---|---|---|---|---|---|---|']
+         '| task | neuron | Neocortex neuron | tau | initial | median | 10 % .. 90 % | units shorter by > 10 % | units longer by > 10 % | runs | units |',
+         '|---|---|---|---|---|---|---|---|---|---|---|']
     out = []
     for (task, neu, prt, nm, t0), vs in sorted(acc.items(), key=lambda x: (x[0][0], x[0][1], x[0][2], x[0][4] if x[0][3] != 'soma' else 1e9)):
         v = torch.cat(vs)
@@ -75,8 +77,9 @@ def main(argv=None):
         sh, lo = float((v < 0.9 * t0).double().mean()), float((v > 1.1 * t0).double().mean())
         if not all(math.isfinite(x) for x in q):
             raise SystemExit('STOP: non-finite quantile')
-        L.append(f'| {task} | {neu} | {prt} | {nm} | {t0:g} | {q[1]:.3f} | {q[0]:.3f} .. {q[2]:.3f} | {100 * sh:.1f} % | {100 * lo:.1f} % | {nruns[(task, neu)]} |')
-        out.append(dict(task=task, neuron=neu, part=prt, tau=nm, init=t0, median=q[1], q10=q[0], q90=q[2], shorter=sh, longer=lo, runs=nruns[(task, neu)]))
+        L.append(f'| {task} | {neu} | {prt} | {nm} | {t0:g} | {q[1]:.3f} | {q[0]:.3f} .. {q[2]:.3f} | {100 * sh:.1f} % | {100 * lo:.1f} % | {len(vs)} | {int(v.numel())} |')
+        out.append(dict(task=task, neuron=neu, part=prt, tau=nm, init=t0, median=q[1], q10=q[0], q90=q[2], shorter=sh, longer=lo, runs=len(vs),
+                        units=int(v.numel()), runs_task_neuron=nruns[(task, neu)]))
     od = a.out or os.path.join(a.root, 'classification', 'results', 'flif-v1-cls-bdlt')
     os.makedirs(od, exist_ok=True)
     open(os.path.join(od, 'tau.md'), 'w').write('\n'.join(L) + '\n')

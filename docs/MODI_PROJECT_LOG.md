@@ -14577,3 +14577,275 @@ drop = normal − 변형 macro-F1 %p (양수 = 섞거나 기억을 끄면 나빠
 - 도는 동안 commit하지 않고 runner와 import되는 .py를 고치지 않는다.
 - branch `exp/nsmt-flif-neo`, 기준 commit `204948e8e`. 환경 conda `snn_recall` (torch 1.12.0+cu113), RTX A6000 4장 (다른 대화의 Exchange run과 함께 씀).
 - 이 항목, 위 code, smoke raw.txt를 commit 하나로 묶어 `exp/nsmt-flif-neo`에 push한 뒤 시작한다 (snapshot, 완료된 학습 아님; 결과 항목에서 tag).
+
+
+## 2026-12-01 18:33 KST — 사용자 질문 기록 (m1 batch 진행 중, 학습·code 실행 변경 없음): Spikformer(DE)의 위치 정보 점검 (모두 꺼짐 확인), DH-SNN 공식 code 확인과 Neocortex neuron 교체 제안 검토, 감사 198·200 수용과 수정 (판정 script `wd` 검사 누락, bdlt τ 보고표 run 수 오류). **수정은 batch가 끝난 뒤 commit한다** (도는 동안 commit하면 run마다 기록되는 code 버전이 갈림)
+
+### 사용자 질문 (12-01, 원문)
+"1. Spikformer는 모든 PE가 꺼진 상태에서 실험되고 있는지 점검해줘.
+2. 만약 그렇다면 pop LIF (나) 모델에서
+- pop LIF -> DH-SNN이 제안한 뉴런으로 교체(공식 github 코드를 찾아서 그대로 복사 붙여넣기 하여 사용할 것. `neuron.py`에 class를 append)하여 실험해보는 것은 어때?
+- 위 교체에 더불어 [memory+f-LIF neuron]을 지금의 구조(pop LIF (나) 모델에서 neo 뉴런만 교체)에서 실험해보는 것은 어때?
+---
+3. 앞선 실험에 대해서 완료된 과제가 있다면 결과를 정리해서 분석하고 브리핑해줘."
+
+### 1. Spikformer(DE)의 위치 정보 점검 — 모두 꺼져 있다
+- code에 있는 위치 정보 장치와 Spikformer(DE) (`spkall_lif`) run의 logargs:
+
+| 장치 | 내용 | 값 (ETT p32 12, pgrid 12, m1 smoke 2, MIT-BIH r1 3, Sleep sleep / sleep2 / sleep-lr 10 run 모두 같음) |
+|---|---|---|
+| `ssa_pe` | SSA attention score의 relative position bias | 0 (꺼짐; runner 기본 PE=0, 11-20 사용자 결정) |
+| `pos_emb` | token마다 학습되는 absolute position embedding | False |
+| `attn_score` | xnor_log이면 Log-PE (11-18 시험) | dot (Log-PE 없음) |
+| `roll_mode` | hippocampus time step 사이 token 회전 | none |
+| Embedding `pe` / `tAPE` | 남아 있는 인자 / import | 모든 호출이 pe=False, tAPE는 import만 되고 쓰이지 않음 |
+
+- 실측: ETT p32 Spikformer(DE) 12 run은 test 때 token 순서를 섞어도 MSE 변화가 1e-4 이하였다 (`order_eval_p32.py`의 검사, 5 repeat). MIT-BIH도 11-20에 bias를 끈 Spikformer(DE)는 순서를 섞어도 변화가 0이었다.
+- 위치 정보가 아니지만 token 자리를 구분하는 곳 (모든 model에 공통): ETT flat head (token 자리마다 다른 weight; 그래서 m1 part B가 token 평균 head), Sleep `head_pool last` (마지막 token = 목표 epoch만 읽음).
+
+### 2. DH-SNN 공식 code (github.com/eva1801/DH-SNN, commit 79ab1fb, MIT license — 복사 가능, license 고지 필요)
+- DH-SNN의 neuron은 layer와 한 몸인 class `spike_dense_test_denri_wotanh_R` (`SNN_layers/spike_dense.py`, 9개 과제 폴더 모두 같은 파일)다: `nn.Linear(D_in, D × branch)` + unit마다 branch가 입력을 1/branch씩 나눠 받는 고정 random mask + branch current d ← β d + (1 − β) W_d x + soma m ← α m + (1 − α) Σ_d d − v_th s_prev, s = H(m − v_th); β = sigmoid(τ_n) [D, branch], α = sigmoid(τ_m) [D] 학습; surrogate는 multi-Gaussian (`spike_neuron.py`).
+- 공식 dense script (SHD `main_dense_denri.py`) 값: branch 4 (또는 8), v_th 1, τ_n init U(2, 6) (decay 0.88–0.998, 약 8–400 step), τ_m init U(0, 4) (약 2–55 step), τ parameter lr 2×, optimizer step마다 `apply_mask()`, sequence마다 `set_neuron_state`가 mem과 spike를 `torch.rand` (0–1 무작위)로 시작.
+- 우리 `classification/neurons.py`와 이름 충돌 없음 (gamma, lens, R_m, gaussian, ActFun_adp, mem_update_pra 등).
+- 대화에서의 내 의견: DH-SNN 교체는 1번 질문 ("pop LIF는 DH-SNN과 무엇이 다른가")에 data로 답하는 비교라 해 볼 가치가 있다. 다만 neuron이 synapse를 포함하므로 Neocortex의 (Linear + BN + pop LIF)를 DH layer로 바꾸는 것이 충실한 교체이고, 초기 state (공식 random vs 0), BN / membrane shortcut 처리, 가려진 synapse를 뺀 energy 계산을 정해야 한다. memory+f-LIF (9월 Selective Population f-LIF, `neurons.py`에 이미 있음)는 token 6–11개에서 고를 과거가 1–5개뿐이라 기대가 낮고, 선택 없는 같은 neuron (q = 1) 대조가 필요하다. 사용자 결정을 기다린다. m1 batch가 도는 동안 repo code는 고치지 않는다.
+
+### 3. 감사 수용 (다른 agent의 `NSMT/docs/ASSESMENT.md`)
+- **감사 200 (16:22) — 맞는 지적, 수정:** `summarize_m1.py`의 설정 검사 목록 `EXTRA`에 `wd`가 없어, 기본값이 아닌 weight decay run (`RESULT ... wd=0.1`)을 받아들였다. 두 runner의 선택 field (`lr wd drop bs wu emb patch stride tl pt head auxs`) 중 빠진 것은 `wd` 하나였다. queue에 WD를 바꾸는 줄은 없어 결과 오염은 없다. `summarize_m1.py`, `check_m1_repro.py`, `check_m1_smoke.py`의 `EXTRA`에 `wd`를 넣었다. `test_summarize_m1.py`에 감사의 반례 (part A 한 행에 wd=0.1)와 part C 반례를 넣어 29 / 29 통과. 실제 비교 대상 filter는 그대로 12 run씩, 재현 gate와 smoke 점검 (175 / 175)도 다시 통과. 같은 감사가 요구한 τ 표의 범위 표시도 넣었다 (`summarize_m1.py` 학습된 τ 표에 행마다 run / unit 수).
+- 같은 감사의 "MODI log에 m1 사전 등록이 없다"는 16:10 snapshot 기준이다. 사전 등록은 16:32에 log와 commit `bda15a523`으로 들어갔고 학습은 16:32:45에 시작했다 (driver log). "mean head는 head parameter가 1/6이라 순서 효과와 용량 효과가 섞인다"는 사전 등록 한계에 적은 것과 같다.
+- **감사 198 (14:25) — 맞는 지적, 수정:** 12-01 bdlt `tau.md`의 ETT layer 1 행이 run 12개로 적혔지만 실제로는 ETTm2 6 run뿐이다 (ETTh2 Neocortex는 1층). `tau_report_bdlt.py`가 task × neuron run 수를 모든 행에 썼다. 행마다 실제 run / unit 수를 세도록 고치고 `tau.md` / `tau.json`을 다시 만들었다 (τ 값은 그대로; ETT layer 1 = 6 run / 384 unit, 나머지 12 run / 768 unit).
+- **감사 198의 해석 지적 수용 (12-01 14:18 항목 정정):** (1) "bdsum = bdmean"처럼 쓴 것은 no clear difference를 같다고 읽은 것이다. 같음을 보인 실험은 없다. (2) P5 "방향만 맞음"도 넓었다. ETT 느린 branch median은 6개 중 5개만 줄었고 layer 1 branch 2는 16 → 16.037로 늘었다. 또 median이 1 % 안이라는 것이 모든 unit이 안 움직였다는 뜻은 아니다. (3) 학습된 τ가 채택 기준을 못 넘었다는 것만으로 "고정 τ가 최적" 또는 "정확도가 τ에 둔감"은 말할 수 없다 (민감도 실험 not run).
+- 감사 199: 새 판단 없음.
+
+### m1 batch 중간 상태 (18:27, 판정 아님)
+- 20 / 132 RESULT, SKIP 0. 끝난 묶음: C 8/4 ETTm2 6, A ETTm1 pop LIF (나) 6 + 기억 끈 대조 H96 3, B ETTm1 mean-head pop LIF (나) 5. 사전 고정 판정은 batch가 끝난 뒤에만 낸다. 중간 수치는 대화에서 보고했다.
+
+### 바뀐 파일 (아직 commit 안 함, m1 batch가 끝난 뒤 결과와 함께)
+- `forecasting/{summarize_m1.py, check_m1_repro.py, check_m1_smoke.py, test_summarize_m1.py}`, `classification/tau_report_bdlt.py`, `classification/results/flif-v1-cls-bdlt/{tau.md, tau.json}`. 학습 run이 import하는 code는 아니다.
+
+## 2026-12-01 21:34 KST — 사용자 결정 (neuron 교체 실험), DH 초기 state 설명, learnable τ 이동 거리 측정 (학습 없음)
+
+### 사용자 메시지 (원문)
+> (a) DH 초기 state 에 대한 설명없이 결정하라고 하는 것이 이해가 안가.
+> (b) memory+f-LIF는 지금 patch사이즈와 슬라이드로 학습하면 안되지. patch size 8~16 정도로 작게, slide는 patch size의 half혹은 patchsize 만큼으로 실험을 시도해줘. non-pop 즉, standard f-LIF으로 실험해줘.
+> (c) DH 설정은 공식 값 그대로 시작하자.
+> - τ lr 2배를 우리 learnable pop-LIF (나)에 적용해보는 것은 어때?
+> (d) \alpha 값 추천한 0.7
+> (e) MIT-BIH 3 seed + ETT 4칸 × 3 seed 로 진행
+> - 이때, ETTm2/h2는 시간 순서 정보가 중요하지 않은 데이터셋이므로 m1/h1으로 검증
+
+### 정해진 것
+- (b) memory+f-LIF = `classification/neurons.py` `SelectiveFLIF` (non-pop; q 0.5, stat pearson, axis shared, part all), 지금의 patch 32 / stride 16이 아닌 작은 patch (8–16, stride = patch의 절반 또는 patch).
+- (c) DH-SNN: 공식 값 (branch 4, v_th 1, τ_n 초기 U(2, 6), τ_m 초기 U(0, 4), τ lr 2배, optimizer step마다 `apply_mask`). 내 해석 (사용자 확인 요청): τ lr = 우리 model lr의 2배. 공식 script의 절대값 (Adam 1e-2, τ 2e-2)은 model의 나머지가 우리 설정이라 쓰지 않는다.
+- (d) α 0.7 (q = 1 대조도 α 0.7).
+- (e) MIT-BIH seed 42 / 7 / 2026 + ETT = ETTh1 / ETTm1 × H96 / H720 × seed 3개. 사용자 결정 12 (ETTh2 + ETTm2)와 다른, 사용자가 이 batch에 정한 범위.
+
+### 내 잘못
+- (a)를 설명 없이 결정하라고 했다. 설명은 아래.
+- 대화 답에서 "공식처럼 무작위로 시작하면 test 결과가 실행마다 달라지고 재현 점검을 할 수 없다"고 썼다. 틀렸다. 공식 code의 `torch.rand`는 seed로 고정한 전역 난수라 같은 명령은 같은 결과를 낸다. 저장된 model을 따로 평가할 때 (의존도 평가)는 평가마다 난수를 고정하면 된다. 남는 문제는 test 값의 잡음과 다른 neuron과의 조건 차이다.
+
+### (a) DH 초기 state (공식 code 79ab1fb `SHD/SNN_layers/spike_dense.py:109-120`, `SHD/main_dense_denri.py`)
+- `set_neuron_state(b)`는 train과 test 모두 forward 시작마다 불린다. soma membrane m = U(0, 1), 직전 spike s = U(0, 1) (0/1이 아니라 실수), branch current d = 0 (branch > 1), v_th = 1.
+- 첫 step: m_1 = α m_0 + (1 − α) Σ d − v_th s_0이므로 입력과 무관한 (−1, 1) 범위의 값이 더해진다. 이 값은 α^t로 줄어든다 (α = sigmoid(τ_m), 초기 0.5–0.98; 0.98이면 절반이 되는 데 약 34 step).
+- 우리 Neocortex는 token 6개 (ETT P32) / 11개 (MIT-BIH)라 느린 unit에서는 끝까지 남는다. 우리 neuron (pop LIF, LIF, f-LIF)은 모두 0에서 시작한다.
+- 선택지: 공식대로 무작위 / 0에서 시작 (복사한 class는 그대로 두고 연결부에서 `set_neuron_state` 뒤 m, s를 0으로 덮어씀) / 둘 다. 내 추천: 둘 다 (+15 run). 사용자 결정 대기.
+- 논문 본문의 식이 초기값을 어떻게 두는지는 확인하지 않았다 (code만 확인).
+
+### learnable τ 이동 거리 (학습 없음; `forecasting/tau_reach_ett.py`, `classification/tau_reach_mitbih.py`, 읽기만 함)
+- 질문: τ lr 2배를 pop LIF (나) learnable τ에 적용하면?
+- 측정: ρ (τ = 1 + exp ρ; AdamW, ρ에는 weight decay 없음). Adam은 gradient가 같은 방향이면 step마다 약 lr씩 움직이므로, best checkpoint까지 step 수 × lr = 갈 수 있었던 거리.
+- ETT 18 run (bdlt ETTh2 / ETTm2 patch 32 12 + m1 part C 8/4 ETTm2 6): 갈 수 있었던 거리 0.09–2.15, branch median |Δρ| 0.0067–0.0428 = 그 거리의 1.9–7.7 %. median |Δρ| / (lr √steps) = 0.77–1.57 (steps 185–4304). 이동이 step 수가 아니라 √(step 수)에 비례한다. 매 step 방향이 무작위로 바뀌는 움직임과 같은 모양이다. 가장 많이 움직인 unit도 거리의 최대 약 27 % (0.40 / 1.48).
+- MIT-BIH 6 run (bdlt pop LIF / LIF ltau, lr 0.01, 30 epoch, warm-up 1 epoch + cosine): step 수는 train 76,612개 (test 32,833 × 7/3로 어림) / batch 512 → 4,500 step으로 어림. 갈 수 있었던 거리 약 24, pop LIF branch median |Δρ| 0.144–0.150 (τ 약 ±16 %, 거리의 약 0.6 %), 최대 1.69–1.90.
+- 해석: τ가 lr이 작아서 묶인 것이 아니다. loss가 τ를 일정한 방향으로 밀지 않는다. 2배는 흔들림을 약 2배로 키울 뿐이다. 내 예상은 정확도 변화 없음이다. 다만 DH 비교에서 τ 학습 규칙을 맞춘 대조로는 쓸모가 있다 (사용자 결정 대기).
+
+### 제안한 설계 (사용자 확인 대기; m1 batch가 끝난 뒤 구현, 사전 등록 후 학습)
+- 1부, 지금 구조 (ETT ETTh1 / ETTm1 patch 32 / stride 16 token 6개, MIT-BIH patch 32 / stride 16 token 11개):
+  - DH-SNN 공식 무작위 시작 15 run, DH-SNN 0 시작 15 run ((a)에 따라).
+  - 선택: pop LIF (나) learnable τ, τ lr 2배 15 run.
+  - 비교 대상은 새로 돌리지 않는다: m1 batch part A (ETTh1 / ETTm1 pop LIF (나), Spikformer(DE)), MIT-BIH 저장 run.
+- 2부, memory+f-LIF (작은 patch; ETT ETTh1 / ETTm1 + MIT-BIH):
+  - patch / stride 8 / 4와 16 / 8. ETT token 24 / 12개, MIT-BIH 46 / 23개 (계산값, smoke에서 확인).
+  - model 4개: memory+f-LIF (q 0.5), f-LIF (q = 1 대조), pop LIF (나), Spikformer(DE). 같은 patch에서 비교한다.
+  - 4 × 2 × 15 = 120 run.
+- 같은 stride (8 / 8 token 13개, 16 / 16 token 7개)를 넣지 않는 이유: token 수가 각각 16 / 8의 12개, 지금의 6개와 비슷해 "과거 token이 더 많을 때"를 더 보여 주지 않는다. 넣으면 2부가 240 run이 된다.
+
+## 2026-12-01 22:45 KST — 사용자 결정 (neuron 교체 실험, 이어서), 답한 질문, 계획 작성 (학습 없음)
+
+### 사용자 메시지 (원문)
+> 1. 우리 learnable τ는 'τ=1+ exp(\rho)'로 학습한다고 했는데, 이것이 일반적인/관행적인 learnable time constant야?
+> 2. (b)에 관해서: 진행
+> 3. (c) DH를 적용할 때는, (1)논문 구현과 공식 github 코드를 철저히 따를 것, (2) 우리 모델에 사용할 떄는 random 없이 '순서대로' patch(token)을 입력할 것
+> 4. (d) `q=1`이 뭔데?
+> [정해 주실 것] 1. (a) 0만 2. 넣음 3. 우선 결과를 보고 나서 다시 물어봐줘. 4. 예 5. 공식 절대값
+> 위 내용들을 plan 파일에 작성해줘.
+
+### 정해진 것
+- DH 초기 state: m, s 모두 0 (공식 `torch.rand`와 다른 유일한 점으로 기록). 논문과 공식 code를 철저히 따르고, token을 순서대로 입력한다.
+- DH τ_n, τ_m lr = 공식 절대값 0.02. pop LIF (나) learnable τ 대조를 넣고, τ lr을 DH와 같은 0.02로 둔다 (내 설계; 같은 parameter라서).
+- memory+f-LIF (non-pop `SelectiveFLIF`) 진행. patch / stride는 8 / 4, 16 / 8 먼저. 같은 stride는 결과를 본 뒤 다시 묻는다. MIT-BIH도 작은 patch.
+- 계획: `/home/yschoi/.claude/plans/1-snuggly-galaxy.md` (이전 11-29 계획은 같은 폴더 `1-snuggly-galaxy.20261129-tune.bak.md`). 1부 DH + τ lr 대조 30 run, 2부 120 run, 재현 2 run. 구현은 m1 batch가 끝난 뒤.
+
+### 답한 질문 (확인한 것만)
+- τ = 1 + exp(ρ): PLIF (Fang et al., ICCV 2021; 설치된 spikingjelly `ParametricLIFNode`: `init_w = -log(init_tau - 1)`, 충전 `(x - v) * w.sigmoid()`)는 τ = 1 + exp(−w)로 부호만 다른 같은 꼴이다. DH-SNN의 β = sigmoid(τ_n)은 decay factor β = 1 − 1/τ로 맞추면 τ = 1 + exp(τ_n)으로 우리 ρ와 같은 parameter다 (soma τ_m도 같음). 공식 초기 τ_n U(2, 6) → τ 8.4–404, τ_m U(0, 4) → τ 2–55.6. 다른 방식 (τ나 decay factor를 직접 학습하고 범위를 자름)은 확인하지 않았다.
+- q = 1: `SelectiveFLIF`의 q는 남기는 과거 step의 비율. q = 1은 고르기 없음 = f-LIF (α 0.7)와 정확히 같다 (neutral limit). q 0.5 − q 1 = 고르기 (memory)의 몫.
+
+### 사용자 확인 대기 (계획의 열린 항목)
+- (i) DH dense weight lr: 우리 model lr (추천) vs 공식 1e-2.
+- (ii) "random 없이"의 범위: 초기 state 0 + 순서대로 입력으로 해석. DH의 고정 random mask는 공식대로 둔다 (생성 때 seed로 고정, checkpoint에 저장).
+
+### m1 batch: 67 / 132 RESULT (m1 61 + ltaup 6), SKIP 0 (22:45).
+
+## 2026-12-02 00:48 KST — 사용자 결정 (계획의 열린 항목 (i), (ii)), DH-SNN 논문–공식 code 대조표 (학습 없음, code 변경 없음)
+
+### 사용자 메시지 (원문)
+> (i) 추천대로, (ii) mask는 공식대로 유지
+
+### 정해진 것
+- (i) DH layer의 synapse weight (공식 `dense.weight`, `dense.bias`)는 우리 model의 학습 규칙을 따른다: lr = 우리 model lr (ETTh1 5e-4, ETTm1 1e-3, MIT-BIH 1e-2), weight decay도 바꾼 `w_in` Linear와 같은 규칙 (WDX=1: 2차원 weight에만, bias는 0). 공식 1e-2 (Adam, weight decay 없음)는 쓰지 않는다. weight decay는 (i)에서 따라 나온 내 적용이며 사용자에게 명시한다.
+- (ii) DH의 고정 random mask (unit마다 입력 차원을 branch 4개에 무작위로 겹치지 않게 나눔)는 공식대로 둔다. 생성 때 seed로 한 번 정하고, checkpoint에 저장한다. "random 없이" = 초기 state 0 + token을 0 → N−1 순서대로 입력 + shuffle 없음.
+
+### DH-SNN 논문 (Zheng et al., Nat Commun 2024; Methods, Supplementary Table S1–S3)과 공식 code (79ab1fb, `SHD/`) 대조
+| 항목 | 논문 | 공식 code | 우리 구현 |
+|---|---|---|---|
+| branch current | Eq. 4: i_d ← α_d i_d + (1 − α_d) I_d, α_d = sigmoid(α̂_d) (Eq. 6) | `d_input = beta*d_input + (1-beta)*dense(x)`, `beta = sigmoid(tau_n)` | code 그대로 (이름만 반대: code의 `beta` = 논문 α_d) |
+| soma | Eq. 5: u ← β u + (1 − β) R Σ_d i_d − o^{t} u_th, R = 1 | `mem_update_pra`: `mem*alpha + (1-alpha)*R_m*inputs - v_th*spike`, `alpha = sigmoid(tau_m)`, `R_m = 1` | 같음 |
+| spike | H(x) = 1 if x ≥ 0 | `input.gt(0)` (x > 0) | **다름 (작음)**: code를 따른다. 실수 값이 정확히 0일 때만 다르다 |
+| reset | soft reset (− o^t u_th) | 같음 (다음 step에서 뺌; forward가 돌려주는 mem은 reset 전 값) | 같음, memd = 돌려받은 mem |
+| synapse 입력 | Eq. 9: I_d = W_d o (bias 없음) | `nn.Linear(input_dim+pad, output_dim*branch)` (bias 있음, bias는 mask 밖) | **다름 (작음)**: code를 따른다 (글자 그대로 복사) |
+| 연결 제한 | Eq. 10: 입력 M개를 branch D개에 겹치지 않게 나눔, \|P_d\| ≈ M/D | `create_mask`: unit마다 `torch.randperm`, 연속 구간으로 나눔; `test_sparsity False` | 같음; 우리 D (32, 64, 384)는 4로 나눠져 pad 0 |
+| mask 적용 | (언급 없음) | 생성 후, 매 optimizer step 뒤, test 전 `apply_mask` (weight를 0으로) | 같음 + 불러올 때 다시 넣음 |
+| surrogate | Eq. 13 multi-Gaussian, γ, h, σ, s = 0.5, 0.15, 0.5, 6 | `MG`, gamma 0.5, hight 0.15, lens 0.5, scale 6 | 같음 |
+| 초기 τ | Table S3: medium U(0, 4), large U(2, 6); 본문 Fig. S2–S4 설명: soma medium, branch large | SHD script: `tau_n` U(2, 6), `tau_m` 기본 U(0, 4) | 같음 |
+| v_th, dt, branch | Table S1 (SHD: 64 neuron, 1 layer) | vth 1, dt 1, branch 4 | 같음 |
+| 초기 state | 언급 없음 | `set_neuron_state`: mem, spike = `torch.rand`, d = 0 | **다름 (사용자 결정 (a))**: 0 |
+| 학습률 | "Adam, initial learning rate 1e-2, step scheduler" (τ를 따로 말하지 않음); Table S1 SHD: 1e-2, batch 100, 100 epoch, 0.5 per 20 | weight 1e-2, τ_m / τ_n `learning_rate*2` = 2e-2, StepLR(20, 0.5) | τ 0.02 (사용자 결정 5 = code 값), weight는 우리 lr ((i)); **논문은 τ 2배를 말하지 않는다** |
+| readout | leaky integrator (SHD) | `readout_integrator_test` | 해당 없음 (Neocortex 출력은 우리 query / head로) |
+| 입력 순서 | 시간 순서 | 시간 순서 (step마다 한 frame) | token 0 → N−1 (사용자 지시) |
+
+- 논문과 code가 다른 곳은 셋이다: spike 조건 (≥ vs >), synapse bias, τ lr 2배 (논문에 없음). 셋 다 code를 따르는 것으로 계획한다 (첫 둘은 글자 그대로 복사의 결과, 셋째는 사용자 결정 5). 사용자에게 보고한다.
+- 구현은 scratchpad에서 시작한다. m1 batch가 끝나고 결과를 기록·commit한 뒤 repo에 합친다.
+
+### m1 batch: 88 / 132 RESULT (m1 72 + ltaup 16), SKIP 0 (00:47).
+
+## 2026-12-02 02:44 KST — 결과: ETTh1 / ETTm1 순서 / 기억 대조 (part A), token 평균 head로 순서를 head에서 막은 시험 ETTm1 vs ETTm2 (part B), learnable τ 세 지점 (part C) (사전 고정 `bda15a523`, suite `flif-v1-ett-m1` / `flif-v1-ett-ltaup`, 132 run + reproduction 3 + 학습 없는 의존도 평가 48개, SKIP 0) — **ETTh1에서 pop LIF (나)는 Spikformer(DE)보다 나쁘다 ("worse", R +1.52 %, MSE +0.0073). 그래서 ETTh1 + ETTm1에서 Neocortex contribution은 보이지 않는다 (DA3 not shown).** 순서 이득 (DA1)은 채택 기준을 겨우 넘었다 (MSE +0.0015, MAE +0.0011; 뚜렷한 차이는 아님). 이 이득은 ETTm1이 만든다. token 평균 head (head가 순서를 못 봄)에서는 Neocortex가 순서를 실어 나르는 몫이 뚜렷하다 (ETTm1 R −11.92 %, ETTm2 −3.27 %, 모두 6 / 6). 다만 이 model은 flat head model보다 나쁘다. learnable τ는 세 지점 모두 채택하지 않는다. 내 예상 P1, P3, P4, P7은 일부 틀렸다
+
+### 실행
+- branch `exp/nsmt-flif-neo`, 사전 고정 commit `bda15a523` (기준 `204948e8e`). conda `snn_recall` (torch 1.12.0+cu113), RTX A6000 4장, GPU당 2 run. 명령: NSMT/에서 `tmux new-session -d -s flif_m1 "bash nsmt_flif_v1/forecasting/scripts/m1_driver.sh 0,1,2,3,0,1,2,3"`.
+- 1단계 reproduction (16:32:45 시작): 3 run 모두 저장 run과 time_s / sha / dir 외 문자 그대로 같다 (ETTh2 H96 seed 42; 8 / 4 mse 0.289432, 32 / 8 0.289258, 32 / 16 0.287711).
+- 2단계 (16:46:45 – 02:21:05): `flif-v1-ett-m1` RESULT 96 / 96, `flif-v1-ett-ltaup` 36 / 36, SKIP 0. 132 행 모두 sha `bda15a523`.
+- 3단계 의존도 평가 (02:21 – 02:41, `order_eval_m1.py` 4 shard, R = 5), 4단계 `summarize_m1.py`. ALL DONE 02:41:44.
+- 판정은 18:33에 고친 `summarize_m1.py` (설정 검사 목록에 `wd` 추가; 감사 200)로 냈다. 이 파일은 학습 run이 import하지 않는다. 고친 판 `test_summarize_m1.py`는 ALL PASS (02:44 다시 돌림).
+- 데이터: ETTh1 / ETTm1 / ETTm2 (part A, B), ETTh2 / ETTm2 (part C), input 96, H96 / H720, runner의 NSMT 분할과 정규화 그대로. seed 42 / 7 / 2026. HP는 사전 등록 설계 그대로.
+
+### 사전 고정 결정
+| 결정 | 결과 |
+|---|---|
+| DA1 순서 이득 (ETTh1 + ETTm1) | **shown** (adoption만; 뚜렷한 차이 아님) |
+| DA2 기억 이득 (ETTh1 + ETTm1) | not shown |
+| DA3 Neocortex contribution (ETTh1 + ETTm1) | **not shown** |
+| secondary ETTh1: 순서 / 기억 / contribution | not shown / not shown / not shown |
+| secondary ETTm1: 순서 / 기억 / contribution | shown / shown / shown (모두 adoption만) |
+| DB1 order-blind head에서 순서 사용이 이득 (ETTm1 / ETTm2) | shown / shown |
+| DB2 order-blind head에서 Neocortex contribution (ETTm1 / ETTm2) | shown / shown |
+| DB3 ETTm1이 ETTm2보다 body 순서를 더 필요로 함 (기술적) | supported |
+| DC learnable τ 8 / 4, 16 / 8, 32 / 8 | not adopted (셋 다) |
+
+### 주요 비교 (R = 평균(A / B − 1) of MSE; margin = B − A의 cell 평균, + = A가 나음; 두 판정을 함께)
+| id | cells | A | B | R % | A 낮음 | 뚜렷한 차이 | margin MSE / MAE | energy A/B | adoption |
+|---|---|---|---|---|---|---|---|---|---|
+| A1 | ETTh1 + ETTm1 | pop LIF (나) | 순서 섞은 Neocortex | −0.38 | 9/12 | no clear difference | +0.0015 / +0.0011 | 1.00 | pass |
+| A1 | ETTh1 | 〃 | 〃 | −0.32 | 4/6 | no clear difference | +0.0013 / +0.0006 | 1.00 | below |
+| A1 | ETTm1 | 〃 | 〃 | −0.45 | 5/6 | no clear difference | +0.0016 / +0.0016 | 1.00 | pass |
+| A2 | ETTh1 + ETTm1 | pop LIF (나) | 기억 없는 Neocortex | +0.08 | 6/12 | no clear difference | −0.0007 / +0.0002 | 1.01 | below |
+| A2 | ETTh1 | 〃 | 〃 | +0.63 | 1/6 | no clear difference | −0.0030 / −0.0007 | 1.01 | below |
+| A2 | ETTm1 | 〃 | 〃 | −0.47 | 5/6 | no clear difference | +0.0017 / +0.0012 | 1.01 | pass |
+| A3 | ETTh1 + ETTm1 | pop LIF (나) | Spikformer(DE) | +0.55 | 6/12 | no clear difference | −0.0027 / −0.0005 | 1.04 | below |
+| A3 | ETTh1 | 〃 | 〃 | +1.52 | 2/6 | **worse** | −0.0073 / −0.0024 | 1.05 | below |
+| A3 | ETTm1 | 〃 | 〃 | −0.41 | 4/6 | no clear difference | +0.0018 / +0.0013 | 1.04 | pass |
+| A1 / A2 / A3 | ETTh2 + ETTm2 (저장 run) | pop LIF (나) | 순서 섞음 / 기억 없음 / Spikformer(DE) | +0.04 / +0.37 / +0.20 | 4 / 3 / 5 of 12 | 모두 no clear difference | −0.0001 / −0.0011 / −0.0006 (MSE) | 1.00 / 1.00 / 1.04 | 모두 below |
+| B1 | ETTm1 | pop LIF (나), mean head | 순서 섞은 Neocortex, mean head | −11.92 | 6/6 | better | +0.0522 / +0.0293 | 1.00 | pass |
+| B1 | ETTm2 | 〃 | 〃 | −3.27 | 6/6 | better | +0.0090 / +0.0101 | 1.00 | pass |
+| B2 | ETTm1 / ETTm2 | pop LIF (나), mean head | 기억 없는 Neocortex, mean head | −10.80 / −2.57 | 6/6, 6/6 | better / better | +0.0469 / +0.0072 (MSE) | 1.01 | pass / pass |
+| B3 | ETTm1 | pop LIF (나), mean head | Spikformer(DE), mean head | −12.65 | 6/6 | better | +0.0558 / +0.0314 | 1.07 | pass |
+| B3 | ETTm2 | 〃 | 〃 | −2.84 | 6/6 | better | +0.0079 / +0.0092 | 1.07 | pass |
+| B4 (보고만) | ETTm1 / ETTm2 | pop LIF (나), mean head | pop LIF (나), flat head | +3.41 / +2.41 | 0/6, 0/6 | worse / worse | −0.0119 / −0.0067 (MSE) | 0.53 / 0.50 | below |
+| B5 (보고만) | ETTm1 / ETTm2 | Spikformer(DE), mean head | Spikformer(DE), flat head | +18.44 / +5.47 | 0/6, 0/6 | worse / worse | −0.0658 / −0.0146 (MSE) | 0.51 / 0.48 | below |
+| C 8/4 | ETTh2 + ETTm2 | learnable τ | 고정 τ, 같은 지점 | +0.17 | 6/12 | no clear difference | −0.0006 / −0.0002 | 1.00 | below |
+| C 16/8 | 〃 | 〃 | 〃 | +0.12 | 8/12 | no clear difference | −0.0004 / −0.0000 | 1.00 | below |
+| C 32/8 | 〃 | 〃 | 〃 | +0.02 | 5/12 | no clear difference | +0.0001 / −0.0000 | 1.00 | below |
+
+- 전체 표 (A4, A5, B6, C vs 기준 포함): `forecasting/results/flif-v1-ett-m1/summary.md`, `decision.json`.
+
+### cell별 (test MSE / MAE, seed 3개 평균)
+| model (flat head) | ETTh1 H96 | ETTh1 H720 | ETTm1 H96 | ETTm1 H720 | 평균 | energy µJ |
+|---|---|---|---|---|---|---|
+| pop LIF (나) | 0.3842 / 0.3937 | 0.4980 / 0.4692 | 0.3172 / 0.3443 | 0.4708 / 0.4333 | 0.4176 / 0.4101 | 6.06 |
+| 기억 없는 Neocortex | 0.3840 / 0.3948 | 0.4922 / 0.4667 | 0.3195 / 0.3462 | 0.4718 / 0.4338 | 0.4169 / 0.4104 | 6.01 |
+| 순서 섞은 Neocortex | 0.3860 / 0.3943 | 0.4990 / 0.4699 | 0.3195 / 0.3467 | 0.4717 / 0.4342 | 0.4190 / 0.4113 | 6.05 |
+| Spikformer(DE) | 0.3836 / 0.3942 | 0.4840 / 0.4639 | 0.3178 / 0.3454 | 0.4739 / 0.4348 | 0.4148 / 0.4096 | 5.82 |
+| SpikF (논문 값) | 0.3790 / 0.3910 | 0.4740 / 0.4590 | 0.3170 / 0.3450 | 0.4610 / 0.4300 | 0.4078 / 0.4062 | — |
+
+| model (token 평균 head) | ETTm1 H96 | ETTm1 H720 | ETTm2 H96 | ETTm2 H720 | 평균 | energy µJ |
+|---|---|---|---|---|---|---|
+| pop LIF (나) | 0.3344 / 0.3605 | 0.4774 / 0.4431 | 0.1802 / 0.2591 | 0.4092 / 0.4011 | 0.3503 / 0.3660 | 4.15 |
+| 기억 없는 Neocortex | 0.3886 / 0.3915 | 0.5170 / 0.4652 | 0.1859 / 0.2667 | 0.4181 / 0.4093 | 0.3774 / 0.3832 | 4.10 |
+| 순서 섞은 Neocortex | 0.4015 / 0.3976 | 0.5147 / 0.4646 | 0.1879 / 0.2700 | 0.4194 / 0.4103 | 0.3809 / 0.3856 | 4.15 |
+| Spikformer(DE) | 0.4056 / 0.4008 | 0.5177 / 0.4657 | 0.1867 / 0.2686 | 0.4185 / 0.4101 | 0.3821 / 0.3863 | 3.87 |
+
+- ETTh1 / ETTm1 flat head에서 pop LIF (나)와 Spikformer(DE)는 모두 SpikF 논문 값보다 MSE가 각각 0.0098, 0.0070 높다. 가장 큰 차이는 ETTh1 H720이다 (pop LIF (나) +0.0240). ETTh1 / ETTm1에서 patch 32와 나머지 HP는 튜닝하지 않았다 (사전 등록 한계).
+- 같은 cell의 flat head pop LIF (나) (ETTm1 + ETTm2 평균 0.3410)가 token 평균 head pop LIF (나) (0.3503)보다 낫다.
+
+### 학습 없는 의존도 평가 (test 때 token 순서 섞기, R = 5; r = 바뀐 test MSE / 원래 − 1)
+| model | cells | body 섞기 r % (min .. max) | r > 0 | memoff r % | r > 0 | all r % |
+|---|---|---|---|---|---|---|
+| pop LIF (나), flat head | ETTh1 / ETTm1 | +0.40 (−0.67 .. +1.20) | 9/12 | +0.89 (+0.05 .. +1.84) | 12/12 | +110.8 |
+| Spikformer(DE), flat head | ETTh1 / ETTm1 | +0.00 (점검: 0) | 0/12 | — | — | +110.3 |
+| pop LIF (나), mean head | ETTm1 / ETTm2 | +66.76 (+7.22 .. +153.09) | 12/12 | +86.86 (+6.91 .. +296.03) | 12/12 | +66.8 |
+| Spikformer(DE), mean head | ETTm1 / ETTm2 | +0.00 (점검: 0) | 0/12 | — | — | +0.0 |
+
+- flat head pop LIF (나)의 body 섞기 r: ETTh1 H96 +0.20, H720 −0.35, ETTm1 H96 +1.03, H720 +0.74 (cell별 seed 3개 평균). mean head: ETTm1 H96 +150.06, H720 +83.95, ETTm2 H96 +25.04, H720 +7.97.
+- Spikformer(DE)는 위치 정보가 모두 꺼져 있어 body 섞기 r이 0이다 (12-01 18:33 점검과 맞음). mean head에서는 head까지 순서를 못 보므로 'all'도 0이다.
+- 파일: `forecasting/results/flif-v1-ett-m1-order.md`, `.json`, shard `flif-v1-ett-m1-order/*.jsonl`.
+
+### Neocortex spike rate (%, 평균 (min .. max))
+| model | input | layer 0 | layer 1 |
+|---|---|---|---|
+| A pop LIF (나), flat head | 0.12 (0.03 .. 0.30) | 0.48 (0.19 .. 0.77) | 0.51 (0.16 .. 1.15) |
+| B pop LIF (나), mean head | 3.22 (0.95 .. 4.95) | 8.48 (4.03 .. 12.17) | 22.98 (10.55 .. 33.88) |
+| B 순서 섞은 Neocortex, mean head | 0.42 | 1.21 | 0.83 |
+| B 기억 없는 Neocortex, mean head | 0.05 | 0.23 | 0.05 |
+
+- 같은 Neocortex가 flat head에서는 거의 발화하지 않고 (0.5 % 안팎), token 평균 head에서는 layer 1에서 23 % 발화한다.
+
+### learnable τ (part C)
+- 학습된 τ의 median은 세 지점 모두 초기값 (branch 4 / 8 / 16 / 32, soma 2)의 1 % 안이다. 10 % 넘게 줄어든 unit 비율이 가장 큰 곳은 8 / 4 layer 1 branch 2 (6.8 %)와 32 / 16 input branch 3 (6.4 %)이다. 전체 표는 `summary.md`.
+- learnable τ의 energy 배율은 세 지점 모두 1.00이다. 지금 기준 (고정 τ, 32 / 16)과 비교하면 R +0.94 / +0.20 / +0.18 %이고 energy는 3.24 / 1.75 / 1.66배다 (보고만).
+
+### 사전 예상 대조
+- **P1 일부 틀림.** A2와 A3가 no clear difference / below였고 DA2, DA3가 not shown인 것은 맞았다. A1도 no clear difference였지만 adoption은 pass라서 DA1은 "shown"이 되었다 (MSE +0.0015, MAE +0.0011, 기준 0.001).
+- **P2 맞음** (합친 12쌍 기준). 다만 ETTh1만 보면 "worse"다 (secondary).
+- **P3 일부 틀림.** ETTm1 > ETTh1과 ETTm1 < +2 %는 맞았다 (+0.89 vs −0.08). "둘 다 ETTh2 / ETTm2 p32 값보다 크다"는 ETTh1에서 틀렸다. 그리고 사전 등록에 p32 body r을 "+0.1 % 수준"으로 적었는데, 저장된 값은 −0.07 %다 (+0.10 %는 memoff r이었다). 내 인용 실수다.
+- **P4 일부 틀림.** 네 비교 모두 "worse"는 맞았다. 그러나 B4 ETTm2는 R +2.41 %로, 내가 적은 "R ≥ +3 %"에 못 미쳤다.
+- **P5 맞음** (B1 두 데이터셋 better + pass, ETTm1 R이 더 음수, DB3 supported).
+- **P6 맞음** (DB2 둘 다 shown, mean head base < flat head base).
+- **P7 뒷부분 틀림.** 세 지점 모두 not adopted인 것은 맞았다. 그러나 "학습된 τ는 8 / 4에서 32 / 16보다 많이 움직인다"는 틀렸다. median 기준으로 8 / 4가 오히려 덜 움직였다 (input branch 3: 31.974 vs 31.721).
+- **P8 맞음** (mean head energy 0.48–0.53배, learnable τ 1.00배).
+
+### 해석 (추론, 검정 아님)
+- flat head는 token 자리마다 다른 weight로 순서를 읽는다. 그래서 Neocortex의 순서 경로가 할 일이 거의 없다: body 섞기 +0.40 %, 발화 0.5 %. head가 순서를 못 보게 하면 Neocortex가 순서를 실어 나르고 (+66.8 %), 발화도 크게 늘어난다. Neocortex는 필요할 때 순서를 쓰지만, flat head가 같은 일을 더 잘 하는 것으로 보인다.
+- ETTm1의 순서 몫이 ETTm2보다 크다 (B1 −11.92 vs −3.27 %). 12-01 문헌 정리 (ETTm1 분명, ETTh1 약함)와 방향이 같다. 데이터셋 사이 검정은 아니다.
+- ETT에서 Neocortex contribution을 말할 수 있는 설정은 지금 token 평균 head뿐이다. 그 model은 flat head model보다 나쁘다. flat head 기준으로는 ETTm1에서만 adoption 수준의 이득이 있다 (6쌍, 뚜렷한 차이 아님).
+
+### 한계
+- seed 3개. 데이터셋별 판정은 6쌍이다. DB3는 데이터셋 사이 검정이 아니다.
+- ETTh1 / ETTm1에서 patch 32와 나머지 HP는 튜닝하지 않았다. Spikformer(DE)도 같은 조건이다.
+- token 평균 head는 head parameter가 flat head의 약 1/6이다. B1–B3은 같은 head끼리 비교하지만, B4 / B5는 순서 효과와 용량 효과가 섞인다.
+- part C는 세 지점에서 따로 판정했다 (다중 비교).
+
+### 파일
+- Git (이 commit): `forecasting/results/flif-v1-ett-m1/{raw.txt, summary.md, decision.json}`, `forecasting/results/flif-v1-ett-ltaup/raw.txt`, `forecasting/results/flif-v1-ett-m1-repro/raw.txt`, `forecasting/results/flif-v1-ett-m1-order.{md,json}`, `forecasting/results/flif-v1-ett-m1-order/shard{0..3}of4.jsonl`.
+- 같은 commit에 미뤄 둔 것: 18:33 수정 (`forecasting/{summarize_m1.py, check_m1_repro.py, check_m1_smoke.py, test_summarize_m1.py}`, `classification/tau_report_bdlt.py`, `classification/results/flif-v1-cls-bdlt/{tau.md, tau.json}`), 21:34 측정 script (`forecasting/tau_reach_ett.py`, `classification/tau_reach_mitbih.py`), log 항목 18:33, 21:34, 22:45, 00:48과 이 항목.
+- local만: checkpoint, TensorBoard event, stdout, `forecasting/log/flif-v1-ett-{m1,ltaup,m1-repro}/`, pool log `forecasting/results/flif-v1-ett-m1-pool.log`, queue.
+- tag `exp/nsmt-flif-neo-20261202-m1` (완료된 학습 batch). 이 항목은 자기 commit을 tag로 가리킨다.
+
+### 다음
+- scratchpad의 neuron 교체 code (DH-SNN, memory+f-LIF; 계획 `1-snuggly-galaxy.md`)를 repo에 합친다. 그 뒤 점검을 다시 돌리고, smoke와 사전 등록을 거쳐 학습을 시작한다.
