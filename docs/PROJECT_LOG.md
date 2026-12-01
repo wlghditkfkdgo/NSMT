@@ -20555,3 +20555,72 @@ label 없이 고른 행 vs test로 고른 행(AD 규칙): AUC-PR worse(−4.28 %
 - 이 정정은 결론을 바꾸지 않는다. 사전등록 판정(validation 선택)은 그대로 "not supported"이고, C3는 "A worse"다.
 - 함께 commit: `posthoc_exorder.py` docstring에 D절(같은 lr에서 base vs memoryless) 설명 한 줄을 추가했다. 계산과 출력은 바뀌지 않았다.
 - 기록 경위: 17:40 결과 항목 · commit `cbc1054d5` · tag는 17:41에 만들어졌다. 이 정정은 그 뒤 원자료와 대조하다가 찾았다. commit은 이 정정 항목과 함께 이루어진다.
+
+## 2026-12-01 18:36 KST — 사용자 질문 답(학습 없음) + 사전등록 · 구현 · 점검(본 학습 전): Exchange를 NSMT script의 hyperparameter로 다시 실험(suite `flif-v1-fc-exchange-nsmt`, 4 arm × H 4 × seed 3 = 48 run)
+
+> 사용자 원문: "지금 Exchnage 결과는 하이퍼파라미터를 튜닝한 것으로 실험한 거야? 원래 NSMT 실험의 예측 폴더에 들어가면 해당 데이터셋의 실험 script가 있어. 그 파일에서 하이퍼파라미터 세팅을 참고해서 다시 실험해."
+
+### 1. 답: 첫 Exchange 시험(17:40 결과)은 튜닝한 설정이 아니다
+- SpkMixer에 맞춘 튜닝(ETT에서 한 lr · patch · emb 탐색 같은 것)은 하지 않았다.
+- model 크기 설정은 NSMT script에서 가져왔다. 출처는 main tree의 `nsmt_base/forecasting/scripts/upstream_exchange_96.sh`다. 이 파일은 사용자가 가리킨 `forecasting/scripts/exchange_96.sh`와 hyperparameter가 같다(seed 반복문, log_dir, GPU 번호만 다름; diff로 확인).
+- 첫 시험이 NSMT script와 달랐던 점은 두 가지다. ① lr을 4개 값 중에서 arm별로 validation으로 골랐다(script는 5e-4 고정). ② early stopping patience가 10이었다(script는 3). 이 두 가지는 ETT runner(`run_ett_spk.sh`)의 관례를 따른 것이다.
+- 인자별 대조:
+
+| 인자 | NSMT `exchange_96.sh` | 첫 시험(`flif-v1-fc-exchange`) | 이번(`HP=nsmt`) |
+|---|---|---|---|
+| lr | 5e-4 | 1e-4 / 2.5e-4 / 5e-4 / 1e-3 중 arm별 validation 선택(base 5e-4, memoryless 1e-3, sfde · sfde_pe0 2.5e-4) | **5e-4** |
+| early stopping patience | 3 | 10 | **3** |
+| `--keep_ratio` / `--alpha` | 0.2 / 0.9 | 넘기지 않음(기본 0.15 / 0.1) | **0.2 / 0.9** |
+| batch / epoch / patch / emb / heads / mlp / time_layers | 64 / 50 / 24 / 128 / 8 / 2 / 2 | 같음 | 같음 |
+| gating attn, no bias, ReduceLROnPlateau(patience 2, factor 0.1, cooldown 1), warm-up 0, seq_len 96, label_len 48 | 같음 | 같음 | 같음 |
+| weight decay / tau / layers | script는 넘기지 않음 → NSMT 기본 6e-2 / 2.0 / 1 | 0.06 / 2.0 / 1 | 같음 |
+| seed | 42, 2026, 7 | 42, 7, 2026 | 같음 |
+
+- NSMT script에 없는 model 고유 설정은 그대로 둔다. SpkMixer는 `--mixer lif --mixer_comb muxlin --connect_f IAND --hippo_T 4`이고, SF-de는 `--hippo_ssa --hippo_T 4 --neuron_all lif`다. 이 설정에서 token 수는 8이다(patch 24, stride 12, padding).
+- `--keep_ratio`와 `--alpha`는 이 두 model의 예측 학습에 쓰이지 않는다. code를 보면 `alpha`는 SpkMixer · SF-de에 전달되지 않는다. `keep_ratio`는 `org_x`(NSMT 재구성 손실용)만 바꾸는데, `train_forecast.py`는 `org_x`를 쓰지 않는다. script와 인자를 맞추려고 넘기기만 한다. 아래 점검 k3에서 실제로 영향이 없음을 확인했다.
+
+### 2. 설계
+- suite `flif-v1-fc-exchange-nsmt`, 48 run. arm은 첫 시험과 같은 4개(base LIF SpkMixer muxlin IAND / memoryless / sfde / sfde_pe0)이고, lr은 5e-4 하나다. tag는 첫 시험 tag 뒤에 `_nsmt`를 붙인다.
+- runner: `run_fc_spk.sh`에 `HP=nsmt` option을 추가했다. 이 option은 LR 0.0005만 허용하고, patience 3을 고정하며(PATIENCE를 따로 주면 거부), `--keep_ratio 0.2 --alpha 0.9`를 넘기고, tag에 `_nsmt`를 붙인다. option을 주지 않으면 명령은 글자 하나 바뀌지 않는다(점검 k1).
+- driver: `cinc_mixer_v1/scripts/exnsmt_driver.sh`(첫 driver의 사본). 순서는 pool → RESULT 48 · SKIP 0 · sha 하나 = HEAD → 멈춤 예측 대조(보고만) → energy 재계산 → 선택(lr 하나라 형식만) → 순서 평가(`check-exorder-20261201/order_eval_fc.py` 재사용, 학습 없음) → 최종 요약 → 독립 재계산 → "driver end"이고, 실패하면 STOP이다.
+- 요약 · 재계산 · dry run은 `results/check-exnsmt-20261201/{summarize_exnsmt.py, recheck_exnsmt.py, dry_exnsmt.py}`에 있다. 첫 시험 script의 사본이며, 바꾼 것은 lr 하나 · tag · 48행 · R1 삭제(lr이 하나면 C1과 같음)뿐이다.
+- **판정 규칙은 첫 시험(14:38 사전등록)과 같다.**
+  - 정확도: R ≤ −1 %이고 12쌍 중 8쌍 이상 낮으면 "A better", 대칭이면 "A worse". 채택 기준은 MSE · MAE 평균이 둘 다 0.001 이상 낮고 energy ≤ 1.5배.
+  - 순서: mixer 섞기 R ≥ +1 %이고 12 run 중 8 이상 증가면 "order used".
+  - 비교는 C1 base vs memoryless, C2 base vs sfde_pe0, C3 base vs sfde, C4 sfde vs sfde_pe0, 그리고 D1 · D2.
+  - claim 단계도 같다.
+
+### 3. 학습 전에 계산한 것: early stopping 위치(`predict_exnsmt.py --stage predict` → `predicted_stop.json`)
+- 점검 k3에서 NSMT 설정의 첫 epoch 손실이 4 arm 모두 첫 시험의 lr 5e-4 run과 글자까지 같았다. 학습은 비트 단위로 재현된다. 따라서 이번 patience-3 run은 저장된 patience-10 run을 더 일찍 멈춘 것이 된다.
+- 저장된 per-epoch validation L1(`best_log_0.csv`)로 `train_forecast.py`의 멈춤 규칙을 그대로 다시 돌렸다. 6자리에서 동점인 경우는 0개다.
+  - 48 run 중 **24 run은 저장된 run과 best checkpoint가 같다.** 이 24 run은 test MSE · MAE도 같아야 한다. arm별로 base 8, memoryless 4, sfde 7, sfde_pe0 5개다.
+  - 나머지 24 run은 더 이른 epoch의 checkpoint를 쓴다. 예측 epoch 수는 평균 7.1, 최대 20이다.
+  - 17:40 기록의 문제 run(base H720 seed 7; validation 0.645, test 1.122)은 best epoch 16으로 **같은 checkpoint**다. 이번에도 그대로 들어간다.
+- **주 판정은 학습 전에 이미 정해진다.**
+  - base의 같은-checkpoint run 8개 중 7개는 첫 시험에서 mixer 섞기로 MSE가 낮아졌다(H96 s42 −0.95, s7 −0.74; H192 s42 −0.23, s7 −0.06, s2026 −0.36; H720 s7 −21.81, s2026 −1.66 %; H336 s42만 +0.06 %). 순서 평가는 checkpoint · data · 순열 seed가 같으면 결과도 같다.
+  - 그래서 12 run 중 증가할 수 있는 것은 최대 5개다. "order used"(8개 이상 증가)는 나올 수 없고, D1은 "no evidence", claim은 "not supported"로 정해진다.
+  - 이번 재실험이 바꿀 수 있는 것은 정확도 비교(C1–C4), D2, 각 arm의 수치다.
+
+### 4. 사전 예상
+- P0: 멈춤 예측이 48 / 48 정확히 맞는다. 같은-checkpoint 24 run은 test MSE · MAE가 저장값과 같다.
+- P1: D1은 "no evidence"(위 계산으로 확정)이고, claim은 "not supported"다.
+- P2: C3(base vs sfde)의 MSE R은 양수다(base가 나쁨). 문제 run이 그대로 들어가기 때문이다. 판정이 "A worse"일지 "no clear difference"일지는 확신이 없다.
+- P3: C1(base vs memoryless)은 no clear difference이고 채택 기준을 통과하지 못한다.
+- P4: head 섞기는 모든 arm에서 +25 % 이상이다.
+- P5: 시간은 pool 약 15–25분, 전체 30분 이내다(평균 7 epoch, slot 8개).
+
+### 5. 점검(모두 통과)
+- k1 옛 명령 불변: 첫 시험의 192개 queue 줄을 HEAD runner와 새 runner로 각각 돌렸다. python 대신 인자만 출력하는 stub를 썼다. stdout 이름, 인자, SKIP 줄이 192 / 192 같았다.
+  - 내 실수 하나: 처음에는 pool이 비워 둔 queue 파일로 비교하는 바람에 0개를 비교하고 "PASS"가 찍혔다. 개수 192를 요구하도록 고쳐 다시 돌렸다.
+- k2 새 명령: 48줄이고 이름이 서로 다르다. 모든 명령에 `--patience 3`, `-lr 0.0005`, `--keep_ratio 0.2 --alpha 0.9`, `_nsmt` tag, script의 나머지 인자가 들어 있다. 다음 세 경우는 거부된다(rc 1): `HP=nsmt` + LR 1e-3, `HP=nsmt` + PATIENCE 5, `HP=xx`.
+- k3 영향 없음 · 재현: 4 arm × H96 × seed 42 × 1 epoch를 NSMT 설정으로 돌렸다. epoch 0의 train L1 · val L1이 첫 시험의 lr 5e-4 run과 4 / 4 글자까지 같았다. 출력은 scratchpad에만 두었다.
+- k4 dry run(`dry_exnsmt.py`): 27 PASS, ALL DRY CHECKS PASSED. claim 3단계가 의도대로 나왔다. SKIP · 빠짐 · 중복 · nan · sha 섞임 · 첫 시험 tag 행 · 순서 JSON tag 오류에서는 exit 2로 멈췄다.
+- 실행 전 GPU 사용량을 따로 확인한다.
+
+### 6. 실행 계획
+- commit · push 뒤 `NSMT/`에서 `SLOTS=0,1,2,3,0,1,2,3 nohup bash cinc_mixer_v1/scripts/exnsmt_driver.sh > /dev/null 2>&1 &`를 실행한다.
+- 결과 파일:
+  - Git: `results/flif-v1-fc-exchange-nsmt/{raw.txt, energy_recount.csv}`, `results/check-exnsmt-20261201/{selected.json, summary_exnsmt.*, order_*.{json,txt}, recheck_exnsmt.txt, stop_check.txt}`.
+  - 로컬만: driver.log, pool_log, queue, checkpoint.
+- 안 하는 것: f-LIF · pop LIF, lr 탐색(script 값 고정), 다른 데이터셋.
+- commit: 이 사전등록 + 구현(아래 commit). 결과 tag는 `exp/f-lif-pop-v3-exnsmt-20261201`로 붙일 예정이다.

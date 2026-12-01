@@ -14,6 +14,10 @@
 #   as run_ett_spk.sh took NSMT Table 13 for ETT: Exchange patch 24, emb 128, heads 8, mlp 2, time_layers (mixer layers per
 #   direction) 2, batch 64, 50 epochs. Kept from run_ett_spk.sh: blocks 1, tau 2, weight decay 0.06, patience 10 (NSMT script: 3),
 #   L1 loss, ReduceLROnPlateau, best-validation weights tested, seq_len 96, label_len 48.
+#   HP=nsmt (added 12-01 18:36, user "원래 NSMT 실험의 예측 폴더 ... 해당 데이터셋의 실험 script ... 하이퍼파라미터 세팅을 참고해서 다시
+#         실험해"): every argument of the NSMT script forecasting/scripts/exchange_96.sh -> LR must be 0.0005, patience 3,
+#         --keep_ratio 0.2 --alpha 0.9 (both unused by these two models in forecasting; passed so the arguments match the script);
+#         tag suffix _nsmt. Without HP the command is unchanged.
 set -u
 DS=${1:?}; PL=${2:?}; S=${3:?}; GPU=${4:?}
 W="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"   # cinc_mixer_v1
@@ -40,7 +44,15 @@ case ${TMEM:-on} in on) ;; off) [ "$COND" = spk_ssa ] && { echo "TMEM: SpkMixer 
   *) echo "bad TMEM"; exit 1 ;; esac
 case ${SSAPE:-1} in 1) ;; 0) [ "$COND" = spk_ssa ] || { echo "SSAPE: spk_ssa only"; exit 1; }; XA="$XA --ssa_pe 0"; TAGC="${TAGC}_pe0" ;;
   *) echo "bad SSAPE"; exit 1 ;; esac
-E=${EPOCHS:-$E}; P=${PATIENCE:-10}
+PDEF=10
+case ${HP:-own} in
+  own) ;;
+  nsmt) [ "$LR" = 0.0005 ] || { echo "HP=nsmt: LR must be 0.0005 (NSMT exchange_96.sh)"; exit 1; }
+        [ -z "${PATIENCE:-}" ] || { echo "HP=nsmt fixes patience 3"; exit 1; }
+        PDEF=3; XA="$XA --keep_ratio 0.2 --alpha 0.9"; TAGC="${TAGC}_nsmt" ;;
+  *) echo "bad HP"; exit 1 ;;
+esac
+E=${EPOCHS:-$E}; P=${PATIENCE:-$PDEF}
 SUITE=${SUITE:-flif-v1-fc-$(date +%Y%m%d)}
 RES=${RES:-$W/results/$SUITE}; LOG=${LOG:-$W/log/$SUITE}
 mkdir -p "$RES" "$LOG"; RES="$(cd "$RES" && pwd)"; LOG="$(cd "$LOG" && pwd)"
