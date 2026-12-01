@@ -14339,3 +14339,142 @@ drop = normal − 변형 macro-F1 %p (양수 = 섞거나 기억을 끄면 나빠
 - reproduction 3개가 queue 맨 앞이다. 끝나는 대로 저장 run과 비교하고, 다르면 pool을 멈춘다.
 - 도는 동안 commit하지 않고 runner와 import되는 .py를 고치지 않는다.
 - 이 항목, 위 code, smoke raw.txt, literature report와 notes를 commit 하나로 묶어 `exp/nsmt-flif-neo`에 push한 뒤 시작한다 (snapshot, 완료된 학습 아님; 결과 항목에서 tag).
+
+---
+
+## 2026-12-01 14:18 KST — 결과: MUX 없는 bidirectional Neocortex (membrane merge 5종)와 learnable τ Neocortex (사전 고정 `59c3693a1`, suite `flif-v1-mitbih-bdlt` / `flif-v1-ett-bdlt`, 111 run, SKIP 0) — **채택할 것이 없다.** primary merge bdmean은 두 neuron · 두 과제 모두 "not shown"이다 (MIT-BIH pop LIF +0.07 %p, LIF −0.19 %p; ETT R −0.04 %). learnable τ도 "not adopted"다 (MIT-BIH +0.04 / −0.11 %p, ETT R −0.02 %). LIF에서는 bidirectional 5종이 모두 unidirectional보다 낮다 (−0.15 ~ −0.39 %p, 뚜렷한 차이는 아님). test로 고른 후보는 MIT-BIH pop LIF bdbnsum 하나다 (+0.10 %p, 3/3, 채택 기준을 0.003 %p 차이로 넘음). + 사용자 확인 ("ETT 일부" = pop LIF만) + ETTh1 / ETTm1 순서 실험 결과표 (학습 없음)
+
+### 사용자 메시지 (12-01, 원문)
+- "1. YES 2. 순서를 더 잘 쓴다는 문헌근거가 있는 ETTm1과 ETTh1에서 대해서, 우리의 순서 실험 등이 어떤 변화가 있었는지 결과표를 먼저 정리해줘."
+- 1은 11-30 23:42 항목의 "ETT 일부 = ETT 기준 model인 pop LIF (나)만, 4칸 전부" 해석의 확인이다. ETT에서 LIF는 돌리지 않는다.
+
+### 나쁜 결과, 내 실수, 틀린 예상 (먼저)
+1. **기록이 늦었다.** batch는 12-01 03:37:53에 끝났는데 이 항목은 14:18에 쓴다 (약 10.7시간 늦음). 끝을 기다리는 watcher를 reproduction 3개까지만 걸고, "ALL DONE"을 기다리는 watcher는 걸지 않았다.
+2. 채택된 것이 없다 (위 제목). MIT-BIH LIF에서는 bidirectional이 모두 낮은 쪽이다 (0–1/3 seed만 높음).
+3. 사전 예상 P6 (energy)의 아래쪽이 틀렸다. full-width bidirectional을 1.02–1.08×로 예상했는데, pop LIF MIT-BIH는 1.009–1.017×, ETT는 1.004–1.011×로 더 작았다. LIF MIT-BIH는 1.039–1.052×로 범위 안이다. half는 ≤ 1.00×로 예상했는데 LIF MIT-BIH가 1.002×로 조금 넘었다.
+4. 사전 예상 P5 (학습된 τ)는 방향만 맞았다. ETT에서 느린 branch (τ 16, 32)의 median이 짧아지기는 했지만 0.1–0.9 %뿐이다. 사실상 τ가 움직이지 않았다 (아래).
+
+### 실행
+- tmux `flif_bdlt`, `bdlt_driver.sh 0,1,2,3,0,1,2,3`, 시작 11-30 23:43:26, "ALL DONE" 12-01 03:37:53.
+- RESULT: MIT-BIH 38 / 38, ETT 73 / 73, SKIP 0. 111 run 모두 sha `59c3693a1`이다. pool이 도는 동안 commit하지 않았다.
+- reproduction 3개는 저장 run과 비교한 모든 field가 문자 그대로 같다 (MIT-BIH pop LIF / LIF 각 39 field, ETT ETTh2 H96 seed 42 33 field).
+- driver의 마지막 단계 `tau_report_bdlt.py`, `summarize_bdlt.py`가 멈춤 없이 끝났다 ("all checks passed").
+- run 시간: MIT-BIH pop LIF bidirectional 1,261–1,602 s, ltau 1,031–1,048 s; LIF 578–961 s; ETT 435–1,750 s.
+
+### 결과 (`classification/results/flif-v1-cls-bdlt/{summary.md, decision.json, tau.md, tau.json}`)
+
+**MIT-BIH (macro-F1 %, seed 42 / 7 / 2026)**
+
+| model | per seed | mean | energy µJ (syops) | × Spikformer(DE) |
+|---|---|---|---|---|
+| pop LIF unidirectional, fixed τ (기준) | 91.96 / 91.67 / 91.51 | 91.71 | 7.86 | 1.042 |
+| pop LIF bdmean (primary) | 92.01 / 91.84 / 91.51 | 91.79 | 7.94 | 1.053 |
+| pop LIF bdsum | 92.06 / 91.65 / 91.56 | 91.75 | 7.93 | 1.052 |
+| pop LIF bdbnsum | 91.97 / 91.82 / 91.66 | 91.82 | 7.99 | 1.059 |
+| pop LIF bdhalf | 91.34 / 91.70 / 91.74 | 91.59 | 7.73 | 1.025 |
+| pop LIF bdgate | 91.55 / 91.56 / 91.32 | 91.48 | 7.99 | 1.059 |
+| pop LIF ltau | 91.62 / 91.71 / 91.92 | 91.75 | 7.83 | 1.038 |
+| LIF unidirectional, fixed τ (기준) | 91.69 / 91.67 / 91.59 | 91.65 | 7.83 | 1.038 |
+| LIF bdmean (primary) | 91.92 / 91.29 / 91.16 | 91.46 | 8.14 | 1.079 |
+| LIF bdsum | 91.65 / 91.57 / 91.28 | 91.50 | 8.16 | 1.082 |
+| LIF bdbnsum | 91.11 / 91.56 / 91.13 | 91.27 | 8.24 | 1.092 |
+| LIF bdhalf | 91.19 / 91.67 / 90.97 | 91.28 | 7.85 | 1.040 |
+| LIF bdgate | 91.44 / 91.33 / 91.01 | 91.26 | 8.17 | 1.084 |
+| LIF ltau | 91.39 / 91.46 / 91.78 | 91.54 | 7.81 | 1.036 |
+| Spikformer(DE) | 91.45 / 91.26 / 90.89 | 91.20 | 7.54 | 1.000 |
+
+| A vs 같은 neuron의 unidirectional fixed τ | pop LIF: mean 차이, 높은 seed, energy A/B, 채택 기준 | LIF |
+|---|---|---|
+| bdmean (primary) | +0.07 %p, 3/3, 1.011×, below | −0.19 %p, 1/3, 1.039×, below |
+| bdsum | +0.04, 2/3, 1.009×, below | −0.15, 0/3, 1.042×, below |
+| bdbnsum | **+0.10 (0.1026), 3/3, 1.017×, pass** | −0.38, 0/3, 1.052×, below |
+| bdhalf | −0.12, 2/3, 0.983×, below | −0.37, 1/3, 1.002×, below |
+| bdgate | −0.23, 0/3, 1.016×, below | −0.39, 0/3, 1.043×, below |
+| ltau | +0.04, 2/3, 0.996×, below | −0.11, 1/3, 0.997×, below |
+
+- 사전 규칙 (뚜렷한 차이: ≥ ±0.5 %p, ≥ 2/3 seed): 모든 비교가 "no clear difference"다.
+- 점검 비교: bdsum − bdmean pop LIF −0.03 / LIF +0.05 %p, bdgate − bdmean −0.31 / −0.20 %p (모두 no clear difference, below).
+- Spikformer(DE) 대비 (보고): pop LIF는 6 variant 모두 채택 기준을 넘는다 (+0.28 ~ +0.62 %p, energy 1.025–1.059×). unidirectional 기준도 +0.51 %p (1.042×)라, 새 variant가 Spikformer(DE) 대비 앞섬을 늘리지 않았다. LIF는 bdbnsum / bdhalf / bdgate가 +0.06 ~ +0.08 %p로 below이고, unidirectional은 +0.45 %p다.
+- Neocortex firing (rho_neo): pop LIF unidirectional 0.082 → full-width bidirectional 0.050–0.051 (두 direction 평균), half 0.071, ltau 0.082.
+
+**ETT (pop LIF (나), patch 32 / stride 16, 4칸 × seed 3; MSE / MAE)**
+
+| model | ETTh2 H96 | ETTh2 H720 | ETTm2 H96 | ETTm2 H720 | 4칸 MSE / MAE | energy µJ | × SF(DE) |
+|---|---|---|---|---|---|---|---|
+| unidirectional, fixed τ (기준) | 0.2887 / 0.3331 | 0.4167 / 0.4330 | 0.1756 / 0.2526 | 0.4005 / 0.3937 | 0.3204 / 0.3531 | 7.98 | 1.040 |
+| bdmean (primary) | 0.2889 / 0.3329 | 0.4168 / 0.4334 | 0.1756 / 0.2534 | 0.3994 / 0.3934 | 0.3202 / 0.3533 | 8.02 | 1.045 |
+| bdsum | 0.2883 / 0.3327 | 0.4165 / 0.4329 | 0.1751 / 0.2528 | 0.4000 / 0.3937 | 0.3200 / 0.3530 | 8.02 | 1.045 |
+| bdbnsum | 0.2879 / 0.3329 | 0.4155 / 0.4323 | 0.1753 / 0.2532 | 0.4005 / 0.3936 | 0.3198 / 0.3530 | 8.07 | 1.051 |
+| bdhalf | 0.2874 / 0.3328 | 0.4167 / 0.4331 | 0.1751 / 0.2524 | 0.4004 / 0.3936 | 0.3199 / 0.3530 | 7.98 | 1.039 |
+| bdgate | 0.2894 / 0.3332 | 0.4168 / 0.4330 | 0.1749 / 0.2526 | 0.3999 / 0.3933 | 0.3202 / 0.3530 | 8.02 | 1.045 |
+| ltau | 0.2884 / 0.3330 | 0.4179 / 0.4340 | 0.1751 / 0.2523 | 0.4005 / 0.3931 | 0.3205 / 0.3531 | 7.98 | 1.039 |
+| Spikformer(DE) | 0.2880 / 0.3326 | 0.4150 / 0.4325 | 0.1753 / 0.2532 | 0.4006 / 0.3937 | 0.3197 / 0.3530 | 7.68 | 1.000 |
+
+- 기준 대비: R −0.04 (bdmean) / −0.15 / −0.18 / −0.19 / −0.08 / −0.02 % (ltau), 낮은 쌍 6–10 / 12, margin MSE −0.0001 ~ +0.0006, MAE −0.0002 ~ +0.0001. 모두 no clear difference, adoption below.
+- Spikformer(DE) 대비: 모든 variant가 R 0.00 ~ +0.17 %, margin MSE −0.0001 ~ −0.0008로 below다 (기준도 R +0.20 %, below).
+- validation loss가 가장 낮은 merge는 bdgate (기준 대비 val −0.05 %; test no clear difference, below).
+- Neocortex firing: 기준 0.0022, bidirectional 0.0029–0.0047. patch 32에서 Neocortex가 거의 발화하지 않는 상태 (11-30 01:28)가 그대로다.
+- merge elementwise 연산 (syops 밖, 4.6 pJ로 친 상한): MIT-BIH mean 0.039 / sum · bnsum 0.019 / gate 0.136 µJ, ETT 0.025 / 0.012 / 0.087 µJ. 어느 것도 판정을 바꾸지 않는다.
+
+**결정 (사전 고정 규칙):**
+- MIT-BIH pop LIF: bidirectional **not shown**; 기준을 넘은 다른 merge (test로 고름) bdbnsum; learnable τ **not adopted**.
+- MIT-BIH LIF: bidirectional **not shown**; 후보 없음; learnable τ **not adopted**.
+- ETT pop LIF (나): bidirectional **not shown**; 후보 없음; learnable τ **not adopted**.
+- 기준 model은 바뀌지 않는다.
+
+**학습된 τ (`tau.md`; τ = 1 + exp(ρ), unit × branch):**
+- ETT (12 run): 모든 Neocortex neuron의 branch · soma median이 초기값의 1 % 안쪽이다 (예: input branch 3 31.72 vs 32, layer 0 branch 3 31.98). 10 % 넘게 움직인 unit은 0–7.3 %뿐이다. Neocortex가 거의 발화하지 않아 (0.0036) τ로 가는 gradient가 작은 것으로 보인다 (가설, 재지 않음).
+- MIT-BIH pop LIF (3 run): median은 −7 ~ +12 %로 움직였다. layer 0의 네 branch는 10.4–12.0 % 길어졌고, layer 1의 느린 branch는 짧아졌다 (16 → 15.41, 32 → 29.86). unit별 폭은 넓다 (layer 1 branch 3의 10–90 %: 17.5 .. 43.4; 45.6 %가 10 % 넘게 짧아짐). τ가 unit마다 크게 다르게 학습됐는데도 macro-F1은 그대로다 (+0.04 %p).
+- MIT-BIH LIF: layer 1 median 2 → 2.46 (+23 %, 65.6 %의 unit이 10 % 넘게 길어짐). 정확도는 −0.11 %p.
+
+### 사전 예상과 비교
+- P1 (MIT-BIH: 어느 merge도 뚜렷한 차이 없음, bdmean not shown) → 맞음.
+- P2 (ETT: 모두 no clear difference, adoption below) → 맞음.
+- P3 (bdsum = bdmean) → 맞음 (pop LIF −0.03 %p, LIF +0.05 %p, ETT R −0.10 %).
+- P4 (learnable τ: no clear difference, adoption 미달) → 맞음.
+- P5 → 방향만 맞음 (위 4번). MIT-BIH "대부분의 branch median 변화 10 % 안쪽"은 pop LIF 12개 중 8개로 맞음, LIF는 3개 중 2개.
+- P6 → 일부 틀림 (위 3번).
+
+### 해석 (탐색, seed 3, MIT-BIH는 split 하나)
+- 미래 쪽 token의 membrane을 query에 더해도 MIT-BIH · ETT 모두 이득이 보이지 않는다. MIT-BIH는 11 token이고 forward direction만으로도 마지막 token이 window 전체를 이미 보았으므로, reverse direction이 줄 새 정보가 적은 것으로 보인다 (가설).
+- pop LIF bdbnsum의 +0.10 %p는 5개 merge 중 test로 고른 값이고, 사전 규칙의 뚜렷한 차이 (0.5 %p)의 1/5이다. 하나만 기준을 넘은 것은 여러 개를 고른 효과로 설명된다. 채택하려면 다른 seed나 split에서 다시 확인해야 한다 (not run).
+- learnable τ는 DH-SNN 방식으로 τ를 풀어도 정확도를 바꾸지 않았다. 다만 MIT-BIH에서 학습된 τ의 분포 (unit마다 크게 다름)는 고정 τ 4 / 8 / 16 / 32가 최적이 아님을 보이며, 동시에 정확도가 τ 값에 둔감함을 보인다.
+- 사용자 결정 5 (reverse direction이 input projection을 공유)는 이 결과로는 바꿀 근거가 없다. 공유를 빼는 시험은 not run.
+
+### 한계
+- full-width bidirectional은 parameter가 MIT-BIH 1.28×, ETT +7 %다. 같은 크기의 unidirectional 대조는 없다 (이득이 없어서 이번에는 문제가 되지 않음).
+- half는 forward 폭과 init이 함께 다르다.
+- seed 3개, MIT-BIH split 하나, f-LIF / Sleep / ETT LIF는 not run.
+
+---
+
+### 사용자 요청 2: ETTh1 / ETTm1에서의 순서 실험 결과표 (학습 없음, 기존 기록 정리)
+
+**문헌 근거의 범위를 먼저 바로잡는다 (내 설명의 정정).** 11-30 23:42 대화 답에서 "ETTh1 / ETTm1에서는 body가 순서를 더 쓴다는 근거가 있다"고 했다. literature report (`NSMT/reports/ETT에서 순서 정보 미사용 근거.md`)를 다시 보면 근거는 **ETTm1에서 분명하고 ETTh1에서는 약하다.**
+- ETTm1: Kim & Kim (arXiv 2611.31730, preprint, PatchTST 입력 336) — attention 없이 다시 학습 +2.0 % (ETTh2 +0.5, ETTm2 +0.6), 학습된 checkpoint에서 attention만 지우면 +17.6 %. TEM (arXiv 2404.10337): body에 positional 제약을 넣으면 PatchTST 0.387 → 0.382.
+- ETTh1: Kim & Kim에서 다시 학습 +0.4 %, checkpoint +1.6 %이고, chunk shuffle에서 attention을 되돌린 회복이 거의 0인 묶음 (ETTh1 / ETTh2 / ETTm2 / Exchange)에 들어간다. DLinear Table 5의 ETTh1 shuffle (FEDformer +73 %, Autoformer +57 %)은 원래 입력 time step을 섞는 시험이라 head가 읽는 자리까지 바뀐다. body만의 순서 사용 근거가 아니다 (우리 raw-input shuffle도 ETTh2 / ETTm2에서 7 model 모두 +22 %).
+- SpikF (ICML 2025) ablation은 반대 방향이다: token을 섞는 유일한 module을 빼도 ETTh1 0.440 → 0.441, ETTm1 0.388 → 0.388.
+- 데이터 특성: TFB shifting ETTh1 0.0614 / ETTm1 0.0630 vs ETTh2 0.4038 / ETTm2 0.4056 (순서 사용을 직접 재지는 않음).
+
+**이 작업 흐름 (`exp/nsmt-flif-neo`)의 지금 model은 ETTh1 / ETTm1에서 한 번도 돌리지 않았다.** 사용자 결정 12 (10-14, ETTh2 + ETTm2)에 따라 query 형태 · pop LIF (나) · 순서 / memory 대조는 모두 ETTh2 / ETTm2에서만 했다. ETTh1 / ETTm1 기록은 이 흐름의 10-27 일반화 묶음 (옛 Neo-mixer, 사용자 결정 위반으로 정정됨)과 다른 작업 흐름 (`exp/f-lif-pop-v3`, SpkMixer)에 있다.
+
+| # | 측정 (무엇을 바꿨나) | model | ETTh1 / ETTm1 결과 | 같은 측정, ETTh2 / ETTm2 | 출처 |
+|---|---|---|---|---|---|
+| 1 | test 때 body (mixer) 입력 token 순서만 섞기, 학습 없음 | SpkMixer muxlin IAND T4 (LIF, patch 8 / 16, D 32) | **MSE +4.98 %, 12/12 나빠짐** (ETTh1 H96 / H720 +2.13 / +4.11, ETTm1 +6.21 / +7.48) → order used | +0.73 % (10/12, patch 16, D 64) → no evidence | f-lif-pop-v3 log 11-27 23:11, 23:29 |
+| 2 | test 때 attention 입력 token 순서만 섞기 | SF-de (SSA + relative position bias) | +0.49 % (ETTh1 +0.46 / +1.07, ETTm1 +0.13 / +0.32) → no evidence | +0.15 % → no evidence | 11-28 13:10, 11-27 23:29 |
+| 3 | 1 − 2 (짝 차이) | | **+4.49 %p, 12/12 → mixer가 더 기댄다** | +0.58 %p (10/12) → no difference | 같음 |
+| 4 | test 때 head 입력 token 순서 섞기 | SpkMixer / SF-de | +101 % / +103 % | +22 % / +22 % | 같음 |
+| 5 | token 축 memory를 끄고 다시 학습 (memoryless control) | SpkMixer | **MSE +0.28 %, 6 낮음 / 6 높음 → no clear difference** (cell −0.46 / +1.26 / +1.05 / −0.71), energy 0.995× | SpkMixer: not run. 이 흐름의 pop LIF (나) patch 32: memoryless가 오히려 MSE 0.0011 낮음 (11-29), τ-matched에서도 0.0010 낮음 (11-30) | 11-27 23:38 |
+| 6 | relative position bias를 끄고 다시 학습 | SF-de | +0.33 % (4 낮음 / 8 높음) → no clear difference | 이 흐름의 Spikformer(DE): −0.76 % (9/12 낮음) → no clear difference (11-19) | 11-28 18:24 |
+| 7 | 정확도: position 정보 없는 body끼리 | SpkMixer vs SF-de PE off | MSE +0.06 % → no clear difference, energy 0.53× | — | 11-28 18:24 |
+| 8 | 정확도: SpkMixer vs SF-de | | MSE +0.36 % (SF-de가 −0.36 %) → no clear difference, SF-de energy 1.9× | patch 16에서 no difference (11-23) | 11-28 13:10 |
+| 9 | 정확도: 옛 Neo-mixer (token 24, neuron 동역학으로 token을 섞음) 8종 vs Spikformer-style | 이 흐름 10-27 일반화 묶음 | ETTh1 H96: 8종 모두 나쁨 (+2.0 ~ +3.6 %); **ETTh1 H720: 8종 모두 좋음 (−1.6 ~ −4.0 %)**; ETTm1: H96 −0.8 ~ +2.0 %, H720 −1.6 ~ −0.2 % (대부분 차이 없음) | ETTh2 H96 +0.3 ~ +1.9 %, H720 −0.6 ~ +1.8 %; ETTm2 −0.1 ~ +1.2 % (대부분 차이 없음) | MODI 10-28 12:29 |
+| 10 | 참고 (순서 아님): 비슷한 과거 구간 검색 memory | f-lif-pop-v3 2N (9월, 다른 model) | ETTh1: pearson 선택이 −3.5 % 개선; 데이터만으로 "비슷한 50 %" 예측이 전부보다 −22 ~ −24 % | ETTh2: +8.2 % 악화; −4 ~ −14 % | f-lif-pop-v3 09-26 15:11, 17:23 |
+
+**정리:**
+- ETTh1 / ETTm1에는 **"body가 순서에 기댄다"는 근거가 있다** (1, 3: neuron mixer +4.98 %, attention의 10배). ETTh2 / ETTm2에는 없다. ETTm1이 ETTh1보다 크다 (+6–7.5 % vs +2–4 %). 문헌의 ETTm1 > ETTh1 순서와 같다.
+- 그러나 **"순서 사용이 정확도를 올린다"는 근거는 ETTh1 / ETTm1에서도 없다** (5: memoryless 다시 학습 +0.28 %, 6–8: position 정보 유무, neuron vs attention 모두 차이 없음). head가 순서를 더 많이 실어 나른다 (4: +101 %, ETTh2 / ETTm2의 4.6배).
+- 1 vs ETTh2 / ETTm2의 대비는 데이터셋과 설정 (patch 8 / 16 vs 16, D 32 vs 64, ETTm1 층 2)이 함께 다르다. 무엇이 차이를 만드는지는 모른다.
+- 9는 순서 시험이 아니다. ETTh1에서 cell 사이 차이가 가장 크다는 것만 보인다 (H96 나쁨, H720 좋음; seed 3).
+
+**commit / tag:** 이 항목과 `classification/results/flif-v1-mitbih-bdlt/raw.txt`, `forecasting/results/flif-v1-ett-bdlt/raw.txt`, `classification/results/flif-v1-cls-bdlt/{summary.md, decision.json, tau.md, tau.json}`. annotated tag `exp/nsmt-flif-neo-20261201-bdlt` (완료된 학습 run; 이 항목이 든 commit은 이 tag로 가리킨다). pool log, checkpoint, TensorBoard event, stdout은 local에 둔다. `exp/nsmt-flif-neo`와 이 tag만 push한다.
