@@ -1,0 +1,52 @@
+PASS Sleep 50 RESULT rows, 0 SKIP (50, 0)
+PASS Sleep 50 distinct run directories
+PASS Sleep final+result.csv = RESULT values (0 differ)
+PASS Sleep config.pt flags as the arm ([])
+PASS Sleep best_epoch.txt = best_epoch_val (0 differ)
+PASS Sleep one sha = summary sha ['d7c160661']
+PASS Sleep lr selection recomputed {'base': '0.001', 'memoryless': '0.001', 'cshuf': '0.003', 'sfde': '0.003', 'sfde_pe0': '0.001'}
+PASS Sleep C1 base vs memoryless: +3.398 %p, A better, adoption True
+PASS Sleep C2 base vs cshuf: +0.044 %p, no clear difference, adoption False
+PASS Sleep C3 base vs sfde: -1.224 %p, no clear difference, adoption False
+PASS Sleep C4 base vs sfde_pe0: -0.154 %p, no clear difference, adoption False
+PASS Sleep C5 sfde vs sfde_pe0: +1.071 %p, A better, adoption True
+PASS Sleep order_base.json folds / tag
+PASS Sleep order_base: unshuffled = logged
+PASS Sleep order_memoryless.json folds / tag
+PASS Sleep order_memoryless: unshuffled = logged
+PASS Sleep order_sfde.json folds / tag
+PASS Sleep order_sfde: unshuffled = logged
+PASS Sleep order_sfde_pe0.json folds / tag
+PASS Sleep order_sfde_pe0: unshuffled = logged
+PASS Sleep D1 no evidence (rho +0.858 %p, 5/5 drop)
+PASS Sleep D2 SF-de depends more (-1.608 %p)
+PASS Sleep claim not supported
+PASS ETT 96 RESULT rows, 0 SKIP (96, 0)
+PASS ETT 96 distinct run directories
+PASS ETT one sha = Sleep sha = summary sha
+PASS ETT final+result.csv = RESULT values (0 differ)
+PASS ETT config.pt flags as the arm / head / NSMT script ([])
+PASS ETT 96 distinct (arm, head, dataset, H, seed)
+  M1 base vs memoryless (mean head): MSE R -21.442 % A better, MAE A better, adoption True 
+  M2 base vs sfde_pe0 (mean head): MSE R -20.238 % A better, MAE A better, adoption True 
+  M3 base vs sfde (mean head): MSE R +4.993 % A worse, MAE A worse, adoption False 
+  M4 sfde vs sfde_pe0 (mean head): MSE R -23.530 % A better, MAE A better, adoption True 
+  F1 base vs memoryless (flat head): MSE R -0.196 % no clear difference, MAE no clear difference, adoption False 
+  F2 base vs sfde_pe0 (flat head): MSE R -0.201 % no clear difference, MAE no clear difference, adoption False 
+  F3 base vs sfde (flat head): MSE R -0.356 % no clear difference, MAE no clear difference, adoption False 
+  F4 sfde vs sfde_pe0 (flat head): MSE R +0.161 % no clear difference, MAE no clear difference, adoption False 
+PASS ETT 8 head-wise comparisons recomputed (R, verdicts, adoption)
+PASS ETT order_base_flat.json: 12 runs, head flat, unshuffled = logged
+PASS ETT order_base_mean.json: 12 runs, head mean, unshuffled = logged
+PASS ETT order_memoryless_flat.json: 12 runs, head flat, unshuffled = logged
+PASS ETT order_memoryless_mean.json: 12 runs, head mean, unshuffled = logged
+PASS ETT order_sfde_flat.json: 12 runs, head flat, unshuffled = logged
+PASS ETT order_sfde_mean.json: 12 runs, head mean, unshuffled = logged
+PASS ETT order_sfde_pe0_flat.json: 12 runs, head flat, unshuffled = logged
+PASS ETT order_sfde_pe0_mean.json: 12 runs, head mean, unshuffled = logged
+PASS ETT D1 order used (R +59.760 %)
+PASS ETT D2 no difference (+10.261 %p)
+PASS ETT claim supported with accuracy
+PASS ETT mean head: head-input shuffle changes MSE by at most 1.59e-14 % (order-blind head)
+42 passed, 0 failed
+ALL CHECKS PASSED

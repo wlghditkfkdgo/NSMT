@@ -20928,3 +20928,268 @@ SLOTS=0,1,2,3,0,1,2,3 nohup bash cinc_mixer_v1/scripts/sleephm_driver.sh > /dev/
 - head 섞기 변화는 +0.00 %로, token 평균 head가 순서를 보지 못함을 확인했다.
 - mixer 섞기와 full 섞기 값이 같았다(−3.47 %). token 평균 head에서는 예상대로다.
 - `run_fc_spk.sh` 머리 주석의 시각 "21:xx"를 "21:40"으로 바꿨다. 주석만 바뀌어 명령은 같다.
+
+## 2026-12-01 22:43 KST — 사용자 결정 2개(학습 없음): (1) SpkMixer와 SF-de의 "순수 구조" 비교는 positional encoding을 모두 끈 SF-de(`--ssa_pe 0`)와 한다, (2) AD는 선택지 (a)로 간다. + 기존 PE-off 비교 정리(저장된 run 값만) + 21:40 기록의 시각 정정
+
+> 사용자 원문: "1. SF-de에서 positional encoding을 전부 끄고 비교해줘. (순수 아키텍쳐의 차이를 비교하고 싶어서.) 2. AD 선택지는 우선 (a)로 가는 게 맞지."
+
+- **branch / 상태:** `exp/f-lif-pop-v3`, HEAD `d7c160661`. `sleephm_driver.sh`가 도는 중이다(22:42 기준 Sleep RESULT 14 / 50, SKIP 0). **pool이 끝날 때까지 이 기록은 commit하지 않는다**(runner가 run마다 HEAD를 기록하므로).
+
+### 1. "PE 전부 끔"이 무엇인지(code 확인, 읽기만)
+- SF-de(`myModel --hippo_ssa`, `cinc_mixer_v1`)에 위치 정보가 들어갈 수 있는 곳은 세 군데다.
+  1. Embedding의 학습 절대 위치(`pos_emb`): 기본 꺼짐이고, 이 branch의 SF-de run은 모두 꺼짐이다.
+  2. Embedding의 `pe` 인자: 저장만 하고 forward에서 쓰지 않는다. `rpe_*` 인자도 쓰이지 않는다.
+  3. SSA의 상대 위치 bias(`relative_bias_table`, `--ssa_pe`): 기본 켬이다.
+- MLP는 token마다 따로 작동하는 Linear다. BN은 channel별 통계다. 둘 다 위치를 모른다.
+- 따라서 `--ssa_pe 0` = 위치 정보를 **모두** 끈 SF-de다(11-27 23:51 답과 같음).
+- 확인 근거:
+  - 학습된 PE-off SF-de의 SSA 섞기 변화는 MIT-BIH +0.0000 %p, ETTh1 · ETTm1 0.000 %, Exchange 0.000 %였다.
+  - 21:40 점검 k4 · k5에서도 정확히 0이었다.
+- SpkMixer의 body에도 위치 encoding은 없다(Embedding `pe=False`, `pos_emb=False`). 순서 정보는 token 축 neuron의 막전위 동역학으로만 들어간다.
+- **head 차이(주의):**
+  - 예측의 flat head(`Linear(N·D → H)`)는 token 위치를 직접 읽는다. 두 model에 똑같이 붙으므로 body 비교에는 공정하다. 다만 model 전체로는 위치 정보가 있는 셈이다.
+  - token 평균 head(지금 도는 (나))와 Sleep의 마지막 token readout(지금 도는 (가))에서는, head에도 위치 정보가 없다.
+
+### 2. 사용자 결정 (1)의 적용
+- 지금 도는 두 suite에 PE-off SF-de(`sfde_pe0`)가 이미 arm으로 들어 있다. 그래서 새 학습은 없다.
+- 결과 보고에서는 아래 비교를 **"순수 구조 비교"의 머리 행**으로 둔다. 판정 규칙은 21:40 사전등록 그대로다.
+  - Sleep: C4 base vs sfde_pe0.
+  - ETT token 평균 head: M2 base vs sfde_pe0.
+  - ETT flat head: F2 base vs sfde_pe0.
+- 사전등록의 주 판정(순서 사용 D1, 주장 수준)과 그 조건(C2 · M1)은 바꾸지 않는다. 이번 결정은 결과를 보기 전에 보고 순서만 정한 것이다.
+- 앞으로 SF-de와의 구조 비교는 PE-off SF-de를 기준으로 하고, PE-on은 함께 보고한다. 논문 표의 baseline(11-24 결정: ETT는 SpikF 논문 SNN 행 + DNN 행 등)은 그대로다.
+
+### 3. 지금까지의 SpkMixer vs PE-off SF-de(저장된 run 값만)
+| 과제 | SpkMixer 기준 | 차이(SpkMixer − PE-off SF-de) | 쌍 | 판정(그 실험의 규칙) | energy A/B | 채택 기준 | 출처 |
+|---|---|---|---|---|--:|---|---|
+| MIT-BIH | IAND lr 0.01(11-28 21:28 기준) | **macro-F1 +0.94 %p**(seed 42 / 7 / 2026: +0.83 / +1.45 / +0.53) | 3 / 3 높음 | (±0.5 %p 규칙이면) better | **1.18**(9.00 / 7.62 µJ) | 통과 | **이번에 저장 run으로 계산(사후 조합)**: `flif-v1-mitbih-res`, `flif-v1-mitbih-sfde-nope` |
+| MIT-BIH | ADD lr 0.02(이전 기준) | +0.71 %p | 3 / 3 | better | 4.86 | 불통과(energy) | 11-28 18:24 M2 |
+| ETTh1 · ETTm1(튜닝 설정, flat head) | muxlin IAND | MSE R +0.06 %, MAE R −0.32 % | 5 / 7 | no clear difference | **0.53** | 불통과(MSE 차 0.0003) | 11-28 18:24 E2 |
+| Exchange(lr 선택, patience 10) | muxlin IAND | MSE R +1.63 % | 5 / 7 | no clear difference | 1.06 | 불통과 | 12-01 17:40 C2 |
+| Exchange(NSMT script 설정) | muxlin IAND | MSE R +2.09 %(H720 seed 7 run을 빼면 −0.58 %, 5 / 11) | 5 / 7 | no clear difference | 1.07 | 불통과 | 12-01 19:01 C2 |
+| Sleep-EDF | LIF muxlin IAND | (도는 중) | | | | | 21:40 C4 |
+| ETTh1 · ETTm1(NSMT 설정, flat / token 평균 head) | LIF muxlin IAND | (도는 중) | | | | | 21:40 F2 · M2 |
+| ETTh2 · ETTm2, AD, CinC | — | not run(PE-off SF-de run 없음) | | | | | |
+
+- MIT-BIH IAND 행은 두 run 묶음이 모두 lr 0.01이다. IAND는 validation으로 고른 lr이고, SF-de PE-off는 PE-on의 lr을 그대로 썼다(다시 튜닝하지 않음). 이 비교는 사전등록된 것이 아니라 이번에 저장 값으로 계산한 것이다.
+- **읽기:**
+  - 위치 정보가 없는 body끼리 비교하면, SpkMixer가 MIT-BIH에서만 뚜렷하게 낫다. 이때 energy 1.18배로 채택 기준 안이다.
+  - 예측(ETT · Exchange)에서는 차이가 없다. flat head가 위치를 직접 읽기 때문으로 본다.
+  - 지금 도는 token 평균 head 실험이 이 해석을 직접 시험한다.
+
+### 4. 사용자 결정 (2): AD는 (a)
+- AD의 보고 행 = **label 없이(validation 재구성 MSE로) 고른 행**(11-30 01:32, `results/check-advalsel-20261130/valsel_ad.{md,json}`, tag `exp/f-lif-pop-v3-advalsel-20261130`)이다.
+- 주장 범위:
+  - AUC-PR · AUC-ROC가 DNN 5개의 범위 안이다(가장 약한 DNN 이상, Informer에만 뚜렷하게 짐).
+  - syops energy는 DNN 하한의 1.6–14.6 %다.
+- 밝힐 것:
+  - point-adjusted F1에서는 DNN 5개 모두에 진다(67.72 %; MSL 41.69).
+  - 학습 없는 train-deviation 점수(AUC-PR 23.95)가 우리 행(21.87)보다 높다.
+  - test로 고른 튜닝 행(22.62 / 79.16)은 본 결과로 쓰지 않는다.
+- AD 지표 최종 결정(PM)은 여전히 남아 있다. 새 학습은 없다.
+
+### 5. 정정(21:40 기록)
+- 21:40 기록 끝의 "**추가(21:47, commit 전)**"의 시각이 틀렸다. `date`를 다시 실행하지 않고 적었다.
+- 실제로는 21:42 무렵이었다. driver 시작이 21:43:02이고, 그 앞에 commit `d7c160661`이 있다.
+- 내용은 맞다.
+
+### 6. 진행 상황과 예상 수정
+- 22:42 기준 Sleep run은 18–35분 걸렸다(sfde · sfde_pe0 18분, base · memoryless 24–27분, cshuf 35분).
+- GPU 사용률은 11–64 %다. 표본마다 문맥 순서를 뽑는 data 준비가 병목으로 보인다(확인 안 함).
+- 21:40의 예상 P12(driver end 12-02 01:30–02:30)는 늦어질 가능성이 높다. 지금 속도로는 02:30–03:00이다.
+
+## 2026-12-02 02:50 KST — 결과: (가) Sleep-EDF SpkMixer 순서 실험(suite `flif-v1-sleep-spk`, 50 run) + (나) ETTh1 · ETTm1 token 평균 head(suite `flif-v1-ett-hmean`, 96 run), 사전등록 `d7c160661` → **(가) Sleep 순서 주장은 지지되지 않음**(base ρ +0.86 %p, 문턱 1 %p 미달; 순서의 몫 C2 +0.04 %p). **(나) ETT token 평균 head는 사전등록 규칙상 "supported with accuracy"이지만 ETTm1에서만이고**, token 평균 head model은 모든 arm에서 flat head보다 크게 나쁘다. 순수 구조 비교(PE를 끈 SF-de)는 Sleep과 flat head ETT에서 차이가 없다
+
+**앞 기록의 commit:** 21:40 사전등록 · 구현은 `d7c160661`이다. 22:43 사용자 결정 기록은 pool이 도는 동안 commit하지 않았고(상시 규칙), 이 기록과 같은 commit에 들어간다.
+
+- **branch / HEAD:** `exp/f-lif-pop-v3`, 학습 code = `d7c160661`(146 RESULT의 sha가 모두 이것).
+- **실행:** `NSMT/`에서 `SLOTS=0,1,2,3,0,1,2,3 nohup bash cinc_mixer_v1/scripts/sleephm_driver.sh`(GPU 0–3에 2개씩, 다른 세션 작업과 GPU를 나눠 씀).
+  - driver start 12-01 21:43:02 → pool done 12-02 02:35:11(4시간 52분) → Sleep 순서 평가 02:35:54 → ETT 순서 평가 02:47:13 → **driver end 02:47:14**.
+  - RESULT Sleep 50 / ETT 96, SKIP 0, sha 하나.
+  - `results/check-sleephm-20261201/recheck_sleephm.txt`: **42 passed, 0 failed, ALL CHECKS PASSED**(CSV = RESULT, `config.pt` 인자, best epoch, lr 선택 · C1–C5 · M1–M4 · F1–F4 재계산, 순서 JSON의 섞지 않은 값 = 기록값, token 평균 head의 head 섞기 변화 ≤ 1.59e-14 %).
+  - run 시간: Sleep base 1489–1596 s, memoryless 1391–1687, cshuf 1866–2227, sfde 988–1133, sfde_pe0 957–1127. ETT flat head 144–1432 s(평균 447), token 평균 head 177–2842 s(평균 913).
+- **환경:** `/home/yschoi/.conda/envs/snn_recall/bin/python`, A6000 4장. data · 분할 · 인자는 21:40 기록 §2 · §3 그대로다.
+
+### 1. 결론(나쁜 것 먼저)
+1. **Sleep 순서 주장: not supported.** 고른 base(lr 0.001)의 문맥 섞기 의존도 ρ는 +2.16 / +1.03 / +0.04 / +0.59 / +0.46 %p, 평균 **+0.86 %p**다. 5 fold 모두 떨어지지만 문턱 1.0 %p에 못 미쳐 D1 = "no evidence"다. 순서만 뺀 같은 model과의 차이 C2도 +0.04 %p(3 / 2)로 "no clear difference"이고 채택 기준을 넘지 못한다.
+2. **Sleep에서 SpkMixer는 두 SF-de보다 높지 않다.** C3 base vs sfde −1.22 %p(2 / 3), C4 base vs sfde_pe0 −0.15 %p(2 / 3), 둘 다 "no clear difference", energy 1.13 / 1.16배. 같은 lr 0.001끼리면 C3는 −1.60 %p, 0 / 5로 **"A worse"**다(보고만).
+3. **Sleep에서는 위치 bias가 있는 SF-de가 순서를 더 쓰고, 그 bias가 정확도를 올린다.** sfde ρ +2.47 %p(5 / 5, "order used"), D2 = "SF-de depends more"(−1.61 %p, 4 / 5 작음). C5 sfde vs sfde_pe0 +1.07 %p(4 / 5, "A better", 채택 통과).
+4. **ETT token 평균 head: 사전등록 주장은 "supported with accuracy"다.** D1 base mixer 섞기 R +59.76 %(10 / 12 증가), M1 base vs memoryless MSE R −21.44 %(9 / 12 낮음, "A better", 채택 통과, energy 1.15배). **그러나 이득은 ETTm1에서만 나온다.** ETTh1에서는 base mixer 섞기 +0.25 / +0.64 %, M1 +0.09 / +0.79 %로, base가 순서를 모르는 대조와 같다.
+5. **ETT token 평균 head에서도 위치 bias가 있는 SF-de가 base보다 낫다.** M3 base vs sfde MSE R **+4.99 %**(base가 낮은 것 3 / 12, **"A worse"**, MAE도 A worse).
+6. **token 평균 head는 모든 arm에서 flat head보다 크게 나쁘다**(base MSE R +39.60 %, memoryless +82.74 %, sfde +32.93 %, sfde_pe0 +77.03 %, 모두 0 / 12). 이 설정은 "몸통이 순서를 나를 수 있는가"의 시험이고, 좋은 예측 model은 아니다. energy는 0.40–0.45배다.
+7. **flat head에서는 네 arm이 같다**(F1–F4 MSE R −0.36 ~ +0.16 %, 모두 "no clear difference"). base는 flat head에서도 mixer 순서를 쓴다(mixer 섞기 +6.50 %, 12 / 12). 그러나 기억 없는 대조와 정확도가 같다. 11-27 · Exchange와 같은 그림이다: 순서를 쓰지만 필요하지는 않다.
+8. **우리 sfde_pe0 Sleep 10 run(lr 0.001 · 0.003 × 5 fold)은 다른 세션 Spikformer(DE) 10 run과 공통 결과 field 35개가 모두 같다**(code base가 다른데 비트 단위로 재현됨, §5).
+9. **사후(판정 아님): validation이 고르지 않은 lr 0.003의 base는 순서를 쓰고 정확도도 높다**(ρ +1.78 %p 5 / 5, test macro-F1 74.58 vs 고른 lr 72.91, 같은 lr C2 +1.72 %p 5 / 5). Sleep 결과는 lr에 따라 뒤집힌다(§7).
+
+### 2. 순수 구조 비교(22:43 사용자 결정: positional encoding을 모두 끈 SF-de = `sfde_pe0`가 머리 행; 위치 bias를 켠 SF-de는 함께 보고)
+| 과제 · head | SpkMixer base − SF-de(PE 끔) | 판정 | energy 배율 | 채택 기준 | 참고: − SF-de(PE 켬) |
+|---|---|---|--:|---|---|
+| Sleep(마지막 token만 읽음) | macro-F1 **−0.15 %p**(+1.65 / −0.27 / −3.52 / −1.58 / +2.95) | no clear difference | 1.163 | 불통과 | −1.22 %p, no clear difference(1.132배) |
+| ETT token 평균 head | MSE R **−20.24 %**(−1.09 / +0.35 / −45.00 / −35.21), 11 / 12 낮음 | A better(MAE도) | 1.248 | 통과 | **+4.99 %, A worse** |
+| ETT flat head | MSE R **−0.20 %**(+0.68 / −1.02 / −0.93 / +0.47), 6 / 12 | no clear difference | 1.075 | 불통과(MSE 차 0.00086) | −0.36 %, no clear difference |
+
+- **해석:** token 평균 head에서 PE를 끈 SF-de는 model 전체가 순서를 모른다(21:40 점검 k5). 그래서 이 행의 −20.24 %는 "같은 정보를 더 잘 섞는가"가 아니라 "순서를 볼 수 있는가"의 차이다. 그 차이도 ETTm1에서만 나온다.
+- 두 model이 같은 위치 정보를 받는 flat head에서는 차이가 없다. SpkMixer만 순서를 볼 수 있는 Sleep에서도 차이가 없다.
+- 위치 bias를 켠 SF-de는 token 평균 head ETT에서 SpkMixer보다 낫고, Sleep에서 −1.22 %p(같은 lr이면 A worse)다. 순서 처리에서 SpkMixer가 SSA + 상대 위치 bias보다 낫다는 근거는 이번 두 과제에서 나오지 않았다.
+- 앞서 정리한 다른 과제(22:43 기록 표): MIT-BIH IAND +0.94 %p(3 / 3, 사후, 1.18배, 채택 통과), ETTh1 · ETTm1 튜닝 설정 flat head 차이 없음(0.53배), Exchange 차이 없음. ETTh2 · ETTm2 · AD · CinC는 not run.
+
+### 3. (가) Sleep 결과(`results/check-sleephm-20261201/summary_sleepspk.md` · `.json`, `selected.json`)
+**lr 선택(validation macro-F1, 5 fold 평균):**
+
+| arm | lr 0.001 | lr 0.003 | 고른 lr |
+|---|---|---|---|
+| base | 75.18 | 74.55 | 0.001 |
+| memoryless | 68.82 | 68.61 | 0.001 |
+| cshuf | 73.55 | 74.11 | 0.003 |
+| sfde | 75.60 | 76.00 | 0.003 |
+| sfde_pe0 | 74.65 | 74.43 | 0.001 |
+
+**test(고른 lr; macro-F1 % fold 0–4, 평균; accuracy; class별 F1 W / N1 / N2 / N3 / REM; syops energy):**
+
+| arm | lr | fold | macro-F1 | acc | class F1 | energy µJ |
+|---|---|---|---|---|---|---|
+| base | 0.001 | 78.21 / 73.92 / 69.12 / 74.08 / 69.21 | 72.91 | 79.92 | 84.8 / 35.1 / 85.0 / 86.4 / 73.2 | 18.778 |
+| memoryless | 0.001 | 71.45 / 72.37 / 69.13 / 71.34 / 63.27 | 69.51 | 78.92 | 81.2 / 22.9 / 86.0 / 86.1 / 71.3 | 15.363 |
+| cshuf | 0.003 | 77.19 / 73.84 / 72.37 / 74.55 / 66.38 | 72.86 | 80.05 | 84.3 / 33.5 / 85.9 / 87.7 / 72.9 | 19.704 |
+| sfde | 0.003 | 77.03 / 76.75 / 72.08 / 76.30 / 68.51 | 74.13 | 80.78 | 84.6 / 36.9 / 85.8 / 87.1 / 76.3 | 16.589 |
+| sfde_pe0 | 0.001 | 76.56 / 74.18 / 72.64 / 75.67 / 66.26 | 73.06 | 79.75 | 83.6 / 36.6 / 85.2 / 86.4 / 73.5 | 16.142 |
+
+**비교(각자 고른 lr; d = A − B macro-F1 %p):**
+
+| 비교 | fold별 d | 평균 | + / − | 판정 | d acc | energy A/B | 채택 |
+|---|---|---|---|---|---|---|---|
+| C1 base vs memoryless | +6.76 / +1.54 / −0.01 / +2.75 / +5.95 | **+3.40** | 4 / 1 | **A better** | +1.01 | 1.222 | 통과 |
+| C2 base vs cshuf(순서의 몫) | +1.02 / +0.08 / −3.25 / −0.47 / +2.83 | **+0.04** | 3 / 2 | no clear difference | −0.12 | 0.953 | 불통과 |
+| C3 base vs sfde | +1.18 / −2.83 / −2.96 / −2.22 / +0.71 | −1.22 | 2 / 3 | no clear difference | −0.85 | 1.132 | 불통과 |
+| C4 base vs sfde_pe0 | +1.65 / −0.27 / −3.52 / −1.58 / +2.95 | −0.15 | 2 / 3 | no clear difference | +0.17 | 1.163 | 불통과 |
+| C5 sfde vs sfde_pe0 | +0.48 / +2.56 / −0.56 / +0.63 / +2.24 | +1.07 | 4 / 1 | A better | +1.03 | 1.028 | 통과 |
+
+**보고만(같은 lr끼리):**
+
+| 비교 | lr 0.001 평균 d(+ / −, 판정, energy) | lr 0.003 평균 d(+ / −, 판정, energy) |
+|---|---|---|
+| C1 base vs memoryless | +3.40(4 / 1, A better, 1.222) | +5.20(5 / 0, A better, 1.234) |
+| C2 base vs cshuf | +0.45(3 / 2, no clear difference, 0.973) | **+1.72(5 / 0, A better, 1.011)** |
+| C3 base vs sfde | **−1.60(0 / 5, A worse, 1.152)** | +0.45(3 / 2, no clear difference, 1.200) |
+| C4 base vs sfde_pe0 | −0.15(2 / 3, no clear difference, 1.163) | +0.55(4 / 1, no clear difference, 1.236) |
+| C5 sfde vs sfde_pe0 | +1.45(4 / 1, A better, 1.010) | +0.10(3 / 2, no clear difference, 1.029) |
+
+**순서 평가(test에서 문맥 15 epoch를 표본마다 섞음, 순열 seed 3개, 학습 없음; ρ = macro-F1 하락 %p; `order_<arm>.json` · `.txt`):**
+
+| arm(고른 lr) | fold별 ρ | 평균 | 떨어진 fold | 판정 |
+|---|---|---|---|---|
+| base(0.001) | +2.16 / +1.03 / +0.04 / +0.59 / +0.46 | +0.86 | 5 / 5 | no evidence |
+| memoryless(0.001) | +0.00 / −0.00 / −0.00 / −0.00 / −0.00 | +0.00 | 1 / 5 | no evidence |
+| sfde(0.003) | +1.97 / +3.87 / +2.56 / +1.83 / +2.10 | +2.47 | 5 / 5 | order used |
+| sfde_pe0(0.001) | −0.00 / −0.00 / +0.00 / −0.00 / −0.00 | −0.00 | 1 / 5 | no evidence |
+
+- 섞지 않은 macro-F1은 네 arm 모두 기록값과 같았다(재검사 통과).
+- **D1(주): no evidence.** D2: ρ_base − ρ_sfde = +0.19 / −2.83 / −2.51 / −1.25 / −1.64, 평균 −1.61 %p, 큼 1 / 작음 4 → **"SF-de depends more"**.
+- **주장: not supported.**
+- memoryless와 sfde_pe0의 ρ가 0인 것은 구조상 기대한 대로다(문맥을 못 보거나 순서를 못 봄).
+
+### 4. (나) ETT token 평균 head 결과(`results/check-sleephm-20261201/summary_etthmean.md` · `.json`)
+**test(seed 42 / 7 / 2026 평균, MSE / MAE; energy = syops µJ):**
+
+| arm | head | ETTh1 H96 | ETTh1 H720 | ETTm1 H96 | ETTm1 H720 | 평균 MSE / MAE | energy |
+|---|---|---|---|---|---|---|---|
+| base | flat | 0.3783 / 0.3889 | 0.4843 / 0.4607 | 0.3240 / 0.3496 | 0.4636 / 0.4346 | 0.4125 / 0.4084 | 20.49 |
+| base | mean | 0.7333 / 0.5210 | 0.7072 / 0.5734 | 0.3614 / 0.3816 | 0.4956 / 0.4587 | 0.5744 / 0.4837 | 6.87 |
+| memoryless | flat | 0.3824 / 0.3894 | 0.4898 / 0.4609 | 0.3222 / 0.3507 | 0.4600 / 0.4327 | 0.4136 / 0.4084 | 20.22 |
+| memoryless | mean | 0.7328 / 0.5227 | 0.7017 / 0.5705 | 0.7343 / 0.5066 | 0.7728 / 0.5418 | 0.7354 / 0.5354 | 5.72 |
+| sfde | flat | 0.3798 / 0.3885 | 0.4828 / 0.4616 | 0.3268 / 0.3530 | 0.4660 / 0.4343 | 0.4138 / 0.4093 | 19.49 |
+| sfde | mean | 0.6665 / 0.5030 | 0.7034 / 0.5654 | 0.3484 / 0.3731 | 0.4828 / 0.4506 | 0.5503 / 0.4730 | 6.01 |
+| sfde_pe0 | flat | 0.3757 / 0.3876 | 0.4893 / 0.4644 | 0.3270 / 0.3527 | 0.4616 / 0.4322 | 0.4134 / 0.4092 | 19.47 |
+| sfde_pe0 | mean | 0.7414 / 0.5239 | 0.7048 / 0.5671 | 0.6572 / 0.4933 | 0.7650 / 0.5412 | 0.7171 / 0.5314 | 5.33 |
+
+**비교(MSE R %: 4칸 평균(ETTh1 H96 / ETTh1 H720 / ETTm1 H96 / ETTm1 H720); 낮음 / 높음은 12쌍):**
+
+| 비교 | MSE R | 낮음 / 높음 | 판정 | MAE R · 판정 | 평균 d MSE / MAE | energy A/B | 채택 |
+|---|---|---|---|---|---|---|---|
+| **M1 base vs memoryless(mean)** | −21.44(+0.09 / +0.79 / −50.77 / −35.87) | 9 / 3 | A better | −9.95, A better | −0.16103 / −0.05170 | 1.152 | 통과 |
+| M2 base vs sfde_pe0(mean) | −20.24(−1.09 / +0.35 / −45.00 / −35.21) | 11 / 1 | A better | −9.33, A better | −0.14271 / −0.04770 | 1.248 | 통과 |
+| M3 base vs sfde(mean) | **+4.99**(+13.03 / +0.55 / +3.73 / +2.66) | 3 / 9 | **A worse** | +2.35, A worse | +0.02410 / +0.01067 | 1.136 | 불통과 |
+| M4 sfde vs sfde_pe0(mean) | −23.53(−10.06 / −0.19 / −46.98 / −36.89) | 9 / 3 | A better | −11.35, A better | −0.16681 / −0.05837 | 1.097 | 통과 |
+| F1 base vs memoryless(flat) | −0.20(−1.08 / −1.09 / +0.57 / +0.81) | 8 / 4 | no clear difference | −0.01, no clear difference | −0.00105 / +0.00003 | 1.015 | 불통과 |
+| F2 base vs sfde_pe0(flat) | −0.20(+0.68 / −1.02 / −0.93 / +0.47) | 6 / 6 | no clear difference | −0.19, no clear difference | −0.00086 / −0.00077 | 1.075 | 불통과 |
+| F3 base vs sfde(flat) | −0.36(−0.40 / +0.30 / −0.84 / −0.49) | 6 / 6 | no clear difference | −0.24, no clear difference | −0.00131 / −0.00090 | 1.074 | 불통과 |
+| F4 sfde vs sfde_pe0(flat) | +0.16(+1.09 / −1.33 / −0.08 / +0.96) | 6 / 6 | no clear difference | +0.05, no clear difference | +0.00045 / +0.00013 | 1.001 | 불통과 |
+| head 효과 base: mean vs flat | +39.60 | 0 / 12 | A worse | +18.29 | +0.16183 / +0.07524 | 0.453 | — |
+| head 효과 memoryless | +82.74 | 0 / 12 | A worse | +31.93 | +0.32181 / +0.12698 | 0.399 | — |
+| head 효과 sfde | +32.93 | 0 / 12 | A worse | +15.35 | +0.13642 / +0.06367 | 0.436 | — |
+| head 효과 sfde_pe0 | +77.03 | 0 / 12 | A worse | +30.60 | +0.30368 / +0.12217 | 0.397 | — |
+
+**순서 평가(test 섞기, 순열 seed 3개, 학습 없음; MSE R %, 4칸; `order_<arm>_<head>.json` · `.txt`):**
+
+| arm | head | mixer(SSA) 섞기 | head 섞기 | full 섞기 |
+|---|---|---|---|---|
+| base | flat | +6.50(+2.58 / +3.29 / +8.39 / +11.74), 12 / 12, order used | +93.78, 12 / 12 | +98.45 |
+| base | mean | **+59.76(+0.25 / +0.64 / +170.19 / +67.96), 10 / 12, order used** | −0.00(구조상 0) | +59.76 |
+| memoryless | flat | +0.00, no evidence | +94.98 | +94.98 |
+| memoryless | mean | +0.00 | +0.00 | +0.00 |
+| sfde | flat | +3.13(+0.92 / +1.01 / +1.33 / +9.26), 12 / 12, order used | +94.34 | +96.72 |
+| sfde | mean | +49.50(+13.61 / +0.14 / +116.92 / +67.32), 11 / 12, order used | −0.00 | +49.50 |
+| sfde_pe0 | flat | +0.00 | +94.44 | +94.44 |
+| sfde_pe0 | mean | +0.00 | +0.00 | +0.00 |
+
+- **D1(주) base token 평균 head mixer 섞기: order used**(R +59.76 %).
+- D2: d_base − d_sfde(token 평균 head) = −13.36 / +0.50 / +53.27 / +0.64 %p, 평균 +10.26 %p, 큼 6 / 작음 6 → **no difference**.
+- **주장: supported with accuracy**(D1 = order used, M1이 채택 기준 통과).
+- 단 §1의 4–6항이 함께 붙는다: ETTm1에서만, 위치 bias SF-de보다 나쁨, token 평균 head 자체가 flat보다 크게 나쁨.
+
+### 5. 보고만: 우리 sfde_pe0 vs 다른 세션 Spikformer(DE)(`results/check-sleephm-20261201/xsession_sfde_pe0.py` · `.txt`)
+- 비교 대상: 다른 세션(`exp/nsmt-flif-neo`, `nsmt_flif_v1` code)의 Sleep run, cond `spkall_lif`.
+  - lr 0.001: `flif-v1-sleep-lr` fold 0 + `flif-v1-sleep` fold 1–4, sha `ff583b0bc`.
+  - lr 0.003: `flif-v1-sleep-lr` fold 0(`ff583b0bc`) + `flif-v1-sleep2` fold 1–4(`43afbb75e`).
+- 결과: **10 / 10 run이 공통 field 35개(macro-F1, accuracy, class F1, syops 수, energy, best epoch, 마지막 epoch 값, parameter 수 등)에서 모두 같다.** 평균 macro-F1은 73.0622 / 74.0302로 같다.
+- 뜻: 두 code base의 Sleep data · 분할 · 학습 · SF-de가 같은 계산을 한다. 다른 세션의 Sleep 표와 이 기록의 SF-de 행은 바로 맞붙여 읽을 수 있다.
+
+### 6. 사전 예상과 비교(21:40 §7)
+| # | 예상(확신) | 결과 | 맞음? |
+|---|---|---|---|
+| P1 | Sleep D1 "order used"(60 %) | ρ +0.86 %p, no evidence | **틀림** |
+| P2 | Sleep C1 "A better"(75 %) | +3.40 %p, 4 / 1 | 맞음 |
+| P3 | Sleep C2 no clear difference, 채택은 반반(낮음) | +0.04 %p, no clear difference, 불통과 | 맞음 |
+| P4 | Sleep C3 · C4 no clear difference(55 %) | −1.22 / −0.15 %p, 둘 다 no clear difference | 맞음 |
+| P5 | memoryless ρ = 0, sfde_pe0 \|ρ\| ≤ 0.05 %p(높음) | 0.00 / −0.00 | 맞음 |
+| P6 | 우리 sfde_pe0 ≠ 다른 세션(비트 단위), 평균 차 1.5 %p 안(낮음) | 10 / 10 field까지 같음 | **틀림**(앞부분) |
+| P7 | ETT 모든 arm에서 token 평균 head가 flat보다 나쁨(80 %) | 4 arm 모두 A worse, 0 / 12 | 맞음 |
+| P8 | ETT D1 order used(75 %) | +59.76 %, 10 / 12 | 맞음(ETTm1이 만든 값) |
+| P9 | ETT M1 · M2 A better(60 %) | −21.44 / −20.24 % | 맞음(ETTm1에서만) |
+| P10 | ETT M3 no clear difference(낮음) | +4.99 %, A worse | **틀림** |
+| P11 | ETT F1–F4 no clear difference(65 %) | 4개 모두 no clear difference | 맞음 |
+| P12 | driver end 12-02 01:30–02:30(낮음) | 02:47:14(pool 4시간 52분) | **틀림**(22:43 기록에서 이미 늦어질 것으로 고쳐 말함) |
+
+### 7. 사후 관찰(판정 아님, 학습 없음)
+- **Sleep lr 의존(`posthoc_sleep_lr.py` · `.txt`, `posthoc_order_base_lr0.003.json` · `.txt`):** validation이 고르지 않은 lr 0.003 base에 같은 순서 평가를 돌렸다.
+  - ρ = +2.90 / +2.11 / +1.55 / +1.32 / +1.02 %p, 평균 **+1.78 %p**, 5 / 5 → 규칙상 "order used".
+  - test macro-F1 78.01 / 75.87 / 73.71 / 75.38 / 69.94, 평균 **74.58**. 고른 lr 0.001의 72.91보다 높다.
+  - 같은 lr 0.003의 C2는 +1.72 %p(5 / 0, A better, 채택 통과)다(§3 표).
+  - 즉 **lr 0.003이 골라졌다면 Sleep 주장은 "supported with accuracy"였다.** validation(75.18 vs 74.55)은 lr 0.001을 골랐고, 사전등록대로 판정은 "not supported"로 둔다.
+  - D2(사후, ρ_base(lr 0.003) − ρ_sfde): +0.93 / −1.76 / −1.01 / −0.51 / −1.08, 평균 −0.69 %p → no difference.
+  - 다른 세션의 Sleep 기록(11-27 sleep2 "edge depends on lr")과 같은 모양이다. Sleep의 순서 이득은 lr에 따라 생기고 사라진다.
+- **Sleep class별(사후):** 문맥이 가장 크게 돕는 class는 N1이다(base 35.1 vs memoryless 22.9). 순서를 섞어 학습한 cshuf도 33.5로 거의 같다.
+- **ETTh1 token 평균 head:** base(0.7333)가 memoryless(0.7328), sfde_pe0(0.7414)과 같은 수준이다. base가 ETTh1에서 순서를 쓰도록 학습되지 않았다(mixer 섞기 +0.25 %). 위치 bias SF-de는 H96에서만 순서를 썼다(+13.61 %, MSE 0.6665).
+  - base token 평균 head ETTh1 run은 best epoch 5–11, 9–15 epoch에서 멈췄다(patience 3). ETTm1은 best epoch 12–24다. 원인은 확인하지 않았다.
+
+### 8. 범위 · 한계
+- LIF만 썼다(21:40 §6). f-LIF · pop LIF는 not run이다.
+- Sleep은 seed 1개 × 5 fold다. §7처럼 lr 하나로 판정이 뒤집히므로, 이 결과는 약하다.
+- ETT는 NSMT script 설정 하나, 4칸 × seed 3이다. 튜닝은 없다. token 평균 head의 lr · patience는 flat head용 값 그대로다.
+- SF-de(PE 끔 · 켬)도 lr {0.001, 0.003}(Sleep) / NSMT 값(ETT)만 썼다.
+- energy는 syops만이다. ETT flat head 보정 재계산(`energy_recount_ett.py`)은 not run이다.
+- M2(token 평균 head)는 구조상 순서를 모르는 대조와의 비교라서, 순수 구조의 질을 재는 행으로는 약하다(§2).
+
+### 9. 결론과 다음
+- **결론:**
+  - Sleep에서 SpkMixer의 순서 사용은 사전등록 규칙으로 보이지 않았다. 문맥(기억)은 크게 돕는다(C1 +3.40 %p).
+  - ETT는 head가 순서를 못 볼 때만 SpkMixer 몸통이 순서를 나른다(ETTm1). 그 model은 flat head보다 훨씬 나쁘고, 위치 bias SF-de보다도 나쁘다.
+  - 순수 구조 비교(PE 끈 SF-de)에서 SpkMixer가 앞서는 곳은 MIT-BIH(사후)와 token 평균 head ETTm1뿐이다.
+- **다음:** 사용자 결정을 기다린다. 새 학습은 시작하지 않았다.
+
+**commit:**
+- 이 기록과 22:43 기록.
+- `results/flif-v1-sleep-spk/raw.txt`, `results/flif-v1-ett-hmean/raw.txt`.
+- `results/check-sleephm-20261201/`의 새 출력: `selected.json`, `summary_sleepspk.{md,json}`, `summary_etthmean.{md,json}`, `order_*.{json,txt}`(12쌍), `recheck_sleephm.txt`, `xsession_sfde_pe0.{py,txt}`, `posthoc_sleep_lr.{py,txt}`, `posthoc_order_base_lr0.003.{json,txt}`.
+- driver.log, pool_log.txt, queue, run 폴더, stdout은 로컬에만 둔다.
+- tag: `exp/f-lif-pop-v3-sleephm-20261202`(완료된 학습 run).
