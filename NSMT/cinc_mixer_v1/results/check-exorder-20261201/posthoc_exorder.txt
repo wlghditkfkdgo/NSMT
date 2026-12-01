@@ -1,0 +1,25 @@
+selected lr {'base': '0.0005', 'memoryless': '0.001', 'sfde': '0.00025', 'sfde_pe0': '0.00025'}
+outlier: spkmx_lif_muxlin_iand_lr0.0005_L2 H720 seed 7: test MSE 1.122022, best validation 0.644857 (epoch:val:epochs 16:0.644857:27)
+A  pairs without (H720, seed 7), 11 pairs; r = 100 (base - B) / B
+   base vs memoryless mse: mean r -1.88 %, base lower 10/11, higher 1/11
+   base vs memoryless mae: mean r -1.03 %, base lower 10/11, higher 1/11
+   base vs sfde       mse: mean r +0.59 %, base lower 3/11, higher 8/11
+   base vs sfde       mae: mean r +0.33 %, base lower 3/11, higher 8/11
+   base vs sfde_pe0   mse: mean r -0.80 %, base lower 5/11, higher 6/11
+   base vs sfde_pe0   mae: mean r -0.30 %, base lower 4/11, higher 7/11
+   base mixer shuffle without the outlier: mean -1.20 % MSE, lower 10/11, range -3.54 .. +0.06
+B  lr chosen by validation on H96 / 192 / 336 only (score = mean over H of v(lr, H) / min v)
+   base       -> 0.00025  1.0072 / 1.0010 / 1.0043 / 1.0019
+   memoryless -> 0.00025  1.0089 / 1.0029 / 1.0053 / 1.0060
+   sfde       -> 0.00025  1.0034 / 1.0007 / 1.0007 / 1.0022
+   sfde_pe0   -> 0.00025  1.0096 / 1.0002 / 1.0059 / 1.0076
+C  REPORT ONLY (test-chosen): seed-mean test MSE averaged over H, per lr (1e-4 / 2.5e-4 / 5e-4 / 1e-3)
+   base       0.3663 / 0.3744 / 0.3870 / 0.3734
+   memoryless 0.3613 / 0.3656 / 0.3695 / 0.3713
+   sfde       0.3673 / 0.3674 / 0.3673 / 0.3678
+   sfde_pe0   0.3633 / 0.3689 / 0.3676 / 0.3665
+D  REPORT ONLY: base vs memoryless at the SAME lr, every lr (R = mean over H of seed-mean r, MSE; pairs base lower / 12)
+   lr 0.0001 : R +0.15 % (H96 / 192 / 336 / 720 -0.11 / -1.10 / -1.20 / +3.02), base lower 7/12
+   lr 0.00025: R +0.57 % (H96 / 192 / 336 / 720 +0.27 / -4.37 / +2.27 / +4.11), base lower 4/12
+   lr 0.0005 : R +1.81 % (H96 / 192 / 336 / 720 +1.76 / -1.66 / -1.19 / +8.36), base lower 5/12
+   lr 0.001  : R +0.21 % (H96 / 192 / 336 / 720 -0.74 / -0.58 / +1.61 / +0.53), base lower 8/12

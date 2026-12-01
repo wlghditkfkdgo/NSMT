@@ -20423,3 +20423,126 @@ label 없이 고른 행 vs test로 고른 행(AD 규칙): AUC-PR worse(−4.28 %
   - Weather · Electricity · Traffic. SpkMixer로 Sleep-EDF.
 
 **commit:** 이 기록과 위 새 파일 6개.
+
+## 2026-12-01 17:40 KST — 결과: Exchange 순서 실험(suite `flif-v1-fc-exchange`, 192 run, 사전등록 `f2ae3cf29`) → **순서 주장 지지 안 됨**. 학습된 SpkMixer의 mixer 입력을 섞으면 test MSE가 오히려 낮아지고(−2.92 %, 12 run 중 11 감소), SF-de보다 MSE가 나쁘다(+2.62 %, "A worse")
+
+### 실행
+- branch `exp/f-lif-pop-v3`, HEAD = 사전등록 commit `f2ae3cf29`(모든 RESULT 행 sha 동일), worktree `wt-flif-pop-v3`.
+- 환경: `snn_recall` conda env(`/home/yschoi/.conda/envs/snn_recall/bin/python`), GPU 4개 × slot 2(`SLOTS=0,1,2,3,0,1,2,3`).
+- 명령(`NSMT/`에서): `SLOTS=0,1,2,3,0,1,2,3 nohup bash cinc_mixer_v1/scripts/exorder_driver.sh > /dev/null 2>&1 &`
+- 시간: driver start 14:39:33 → pool done 17:32:13(2 h 53 min; 내 예상 약 2 h보다 약 45 % 길었다) → energy 재계산 · 선택 · 순서 평가 · 요약 · 재계산 → driver end 17:37:39.
+- 결과: RESULT 192 / SKIP 0. `recheck_exorder.py`(독립 재계산)는 32 PASS, FAIL 0, ALL CHECKS PASSED. 순서 평가 4개 모두 identity 순열 점검을 통과했고, 섞지 않은 MSE가 기록값과 같았다(48 run).
+- 데이터: Exchange(TSLib `custom` loader, 70/10/20 split, 입력 96, features M, 8 channel). test 창은 H96 / 192 / 336 / 720 = 1422 / 1326 / 1182 / 798개다.
+- 설정: patch 24, emb 128, nh 8, mlp 2, mixer 층 2, block 1, tau 2, wd 0.06, batch 64, epoch ≤ 50, patience 10. seed 42 / 7 / 2026.
+
+### 1. 고른 lr(validation만 사용, 사전등록 규칙)
+| arm | lr | 점수(1e-4 / 2.5e-4 / 5e-4 / 1e-3) |
+|---|---|---|
+| base(LIF SpkMixer, muxlin, IAND) | 5e-4 | 1.0157 / 1.0111 / 1.0032 / 1.0153 |
+| memoryless(token 축 neuron을 token마다 reset) | 1e-3 | 1.0125 / 1.0079 / 1.0068 / 1.0045 |
+| sfde(Spikformer식 SSA + relative position bias, LIF) | 2.5e-4 | 1.0025 / 1.0015 / 1.0072 / 1.0045 |
+| sfde_pe0(같은 SSA, position bias 없음) | 2.5e-4 | 1.0091 / 1.0035 / 1.0085 / 1.0057 |
+
+### 2. test 정확도(고른 lr, seed 평균)
+| arm | H96 MSE / MAE | H192 | H336 | H720 | 평균 MSE / MAE | energy µJ(syops) |
+|---|---|---|---|---|---|---|
+| base | 0.0837 / 0.2010 | 0.1772 / 0.2973 | 0.3406 / 0.4208 | 0.9463 / 0.7274 | 0.3870 / 0.4116 | 22.49 |
+| memoryless | 0.0858 / 0.2038 | 0.1792 / 0.2991 | 0.3492 / 0.4260 | 0.8711 / 0.7028 | 0.3713 / 0.4079 | 22.28 |
+| sfde | 0.0823 / 0.1992 | 0.1766 / 0.2967 | 0.3412 / 0.4209 | 0.8694 / 0.7013 | 0.3674 / 0.4045 | 21.34 |
+| sfde_pe0 | 0.0823 / 0.1992 | 0.1812 / 0.2999 | 0.3512 / 0.4265 | 0.8607 / 0.6981 | 0.3689 / 0.4059 | 21.34 |
+| (보고만) SpikF 논문 Table 11 | 0.084 / 0.201 | 0.180 / 0.300 | 0.334 / 0.417 | 0.841 / 0.690 | 0.360 / 0.402 | — |
+| (보고만) iTransformer(SpikF Table 11) | | | | | 0.360 / 0.403 | — |
+
+- SpikF · iTransformer 행은 hyperparameter가 다르다(SpikF는 T 16, lr 1e-4, batch 32). 판정에는 쓰지 않는다. 우리 4개 arm은 모두 평균 MSE가 SpikF 논문값보다 높다(나쁘다).
+
+### 3. 정확도 비교(사전등록 규칙: R ≤ −1 %이고 12쌍 중 8쌍 이상 낮으면 "A better", 대칭이면 "A worse")
+| 비교 | MSE R %(H96 / 192 / 336 / 720) | A 낮음 / 높음 | 판정 | MAE R % | 판정 | 평균 차 MSE / MAE | energy A/B | 채택 기준 |
+|---|---|---|---|---|---|---|---|---|
+| C1 base vs memoryless | +0.66(−2.43 / −1.15 / −2.42 / +8.62) | 10 / 2 | no clear difference | +0.07 | no clear difference | +0.01563 / +0.00366 | 1.008 | 불통과 |
+| C2 base vs sfde_pe0 | +1.63(+1.70 / −2.09 / −2.89 / +9.80) | 5 / 7 | no clear difference | +0.73 | no clear difference | +0.01809 / +0.00570 | 1.062 | 불통과 |
+| **C3 base vs sfde** | **+2.62**(+1.68 / +0.34 / −0.11 / +8.59) | 3 / 9 | **A worse** | +1.19 | **A worse** | +0.01958 / +0.00708 | 1.062 | 불통과 |
+| C4 sfde vs sfde_pe0 | −1.04(+0.02 / −2.42 / −2.74 / +1.00) | 6 / 6 | no clear difference | −0.47 | no clear difference | −0.00150 / −0.00139 | 1.000 | **통과**(sfde가 평균 0.0015 / 0.0014 낮음) |
+| R1 base vs memoryless, 같은 lr 5e-4(보고) | +1.81(+1.76 / −1.66 / −1.19 / +8.36) | 5 / 7 | no clear difference | +0.76 | no clear difference | +0.01747 / +0.00556 | 1.005 | 불통과 |
+
+### 4. 순서 평가(학습 없음, test에서 섞기, 순열 seed 3개 평균)
+| arm | 섞는 곳 | MSE R %(H96 / 192 / 336 / 720) | 증가한 run | 판정 |
+|---|---|---|---|---|
+| **base** | **mixer** | **−2.92**(−1.37 / −0.22 / −1.76 / −8.34) | **1 / 12** | **no evidence** |
+| base | head | +34.46(+54.97 / +39.54 / +24.98 / +18.35) | 12 / 12 | order used |
+| base | full | +31.57(+53.10 / +39.53 / +24.18 / +9.48) | 11 / 12 | order used |
+| memoryless | mixer | +0.00(전부 0.000 %) | 3 / 12(부동소수 잡음) | no evidence |
+| memoryless | head | +28.82 | 12 / 12 | order used |
+| sfde | mixer(SSA) | −0.02(최대 절댓값 0.16 %) | 5 / 12 | no evidence |
+| sfde | head | +36.90 | 12 / 12 | order used |
+| sfde_pe0 | mixer(SSA) | +0.00(전부 0.000 %) | 3 / 12(부동소수 잡음) | no evidence |
+| sfde_pe0 | head | +34.38 | 12 / 12 | order used |
+
+- **D1(주 판정): base mixer 섞기 = no evidence.** 섞으면 12 run 중 11에서 MSE가 낮아졌다.
+- **D2 = −2.90 %p, 규칙상 이름은 "SF-de depends more"(1 / 12 큼, 11 / 12 작음).** 이 이름은 규칙이 기계적으로 붙인 것이고 오해를 부른다. 실제 내용은 다음과 같다.
+  - SF-de의 SSA 섞기 변화는 0에 가깝다(−0.02 %).
+  - base는 섞으면 오히려 좋아져서 차이가 음수가 되었다.
+  - 즉 SF-de가 순서를 더 쓰는 것이 아니다. 둘 다 몸통에서 순서 덕을 보지 않는다.
+- **결론(사전등록 claim 규칙): "not supported".**
+- 확인된 점(도구 점검): memoryless와 sfde_pe0의 mixer 섞기는 정확히 0이었다. 두 model은 구조상 token 순서에 무관하게 계산하므로 예상대로다. 섞기 평가 도구가 순서와 무관한 경로를 건드리지 않는다는 근거다.
+- head 섞기(flat head 입력의 token 순서를 섞음)는 모든 arm에서 +29–37 %다. Exchange의 순서 정보는 flat head가 직접 읽는다. ETT(11-20 / 11-27 기록)와 같은 구도다.
+
+### 5. 사전 예상과 비교
+| 예상 | 결과 | 맞음? |
+|---|---|---|
+| P1 D1 "order used", R +1 ~ +5 % | R −2.92 %, 1 / 12 | **틀림**(방향까지 반대) |
+| P2 sfde SSA 섞기 no evidence; P1이 맞으면 D2 "muxlin depends more" | SSA −0.02 % no evidence; D2는 규칙상 반대 이름 | 앞부분 맞음, 뒷부분은 P1이 틀려 해당 없음 |
+| P3 C1 no clear difference, 채택 불통과 | 그대로 | 맞음 |
+| P4 C2 · C3 no clear difference, energy 약 1.1배 | C2 맞음, **C3는 A worse**; energy 1.062배 | 부분 틀림 |
+| P5 C4 no clear difference | 그대로(채택 기준은 sfde가 통과) | 맞음 |
+| P6 head 섞기 +30 % 이상 | base 34.46, sfde 36.90, sfde_pe0 34.38, memoryless **28.82** | 대체로 맞음(memoryless만 30 미만) |
+| P7 결론 "supported by mechanism only" | **not supported** | **틀림** |
+
+### 6. 사후 분석(판정 뒤에 작성, 판정을 바꾸지 않음; `posthoc_exorder.py` → `posthoc_exorder.txt`)
+- **한 run의 영향.** base lr 5e-4 H720 seed 7은 base H720 run 중 validation loss가 가장 낮고(0.6449; 나머지 11개는 0.7559–0.8366) test MSE는 가장 나쁘다(1.1220; 나머지 0.8502–0.9395).
+  - H720 validation 창은 41개뿐이다. 사전등록 때 위험으로 적었던 바로 그 점이다.
+  - 이 run 하나가 base의 lr 선택(5e-4)을 끌었다. H720 validation 평균이 5e-4에서만 0.768이고 나머지 lr은 0.80 근처다.
+  - 이 run 하나가 C1 · C2 · C3의 H720 칸(+8.6–9.8 %)과 mixer 섞기 H720 칸(−8.34 %; 이 run 혼자 −21.81 %)을 끌었다.
+- **그 run을 빼도 결론은 같다(11쌍).**
+  - base mixer 섞기: 평균 −1.20 %, 11개 중 10개 감소(범위 −3.54 .. +0.06). 섞으면 좋아지는 경향이 그대로 남는다.
+  - base vs sfde: MSE +0.59 %, base가 8 / 11 높음. 여전히 약간 나쁘다.
+  - base vs sfde_pe0: MSE −0.80 %, 5 / 11 낮음. 차이가 없다.
+  - base vs memoryless: MSE −1.88 %, 10 / 11 낮음. **다만 아래 같은 lr 비교에서 사라지므로 기억 효과의 근거로 쓰지 않는다.**
+- **같은 lr에서 base vs memoryless(H96 / 192 / 336 / 720, seed 평균 r %).**
+  - 1e-4: R +0.15(−0.11 / −1.10 / −1.20 / +3.02), base 7 / 12 낮음.
+  - 2.5e-4: R +0.57(+0.27 / −4.37 / +2.27 / +4.11), base 4 / 12 낮음.
+  - 5e-4: R +1.81(+1.76 / −1.66 / −1.19 / +8.36), base 5 / 12 낮음.
+  - 1e-3: R +0.21(−0.74 / −0.58 / +1.61 / +0.53), base 8 / 12 낮음.
+  - → 어느 lr에서도 token 축 기억이 일관되게 낫지 않다. 위의 "10 / 11"은 memoryless에 고른 lr(1e-3)이 그 arm에게 불리했던 결과로 본다.
+- **H720을 빼고 lr을 골랐다면(H96–336 validation만).** 네 arm 모두 2.5e-4가 된다. 그때 base의 test 평균 MSE는 0.3744로, sfde 0.3674보다 여전히 높다.
+- **test 쪽에서 본 lr별 평균 MSE(선택 아님).**
+  - base: 0.3663 / 0.3744 / 0.3870 / 0.3734
+  - memoryless: 0.3613 / 0.3656 / 0.3695 / 0.3713
+  - sfde: 0.3673 / 0.3674 / 0.3673 / 0.3678
+  - sfde_pe0: 0.3633 / 0.3689 / 0.3676 / 0.3665
+  - test로 골라도 base는 다른 arm보다 낫지 않다.
+- 가설(검증 안 함): 섞으면 좋아지는 이유는 base의 token 축 membrane이 마지막 token 쪽에 치우친 누적을 배웠기 때문일 수 있다. 섞으면 그 치우침이 풀려, random walk에 가까운 Exchange에서 평균에 가까운 요약이 되었을 수 있다. 시험하지 않았으므로 결론으로 쓰지 않는다.
+
+### 해석
+- Exchange에서 순서는 "최근 값이 무엇인가"이고, flat head가 그것을 직접 읽는다(head 섞기 +29–37 %, 모든 arm).
+- 몸통(token mixer)은 순서를 쓸 필요가 없다. SpkMixer가 학습한 순서 의존은 test에서 오히려 손해였다.
+- 문헌(Zeng Table 5)에서 Exchange 섞기에 크게 흔들린 model은 시간 축 Linear다. 이는 우리 flat head와 같은 종류이므로 이번 결과와 모순되지 않는다. 사전등록 때 적은 위험("Exchange의 순서는 head가 직접 읽음")이 그대로 나타났다.
+- 몸통의 순서 사용을 보이려면 순서가 몸통을 거쳐야만 head에 닿는 과제가 필요하다. 예: 순서를 못 보는 head(token 평균)를 쓰는 분류. 지금 그 근거는 MIT-BIH뿐이다(11-28: 순서를 섞어 학습하면 −1.87 %p, 기억을 끄면 −1.13 %p).
+
+### 한계
+- seed 3개, LIF만, block 1, NSMT 설정 하나뿐이다.
+- H720 validation이 41창이라 lr 선택이 한 run에 끌렸다(위 사후 분석).
+- 예측용 "몸통에서만 순서를 뗀" 학습 대조는 없다(구현 안 됨).
+- energy는 syops 판정값(`syn_energy_uJ`)이다. head 보정 재계산은 `energy_recount.csv`에 있다.
+
+### 결론
+- Exchange는 "SpkMixer가 순서를 잘 쓴다"는 주장을 지지하지 않는다.
+- 정확도도 SF-de보다 나쁘다(C3 A worse, +2.62 %; 문제의 run을 빼면 +0.59 %).
+- 순서 주장의 예측 근거로 Exchange를 쓰지 않는다. 다음 후보(사용자 결정 대기):
+  - (가) SpkMixer로 Sleep-EDF(분류, 순서를 못 보는 head).
+  - (나) 예측에서 token 평균 head를 써서 순서가 몸통을 거치게 하는 시험.
+  - (다) Electricity(문헌 근거 가장 강함, 약 98배 느림). 다만 flat head로는 같은 결과가 날 위험이 크다.
+
+### 파일 · commit
+- 결과(Git): `NSMT/cinc_mixer_v1/results/flif-v1-fc-exchange/{raw.txt, energy_recount.csv}`, `NSMT/cinc_mixer_v1/results/check-exorder-20261201/{selected.json, summary_exorder.md, summary_exorder.json, order_{base,memoryless,sfde,sfde_pe0}.{json,txt}, recheck_exorder.txt, posthoc_exorder.py, posthoc_exorder.txt}`.
+- 로컬만: `driver.log`, `pool_log.txt`, queue `scripts/queues/flif-v1-fc-exchange-20261201.txt`, 각 run의 checkpoint · TensorBoard event.
+- commit: 이 기록 + 위 결과 파일. tag `exp/f-lif-pop-v3-exorder-20261201`(완료된 학습 run). 사전등록은 `f2ae3cf29`다.
