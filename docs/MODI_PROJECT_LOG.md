@@ -14478,3 +14478,102 @@ drop = normal − 변형 macro-F1 %p (양수 = 섞거나 기억을 끄면 나빠
 - 9는 순서 시험이 아니다. ETTh1에서 cell 사이 차이가 가장 크다는 것만 보인다 (H96 나쁨, H720 좋음; seed 3).
 
 **commit / tag:** 이 항목과 `classification/results/flif-v1-mitbih-bdlt/raw.txt`, `forecasting/results/flif-v1-ett-bdlt/raw.txt`, `classification/results/flif-v1-cls-bdlt/{summary.md, decision.json, tau.md, tau.json}`. annotated tag `exp/nsmt-flif-neo-20261201-bdlt` (완료된 학습 run; 이 항목이 든 commit은 이 tag로 가리킨다). pool log, checkpoint, TensorBoard event, stdout은 local에 둔다. `exp/nsmt-flif-neo`와 이 tag만 push한다.
+
+
+## 2026-12-01 16:32 KST — 사용자 요청 기록 + 사전 고정 + 구현 (학습 전): ETTh1 / ETTm1에서 pop LIF (나)의 순서 / 기억 대조 (part A), token 평균 head로 순서를 head에서 막은 시험 ETTm1 vs ETTm2 (part B), learnable τ를 patch / stride 세 지점에서 (part C); suite `flif-v1-ett-m1` / `flif-v1-ett-ltaup` (132 run) + reproduction gate 3 run (`flif-v1-ett-m1-repro`) + 학습 없는 의존도 평가 48개. python 변경은 opt-in head option 하나 (기본 경로 그대로). 점검 ALL PASS (판정 test 26 / 26, 명령줄 11424 / 11424 같음 + HEAD 42 + 거절 6 + queue 135 줄 distinct, smoke 175 / 175, 기본 경로 epoch 0 = 저장 run 3 지점, 의존도 평가 smoke 4 / 4). + 사용자 질문 1 (DH-SNN), 4 (9월 검색 memory)에 대한 답 요약. **내 실수:** Spikformer(DE)를 잘못된 runner로 queue에 넣었다 (smoke에서 발견, 학습 전 수정)
+
+### 사용자 질문 / 결정 (12-01, 원문)
+"1. 선행 연구 DH-SNN : 그렇다면 pop LIF로는 contribution을 주장하기 어려워?
+2.  pop LIF (나)는 ETTm1/h1에서 실험. test 결과로 '시간 순서 사용'에 대해 비교
++ head가 순서를 못 보게 하는 시험도 진행(m1 vs. m2)
+3. `learned τ`:
+- 각 dendrite의 tau도 학습 가능하게 바꾸는 실험도 진행해서 ETT 예측 성능이 어떻게 변화하는 지 확인
+- soma learned τ 에서, patch 길이+slide를 다르게 해서 추가 실험 진행
+4. 비슷한 과거 구간을 검색하는 memory (9월, 다른 model) : 이 부분에 대해서 자세하게 설명해줘. 어떤 모델이었지? 뉴런의 variant였나?"
+
+- 사용자 결정 2는 10-14 결정 12 (ETT = ETTh2 + ETTm2, H96 / H720)의 범위를 이 batch에서 넓힌다: ETTh1 / ETTm1 (part A), ETTm1 (part B). horizon은 H96 / H720 그대로.
+
+### 내 해석 (사용자 확인 전, 다르면 고침)
+- **3의 첫 항목은 이미 돌았다.** 11-30 `_ltau` (`flif-v1-ett-bdlt`)는 pop LIF의 branch (= dendrite) τ를 unit × branch마다 ([D, 4]), soma τ_s를 unit마다 ([D]) 함께 학습했다. ETT 결과: fixed τ 대비 R −0.02 %, adoption below; 학습된 τ의 median은 초기값의 1 % 안쪽. 그래서 이번 batch에서 따로 돌리지 않는다. "dendrite만 학습 / soma만 학습"을 나눠 보라는 뜻이었다면 다음 batch에서 한다.
+- **3의 둘째 항목:** 같은 `_ltau` (branch τ + soma τ_s 학습)를 patch / stride 세 지점에서 돌린다 (part C). 지점은 11-29 patch × stride grid에 fixed-τ run이 이미 있는 곳에서 골랐다: 8 / 4 (token 24, 예전 기본), 16 / 8 (token 12), 32 / 8 (token 10, ETTm2 validation 선택). 지금 base 32 / 16 (token 6)은 bdlt 결과를 그대로 쓴다. ETTh2 / ETTm2만 (fixed-τ 비교 run이 거기에만 있음).
+- **2의 "test 결과로 '시간 순서 사용' 비교":** 다시 학습한 대조 두 개 (memoryless Neocortex `_nml`, order-shuffled Neocortex `_nshuf`)와 Spikformer(DE)를 같은 설정으로 학습하고, test 오차로 비교한다. 학습 없는 의존도 평가 (test 때 token 순서 섞기)도 함께 한다. ETTh2 / ETTm2는 저장된 run (memdtune, p32 suite)을 나란히 놓는다.
+- **2의 "(m1 vs. m2)" head 시험:** flat head (Linear(N·D → H))를 token 평균 head (Linear(D → H) on mean over tokens)로 바꾼다. 이 head는 token 순서를 볼 수 없고, relative position bias가 없으므로 attention도 순서를 볼 수 없다. 순서 정보가 지나갈 길은 Neocortex의 token 축 recurrence뿐이다. ETTm1 (문헌상 body의 순서 사용이 분명) vs ETTm2 (약함).
+
+### 목적
+- (A) ETTh1 / ETTm1에서 pop LIF (나)가 순서 / 기억으로 test 오차를 낮추는가 (ETTh2 / ETTm2에서는 낮추지 못했다: p32 suite memoryless −0.0011 MSE).
+- (B) head가 순서를 못 보게 했을 때, Neocortex가 순서를 실어 나르며 그 몫이 ETTm1에서 ETTm2보다 큰가.
+- (C) learnable τ가 patch / stride를 바꾼 곳에서 fixed τ보다 나은가 (손으로 τ를 맞출 필요를 없애는가).
+
+### 설계
+- **model (모두 input 96, PE=0, WDX=1, VPE=4, seed 42 / 7 / 2026, H96 / H720):**
+  - base = pop LIF (나) `rd_pop_lif_memd` (query pop LIF msn SpikeDE, `--neo_readout memd`), nml = `_nml`, nshuf = `_nshuf`, sf = Spikformer(DE) `spkall_lif`.
+  - part A / B: `PATCH=32` (stride 16, token 6). 데이터셋별 나머지 값은 runner의 NSMT 값 그대로: ETTh1 emb 32 / heads 2 / MLP 1 / Neocortex 2층 / lr 0.0005 / 50 epoch, ETTm1 emb 64 / heads 8 / MLP 1 / 2층 / lr 0.001 / 50 epoch, ETTm2 emb 64 / heads 16 / MLP 1 / 2층 / lr 0.0005 / 50 epoch. ETTh1 / ETTm1에서 patch 32는 튜닝하지 않았다 (ETTh2 / ETTm2에서 고른 값).
+  - part B: `HEAD=mean` (`--fc_head mean`).
+  - part C: `rd_pop_lif_memd_ltau`, 지점 8 / 4 (PATCH 없음), 16 / 8 (`PATCH=16`), 32 / 8 (`PATCH=32 STRIDE=8`, `--token_step 8 --token_pad 1`), ETTh2 / ETTm2.
+- **run (132 + reproduction 3):**
+
+| part | suite | 데이터셋 | model | run |
+|---|---|---|---|---|
+| A | `flif-v1-ett-m1` | ETTh1, ETTm1 | base, nml, nshuf, sf (flat head) | 48 |
+| B | `flif-v1-ett-m1` | ETTm1, ETTm2 | base, nml, nshuf, sf (mean head) | 48 |
+| C | `flif-v1-ett-ltaup` | ETTh2, ETTm2 | ltau × 3 지점 | 36 |
+| gate | `flif-v1-ett-m1-repro` | ETTh2 H96 seed 42 | fixed τ base at 8 / 4, 32 / 8, 32 / 16 | 3 |
+
+- **비교 대상 (저장 run, 재학습 없음):** ETTh2 / ETTm2 flat head: base `flif-v1-ett-memdtune` (patch=32), nml / nshuf / sf `flif-v1-ett-p32`. part C fixed τ: 8 / 4 `flif-v1-ett-rd`, 16 / 8 `flif-v1-ett-memdtune` (patch=16), 32 / 8 `flif-v1-ett-pgrid`, 32 / 16 `flif-v1-ett-memdtune` (patch=32); ltau 32 / 16 `flif-v1-ett-bdlt`. 이 filter들이 실제 raw.txt에서 각각 12 run을 고르는 것을 확인했다 (평균 MSE: base 0.3204, nml 0.3193, nshuf 0.3203, sf 0.3197, fixed 8 / 4 0.3230, 16 / 8 0.3208, 32 / 8 0.3212, ltau 32 / 16 0.3205).
+- **reproduction gate (pool 전에 따로):** 위 3 run이 저장 run과 time_s / sha / dir 외 모든 field가 문자 그대로 같아야 본 pool이 시작한다 (`check_m1_repro.py`). 새 head code와 ETTh1 / ETTm1 경로가 기본 경로를 바꾸지 않았음을 학습 끝까지 확인한다.
+- **학습 없는 의존도 평가 (report only, `order_eval_m1.py`, R = 5):** base와 sf의 flat head (ETTh1 / ETTm1), mean head (ETTm1 / ETTm2), 48개. body / neo / all / memoff는 11-29 `order_eval_p32.py`와 같다. mean head는 'all' = 'body'인지 확인한다.
+
+### 판정 (사전 고정, `summarize_m1.py` docstring)
+- 비교 A vs B: R = 평균(A / B − 1) of MSE; clear difference "better"는 R ≤ −1 %이고 pair의 2/3 이상에서 A가 낮을 때 (12 pair면 8, 6 pair면 4); adoption은 cell 평균 margin (B − A) ≥ 0.001 on MSE AND MAE, energy (syops) ≤ 1.5×.
+- **결정:**
+  - DA1 ETTh1 / ETTm1 순서 이득 shown ⇔ A1 (base vs nshuf, 12 pair) pass. DA2 기억 이득 ⇔ A2 (base vs nml) pass. DA3 Neocortex contribution ⇔ A3 (base vs sf) pass AND (A1 또는 A2 pass). 데이터셋별 (6 pair)은 secondary.
+  - DB1(X) order-blind head에서 순서 사용이 이득 ⇔ B1 (base_mean vs nshuf_mean) pass on X (ETTm1, ETTm2 따로). DB2(X) ⇔ B3 (base_mean vs sf_mean) pass AND (B1 또는 B2 pass) on X. DB3 (기술적, 데이터셋 사이 검정 없음) "ETTm1이 ETTm2보다 body의 순서를 더 필요로 함" ⇔ DB1(ETTm1) shown이고 R_B1(ETTm1) < R_B1(ETTm2).
+  - DC(p) learnable τ 채택 후보 ⇔ C(p) (ltau vs fixed τ at p, 12 pair) pass. 세 지점을 시험하므로 통과는 "후보"이고, 이 batch에서 base model은 바뀌지 않는다.
+- report only: B4 / B5 (mean head vs flat head), ltau@p vs 지금 base (fixed 32 / 16), Neocortex spike rate, 학습된 τ (지점 × Neocortex neuron × branch), energy, SpikF 논문 값 (ETTh1 / ETTm1 칸), best epoch, run 시간, 의존도 평가.
+- 멈추는 경우: 빠진 줄, 중복, SKIP, NaN, 예상 밖 조건 / 설정 (pe, seq_len, wdx, vpe, patch / stride, 다른 override), 세 suite의 sha가 둘 이상, reproduction 불일치, spike-rate 파일 / checkpoint 없음.
+
+### 사전 예상 (smoke 수치를 보기 전에 씀, 16:09)
+- P1 (A, ETTh1 / ETTm1, flat head): A1 base vs order-shuffled Neocortex, A2 base vs memoryless는 no clear difference이고 adoption below다. DA1, DA2, DA3 모두 "not shown". token 6개이고 flat head가 순서를 가져가기 때문이다.
+- P2 (A): A3 base vs Spikformer(DE)는 no clear difference다.
+- P3 (reliance, 학습 없음): flat-head base의 body 섞기 r은 ETTm1 > ETTh1이다. 둘 다 ETTh2 / ETTm2의 p32 값(+0.1 % 수준)보다 크지만 ETTm1도 +2 % 미만이다.
+- P4 (B): mean head는 모든 model에서 flat head보다 나쁘다(B4, B5 "worse", R ≥ +3 %).
+- P5 (B): mean head에서 B1 base vs order-shuffled Neocortex는 ETTm1과 ETTm2 모두 "better"이고 adoption pass다. 순서를 실어 나를 길이 Neocortex뿐이고, ETT는 head 섞기에서 이미 크게 나빠지기 때문이다(+22 % / +101 %). R은 ETTm1이 더 음수다. 그래서 DB1은 둘 다 shown, DB3는 supported다.
+- P6 (B): B3 base vs Spikformer(DE)(mean head)도 두 데이터셋 모두 pass라서 DB2는 둘 다 shown이다. 그래도 mean-head base는 flat-head base보다 나쁘다(P4).
+- P7 (C): learnable τ는 세 지점 모두 no clear difference이고 adoption below다(DC 모두 "not adopted"). 학습된 τ의 변화는 8/4(token 24개)에서 32/16(bdlt, < 1 %)보다 크다.
+- P8 (energy): mean head의 energy는 flat head보다 낮다(head MAC이 N·D·H에서 D·H로 줄어듦). learnable τ의 energy 배율은 1.00× ± 0.02다.
+
+### 한계
+- ETTh1 / ETTm1에서 patch 32와 나머지 hyperparameter는 튜닝하지 않았다 (patch는 ETTh2 / ETTm2에서, 나머지는 NSMT 값). Spikformer(DE)도 같은 조건이다.
+- token 6개다. 문헌에서 ETTm1 body의 순서 효과는 token이 훨씬 많은 Transformer에서 잰 것이다.
+- mean head는 head 용량이 크게 줄어든다 (H720, D 64, token 6: 276 K → 46 K weight). mean head에서 나온 차이는 "head가 순서를 못 볼 때" 이야기이지, flat head model의 성능 이야기가 아니다.
+- part B의 데이터셋별 판정은 6 pair다. DB3는 데이터셋 사이 검정이 아니다.
+- part C는 세 지점에서 각각 판정한다 (다중 비교). learnable τ는 Neocortex만, 같은 lr이다.
+- seed 3개. LIF / f-LIF Neocortex는 이 batch에 없다 (사용자 결정 11-30: ETT는 pop LIF만).
+
+### 구현 (python 변경은 opt-in 하나; 기본값이면 명령줄·계산 그대로)
+- `classification/forecast_wrap.py`: `head_kind='mean'` = `Linear(embed_dim → pred_len)` on `features(z).mean(1)` (token 평균). flat / h6 경로는 그대로.
+- `classification/config.py`: `--fc_head` choices에 `mean`; run 폴더 iso `_fhmean` (h6는 예전처럼 `_fh<kind>d<dim>`).
+- runner `forecasting/scripts/run_ett_dual.sh`와 `run_ett_mixer.sh` (Spikformer(DE)): env `HEAD=mean` → `--fc_head mean`, stdout 이름 / `--tag` / 폴더 찾기에 `_hmean`, RESULT에 `head=mean`. python 전에 거절: HEAD가 mean이 아니거나 DROP과 함께.
+- 새 script: `forecasting/scripts/{m1_driver.sh, check_m1_cmd.sh}`, `forecasting/{summarize_m1.py, test_summarize_m1.py, check_m1_repro.py, check_m1_smoke.py}`, `classification/order_eval_m1.py` (order_eval_p32.py를 쓰고 build()만 저장된 head로 다시 만듦).
+
+### 점검 (모두 ALL PASS, 학습 전)
+- `test_summarize_m1.py` 26 / 26: 심어 둔 답으로 결정 (DA1 / DA3 shown, DA2 not shown; DB1 / DB2 ETTm1만 shown, DB3 supported; C 8 / 4 candidate, 16 / 8 같음 → not adopted, 32 / 8 energy 2× → energy over; learned τ 표가 checkpoint를 읽음) + 멈춤 10종 (빠진 줄, 중복, NaN, SKIP, 예상 밖 조건, sha 둘, reproduction 불일치, pe=1, spike-rate 파일 없음, checkpoint 없음). 내 test 기댓값 산수 하나 (H720 +0.01을 빼먹음)를 고쳤다; script는 맞았다.
+- 실제 raw.txt에서 비교 대상 filter가 각각 12 run, reproduction 대상이 각각 1 run을 고름 (위 설계의 평균 MSE).
+- 명령줄 (`check_m1_cmd.sh`, 가짜 python, runner 두 개): 고치기 전 / 뒤 두 runner (`run_ett_dual.sh`, `run_ett_mixer.sh`)에서 기존 조건 11424 / 11424 같음 (ETTh1 / ETTh2 / ETTm1 / ETTm2 × H96 / H720 × 14 env 묶음, 거절도 같음); `HEAD=mean`은 기준 명령 + 정확히 `--fc_head mean`, tag와 stdout에 `_hmean` (42 설정); 잘못된 값 6개 (HEAD=flat / x / Mean, DROP과 함께) python 전에 거절; queue 135 줄이 모두 맞는 runner로 python에 닿고 stdout 이름·(tag, cell, seed) 중복 없음. 처음 돌린 한 runner 판 점검은 runner 수정 뒤 쓸모가 없어 PID로 멈췄다.
+- smoke (1 epoch; suite `smoke-m1-20261201` 10 run, `smoke-ltaup-20261201` 4 run, `smoke-m1id-20261201` 3 run; 17 / 17 RESULT, SKIP 0; `check_m1_smoke.py` 175 / 175):
+  - logargs (data, patch_size, token_step / token_pad, fc_head, neo_learn_tau, neo_memoryless, neo_shuffle, ssa_pe 0), run 폴더 `_hmean` / `_ltau`, stdout 하나씩, token 수 (32 / 16: 6, 8 / 4: 24, 16 / 8: 12, 32 / 8: 10), 저장된 head weight 모양 (mean: [H, D], flat: [H, N·D]), ltau checkpoint의 τ (Neocortex만, 유한, 1 epoch 뒤 움직임), ltau 아닌 run에 τ parameter 없음.
+  - **기본 경로:** fixed τ ETTh2 H96 seed 42의 epoch 0 행과 epoch 0 inner validation이 저장 run (8 / 4 `flif-v1-ett-rd`, 32 / 8 `flif-v1-ett-pgrid`, 32 / 16 `flif-v1-ett-memdtune`)과 문자 그대로 같다.
+  - report only: mean head / flat head energy (ETTm1 H96, 1 epoch) 0.798×, parameter 43 K vs 74 K. peak GPU memory 1.95 GB 이하 (17 process) → GPU당 2 run (8 slot). 다른 대화의 process가 GPU마다 약 3.3 GB를 쓰고 있다.
+- `order_eval_m1.py --smoke` (R = 1, 4 model): normal = 기록된 test 값, pop LIF body = neo, Spikformer(DE) body = normal, mean head all = body, 다시 만든 head = 기록된 head — 모두 통과.
+- **내 실수 (smoke에서 발견, 학습 전 수정):** Spikformer(DE) `spkall_lif`는 `run_ett_mixer.sh`로 돌아가는데 queue를 `run_ett_dual.sh`로 만들었다 → smoke 2 run이 "bad cond"로 python 전에 멈췄다 (gpu_pool2는 rc=0으로 찍음). `run_ett_mixer.sh`에도 같은 `HEAD` option을 넣고, driver가 `spkall_*`를 mixer runner로 보내게 고친 뒤, 두 smoke run을 mixer runner로 다시 돌려 통과했다. 명령줄 점검도 두 runner로 다시 돌렸다.
+
+### 사용자 질문 1, 4에 대한 답 (대화에서 답함, 요약)
+- 1 (DH-SNN과 pop LIF): neuron 자체의 새로움으로는 주장하기 어렵다고 답했다. pop LIF의 soma 입력 a_t = Σ_k w_k (h_k * I)_t는 DH-SNN에서 mask를 빼고 W_d = diag(w_d) W, τ 고정으로 둔 특수한 경우다 (논문의 mask 있는 DH-SNN은 pop LIF를 포함하지 않음). 9-20 v3 설계 code에도 "DH-SNN arrangement"라고 적혀 있다. data로도 neuron 이득이 없다 (MIT-BIH bdlt: pop LIF 91.71 vs LIF 91.65; learnable τ R −0.02 %). contribution은 network 수준 (T = N Neocortex, reset 전 soma membrane을 query로)에 두고 neuron은 DH-SNN-style로 인용하자고 했다. Neocortex neuron = DH-SNN (원 논문 형식) 비교는 제안만 했다 (이번 batch에 없음).
+- 4 (9월 "비슷한 과거 검색" memory): `exp/f-lif-pop-v3`의 2N (09-26 15:11, tag `exp/f-lif-pop-v3-ett-20260926`). Population f-LIF (branch 4개 τ 4–32, α = 0.7 fractional 적분, soma LIF) 안에서 과거 증분을 Pearson 유사도 상위 q = 0.5만 남기는 neuron variant다. ETTh1 −3.5 % (8 / 8), ETTh2 +8.2 % (0 / 8), GRU가 둘 다 가장 좋았다. 데이터만 본 분석 (09-26 17:23)에서 ETTh1은 유사 과거가 크게 도움 (−22–24 %), ETTh2는 적고, 24시간 주기가 유사도보다 강했다. 순서 시험이 아니다.
+
+### 실행
+- NSMT/에서 `tmux new-session -d -s flif_m1 "bash nsmt_flif_v1/forecasting/scripts/m1_driver.sh 0,1,2,3,0,1,2,3"`; queue `forecasting/scripts/queues/m1-repro-20261201.txt`, `m1-20261201.txt` (local), pool log `forecasting/results/flif-v1-ett-m1-pool.log` (local).
+- 1단계 reproduction 3 run (GPU 0, 1, 2) → `check_m1_repro.py`가 통과해야 2단계 132 run (긴 것 먼저) → 3단계 의존도 평가 → 4단계 `summarize_m1.py`. driver의 "ALL DONE" / "STOP" 줄을 처음부터 지켜본다 (12-01 lapse).
+- 도는 동안 commit하지 않고 runner와 import되는 .py를 고치지 않는다.
+- branch `exp/nsmt-flif-neo`, 기준 commit `204948e8e`. 환경 conda `snn_recall` (torch 1.12.0+cu113), RTX A6000 4장 (다른 대화의 Exchange run과 함께 씀).
+- 이 항목, 위 code, smoke raw.txt를 commit 하나로 묶어 `exp/nsmt-flif-neo`에 push한 뒤 시작한다 (snapshot, 완료된 학습 아님; 결과 항목에서 tag).

@@ -156,9 +156,10 @@ def parse_arguments():
                               'original positions (hippocampus order unchanged)')
     snn_arg.add_argument('--head_pool', choices=['mean', 'attn', 'last'], default='mean',   # MODI 2026-11-26: + last (Sleep-EDF target epoch)
                          help='MODI 2026-11-04 (H2): token pooling in front of the classification head (attn = learned-query attention pooling)')
-    snn_arg.add_argument('--fc_head', choices=['flat', 'h6'], default='flat',
+    snn_arg.add_argument('--fc_head', choices=['flat', 'h6', 'mean'], default='flat',   # MODI 2026-12-01: + mean (order-blind head)
                          help='MODI 2026-11-04 (H6, ETT): flat = Linear(N*D -> H); h6 = linear shortcut Linear(L -> H) on the normalised input '
-                              '+ small head (per-token Linear(D -> fc_head_dim), then Linear(N*fc_head_dim -> H))')
+                              '+ small head (per-token Linear(D -> fc_head_dim), then Linear(N*fc_head_dim -> H)); MODI 2026-12-01: mean = '
+                              'Linear(D -> H) on the token mean of the body output (blind to the token order)')
     snn_arg.add_argument('--fc_head_dim', type=int, default=8, help='MODI 2026-11-04 (H6): per-token width d of the small head')
     snn_arg.add_argument('--res_mode', choices=['iand', 'ms'], default='iand',
                          help='MODI 2026-11-08: hippocampus residual -- iand x (1 - f(x)) (default) or ms = membrane shortcut (real-valued '
@@ -341,7 +342,9 @@ class Config():
             _iso += "_nshuf"
         if getattr(args, 'head_pool', 'mean') != 'mean':                  # MODI 2026-11-04 (H2)
             _iso += f"_hp{args.head_pool}"
-        if getattr(args, 'fc_head', 'flat') != 'flat':                    # MODI 2026-11-04 (H6)
+        if getattr(args, 'fc_head', 'flat') == 'mean':                    # MODI 2026-12-01 (order-blind head; fc_head_dim unused)
+            _iso += "_fhmean"
+        elif getattr(args, 'fc_head', 'flat') != 'flat':                  # MODI 2026-11-04 (H6)
             _iso += f"_fh{args.fc_head}d{args.fc_head_dim}"
         if getattr(args, 'res_mode', 'iand') != 'iand':                   # MODI 2026-11-08 (membrane shortcut)
             _iso += f"_res{args.res_mode}"

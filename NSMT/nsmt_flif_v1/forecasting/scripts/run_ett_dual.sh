@@ -1,4 +1,7 @@
 #!/usr/bin/env bash
+# MODI 2026-12-01 (order-blind head, user request 12-01 "head가 순서를 못 보게 하는 시험도 진행(m1 vs. m2)"): env HEAD=mean = --fc_head
+#   mean (Linear(D -> H) on the token mean; the head cannot see the token order). Checked before python: HEAD unset or mean, not with DROP.
+#   The stdout name, --tag and the run folder lookup gain _hmean (after every other env component), RESULT gains head=mean. Unset: unchanged.
 # MODI 2026-11-30 (bidirectional Neocortex + learnable tau, user decision 11-30 "1. 둘 다 2. 평균, 합, 방향별 BN 후 합, 방향마다 채널 절반
 #   concat, 채널별 gate"): the rd_* family also takes a last suffix _bd<mean|sum|bnsum|half|gate> (--neo_bidir_merge <m>: a second,
 #   reverse-order Neocortex on the shared input projection, last-layer soma membranes merged into the query input; memd readout only)
@@ -211,7 +214,10 @@ PT=${PT:-}                              # MODI 2026-11-30 ((나) tau matched to 
 if [ -n "$PT" ]; then [[ $CF == *"--neo_neuron pop_lif"* || $CF == *"--neo_neuron pop_flif"* ]] || { echo "PT: population Neocortex conditions only"; exit 1; }
   [[ $PT =~ ^[0-9]+(\.[0-9]+)?(,[0-9]+(\.[0-9]+)?){3}$ ]] && awk -v s="$PT" 'BEGIN{n=split(s,a,","); for(i=1;i<=n;i++) if(a[i]+0<=1) exit 1}' || { echo "PT: 4 comma-separated time constants, each > 1"; exit 1; }
   [ "$PT" != "4,8,16,32" ] || { echo "PT: 4,8,16,32 is the default (leave PT unset)"; exit 1; }; fi
-TX="$TX${EMB:+_e$EMB}${PATCH:+_p$PATCH}${STRIDE:+_s$STRIDE}${TL:+_tl$TL}${PT:+_pt${PT//,/-}}"; AF="${EMB:+-emb $EMB}${PATCH:+ --patch_size $PATCH}${TL:+ --time_layers $TL}${STRIDE:+ --token_step $STRIDE --token_pad 1}${PT:+ --pop_taus $PT}"
+HEAD=${HEAD:-}                          # MODI 2026-12-01 (order-blind head): unset = the flat head, unchanged
+if [ -n "$HEAD" ]; then [ "$HEAD" = mean ] || { echo "HEAD: mean (the token-mean head; leave HEAD unset for the flat head)"; exit 1; }
+  [ -z "${DROP:-}" ] || { echo "HEAD=mean: no DROP (head dropout is a flat-head option)"; exit 1; }; fi
+TX="$TX${EMB:+_e$EMB}${PATCH:+_p$PATCH}${STRIDE:+_s$STRIDE}${TL:+_tl$TL}${PT:+_pt${PT//,/-}}${HEAD:+_h$HEAD}"; AF="${EMB:+-emb $EMB}${PATCH:+ --patch_size $PATCH}${TL:+ --time_layers $TL}${STRIDE:+ --token_step $STRIDE --token_pad 1}${PT:+ --pop_taus $PT}${HEAD:+ --fc_head $HEAD}"
 LRF=${LR:-$(sed -nE 's/.* -lr ([^ ]+) .*/\1/p' <<<"$HP")}   # MODI 2026-11-24: the lr of the folder lookup (LR, else the dataset's -lr in HP)
 [ -n "$LRF" ] || { echo "no lr for the run folder lookup"; exit 1; }
 AUXS=${AUXS:-}                          # MODI 2026-11-20 (aux-target memory check): unset = unchanged
@@ -243,4 +249,4 @@ EOF
 [ -z "$VALS" ] && { echo "SKIP(result parse failed) ds=$DS pl=$PL cond=$COND seed=$S out=$OUT" | tee -a "$RES/raw.txt"; exit 1; }
 BE=$(cat "$D/log/best_epoch.txt" 2>/dev/null | tr ' ' ':')
 PAR=$(grep -a 'number of parameters' "$OUT" | grep -oE 'parameters : [0-9]+' | grep -oE '[0-9]+'); t1=$(date +%s)
-echo "RESULT exp=nsmt_flif_v1_ett_dual ds=$DS pl=$PL cond=$COND seed=$S $VALS best_epoch_val_epochs=$BE params=$PAR time_s=$((t1-t0)) seq_len=$SEQ${LR:+ lr=$LR}${WD:+ wd=$WD}${DROP:+ drop=$DROP} wdx=$WDX vpe=$VPE${BS:+ bs=$BS}${WU:+ wu=$WU}${EMB:+ emb=$EMB}${PATCH:+ patch=$PATCH}${STRIDE:+ stride=$STRIDE}${TL:+ tl=$TL}${PT:+ pt=$PT}${AUXS:+ auxs=$AUXS} pe=$PE sha=$SHA dir=$D" | tee -a "$RES/raw.txt"
+echo "RESULT exp=nsmt_flif_v1_ett_dual ds=$DS pl=$PL cond=$COND seed=$S $VALS best_epoch_val_epochs=$BE params=$PAR time_s=$((t1-t0)) seq_len=$SEQ${LR:+ lr=$LR}${WD:+ wd=$WD}${DROP:+ drop=$DROP} wdx=$WDX vpe=$VPE${BS:+ bs=$BS}${WU:+ wu=$WU}${EMB:+ emb=$EMB}${PATCH:+ patch=$PATCH}${STRIDE:+ stride=$STRIDE}${TL:+ tl=$TL}${PT:+ pt=$PT}${HEAD:+ head=$HEAD}${AUXS:+ auxs=$AUXS} pe=$PE sha=$SHA dir=$D" | tee -a "$RES/raw.txt"
