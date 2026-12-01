@@ -1,0 +1,11 @@
+outlier: base H720 seed 7 test MSE 1.122022, best epoch:val:epochs 16:0.644857:20
+A  pairs without (H720, seed 7), 11 pairs; r = 100 (base - B) / B
+   base vs memoryless mse: mean r -0.11 %, base lower 5/11, higher 6/11
+   base vs memoryless mae: mean r -0.06 %, base lower 5/11, higher 6/11
+   base vs sfde       mse: mean r -0.50 %, base lower 5/11, higher 6/11
+   base vs sfde       mae: mean r -0.24 %, base lower 5/11, higher 6/11
+   base vs sfde_pe0   mse: mean r -0.58 %, base lower 5/11, higher 6/11
+   base vs sfde_pe0   mae: mean r -0.30 %, base lower 5/11, higher 6/11
+   base mixer shuffle without the outlier: mean -0.43 % MSE, lower 10/11, range -1.66 .. +0.06
+B  base order evaluation on the same-checkpoint runs vs the first test (lr 5e-4 was base's selected lr there)
+   same-checkpoint base runs 8; order-eval MSEs (none / mixer / head / full, 3 permutation seeds) identical to the first test: 8 / 8

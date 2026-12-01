@@ -20624,3 +20624,95 @@ label 없이 고른 행 vs test로 고른 행(AD 규칙): AUC-PR worse(−4.28 %
   - 로컬만: driver.log, pool_log, queue, checkpoint.
 - 안 하는 것: f-LIF · pop LIF, lr 탐색(script 값 고정), 다른 데이터셋.
 - commit: 이 사전등록 + 구현(아래 commit). 결과 tag는 `exp/f-lif-pop-v3-exnsmt-20261201`로 붙일 예정이다.
+
+## 2026-12-01 19:01 KST — 결과: Exchange 재실험, NSMT `exchange_96.sh` 설정(suite `flif-v1-fc-exchange-nsmt`, 48 run, 사전등록 `d876eb667`) → **순서 주장은 이번에도 지지 안 됨**(학습 전에 확정된 대로). 정확도 비교는 4개 모두 "no clear difference"로 바뀌었지만 base의 평균 MSE는 여전히 가장 나쁘다(+0.02, H720의 한 run 때문)
+
+### 실행
+- branch `exp/f-lif-pop-v3`, HEAD `d876eb667`(RESULT 48행 모두 같은 sha). 명령은 `NSMT/`에서 `SLOTS=0,1,2,3,0,1,2,3 nohup bash cinc_mixer_v1/scripts/exnsmt_driver.sh > /dev/null 2>&1 &`.
+- 시간: driver start 18:37:05 → pool done 18:58:01(20분 56초) → driver end 19:00:20. 예상(pool 15–25분, 전체 30분 이내)과 맞았다.
+- 결과: RESULT 48 / SKIP 0. `recheck_exnsmt.py`는 30 PASS, FAIL 0, ALL CHECKS PASSED. 순서 평가 4개 모두 identity 순열 점검을 통과했고, 섞지 않은 MSE가 기록값과 같았다.
+- 설정은 NSMT `exchange_96.sh`의 인자 그대로다. lr 5e-4, patience 3, batch 64, epoch ≤ 50, patch 24, emb 128, heads 8, mlp 2, time_layers 2, keep_ratio 0.2, alpha 0.9, gating attn, no bias, ReduceLROnPlateau, seq_len 96, label_len 48. seed는 42 / 7 / 2026이다. model 고유 설정은 18:36 기록과 같다.
+
+### 1. 사전 계산 대조(P0)
+- 멈춤 예측이 **48 / 48 정확히** 맞았다(best epoch, best validation L1 6자리, 실행 epoch 수).
+- 같은 checkpoint로 예측한 24 run은 test MSE · MAE가 첫 시험 값과 **24 / 24 같았다**.
+- 사후 확인(`posthoc_exnsmt.txt` B절): base의 같은-checkpoint run 8개는 순서 평가 MSE(섞지 않음 · mixer · head · full, 순열 seed 3개)도 첫 시험과 8 / 8 같았다.
+- 따라서 이번 재실험은 "첫 시험의 lr 5e-4 run을 patience 3에서 멈춘 것"과 정확히 같다. 학습 재현성과 멈춤 규칙이 확인되었다.
+
+### 2. test 정확도(seed 평균)
+| arm | H96 MSE / MAE | H192 | H336 | H720 | 평균 MSE / MAE | energy µJ(syops) |
+|---|---|---|---|---|---|---|
+| base(LIF SpkMixer, muxlin, IAND) | 0.0829 / 0.2000 | 0.1772 / 0.2973 | 0.3336 / 0.4167 | 0.9508 / 0.7299 | 0.3861 / 0.4110 | 22.45 |
+| memoryless | 0.0826 / 0.1999 | 0.1778 / 0.2977 | 0.3366 / 0.4181 | 0.8757 / 0.7052 | 0.3682 / 0.4052 | 22.37 |
+| sfde(SF-de) | 0.0823 / 0.1995 | 0.1779 / 0.2977 | 0.3426 / 0.4219 | 0.8590 / 0.6981 | 0.3655 / 0.4043 | 21.24 |
+| sfde_pe0 | 0.0822 / 0.1994 | 0.1776 / 0.2976 | 0.3450 / 0.4232 | 0.8571 / 0.6972 | 0.3655 / 0.4044 | 21.23 |
+| (보고만) SpikF 논문 Table 11 | 0.084 / 0.201 | 0.180 / 0.300 | 0.334 / 0.417 | 0.841 / 0.690 | 0.360 / 0.402 | — |
+| (보고만) 첫 시험 base(lr 5e-4, patience 10) | 0.0837 / 0.2010 | 0.1772 / 0.2973 | 0.3406 / 0.4208 | 0.9463 / 0.7274 | 0.3870 / 0.4116 | 22.49 |
+
+- head 보정 재계산(`energy_recount.csv`, 보고만): body syops는 base 9.78, memoryless 9.71, sfde 8.58, sfde_pe0 8.57 µJ다. head 보정 합계는 14.42 / 14.36 / 12.85 / 12.84 µJ다.
+- 네 arm 모두 평균 MSE가 SpikF 논문값(0.360)보다 높다. SpikF의 설정(T 16, lr 1e-4, batch 32)은 우리와 다르다.
+
+### 3. 정확도 비교(18:36 규칙 = 14:38 규칙)
+| 비교 | MSE R %(H96 / 192 / 336 / 720) | A 낮음 / 높음 | 판정 | MAE R % | 판정 | 평균 차 MSE / MAE | energy A/B | 채택 기준 |
+|---|---|---|---|---|---|---|---|---|
+| C1 base vs memoryless | +1.87(+0.36 / −0.34 / −0.84 / +8.29) | 5 / 7 | no clear difference | +0.76 | no clear difference | +0.01794 / +0.00576 | 1.001 | 불통과 |
+| C2 base vs sfde_pe0 | +2.09(+0.86 / −0.24 / −3.24 / +10.97) | 5 / 7 | no clear difference | +0.84 | no clear difference | +0.02063 / +0.00661 | 1.066 | 불통과 |
+| C3 base vs sfde | +2.11(+0.73 / −0.41 / −2.58 / +10.69) | 5 / 7 | no clear difference | +0.87 | no clear difference | +0.02065 / +0.00668 | 1.065 | 불통과 |
+| C4 sfde vs sfde_pe0 | −0.01(+0.14 / +0.18 / −0.59 / +0.22) | 5 / 7 | no clear difference | −0.02 | no clear difference | −0.00002 / −0.00007 | 1.001 | 불통과 |
+
+- 첫 시험과 달라진 점: C3가 "A worse"(9 / 12 높음)에서 "no clear difference"(7 / 12 높음)로 바뀌었다. C4의 채택 기준 통과(sfde가 평균 0.0015 낮았음)는 사라졌다. 이번에는 sfde와 sfde_pe0의 차이가 0.00002로 사실상 없다.
+- 그러나 base의 평균 MSE는 네 arm 중 가장 나쁘다(다른 arm보다 약 0.018–0.021 높음). 원인은 H720 칸(+8–11 %)이다. H336에서는 base가 가장 좋다(−0.84 ~ −3.24 %).
+
+### 4. 순서 평가(학습 없음)
+| arm | 섞는 곳 | MSE R %(H96 / 192 / 336 / 720) | 증가한 run | 판정 |
+|---|---|---|---|---|
+| **base** | **mixer** | **−2.21**(−0.59 / −0.22 / −0.21 / −7.84) | **1 / 12** | **no evidence** |
+| base | head | +36.83 | 12 / 12 | order used |
+| memoryless | mixer | −0.00(최대 절댓값 0.000 %) | 0 / 12 | no evidence |
+| memoryless | head | +34.35 | 12 / 12 | order used |
+| sfde | mixer(SSA) | −0.05(최대 절댓값 0.38 %) | 4 / 12 | no evidence |
+| sfde | head | +34.36 | 12 / 12 | order used |
+| sfde_pe0 | mixer(SSA) | −0.00(최대 절댓값 0.000 %) | 1 / 12 | no evidence |
+| sfde_pe0 | head | +35.88 | 12 / 12 | order used |
+
+- D1(주 판정)은 "no evidence"다. 섞으면 12 run 중 11에서 MSE가 낮아졌다.
+- D2는 −2.17 %p(3 / 12 큼, 9 / 12 작음)로, 규칙상 이름은 "SF-de depends more"다. 17:40 기록과 같은 이유로 이 이름은 오해를 부른다. SF-de의 SSA 섞기 변화는 0에 가깝고(−0.05 %), base는 섞으면 좋아진다.
+- **결론(claim 규칙): "not supported"** — 18:36 사전등록에서 학습 전에 확정했던 대로다.
+- full 섞기 행은 `summary_exnsmt.md`에 있다(base +34.39, memoryless · sfde_pe0는 head와 같음, sfde +34.45).
+
+### 5. 사전 예상과 비교
+| 예상 | 결과 | 맞음? |
+|---|---|---|
+| P0 멈춤 48 / 48, 같은-checkpoint 24 / 24 동일 | 48 / 48, 24 / 24 | 맞음 |
+| P1 D1 no evidence, claim not supported(확정) | 그대로 | 맞음 |
+| P2 C3 MSE R 양수, 판정은 불확실 | R +2.11, no clear difference | 맞음 |
+| P3 C1 no clear difference, 채택 불통과 | 그대로 | 맞음 |
+| P4 head 섞기 모든 arm +25 % 이상 | +34.35 ~ +36.83 | 맞음 |
+| P5 pool 15–25분, 전체 30분 이내 | 20분 56초, 23분 15초 | 맞음 |
+
+### 6. 사후 분석(판정 뒤 작성, 판정을 바꾸지 않음; `posthoc_exnsmt.py` → `posthoc_exnsmt.txt`)
+- H720 seed 7 run(같은 checkpoint, test MSE 1.1220)을 빼고 11쌍으로 보면 다음과 같다.
+  - base vs sfde: MSE −0.50 %, 5 / 11 낮음.
+  - base vs sfde_pe0: −0.58 %, 5 / 11 낮음.
+  - base vs memoryless: −0.11 %, 5 / 11 낮음.
+  - 세 비교 모두 차이가 없다.
+- base mixer 섞기는 그 run을 빼면 −0.43 %, 11개 중 10개 감소다(범위 −1.66 .. +0.06). 섞으면 조금 좋아지는 경향은 남지만 크기가 작다.
+
+### 해석
+- NSMT script 설정으로 맞춰도 결론은 같다. Exchange에서 SpkMixer 몸통은 순서 덕을 보지 않고, 순서 정보는 flat head가 직접 읽는다(head 섞기 +34–37 %).
+- 정확도는 문제의 한 run을 빼면 네 model이 사실상 같다. 그 run을 넣으면 base가 평균에서 가장 나쁘다.
+- 첫 시험의 "A worse"(C3)는 lr 선택(sfde 2.5e-4) · patience 10과 문제 run이 겹친 결과였다. NSMT 설정에서는 판정 규칙상 차이가 없다.
+
+### 한계
+- seed 3개, LIF만 썼다. SpkMixer 고유 설정(T, 구조)은 NSMT script에 없어서 ETT 관례를 따랐다.
+- H720 validation이 41창이라 한 run이 validation과 test에서 크게 어긋났다(validation 최저, test 최고).
+- patience 3이라 24 run이 4–8 epoch에서 멈췄다. 이것도 script 설정 그대로다.
+
+### 결론
+- Exchange는 NSMT 설정에서도 "SpkMixer가 순서를 잘 쓴다"는 근거가 되지 않는다. 예측 쪽에서 몸통의 순서 사용을 보이려면, 순서가 몸통을 거쳐야만 쓰이는 과제나 head가 필요하다.
+- 다음 후보는 17:40 기록과 같다(사용자 결정 대기): (가) SpkMixer로 Sleep-EDF, (나) token 평균 head로 하는 예측, (다) Electricity.
+
+### 파일 · commit
+- 결과(Git): `NSMT/cinc_mixer_v1/results/flif-v1-fc-exchange-nsmt/{raw.txt, energy_recount.csv}`, `NSMT/cinc_mixer_v1/results/check-exnsmt-20261201/{selected.json, summary_exnsmt.md, summary_exnsmt.json, order_*.{json,txt}, recheck_exnsmt.txt, stop_check.txt, posthoc_exnsmt.py, posthoc_exnsmt.txt}`.
+- 로컬만: driver.log, pool_log.txt, queue `scripts/queues/flif-v1-fc-exchange-nsmt-20261201.txt`, checkpoint · TensorBoard event.
+- commit: 이 기록 + 위 결과 파일. tag `exp/f-lif-pop-v3-exnsmt-20261201`(완료된 학습 run). 사전등록은 `d876eb667`이다.

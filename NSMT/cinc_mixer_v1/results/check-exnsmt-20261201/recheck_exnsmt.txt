@@ -1,0 +1,31 @@
+PASS 48 distinct rows (want 48)
+PASS one sha d876eb667
+PASS lr selection {'base': '0.0005', 'memoryless': '0.0005', 'sfde': '0.0005', 'sfde_pe0': '0.0005'}
+PASS comparison set
+PASS C1 base vs memoryless: MSE R +1.8679 no clear difference, energy 1.0011, adoption False
+PASS C2 base vs sfde_pe0: MSE R +2.0883 no clear difference, energy 1.0658, adoption False
+PASS C3 base vs sfde: MSE R +2.1054 no clear difference, energy 1.0652, adoption False
+PASS C4 sfde vs sfde_pe0: MSE R -0.0134 no clear difference, energy 1.0006, adoption False
+PASS order_base.json tag / 12 runs
+PASS order_base: unshuffled MSE = logged
+PASS order base mixer: R -2.2131, higher 1, no evidence
+PASS order base head: R +36.8330, higher 12, order used
+PASS order base full: R +34.3919, higher 11, order used
+PASS order_memoryless.json tag / 12 runs
+PASS order_memoryless: unshuffled MSE = logged
+PASS order memoryless mixer: R -0.0000, higher 0, no evidence
+PASS order memoryless head: R +34.3461, higher 12, order used
+PASS order memoryless full: R +34.3461, higher 12, order used
+PASS order_sfde.json tag / 12 runs
+PASS order_sfde: unshuffled MSE = logged
+PASS order sfde mixer: R -0.0471, higher 4, no evidence
+PASS order sfde head: R +34.3605, higher 12, order used
+PASS order sfde full: R +34.4550, higher 12, order used
+PASS order_sfde_pe0.json tag / 12 runs
+PASS order_sfde_pe0: unshuffled MSE = logged
+PASS order sfde_pe0 mixer: R -0.0000, higher 1, no evidence
+PASS order sfde_pe0 head: R +35.8777, higher 12, order used
+PASS order sfde_pe0 full: R +35.8777, higher 12, order used
+PASS D2 -2.1660 SF-de depends more
+PASS claim not supported
+ALL CHECKS PASSED
