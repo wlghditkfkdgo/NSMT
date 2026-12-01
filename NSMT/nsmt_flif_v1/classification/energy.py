@@ -57,6 +57,8 @@ def e_flif_direct(T, rho, memory=None):
 
 
 def _kind(module):
+    if getattr(module, '_fr_kind', None):                            # MODI 2026-12-02: layers.DHNeoLayer -> 'dh'
+        return module._fr_kind
     if isinstance(module, FLIFNeuron):
         if getattr(module, 'num_members', 1) > 1 and getattr(module, 'has_soma', False):
             return 'pop_flif' if module.alpha < 1. else 'pop_lif'      # MODI 2026-10-21: alpha 1 = Euler LIF branches, no history
@@ -84,7 +86,7 @@ class FiringRateRecorder:
     def __init__(self, model):
         self.stats, self.handles, self.n_samples, self.n_forward = {}, [], 0, 0
         for name, m in model.named_modules():
-            if isinstance(m, self.TYPES):
+            if isinstance(m, self.TYPES) or getattr(m, '_fr_record', False):   # MODI 2026-12-02: + layers.DHNeoLayer (spikes out)
                 single = type(m) is LIFNode                          # one call per time step (ECG NeoLayer)
                 self.stats[name] = dict(kind=_kind(m), path='neo' if name.startswith(NEO_PREFIXES) else 'hippo',
                                         T=0, spikes=0., elems=0, calls=0, rate_sum=0., single=single,
@@ -132,7 +134,8 @@ class FiringRateRecorder:
             elif st['kind'] == 'pop_flif':
                 K = st['members']
                 fft, direct = e_pop_flif(T, rho, K, st['memory']), e_pop_flif(T, rho, K, st['memory'], direct=True)
-            elif st['kind'] == 'pop_lif':                              # MODI 2026-10-21: K Euler branches (no history term) + mix + soma
+            elif st['kind'] in ('pop_lif', 'dh'):                      # MODI 2026-10-21: K Euler branches (no history term) + mix + soma
+                # MODI 2026-12-02: DH-SNN layer (4 branch currents + soma) counted with the same per-step terms (report only)
                 K = st['members']
                 fft = direct = K * T * (2. * KAPPA + 2.) + T * K * KAPPA + e_lif(T, rho)
             rows.append(dict(module=name, kind=st['kind'], path=st['path'], T=T, neurons_per_sample=per_sample,

@@ -114,7 +114,7 @@ def parse_arguments():
     snn_arg.add_argument('--grad_clip', dest='grad_clip', type=float, default=0.0, help='gradient clipping max_norm (0=off) for recurrent BPTT stability')
     snn_arg.add_argument('--neo_tau', dest='neo_tau', type=float, default=2.0, help='Neocortex memory time-constant (recurrent attractor leak)')
     # nsmt_flif_v1: neocortex-path neuron replacement (defaults = the ECG model)
-    snn_arg.add_argument('--neo_neuron', choices=['sj_lif', 'lif', 'flif', 'pop_flif', 'pop_lif', 'popk_lif', 'popk_flif'], default='sj_lif',
+    snn_arg.add_argument('--neo_neuron', choices=['sj_lif', 'lif', 'flif', 'sel_flif', 'pop_flif', 'pop_lif', 'popk_lif', 'popk_flif'], default='sj_lif',
                          help='neocortex neurons: sj_lif = spikingjelly LIF (ECG model); lif = spikeDE LIF (control); flif = spikeDE f-LIF')
     snn_arg.add_argument('--neo_where', choices=['both', 'mlp'], default='both',
                          help='both = encoding_neo LIF + time_block LIFs; mlp = time_block only (all on the token axis)')
@@ -209,6 +209,14 @@ def parse_arguments():
     snn_arg.add_argument('--neo_learn_tau', type=int, choices=[0, 1], default=0,
                          help='MODI 2026-11-30: 1 = every Neocortex neuron learns its time constants per unit (and branch; soma tau_s per unit), '
                               'tau = 1 + exp(rho), no weight decay (needs --wd_exclude_1d 1); 0 = fixed (unchanged)')
+    # MODI 2026-12-02 (neuron swap, plan 1-snuggly-galaxy.md): DH-SNN Neocortex, tau learning rate, memory+f-LIF options
+    snn_arg.add_argument('--neo_dh', type=int, choices=[0, 1], default=0,
+                         help='1 = the Neocortex of the pop LIF memd query model becomes official DH-SNN layers (layers.DHNeoLayer); needs --tau_lr')
+    snn_arg.add_argument('--tau_lr', type=float, default=0.0,
+                         help='> 0: the time-constant parameters (learnable rho, DH tau_n / tau_m) get this lr and no weight decay; 0 = unchanged')
+    snn_arg.add_argument('--neo_sel_q', type=float, default=0.5, help='sel_flif: share of past steps kept (q = 1 is f-LIF)')
+    snn_arg.add_argument('--neo_sel_stat', choices=['pearson', 'cosine', 'recent', 'random'], default='pearson')
+    snn_arg.add_argument('--neo_sel_axis', choices=['shared', 'unit'], default='shared')
     snn_arg.add_argument('--aux_past', choices=['none', 'rand'], default='none',
                          help='MODI 2026-11-27: accumulation aux = reconstruct the token d back (d random in 1..t) from the Neocortex output at t (weight --alpha)')
     snn_arg.add_argument('--ctx_shuffle', action='store_true', default=False,
@@ -372,6 +380,12 @@ class Config():
             _iso += f"_bd{args.neo_bidir_merge}"
         if int(getattr(args, 'neo_learn_tau', 0) or 0):                     # MODI 2026-11-30
             _iso += "_ltau"
+        if int(getattr(args, 'neo_dh', 0) or 0):                            # MODI 2026-12-02 (neuron swap)
+            _iso += "_dh"
+        if float(getattr(args, 'tau_lr', 0.) or 0.) > 0:
+            _iso += f"_tlr{args.tau_lr}"
+        if getattr(args, 'neo_neuron', 'sj_lif') == 'sel_flif':
+            _iso += f"_sq{args.neo_sel_q}-{args.neo_sel_stat}-{args.neo_sel_axis}"
         if int(getattr(args, 'token_step', 0) or 0) > 0:                   # MODI 2026-11-26
             _iso += f"_ts{args.token_step}"
         if int(getattr(args, 'token_pad', 0) or 0):                        # MODI 2026-11-29 (patch x stride grid)

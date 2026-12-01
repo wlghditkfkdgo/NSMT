@@ -16,6 +16,7 @@ from timm.utils import *
 # from encoder import Embedding, Block, TemporalBlock
 from layers import SpkEncoder, SpikLinearLayer, SpikLinearMaxLayer, MLP, SSA_rel_scl, MutualCrossAttention
 from layers import build_neo_neuron, NeoNeuron, apply_tau_calibration, swap_sj_neurons   # nsmt_flif_v1; swap: MODI 2026-10-29
+from layers import DHEmbedding, DHTemporalBlock   # MODI 2026-12-02 (neuron swap, DH-SNN)
 from positional import tAPE
 from token_order import TokenShuffle, permute_tokens, permute_tokens_det   # MODI 2026-10-28 (shuffle-retrain); 2026-11-02 (neo_shuffle)
 from utils import random_masking_3D, cyclic_shift_batch_dim1
@@ -730,8 +731,8 @@ class myModel(nn.Module):
         # MODI 2026-10-23: 'pop_lif' = population LIF with soma (alpha 1); 'popk_lif' / 'popk_flif' = soma-less population streams
         # (the K members fire themselves, as stream_mixer.StreamNeurons) whose K = len(pop_taus) streams become the K = T_h steps
         # of the hippocampus cross-attention (stream k is the key / value of hippocampus step k; requires hippo_xattn, T_h = K)
-        if neo_neuron not in ('sj_lif', 'lif', 'flif', 'pop_flif', 'pop_lif', 'popk_lif', 'popk_flif') or neo_where not in ('both', 'mlp'):
-            raise ValueError("neo_neuron in {sj_lif, lif, flif, pop_flif, pop_lif, popk_lif, popk_flif}, neo_where in {both, mlp}")
+        if neo_neuron not in ('sj_lif', 'lif', 'flif', 'sel_flif', 'pop_flif', 'pop_lif', 'popk_lif', 'popk_flif') or neo_where not in ('both', 'mlp'):
+            raise ValueError("neo_neuron in {sj_lif, lif, flif, sel_flif, pop_flif, pop_lif, popk_lif, popk_flif}, neo_where in {both, mlp}")
         self.neo_streams = neo_neuron.startswith('popk_')
         # MODI 2026-10-24: stream_rev = stream K-1-t feeds hippocampus step t (order control); neo_stream_fuse 'mx' = a second
         # (reverse-token) stream neocortex with its own parameters, fused per stream as neuron(BN(W [H_f; H_r; |H_f - H_r|]))
@@ -802,6 +803,9 @@ class myModel(nn.Module):
                     pop_taus=tuple(kwargs.get('pop_taus', (4., 8., 16., 32.))), pop_soma_init=kwargs.get('pop_soma_init', None),
                     reset=str(kwargs.get('neo_reset', 'spikede')),                       # MODI 2026-10-31
                     pop_soma=('none' if self.neo_pop == 'fire' else 'lif'))              # MODI 2026-11-13 (STFT test)
+        if neo_neuron == 'sel_flif':                                   # MODI 2026-12-02 (neuron swap): memory+f-LIF options (2N values)
+            _neo.update(sel_q=float(kwargs.get('neo_sel_q', 0.5)), sel_stat=str(kwargs.get('neo_sel_stat', 'pearson')),
+                        sel_axis=str(kwargs.get('neo_sel_axis', 'shared')))
         _lt = {'learn_tau': True} if self.neo_learn_tau else {}        # MODI 2026-11-30: Neocortex neurons only (not swap_sj_neurons)
         if self.neo_learn_tau and (neo_neuron not in ('lif', 'pop_lif') or neo_where != 'both' or self.neo_streams or self.neo_band != 'none'
                                    or self.neo_pop != 'soma'):
@@ -1022,7 +1026,7 @@ class myModel(nn.Module):
             raise ValueError("neo_readout in {spike, mem, memd}, aux_past in {none, rand}")
         if self.neo_readout in ('mem', 'memd') or self.aux_past != 'none':
             if not (self.hippo_xattn and self.hippo_xattn_mode == 'query' and getattr(self, 'neo_res', 'none') == 'ms' and not self.neo_streams
-                    and not self.neo_bidir and self.neo_band == 'none' and not self.neo_current and neo_neuron in ('pop_lif', 'pop_flif', 'lif', 'flif')):
+                    and not self.neo_bidir and self.neo_band == 'none' and not self.neo_current and neo_neuron in ('pop_lif', 'pop_flif', 'lif', 'flif', 'sel_flif')):
                 raise NotImplementedError('neo_readout mem / aux_past: the query form with the Neocortex membrane shortcut, one unidirectional '
                                           'LIF / f-LIF / population-neuron Neocortex stream, no neo_band / neo_current')   # lif / flif: MODI 2026-11-27 (plain LIF batch)
         if self.neo_readout == 'mem':
@@ -1060,6 +1064,24 @@ class myModel(nn.Module):
                 self.neo_bd_bn_f, self.neo_bd_bn_b = nn.BatchNorm1d(embed_dim), nn.BatchNorm1d(embed_dim)
             if self.neo_bidir_merge == 'gate':
                 self.neo_bd_gate = nn.Parameter(torch.zeros(3, embed_dim))   # rows a, b, c of g = sigmoid(a m_f + b m_b + c)
+
+        # MODI 2026-12-02 (neuron swap, plan 1-snuggly-galaxy.md part 1; user decisions 12-01 / 12-02): neo_dh 1 = the Neocortex
+        # (encoding_neo + every time_block layer) becomes official DH-SNN layers (layers.DHNeoLayer: zero initial state, tokens in
+        # order, official random mask kept), readout memd = the last DH layer's soma membrane before reset. The model is first built
+        # exactly as the pop LIF memd query model (neo_neuron pop_lif, neo_res ms, neo_readout memd), so every other module starts from
+        # the same values; the DH layers are then built in a forked CPU RNG after the global init (the official layer keeps its own
+        # initialization; the global RNG state after construction, hence the data order, is that of the pop LIF model). The membrane
+        # shortcut stream of neo_res ms is not used (DHEmbedding returns no stream). 0 (default): no change.
+        self.neo_dh = bool(int(kwargs.get('neo_dh', 0)))
+        if self.neo_dh:
+            if not (neo_neuron == 'pop_lif' and neo_where == 'both' and self.neo_readout == 'memd' and self.neo_res == 'ms'
+                    and not self.neo_learn_tau and not self.neo_memoryless and self.neo_shuffle is None and self.token_shuffle is None
+                    and self.neo_bidir_merge == 'none' and not self.neo_bidir and self.aux_past == 'none' and self.encoding_neo.pos is None):
+                raise NotImplementedError('neo_dh: on the pop LIF memd query model only (neo_neuron pop_lif, neo_res ms, neo_readout memd; '
+                                          'no learnable tau, controls, bidirectional Neocortex, aux_past or position embedding)')
+            with torch.random.fork_rng(devices=[]):
+                self.encoding_neo = DHEmbedding(self.tok_dim, embed_dim)
+                self.time_block = DHTemporalBlock(embed_dim, time_num_layers)
 
         if ((self.train_mode != 'training') and (self.train_mode != 'pre_training')):
             for module in self.modules():

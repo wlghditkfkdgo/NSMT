@@ -249,13 +249,32 @@ def get_scheduler(scheduler:str, optimizer, **kargs):
     
     return scheduler
 
-def make_adamw(model, lr, weight_decay, exclude_1d=False):
+def make_adamw(model, lr, weight_decay, exclude_1d=False, tau_lr=0.):
     """MODI 2026-11-20 (hyperparameter range 1): AdamW over model.parameters(). exclude_1d = True puts every parameter with fewer
     than 2 dimensions or a name ending in '.bias' (here: the BatchNorm weights and biases) in a group without weight decay (timm's
     rule); False = torch.optim.AdamW(model.parameters(), lr, weight_decay) exactly as before."""
     # MODI 2026-11-30 (learnable tau): the time-constant parameters (names ending in 'tau_rho' / 'tau_s_rho') never get weight decay
     # (decay would pull every tau toward 2); they need exclude_1d. No model before 11-30 has them: grouping unchanged.
     has_rho = any(n.endswith(('tau_rho', 'tau_s_rho')) for n, _ in model.named_parameters())
+    # MODI 2026-12-02 (neuron swap): tau_lr > 0 puts every time-constant parameter (learnable rho; the DH-SNN layers' tau_n / tau_m,
+    # names ending in '.dh.tau_n' / '.dh.tau_m') in its own last group, lr = tau_lr, no weight decay (official DH script: tau lr 2e-2,
+    # Adam without decay). DH layers require it. tau_lr 0 and no DH layer: grouping unchanged (the code below).
+    is_tau = lambda n: n.endswith(('tau_rho', 'tau_s_rho', '.dh.tau_n', '.dh.tau_m'))
+    has_dh = any(n.endswith(('.dh.tau_n', '.dh.tau_m')) for n, _ in model.named_parameters())
+    if has_dh and not tau_lr > 0:
+        raise ValueError('DH-SNN layers need --tau_lr > 0 (their tau_n / tau_m learning rate)')
+    if tau_lr > 0:
+        if not exclude_1d:
+            raise ValueError('--tau_lr needs --wd_exclude_1d 1')
+        if not (has_rho or has_dh):
+            raise ValueError('--tau_lr: the model has no learnable time constants')
+        decay, no_decay, taus = [], [], []
+        for n, p in model.named_parameters():
+            if not p.requires_grad:
+                continue
+            (taus if is_tau(n) else no_decay if (p.ndim <= 1 or n.endswith('.bias')) else decay).append(p)
+        return torch.optim.AdamW([{'params': decay, 'weight_decay': weight_decay}, {'params': no_decay, 'weight_decay': 0.},
+                                  {'params': taus, 'weight_decay': 0., 'lr': float(tau_lr)}], lr=lr, weight_decay=weight_decay)
     if not exclude_1d:
         if has_rho:
             raise ValueError('learnable tau needs --wd_exclude_1d 1 (no weight decay on the time constants)')

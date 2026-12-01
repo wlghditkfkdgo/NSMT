@@ -37,6 +37,8 @@ from load_model import LOAD_MODEL
 from utils import EpochLog, get_scheduler, get_energy_consumption, make_adamw
 from energy import FiringRateRecorder
 from neurons import LIFNeuron, FLIFNeuron
+from neurons import SelectiveFLIF                                     # MODI 2026-12-02 (neuron swap)
+from layers import dh_layers, DH_SYOPS_HOOKS                          # MODI 2026-12-02 (DH-SNN)
 from forecast_wrap import Forecaster
 from data_provider.data_factory import data_provider
 
@@ -101,6 +103,7 @@ def train_epoch(model, dl, opt, H, device, r=0.0, hook=None, marks=(), warm=None
     model.train(); model.train_mode = 'training'
     crit = nn.L1Loss()
     tot = 0.; n = 0
+    _dhl = dh_layers(model)                                            # MODI 2026-12-02: DH-SNN masks after every step (empty otherwise)
     if r > 0:                                                          # MODI 2026-11-19: aux loss (see split_args)
         tt = tr_ = 0.
         for x, y, _, _ in dl:
@@ -111,6 +114,8 @@ def train_epoch(model, dl, opt, H, device, r=0.0, hook=None, marks=(), warm=None
             if warm is not None:
                 warm()
             opt.zero_grad(); loss.backward(); opt.step()
+            for _m in _dhl:
+                _m.apply_mask()
             functional.reset_net(model)
             tot += loss.item(); tt += task.item(); tr_ += rec.item(); n += 1
             if hook is not None and n in marks:
@@ -123,6 +128,8 @@ def train_epoch(model, dl, opt, H, device, r=0.0, hook=None, marks=(), warm=None
         if warm is not None:
             warm()
         opt.zero_grad(); loss.backward(); opt.step()
+        for _m in _dhl:
+            _m.apply_mask()
         functional.reset_net(model)
         tot += loss.item(); n += 1
         if hook is not None and n in marks:
@@ -159,7 +166,8 @@ def final_test(args, model, dl, out_dir, H, tag):
     with open(os.path.join(out_dir, 'model+info+per+layer.txt'), 'w', encoding='utf-8') as fo:
         ops, params, fr = get_model_complexity_info(model=model, input_res=(tuple(x0.shape[1:]),), dataloader=dl, as_strings=False,
                                                     print_per_layer_stat=True, verbose=False, ost=fo,
-                                                    custom_modules_hooks={LIFNeuron: LIF_syops_counter_hook, FLIFNeuron: LIF_syops_counter_hook})
+                                                    custom_modules_hooks={LIFNeuron: LIF_syops_counter_hook, FLIFNeuron: LIF_syops_counter_hook,
+                                                                          SelectiveFLIF: LIF_syops_counter_hook, **DH_SYOPS_HOOKS})
     syn_uJ = get_energy_consumption(O_ac=ops[1], O_mac=ops[2], unit='u')
     en = rec.summary(syn_energy_J=get_energy_consumption(O_ac=ops[1], O_mac=ops[2]) * 1e-12)
     rec.write_layers(os.path.join(out_dir, 'neuron_energy.csv'))
@@ -216,7 +224,8 @@ def main():
         model.aux_past = True
         args.past_aux_w = fc.past_aux_w
         print(f'accumulation aux on: w = {fc.past_aux_w}', flush=True)
-    opt = make_adamw(model, args.lr, args.weight_decay, bool(int(getattr(args, 'wd_exclude_1d', 0))))   # MODI 2026-11-20 (range 1)
+    opt = make_adamw(model, args.lr, args.weight_decay, bool(int(getattr(args, 'wd_exclude_1d', 0))),   # MODI 2026-11-20 (range 1)
+                     tau_lr=float(getattr(args, 'tau_lr', 0.) or 0.))                                   # MODI 2026-12-02
     sched = get_scheduler(args.scheduler, opt, max_lr=args.lr, min_lr=min(1e-6, args.lr * 1e-2), max_epochs=args.epoch)
     if args.scheduler == 'cosine':
         sched.step(0)

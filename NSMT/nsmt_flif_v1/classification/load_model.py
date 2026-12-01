@@ -31,6 +31,8 @@ def _neo_kwargs(args):
                 token_pad=int(getattr(args, 'token_pad', 0) or 0),                                 # MODI 2026-11-29 (patch x stride grid)
                 neo_readout=getattr(args, 'neo_readout', 'spike'), aux_past=getattr(args, 'aux_past', 'none'),   # MODI 2026-11-27
                 neo_bidir_merge=getattr(args, 'neo_bidir_merge', 'none'), neo_learn_tau=int(getattr(args, 'neo_learn_tau', 0)),   # MODI 2026-11-30
+                neo_dh=int(getattr(args, 'neo_dh', 0) or 0), neo_sel_q=float(getattr(args, 'neo_sel_q', 0.5)),     # MODI 2026-12-02 (neuron swap)
+                neo_sel_stat=getattr(args, 'neo_sel_stat', 'pearson'), neo_sel_axis=getattr(args, 'neo_sel_axis', 'shared'),
                 res_mode=getattr(args, 'res_mode', 'iand'), neo_res=getattr(args, 'neo_res', 'none'),   # MODI 2026-11-08 (membrane shortcut)
                 neo_band=getattr(args, 'neo_band', 'none'),                                         # MODI 2026-11-13 (frequency bands)
                 neo_pop=getattr(args, 'neo_pop', 'soma'),                                           # MODI 2026-11-13 (STFT test)

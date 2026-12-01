@@ -1,4 +1,12 @@
 #!/usr/bin/env bash
+# MODI 2026-12-02 (Neocortex neuron swap, plan 1-snuggly-galaxy.md; user decisions 12-01 / 12-02): three more rd_* Neocortex neurons,
+#   rd_dh_memd = official DH-SNN layers in the Neocortex (--neo_dh 1 on the pop LIF memd query model, DH tau lr 0.02 = --tau_lr 0.02;
+#   memd only, no suffix), rd_selflif_<r> = memory+f-LIF (non-population SelectiveFLIF, q 0.5, pearson, shared, alpha 0.7), rd_flif7_<r> =
+#   f-LIF alpha 0.7 (its q = 1 control); for these two RESULT carries alpha=0.7. Env TAULR = --tau_lr for the _ltau conditions (checked
+#   before python: a number > 0, _ltau only, WDX=1). Env PATCH = --patch_size (even 2-48; unset = 32) and STRIDE = --token_step STRIDE
+#   --token_pad 1 (a positive integer <= the patch, not patch / 2 = the default). Set: stdout name, --tag and the run folder lookup gain
+#   _p<PATCH> / _s<STRIDE> / _tlr<TAULR> (in this order, after every other component), RESULT gains patch= / stride= / taulr=.
+#   Unset, and every other condition: unchanged.
 # MODI 2026-11-30 (bidirectional Neocortex + learnable tau, user decision 11-30 "1. 둘 다 2. 평균, 합, 방향별 BN 후 합, 방향마다 채널 절반
 #   concat, 채널별 gate"): the rd_* family also takes a last suffix _bd<mean|sum|bnsum|half|gate> (--neo_bidir_merge <m>: a second,
 #   reverse-order Neocortex on the shared input projection, last-layer soma membranes merged into the query input; memd readout only)
@@ -164,8 +172,13 @@ case $COND in
     [[ $RB == *_acc ]] && { RB=${RB%_acc}; RX="--aux_past rand"; AUX=0.1; }   # base (rd_pop_lif_spk = nsmt4q_pop_lif_msn_sde) with that
     RR=${RB##*_}; RN=${RB%_*}                                         # Neocortex neuron and readout; _acc = accumulation aux, 0.9 CE + 0.1 MSE
     case $RN in lif) NF="--neo_neuron lif --neo_where both" ;; flif) NF="--neo_neuron flif --neo_where both --neo_alpha $ALPHA" ;;
-      pop_lif) NF="--neo_neuron pop_lif --neo_where both --pop_soma_init 0.5" ;; *) echo "bad cond $COND"; exit 1 ;; esac
+      pop_lif) NF="--neo_neuron pop_lif --neo_where both --pop_soma_init 0.5" ;;
+      flif7) ALPHA=0.7; NF="--neo_neuron flif --neo_where both --neo_alpha 0.7" ;;                          # MODI 2026-12-02 (neuron swap)
+      selflif) ALPHA=0.7; NF="--neo_neuron sel_flif --neo_where both --neo_alpha 0.7 --neo_sel_q 0.5 --neo_sel_stat pearson --neo_sel_axis shared" ;;
+      dh) NF="--neo_neuron pop_lif --neo_where both --pop_soma_init 0.5 --neo_dh 1 --tau_lr 0.02" ;;
+      *) echo "bad cond $COND"; exit 1 ;; esac
     case $RR in spk) ;; mem|memd) RX="--neo_readout $RR${RX:+ $RX}" ;; *) echo "bad cond $COND"; exit 1 ;; esac
+    if [ "$RN" = dh ] && { [ "$RR" != memd ] || [ -n "$CX" ] || [ "$RX" != "--neo_readout memd" ]; }; then echo "bad cond $COND: rd_dh_memd only"; exit 1; fi   # MODI 2026-12-02
     if [[ $CX == --neo_bidir_merge* ]] && { [ "$RR" != memd ] || [[ $RX == *aux_past* ]]; }; then echo "bad cond $COND: _bd<m> needs the memd readout without _acc"; exit 1; fi   # MODI 2026-11-30
     if [ "$CX" = "--neo_learn_tau 1" ] && [ "$RN" != lif ] && [ "$RN" != pop_lif ]; then echo "bad cond $COND: _ltau for lif / pop_lif only"; exit 1; fi   # MODI 2026-11-30
     CF="--model myModel $NF --hippo_T 4 --hippo_xattn --hippo_xattn_mode query --neo_grad 1.0 --neo_res ms --neuron_all lif${RX:+ $RX}${CX:+ $CX}" ;;
@@ -191,7 +204,15 @@ fi
 SUITE=${SUITE:-flif-v1-mitbih-query-$(date +%Y%m%d)}
 EPOCHS=${EPOCHS:-30}
 LR=${LR:-0.01}; VAL=${VAL:-0}; VF=""; [ "$VAL" = 1 ] && VF="--mitbih_val"
-TG=${COND}_lr${LR}_v${VAL}${AUXS:+_s$AUXS}$WXT${BS:+_b$BS}${WU:+_w$WU}
+PATCH=${PATCH:-}; STRIDE=${STRIDE:-}; TAULR=${TAULR:-}   # MODI 2026-12-02 (neuron swap): unset = unchanged
+if [ -n "$PATCH" ]; then [[ $PATCH =~ ^[1-9][0-9]*$ ]] && [ $((PATCH % 2)) -eq 0 ] && [ "$PATCH" -le 48 ] || { echo "PATCH: an even number 2-48 (unset = 32)"; exit 1; }; fi
+if [ -n "$STRIDE" ]; then PEFF=${PATCH:-32}
+  [[ $STRIDE =~ ^[1-9][0-9]*$ ]] && [ "$STRIDE" -le "$PEFF" ] && [ $((STRIDE * 2)) -ne "$PEFF" ] || { echo "STRIDE: a positive integer <= the patch $PEFF, not patch / 2 (the default: leave STRIDE unset)"; exit 1; }; fi
+if [ -n "$TAULR" ]; then [[ $TAULR =~ ^[0-9]*\.?[0-9]+([eE]-?[0-9]+)?$ ]] && awk -v v="$TAULR" 'BEGIN{exit !(v+0>0)}' || { echo "TAULR: a number > 0"; exit 1; }
+  [[ $CF == *"--neo_learn_tau 1"* ]] || { echo "TAULR: _ltau conditions only"; exit 1; }; fi
+if [[ $CF == *"--tau_lr"* || -n "$TAULR" ]] && [ "$WDX" != 1 ]; then echo "--tau_lr needs WDX=1 (no weight decay on the time constants)"; exit 1; fi
+NX="${PATCH:+_p$PATCH}${STRIDE:+_s$STRIDE}${TAULR:+_tlr$TAULR}"; NXF="${PATCH:+--patch_size $PATCH}${STRIDE:+ --token_step $STRIDE --token_pad 1}${TAULR:+ --tau_lr $TAULR}"
+TG=${COND}_lr${LR}_v${VAL}${AUXS:+_s$AUXS}$WXT${BS:+_b$BS}${WU:+_w$WU}$NX
 RES=${RES:-$W/results/$SUITE}; LOG=${LOG:-$W/log/$SUITE}
 DATA=${DATA:-$R/nsmt_base/classification/ECG/data}          # 5class_mitbih_{train_7,test_3}_187.csv (local, not in Git)
 mkdir -p "$RES" "$LOG"
@@ -202,7 +223,7 @@ OUT=$LOG/mitbih_${TG}_seed${S}_${TS}_${SHA}.stdout; t0=$(date +%s)
   --model myModel --seed $S --log_dir "$LOG/MITBIH" --gating attn --attn SSA -s --test --print_epoch 1 -nd 0 \
   -e $EPOCHS --warm_up_epoch 0 --num_channels 1 -bs ${BS:-512} -lr $LR --max_lr 0.005 -emb 384 -nh 8 --mlp_ratios 1 \
   --layers $LAYERS --keep_ratio 0.15 --time_layers 2 --alpha $AUX --patch_size 32 --no-bias --scheduler cosine \
-  --data UEA --data_path ECG --seq_len 187 --root_path "$DATA" $CF $VF $PEF $R1F ${WU:+--lr_warmup $WU} ${AUXS:+--aux_shift=$AUXS} --tag $TG seed$S > "$OUT" 2>&1)
+  --data UEA --data_path ECG --seq_len 187 --root_path "$DATA" $CF $VF $PEF $R1F ${WU:+--lr_warmup $WU} ${AUXS:+--aux_shift=$AUXS} $NXF --tag $TG seed$S > "$OUT" 2>&1)
 RC=$?
 D=$(ls -td "$LOG/MITBIH"/*/*"+${TG}+seed${S}+model+"*/seed${S}_*${AUXS:+_auxs$AUXS} 2>/dev/null | head -1)   # the mixer's rho_neo column covers its mixer stacks
 CSV="$D/log/final+result.csv"
@@ -236,4 +257,4 @@ fi
 LRS=$(grep -aoE '^epoch +[0-9]+ \(lr=[0-9.e-]+\)' "$OUT" | grep -oE 'lr=[0-9.e-]+' | cut -d= -f2)
 EP=$(echo "$LRS" | grep -c .); LR_FINAL=$(echo "$LRS" | tail -1)
 PAR=$(grep -a 'number of parameters' "$OUT" | grep -oE '[0-9]+' | tail -1); t1=$(date +%s)
-echo "RESULT exp=nsmt_flif_v1_cls cond=$COND dataset=MITBIH seed=$S lr=$LR val=$VAL $VV $VALS epochs=$EPOCHS epochs_run=$EP lr_final=$LR_FINAL params=$PAR time_s=$((t1-t0)) pe=$PE${AUXS:+ auxs=$AUXS} wdx=$WDX${BS:+ bs=$BS}${WU:+ wu=$WU} sha=$SHA alpha=$ALPHA aux=$AUX dir=$D" | tee -a "$RES/raw.txt"
+echo "RESULT exp=nsmt_flif_v1_cls cond=$COND dataset=MITBIH seed=$S lr=$LR val=$VAL $VV $VALS epochs=$EPOCHS epochs_run=$EP lr_final=$LR_FINAL params=$PAR time_s=$((t1-t0)) pe=$PE${AUXS:+ auxs=$AUXS} wdx=$WDX${BS:+ bs=$BS}${WU:+ wu=$WU}${PATCH:+ patch=$PATCH}${STRIDE:+ stride=$STRIDE}${TAULR:+ taulr=$TAULR} sha=$SHA alpha=$ALPHA aux=$AUX dir=$D" | tee -a "$RES/raw.txt"

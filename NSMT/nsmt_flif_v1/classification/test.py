@@ -11,6 +11,8 @@ from spikingjelly.clock_driven import functional
 from syops import get_model_complexity_info
 from syops.ops import LIF_syops_counter_hook                    # nsmt_flif_v1
 from neurons import LIFNeuron, FLIFNeuron                        # nsmt_flif_v1
+from neurons import SelectiveFLIF                                 # MODI 2026-12-02 (neuron swap)
+from layers import DH_SYOPS_HOOKS                                 # MODI 2026-12-02 (DH-SNN)
 from energy import FiringRateRecorder                             # nsmt_flif_v1
 
 # model
@@ -213,7 +215,8 @@ def evaluation(args:Config, model=None):
                                     dataloader=loader,
                                     as_strings=False,
                                     print_per_layer_stat=True,
-                                    custom_modules_hooks={LIFNeuron: LIF_syops_counter_hook, FLIFNeuron: LIF_syops_counter_hook},   # nsmt_flif_v1
+                                    custom_modules_hooks={LIFNeuron: LIF_syops_counter_hook, FLIFNeuron: LIF_syops_counter_hook,   # nsmt_flif_v1
+                                                          SelectiveFLIF: LIF_syops_counter_hook, **DH_SYOPS_HOOKS},             # MODI 2026-12-02
                                     # ignore_modules=ignore_modules,
                                     verbose=False,
                                     ost=file_out,

@@ -14,6 +14,7 @@ matplotlib.use('Agg')
 import matplotlib.pyplot as plt
 from utils import RelBias1DDeterministicFn
 from neurons import LIFNeuron, FLIFNeuron, PopulationFLIF   # nsmt_flif_v1: spikeDE LIF / f-LIF / population f-LIF for the neocortex path
+from neurons import SelectiveFLIF, spike_dense_test_denri_wotanh_R   # MODI 2026-12-02 (neuron swap): memory+f-LIF, official DH-SNN layer
 
 
 __all__ = ['spikformer']
@@ -631,7 +632,7 @@ def spikes_and_charge(n, x):
 
 
 def build_neo_neuron(kind, size, T, layout, tau=2., alpha=.5, method='pred', step=1., memory=0, pop_taus=(4., 8., 16., 32.),
-                     pop_soma_init=None, reset='spikede', pop_soma='lif', learn_tau=False):
+                     pop_soma_init=None, reset='spikede', pop_soma='lif', learn_tau=False, sel_q=.5, sel_stat='pearson', sel_axis='shared'):
     """'lif' / 'flif': neurons.py classes wrapped in NeoNeuron; `T` = spiking steps (sizes the kernel table).
     'sj_lif' is handled by the callers (they keep their own spikingjelly LIF, constructed exactly as in nsmt_base)."""
     common = dict(tau=tau, threshold=1., surrogate_scale=5., step=step, max_length=int(T), reset=reset)   # reset: MODI 2026-10-31
@@ -655,13 +656,131 @@ def build_neo_neuron(kind, size, T, layout, tau=2., alpha=.5, method='pred', ste
         if pop_soma_init is not None and pop_soma == 'lif':            # stage 9 calibration: soma mix weights 1/K -> value
             with torch.no_grad():
                 n.soma.weight.fill_(float(pop_soma_init))
+    elif kind == 'sel_flif':
+        # MODI 2026-12-02 (neuron swap, user decision 12-01 "(b) ... non-pop 즉, standard f-LIF으로"): memory+f-LIF = the 09-26 2N
+        # neuron without the population: f-LIF whose past increments enter only for the round(q J) past steps whose [v, I] is most
+        # similar to the present (stat over all units, 'shared'); q = 1 is exactly 'flif' (neurons.SelectiveFLIF)
+        n = SelectiveFLIF(size, q=float(sel_q), stat=sel_stat, axis=sel_axis, part='all', alpha=alpha, method=method,
+                          memory=(int(memory) if memory else None), **common)
     else:
-        raise ValueError(f"build_neo_neuron needs 'lif', 'flif', 'pop_flif', 'pop_lif' or 'pop_rec', got {kind!r}")
+        raise ValueError(f"build_neo_neuron needs 'lif', 'flif', 'sel_flif', 'pop_flif', 'pop_lif' or 'pop_rec', got {kind!r}")
     if learn_tau:                                                     # MODI 2026-11-30 (learnable tau): tau = 1 + exp(rho) per unit
         if kind not in ('lif', 'pop_lif') or pop_soma != 'lif':       # (and member), the soma's tau_s per unit (neurons.py)
             raise NotImplementedError("learnable tau: 'lif' / 'pop_lif' (with its soma) only")
         n.enable_learnable_tau()
     return NeoNeuron(n, layout)
+
+
+# ---- MODI 2026-12-02 (neuron swap, plan 1-snuggly-galaxy.md part 1): official DH-SNN layers in the Neocortex ------------------------
+class MaskedDense(nn.Linear):
+    """The class DHNeoLayer gives the official layer's nn.Linear (same forward and parameters, nothing else changes): syops matches
+    exact module types, so this Linear is not counted as a dense one; dh_dense_syops_counter_hook counts only its unmasked synapses."""
+
+
+def dh_dense_syops_counter_hook(module, input, output):
+    """syops' linear_syops_counter_hook with the masked synapse count: rows x (unmasked weights) + the bias term exactly as syops
+    counts it (once per call). AC if the input is 0/1 (scaled by its rate), else MAC."""
+    from syops.ops import spike_rate
+    inp = input[0]
+    spike, rate = spike_rate(inp)
+    n = int((inp.numel() // inp.shape[-1]) * int(module._dh_nnz) + (output.shape[-1] if module.bias is not None else 0))
+    module.__syops__[0] += n
+    if spike:
+        module.__syops__[1] += n * rate
+    else:
+        module.__syops__[2] += n
+    module.__syops__[3] += rate * 100
+
+
+DH_SYOPS_HOOKS = {MaskedDense: dh_dense_syops_counter_hook}       # pass in custom_modules_hooks (energy of the DH runs)
+
+
+class DHNeoLayer(nn.Module):
+    """Adapter around neurons.spike_dense_test_denri_wotanh_R (official DH-SFNN layer, copied verbatim, not changed). Official SHD
+    settings (main_dense_denri.py, Dense_test_1layer): branch 4, vth 1, dt 1, tau_n ~ U(2, 6), tau_m ~ U(0, 4) (class default),
+    test_sparsity False, mask_share 1; apply_mask once after construction and after every optimizer step (model.after_optimizer_step).
+    Our choices (user decisions 12-01 / 12-02): the soma membrane and the previous spike start at 0 (the official set_neuron_state
+    draws torch.rand; we call it, then overwrite mem / spike with zeros; d_input is already 0 with 4 branches, v_th = vth); the N
+    tokens enter one per step in order 0 .. N-1; the random connection mask is the official one, drawn once at construction, kept as
+    a persistent buffer (saved in checkpoints) and put back on the official object before every use.
+    x [T, B, N', D_in] -> spikes [T, B, N', D_out]; self._mem_out = the official forward's mem (soma membrane before this step's
+    reset, which the official update subtracts at the next step), same shape. No BatchNorm and no membrane shortcut (the official
+    layer has neither)."""
+    _fr_record, _fr_kind, num_members, alpha, memory = True, 'dh', 4, 1., None   # energy.FiringRateRecorder (report only)
+
+    def __init__(self, in_dim, out_dim):
+        super().__init__()
+        self.dh = spike_dense_test_denri_wotanh_R(in_dim, out_dim, tau_ninitializer='uniform', low_n=2, high_n=6, vth=1, dt=1,
+                                                  branch=4, device='cpu', test_sparsity=False)
+        self.dh.dense.__class__ = MaskedDense
+        self.register_buffer('mask', self.dh.mask.clone())
+        self.dh.dense._dh_nnz = int(self.mask.sum().item())
+        self.apply_mask()                                         # official: model.dense_1.apply_mask() before training
+        self._mem_out = None
+
+    def _sync(self):
+        self.dh.mask = self.mask                                  # the buffer follows .to(device) / load_state_dict
+        self.dh.device = self.mask.device
+
+    def apply_mask(self):
+        self._sync()
+        self.dh.apply_mask()
+
+    def forward(self, x):
+        if x.ndim != 4:
+            raise ValueError(f'DHNeoLayer expects [T, B, N, D], got {tuple(x.shape)}')
+        self._sync()
+        T, B, N1, D = x.shape
+        flat = x.reshape(T, B * N1, D)
+        with torch.random.fork_rng(devices=[]):                   # set_neuron_state draws torch.rand on the CPU: global RNG untouched
+            self.dh.set_neuron_state(B * N1)
+        self.dh.mem = torch.zeros_like(self.dh.mem)               # user decision (a) 12-01: zero initial state
+        self.dh.spike = torch.zeros_like(self.dh.spike)
+        mems, spikes = [], []
+        for t in range(T):                                        # tokens in order (user instruction 12-01 (c)(2))
+            m, s = self.dh(flat[t])
+            mems.append(m)
+            spikes.append(s)
+        self._mem_out = torch.stack(mems).reshape(T, B, N1, -1)
+        return torch.stack(spikes).reshape(T, B, N1, -1)
+
+
+def dh_layers(model):
+    """The DHNeoLayer modules of a model (empty for every other model). The training loops re-apply their masks after every
+    optimizer step, as the official script does."""
+    return [m for m in model.modules() if isinstance(m, DHNeoLayer)]
+
+
+class DHEmbedding(nn.Module):
+    """encoding_neo with a DH layer (real-valued patches in, as the official first layer takes real inputs). forward keeps
+    model.Embedding's call signature; return_pre gives (spikes, None) (no membrane shortcut stream)."""
+    pos = None
+
+    def __init__(self, tok_dim, embed_dim):
+        super().__init__()
+        self.embed_dim = embed_dim
+        self.layer = DHNeoLayer(tok_dim, embed_dim)
+
+    def forward(self, x, pe=True, return_pre=False, extra=None):
+        if extra is not None:
+            raise NotImplementedError('DHEmbedding: no extra input current')
+        s = self.layer(x)                                         # [T, B, 1, P] -> [T, B, 1, D]
+        return (s, None) if return_pre else s
+
+
+class DHTemporalBlock(nn.Module):
+    """time_block with DH layers (D -> D, spikes between layers). readout 'memd': the last layer's soma membrane before reset."""
+    def __init__(self, embed_dim, num_layers):
+        super().__init__()
+        self.num_layers = int(num_layers)
+        self.Mem = nn.ModuleList([DHNeoLayer(embed_dim, embed_dim) for _ in range(self.num_layers)])
+
+    def forward(self, x, org_data=None, u0=None, readout='spike'):
+        if u0 is not None or readout not in ('spike', 'memd'):
+            raise NotImplementedError("DHTemporalBlock: no membrane shortcut stream; readout 'spike' or 'memd'")
+        for layer in self.Mem:
+            x = layer(x)
+        return self.Mem[-1]._mem_out if readout == 'memd' else x
 
 
 def swap_sj_neurons(root, kind, T, **neo_kw):

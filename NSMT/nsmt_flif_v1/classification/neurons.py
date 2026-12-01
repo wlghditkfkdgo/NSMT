@@ -396,7 +396,8 @@ class LIFNeuron(nn.Module):
         self._check_length(T)
         # MODI 2026-11-27 (user decision 11-27, plain LIF / f-LIF batch): analog 'pre' also for a single self-firing LIF / f-LIF neuron
         # (exact classes, one member, [T, B, D] current): the membrane its spike is decided on, look = v_t + (I_t - v_t) / tau (rhs)
-        pre_single = (analog == 'pre' and not self.has_soma and type(self) in (LIFNeuron, FLIFNeuron) and self.members_fire
+        # MODI 2026-12-02 (neuron swap, memory+f-LIF): also SelectiveFLIF (same rhs, so the same look; selection acts in integrate)
+        pre_single = (analog == 'pre' and not self.has_soma and type(self) in (LIFNeuron, FLIFNeuron, SelectiveFLIF) and self.members_fire
                       and self.num_members == 1 and x.ndim == 3)
         if analog and not self.has_soma and not pre_single:
             raise ValueError("analog/drive readouts read the soma; this neuron has none (soma='lif' does)")
@@ -639,3 +640,273 @@ def build_neuron(name, size, **kwargs):
     cls = NEURONS[name]
 
     return cls(size, **{k: v for k, v in kwargs.items() if k in _ARGS[cls]})
+
+
+# ======================================================================================================================
+# BEGIN DH-SNN OFFICIAL CODE (MODI 2026-12-02, neuron swap; user request 12-01: "공식 github 코드를 찾아서 그대로 복사 붙여넣기 하여
+# 사용할 것. neuron.py에 class를 append"). Copied verbatim, NOT edited, from https://github.com/eva1801/DH-SNN
+# commit 79ab1fb7a5944535f4395ffdc2c5487d343f365c (Zheng et al., "Temporal dendritic heterogeneity incorporated with spiking
+# neural networks for learning multi-timescale dynamics", Nature Communications 15, 277, 2024). Blocks (1-based, inclusive):
+#   SHD/SNN_layers/spike_neuron.py lines 1-117  (file sha256 1be2d27f5a67776ed56c813c23058bac05c903c245eed053206574e8738ba1a6)
+#   SHD/SNN_layers/spike_dense.py lines 5-5  (file sha256 4d1c72e046fa03d6ba83f9f0a6b326344963cd5779296c8c9663f999db99cb20)
+#   SHD/SNN_layers/spike_dense.py lines 47-158  (file sha256 4d1c72e046fa03d6ba83f9f0a6b326344963cd5779296c8c9663f999db99cb20)
+# Each block is followed by one added newline (spike_neuron.py has none at its end). check_dh_verbatim.py compares every
+# block with the official files byte for byte. The adapter that feeds our tokens (zero initial state, tokens in order, mask
+# kept as a buffer, syops counting of the unmasked synapses) is layers.DHNeoLayer; nothing below is changed for it.
+# License of the copied code (LICENSE of the repository, sha256 8125dee452c97468527fb92749731cd7f30b7f1de4be67f07b210783d8efbe4a):
+#   MIT License
+#
+#   Copyright (c) 2023 eva1801
+#
+#   Permission is hereby granted, free of charge, to any person obtaining a copy
+#   of this software and associated documentation files (the "Software"), to deal
+#   in the Software without restriction, including without limitation the rights
+#   to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+#   copies of the Software, and to permit persons to whom the Software is
+#   furnished to do so, subject to the following conditions:
+#
+#   The above copyright notice and this permission notice shall be included in all
+#   copies or substantial portions of the Software.
+#
+#   THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+#   IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+#   FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+#   AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+#   LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+#   OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+#   SOFTWARE.
+# ======================================================================================================================
+# ---- DH-SNN block: SHD/SNN_layers/spike_neuron.py lines 1-117 ----
+import numpy as np
+import torch
+import torch.nn as nn
+import math
+import torch.nn.functional as F
+
+surrograte_type = 'MG'
+print('gradient type: ', surrograte_type)
+
+
+gamma = 0.5
+lens = 0.5
+R_m = 1
+
+
+beta_value = 1.8
+b_j0_value = 0.01
+
+
+
+def gaussian(x, mu=0., sigma=.5):
+    return torch.exp(-((x - mu) ** 2) / (2 * sigma ** 2)) / torch.sqrt(2 * torch.tensor(math.pi)) / sigma
+
+# define approximate firing function
+
+class ActFun_adp(torch.autograd.Function):
+    @staticmethod
+    def forward(ctx, input):  # input = membrane potential- threshold
+        ctx.save_for_backward(input)
+        return input.gt(0).float()  # is firing ???
+
+    @staticmethod
+    def backward(ctx, grad_output):  # approximate the gradients
+        input, = ctx.saved_tensors
+        grad_input = grad_output.clone()
+        # temp = abs(input) < lens
+        scale = 6.0
+        hight = .15
+        if surrograte_type == 'G':
+            temp = torch.exp(-(input**2)/(2*lens**2))/torch.sqrt(2*torch.tensor(math.pi))/lens
+        #multi gaussian
+        elif surrograte_type == 'MG':
+            temp = gaussian(input, mu=0., sigma=lens) * (1. + hight) \
+                - gaussian(input, mu=lens, sigma=scale * lens) * hight \
+                - gaussian(input, mu=-lens, sigma=scale * lens) * hight
+        elif surrograte_type =='linear':
+            temp = F.relu(1-input.abs())
+        elif surrograte_type == 'slayer':
+            temp = torch.exp(-5*input.abs())
+        elif surrograte_type == 'rect':
+            temp = input.abs() < 0.5
+        return grad_input * temp.float()*gamma
+    
+
+    
+act_fun_adp = ActFun_adp.apply    
+
+
+
+def mem_update_pra(inputs, mem, spike, v_th, tau_m, dt=1,device=None):
+    """
+    neural model with soft reset
+    """   
+    alpha = torch.sigmoid(tau_m)
+    mem = mem * alpha  + (1 - alpha) * R_m * inputs-v_th*spike
+    inputs_ = mem - v_th
+
+    spike = act_fun_adp(inputs_)  
+    return mem, spike
+
+
+def mem_update_pra_noreset(inputs, mem, spike, v_th, tau_m, dt=1,device=None):
+    """
+    neural model without reset
+    Args:
+        input(float): soma input.
+        mem(float): soma membrane potential
+        spike(int): spike or not spike
+        vth(float): threshold
+        tau_m(float): time factors of soma
+    """   
+    alpha = torch.sigmoid(tau_m)
+    #without reset
+    mem = mem * alpha  + (1 - alpha) * R_m * inputs#-v_th*spike
+    inputs_ = mem - v_th
+
+    spike = act_fun_adp(inputs_)  
+    return mem, spike
+def mem_update_pra_hardreset(inputs, mem, spike, v_th, tau_m, dt=1,device=None):
+    """
+    neural model with hard reset
+    Args:
+        input(float): soma input.
+        mem(float): soma membrane potential
+        spike(int): spike or not spike
+        vth(float): threshold
+        tau_m(float): time factors of soma
+    """   
+    alpha = torch.sigmoid(tau_m)
+    #hard reset
+    mem = mem * alpha*(1-spike)  + (1 - alpha) * R_m * inputs#-v_th*spike
+    inputs_ = mem - v_th
+
+    spike = act_fun_adp(inputs_)  
+    return mem, spike
+
+
+def output_Neuron_pra(inputs, mem, tau_m, dt=1,device=None):
+    """
+    The read out neuron is leaky integrator without spike
+    Args:
+        input(float): soma input.
+        mem(float): soma membrane potential
+        tau_m(float): time factors of soma
+    """
+    alpha = torch.sigmoid(tau_m).to(device)
+    mem = mem *alpha +  (1-alpha)*inputs
+# ---- DH-SNN block: SHD/SNN_layers/spike_dense.py lines 5-5 ----
+from torch.autograd import Variable
+# ---- DH-SNN block: SHD/SNN_layers/spike_dense.py lines 47-158 ----
+#DH-SFNN layer
+class spike_dense_test_denri_wotanh_R(nn.Module):
+    def __init__(self,input_dim,output_dim,tau_minitializer = 'uniform',low_m = 0,high_m = 4,
+                 tau_ninitializer = 'uniform',low_n = 0,high_n = 4,vth = 0.5,dt = 1,branch = 4,device='cpu',bias=True,test_sparsity = False,sparsity=0.5,mask_share=1):
+        """
+        Args:
+            input_dim(int): input dimension.
+            output_dim(int): the number of readout neurons
+            tau_minitializer(str): the method of initialization of tau_m
+            low_m(float): the low limit of the init values of tau_m
+            high_m(float): the upper limit of the init values of tau_m
+            tau_ninitializer(str): the method of initialization of tau_n
+            low_n(float): the low limit of the init values of tau_n
+            high_n(float): the upper limit of the init values of tau_n
+            vth(float): threshold
+            branch(int): the number of dendritic branches
+            test_sparsity(bool): if testing the sparsity of connection pattern 
+            sparsity(float): the sparsity ratio
+            mask_share(int): the number of neuron share the same connection pattern 
+        """
+        super(spike_dense_test_denri_wotanh_R, self).__init__()
+        self.input_dim = input_dim
+        self.output_dim = output_dim
+        self.device = device
+        self.vth = vth
+        self.dt = dt
+        if test_sparsity:
+            self.sparsity = sparsity 
+        else:
+            self.sparsity = 1/branch
+        
+        #group size for hardware implementation
+        self.mask_share = mask_share
+        self.pad = ((input_dim)//branch*branch+branch-(input_dim)) % branch
+        self.dense = nn.Linear(input_dim+self.pad,output_dim*branch)
+        #sparsity
+        self.overlap = 1/branch
+        self.tau_m = nn.Parameter(torch.Tensor(self.output_dim))
+        self.tau_n = nn.Parameter(torch.Tensor(self.output_dim,branch))
+        self.test_sparsity = test_sparsity
+        
+        #the number of dendritic branch
+        self.branch = branch
+
+        self.create_mask()
+        
+        # timing factor of membrane potential
+        if tau_minitializer == 'uniform':
+            nn.init.uniform_(self.tau_m,low_m,high_m)
+        elif tau_minitializer == 'constant':
+            nn.init.constant_(self.tau_m,low_m)
+            
+            
+        # timing factor of dendritic branches
+        if tau_ninitializer == 'uniform':
+            nn.init.uniform_(self.tau_n,low_n,high_n)
+        elif tau_ninitializer == 'constant':
+            nn.init.constant_(self.tau_n,low_n)
+
+    
+
+    #init
+    def set_neuron_state(self,batch_size):
+        #mambrane potential
+        self.mem = Variable(torch.rand(batch_size,self.output_dim)).to(self.device)
+        self.spike = Variable(torch.rand(batch_size,self.output_dim)).to(self.device)
+        # dendritic currents
+        if self.branch == 1:
+            self.d_input = Variable(torch.rand(batch_size,self.output_dim,self.branch)).to(self.device)
+        else:
+            self.d_input = Variable(torch.zeros(batch_size,self.output_dim,self.branch)).to(self.device)
+        #threshold
+        self.v_th = Variable(torch.ones(batch_size,self.output_dim)*self.vth).to(self.device)
+
+    #create connection pattern
+    def create_mask(self):
+        
+        input_size = self.input_dim+self.pad
+        self.mask = torch.zeros(self.output_dim*self.branch,input_size).to(self.device)
+        for i in range(self.output_dim//self.mask_share):
+            seq = torch.randperm(input_size)
+            # j as the branch index
+            for j in range(self.branch):
+                if self.test_sparsity:
+                    if j*input_size // self.branch+int(input_size * self.sparsity)>input_size:
+                        for k in range(self.mask_share):
+                            self.mask[(i*self.mask_share+k)*self.branch+j,seq[j*input_size // self.branch:-1]] = 1
+                            self.mask[(i*self.mask_share+k)*self.branch+j,seq[:j*input_size // self.branch+int(input_size * self.sparsity)-input_size]] = 1
+                    else: 
+                        for k in range(self.mask_share):
+                            self.mask[(i*self.mask_share+k)*self.branch+j,seq[j*input_size // self.branch:j*input_size // self.branch+int(input_size * self.sparsity)]] = 1
+                else:
+                    for k in range(self.mask_share):
+                        self.mask[(i*self.mask_share+k)*self.branch+j,seq[j*input_size // self.branch:(j+1)*input_size // self.branch]] = 1
+    def apply_mask(self):
+        self.dense.weight.data = self.dense.weight.data*self.mask
+    def forward(self,input_spike):
+        # timing factor of dendritic branches
+        beta = torch.sigmoid(self.tau_n)
+        padding = torch.zeros(input_spike.size(0),self.pad).to(self.device)
+        k_input = torch.cat((input_spike.float(),padding),1)
+        #update dendritic currents 
+        self.d_input = beta*self.d_input+(1-beta)*self.dense(k_input).reshape(-1,self.output_dim,self.branch)
+        #summation of dendritic currents
+        l_input = (self.d_input).sum(dim=2,keepdim=False)
+        
+        #update membrane potential and generate spikes
+        self.mem,self.spike = mem_update_pra(l_input,self.mem,self.spike,self.v_th,self.tau_m,self.dt,device=self.device)
+        
+        return self.mem,self.spike
+    
+    
+# END DH-SNN OFFICIAL CODE

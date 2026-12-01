@@ -1,4 +1,10 @@
 #!/usr/bin/env bash
+# MODI 2026-12-02 (Neocortex neuron swap, plan 1-snuggly-galaxy.md; user decisions 12-01 / 12-02): three more rd_* Neocortex neurons,
+#   rd_dh_<memd> = official DH-SNN layers in the Neocortex (--neo_dh 1 on the pop LIF memd query model, DH tau lr 0.02 = --tau_lr 0.02;
+#   memd readout only, no suffix), rd_selflif_<r> = memory+f-LIF (non-population SelectiveFLIF, q 0.5, pearson, shared, alpha 0.7),
+#   rd_flif7_<r> = f-LIF alpha 0.7 (its q = 1 control). Env TAULR = --tau_lr for the _ltau conditions (the time constants' own lr,
+#   no weight decay): checked before python (a number > 0, _ltau conditions only); set: stdout name, --tag and the run folder
+#   lookup gain _tlr<TAULR> (after every other env component), RESULT gains taulr=. Unset, and every other condition: unchanged.
 # MODI 2026-12-01 (order-blind head, user request 12-01 "head가 순서를 못 보게 하는 시험도 진행(m1 vs. m2)"): env HEAD=mean = --fc_head
 #   mean (Linear(D -> H) on the token mean; the head cannot see the token order). Checked before python: HEAD unset or mean, not with DROP.
 #   The stdout name, --tag and the run folder lookup gain _hmean (after every other env component), RESULT gains head=mean. Unset: unchanged.
@@ -167,8 +173,13 @@ case $COND in                     # MODI 2026-10-29: dual-path models, B-form se
     [[ $RB == *_acc ]] && { RB=${RB%_acc}; RX="--aux_past rand --past_aux_w 0.1"; }   # (spikes / membrane via q_linear / membrane as the
     RR=${RB##*_}; RN=${RB%_*}                                                          # queries) and, with _acc, the accumulation aux
     case $RN in lif) NF="--neo_neuron lif --neo_where both" ;; flif) NF="--neo_neuron flif --neo_where both --neo_alpha 0.5" ;;
-      pop_lif) NF="--neo_neuron pop_lif --neo_where both --pop_soma_init 0.5" ;; *) echo "bad cond $COND"; exit 1 ;; esac
+      pop_lif) NF="--neo_neuron pop_lif --neo_where both --pop_soma_init 0.5" ;;
+      flif7) NF="--neo_neuron flif --neo_where both --neo_alpha 0.7" ;;                                     # MODI 2026-12-02 (neuron swap)
+      selflif) NF="--neo_neuron sel_flif --neo_where both --neo_alpha 0.7 --neo_sel_q 0.5 --neo_sel_stat pearson --neo_sel_axis shared" ;;
+      dh) NF="--neo_neuron pop_lif --neo_where both --pop_soma_init 0.5 --neo_dh 1 --tau_lr 0.02" ;;
+      *) echo "bad cond $COND"; exit 1 ;; esac
     case $RR in spk) ;; mem|memd) RX="--neo_readout $RR${RX:+ $RX}" ;; *) echo "bad cond $COND"; exit 1 ;; esac
+    if [ "$RN" = dh ] && { [ "$RR" != memd ] || [ -n "$CX" ] || [ "$RX" != "--neo_readout memd" ]; }; then echo "bad cond $COND: rd_dh_memd only"; exit 1; fi   # MODI 2026-12-02
     if [[ $CX == --neo_bidir_merge* ]] && { [ "$RR" != memd ] || [[ $RX == *aux_past* ]]; }; then echo "bad cond $COND: _bd<m> needs the memd readout without _acc"; exit 1; fi   # MODI 2026-11-30
     if [ "$CX" = "--neo_learn_tau 1" ] && [ "$RN" != lif ] && [ "$RN" != pop_lif ]; then echo "bad cond $COND: _ltau for lif / pop_lif only"; exit 1; fi   # MODI 2026-11-30
     CF="--model myModel $NF --hippo_T 4 --hippo_xattn --hippo_xattn_mode query --neo_grad 1.0 --neo_res ms --neuron_all lif${RX:+ $RX}${CX:+ $CX}" ;;
@@ -218,6 +229,11 @@ HEAD=${HEAD:-}                          # MODI 2026-12-01 (order-blind head): un
 if [ -n "$HEAD" ]; then [ "$HEAD" = mean ] || { echo "HEAD: mean (the token-mean head; leave HEAD unset for the flat head)"; exit 1; }
   [ -z "${DROP:-}" ] || { echo "HEAD=mean: no DROP (head dropout is a flat-head option)"; exit 1; }; fi
 TX="$TX${EMB:+_e$EMB}${PATCH:+_p$PATCH}${STRIDE:+_s$STRIDE}${TL:+_tl$TL}${PT:+_pt${PT//,/-}}${HEAD:+_h$HEAD}"; AF="${EMB:+-emb $EMB}${PATCH:+ --patch_size $PATCH}${TL:+ --time_layers $TL}${STRIDE:+ --token_step $STRIDE --token_pad 1}${PT:+ --pop_taus $PT}${HEAD:+ --fc_head $HEAD}"
+TAULR=${TAULR:-}                        # MODI 2026-12-02 (neuron swap): unset = unchanged
+if [ -n "$TAULR" ]; then [[ $TAULR =~ ^[0-9]*\.?[0-9]+([eE]-?[0-9]+)?$ ]] && awk -v v="$TAULR" 'BEGIN{exit !(v+0>0)}' || { echo "TAULR: a number > 0"; exit 1; }
+  [[ $CF == *"--neo_learn_tau 1"* ]] || { echo "TAULR: _ltau conditions only"; exit 1; }; fi
+TX="$TX${TAULR:+_tlr$TAULR}"; AF="$AF${TAULR:+ --tau_lr $TAULR}"
+if [[ "$CF $AF" == *"--tau_lr"* ]] && [ "$WDX" != 1 ]; then echo "--tau_lr needs WDX=1 (no weight decay on the time constants)"; exit 1; fi
 LRF=${LR:-$(sed -nE 's/.* -lr ([^ ]+) .*/\1/p' <<<"$HP")}   # MODI 2026-11-24: the lr of the folder lookup (LR, else the dataset's -lr in HP)
 [ -n "$LRF" ] || { echo "no lr for the run folder lookup"; exit 1; }
 AUXS=${AUXS:-}                          # MODI 2026-11-20 (aux-target memory check): unset = unchanged
@@ -249,4 +265,4 @@ EOF
 [ -z "$VALS" ] && { echo "SKIP(result parse failed) ds=$DS pl=$PL cond=$COND seed=$S out=$OUT" | tee -a "$RES/raw.txt"; exit 1; }
 BE=$(cat "$D/log/best_epoch.txt" 2>/dev/null | tr ' ' ':')
 PAR=$(grep -a 'number of parameters' "$OUT" | grep -oE 'parameters : [0-9]+' | grep -oE '[0-9]+'); t1=$(date +%s)
-echo "RESULT exp=nsmt_flif_v1_ett_dual ds=$DS pl=$PL cond=$COND seed=$S $VALS best_epoch_val_epochs=$BE params=$PAR time_s=$((t1-t0)) seq_len=$SEQ${LR:+ lr=$LR}${WD:+ wd=$WD}${DROP:+ drop=$DROP} wdx=$WDX vpe=$VPE${BS:+ bs=$BS}${WU:+ wu=$WU}${EMB:+ emb=$EMB}${PATCH:+ patch=$PATCH}${STRIDE:+ stride=$STRIDE}${TL:+ tl=$TL}${PT:+ pt=$PT}${HEAD:+ head=$HEAD}${AUXS:+ auxs=$AUXS} pe=$PE sha=$SHA dir=$D" | tee -a "$RES/raw.txt"
+echo "RESULT exp=nsmt_flif_v1_ett_dual ds=$DS pl=$PL cond=$COND seed=$S $VALS best_epoch_val_epochs=$BE params=$PAR time_s=$((t1-t0)) seq_len=$SEQ${LR:+ lr=$LR}${WD:+ wd=$WD}${DROP:+ drop=$DROP} wdx=$WDX vpe=$VPE${BS:+ bs=$BS}${WU:+ wu=$WU}${EMB:+ emb=$EMB}${PATCH:+ patch=$PATCH}${STRIDE:+ stride=$STRIDE}${TL:+ tl=$TL}${PT:+ pt=$PT}${HEAD:+ head=$HEAD}${TAULR:+ taulr=$TAULR}${AUXS:+ auxs=$AUXS} pe=$PE sha=$SHA dir=$D" | tee -a "$RES/raw.txt"

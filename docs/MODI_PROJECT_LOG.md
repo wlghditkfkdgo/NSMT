@@ -14849,3 +14849,107 @@ drop = normal − 변형 macro-F1 %p (양수 = 섞거나 기억을 끄면 나빠
 
 ### 다음
 - scratchpad의 neuron 교체 code (DH-SNN, memory+f-LIF; 계획 `1-snuggly-galaxy.md`)를 repo에 합친다. 그 뒤 점검을 다시 돌리고, smoke와 사전 등록을 거쳐 학습을 시작한다.
+
+## 2026-12-02 03:05 KST — 사전 고정 + 구현 (학습 전): Neocortex neuron 교체 — (1부) 공식 DH-SNN layer, 지금 구조 (patch 32 / stride 16) + τ 학습 규칙을 맞춘 대조 pop LIF (나) learnable τ (τ lr 0.02); (2부) memory+f-LIF (non-pop `SelectiveFLIF`, q 0.5, α 0.7) vs f-LIF q = 1 (α 0.7) / pop LIF (나) / Spikformer(DE), patch / stride 8 / 4와 16 / 8; MIT-BIH seed 3개 + ETTh1 / ETTm1 × H96 / H720 × seed 3개; suite `flif-v1-ett-nswap` / `flif-v1-mitbih-nswap` (150 run) + reproduction gate 2 run. python이 바뀐다 (opt-in option만, 기본 경로 그대로). 점검 ALL PASS (DH 공식 code 글자 그대로 11 / 11, 공식 code와 출력 parity 55 / 55, 옛 / 새 neuron + neutral limit 22 / 22, build 30 / 30, 판정 test 35 / 35, 명령줄 4276 / 4276 같음 + 새 20 + 거절 26 + queue 152 줄 distinct, smoke 13 run 128 / 128 (기본 경로 epoch 0 = 저장 run). **내 실수:** smoke 점검 script 두 곳 (stdout 이름 pattern, DH τ 범위)이 틀려 처음에 FAIL 3개가 났다. script만 고쳐 다시 돌렸다 (재학습 없음). 계획에 적은 기존 neuron test는 이 code에 없는 파일이었다)
+
+### 사용자 결정 (원문은 12-01 21:34, 22:45, 12-02 00:48 항목)
+- DH-SNN: "공식 github 코드를 찾아서 그대로 복사 붙여넣기 하여 사용할 것. `neuron.py`에 class를 append"; "(1)논문 구현과 공식 github 코드를 철저히 따를 것, (2) 우리 모델에 사용할 떄는 random 없이 '순서대로' patch(token)을 입력할 것"; "(a) 0만" (초기 state 0); "5. 공식 절대값" (τ lr 0.02); "(i) 추천대로" (synapse weight는 우리 model lr); "(ii) mask는 공식대로 유지".
+- τ lr 대조: "2. 넣음".
+- memory+f-LIF: "patch size 8~16 정도로 작게, slide는 patch size의 half혹은 patchsize 만큼 ... non-pop 즉, standard f-LIF으로"; "(d) α 값 추천한 0.7"; 같은 stride 지점은 "3. 우선 결과를 보고 나서 다시 물어봐줘"; MIT-BIH도 작은 patch "4. 예".
+- 범위: "(e) MIT-BIH 3 seed + ETT 4칸 × 3 seed 로 진행 - 이때, ETTm2/h2는 시간 순서 정보가 중요하지 않은 데이터셋이므로 m1/h1으로 검증".
+- 계획 파일 `~/.claude/plans/1-snuggly-galaxy.md`.
+
+### 목적
+- (1부) pop LIF (나)의 Neocortex neuron을 선행 연구 DH-SNN (Zheng et al., Nat Commun 2024)의 공식 layer로 바꾸면 정확도와 energy가 어떻게 달라지는가 (같은 구조에서 직접 비교). τ 학습 규칙 (lr 0.02, weight decay 0)을 맞춘 pop LIF (나) 대조로 "구조 차이"와 "τ 학습"을 나눈다.
+- (2부) 과거 token이 많을 때 (token 24 / 12개 ETT, 46 / 23개 MIT-BIH) 비슷한 과거만 골라 더하는 memory+f-LIF가 고르기 없는 f-LIF보다 나은가.
+
+### 설계
+| 부 | model | condition (runner) | 지점 | ETT run | MIT-BIH run |
+|---|---|---|---|---|---|
+| 1 | DH-SNN Neocortex | `rd_dh_memd` | 32 / 16 (ETT `PATCH=32`, MIT-BIH 기본) | 12 | 3 |
+| 1 | pop LIF (나) learnable τ, τ lr 0.02 | `rd_pop_lif_memd_ltau` + `TAULR=0.02` | 32 / 16 | 12 | 3 |
+| 2 | memory+f-LIF | `rd_selflif_memd` | 8 / 4, 16 / 8 | 24 | 6 |
+| 2 | f-LIF q = 1 (α 0.7) | `rd_flif7_memd` | 8 / 4, 16 / 8 | 24 | 6 |
+| 2 | pop LIF (나) | `rd_pop_lif_memd` | 8 / 4, 16 / 8 | 24 | 6 |
+| 2 | Spikformer(DE) | `spkall_lif` (ETT `run_ett_mixer.sh`) | 8 / 4, 16 / 8 | 24 | 6 |
+| gate | pop LIF (나) 고정 τ | `rd_pop_lif_memd` | 32 / 16, ETTh1 H96 seed 42 / MIT-BIH seed 42 | 1 | 1 |
+
+- ETT 지점: 8 / 4 = runner 기본 (PATCH 없음, token 24), 16 / 8 = `PATCH=16` (token 12), 32 / 16 = `PATCH=32` (token 6). MIT-BIH: 8 / 4 = `PATCH=8` (token 46), 16 / 8 = `PATCH=16` (token 23), 32 / 16 = 기본 (token 11). stride = patch / 2.
+- 나머지는 runner 값 그대로 (input 96, PE=0, WDX=1, VPE=4; ETTh1 emb 32 / Neocortex 2층 / lr 5e-4, ETTm1 emb 64 / 2층 / lr 1e-3, 50 epoch, patience 10; MIT-BIH emb 384 / 2층 / lr 0.01 / batch 512 / 30 epoch cosine). seed 42 / 7 / 2026. 작은 patch에서 HP는 튜닝하지 않았다.
+- **비교 대상 (1부, 재학습 없음):** ETT = `flif-v1-ett-m1` part A의 `rd_pop_lif_memd`와 `spkall_lif` (patch 32, flat head, 각 12 run; 12-02 02:44 결과 항목). MIT-BIH = `flif-v1-mitbih-rd`의 `rd_pop_lif_memd` 3 run과 `flif-v1-mitbih-r1`의 `spkall_lif` 3 run (filter가 각 3 run을 고르는 것을 실제 파일에서 확인).
+- **reproduction gate:** 위 두 gate run이 저장 run (ETT `flif-v1-ett-m1`, MIT-BIH `flif-v1-mitbih-rd`)과 time_s / sha / dir 외 모든 field가 문자 그대로 같아야 본 pool이 시작한다 (`check_nswap_repro.py`). 바뀐 code가 기본 경로를 바꾸지 않았음을 학습 끝까지 확인한다.
+
+### DH-SNN 적용 (논문–code 대조표는 12-02 00:48 항목)
+- 공식 code (github.com/eva1801/DH-SNN, commit `79ab1fb7a5944535f4395ffdc2c5487d343f365c`, MIT license)를 `classification/neurons.py` 끝에 글자 그대로 덧붙였다: `SHD/SNN_layers/spike_neuron.py` 1–117행, `spike_dense.py` 5행 (`from torch.autograd import Variable`), 47–158행 (class `spike_dense_test_denri_wotanh_R`). 머리에 출처 URL, commit, 줄 범위, 파일 sha256, MIT license 전문을 주석으로 달았다. 붙인 code는 고치지 않았다 (import 때 공식 `print('gradient type: ', ...)`가 stdout에 한 줄 찍힌다).
+- 설정 (공식 SHD script `main_dense_denri.py` + class 기본값): branch 4, v_th 1, dt 1, τ_n 초기 U(2, 6), τ_m 초기 U(0, 4), `test_sparsity False`, multi-Gaussian surrogate, soft reset.
+- 연결부 (`classification/layers.py` `DHNeoLayer`, `DHEmbedding`, `DHTemporalBlock`): Neocortex 각 layer의 (w_in Linear + BN + pop LIF) 자리에 DH layer 하나. 공식 DH layer에 없는 BN과 membrane shortcut은 쓰지 않는다. 층 수, 차원 그대로.
+  - 초기 state: `set_neuron_state(B·N')` 뒤 mem, spike를 0으로 덮어씀 (사용자 결정 (a); 공식은 `torch.rand`). `set_neuron_state`는 `torch.random.fork_rng` 안에서 불러 전역 난수를 건드리지 않는다.
+  - token 0 → N−1을 순서대로 한 step씩 (shuffle 없음). readout memd = 마지막 DH layer가 돌려준 mem (reset 전 soma membrane). 다음 layer 입력은 spike.
+  - mask: 공식 `create_mask` (unit마다 randperm으로 입력을 branch 4개에 겹치지 않게 나눔)를 생성 때 한 번. persistent buffer로 저장하고 공식 객체에 다시 넣는다. 생성 직후와 모든 optimizer step 뒤 `apply_mask` (`layers.dh_layers()`로 두 학습 loop에서).
+  - 난수: DH 모듈은 model 전체를 pop LIF memd로 만든 뒤 `fork_rng` 안에서 만들어 바꿔 끼운다. 그래서 Neocortex 밖 parameter 초기값과 data 순서가 pop LIF (나)와 같다 (build test로 확인).
+  - optimizer: τ_n, τ_m = lr 0.02, weight decay 0 (공식 절대값, 사용자 결정). synapse weight / bias = 우리 model lr, WDX=1 규칙 (2차원 weight에만 decay; 사용자 결정 (i)에서 따라 나온 내 적용). scheduler는 group마다 같은 배율 (공식 StepLR과 다름).
+  - energy (syops): DH dense의 class를 `MaskedDense` (nn.Linear subclass, 같은 forward)로 바꿔, mask로 남은 synapse (D_out × D_in, pop LIF w_in과 같은 수)와 bias만 센다. firing rate는 실제 spike.
+- 논문과 code가 다른 세 곳 (spike ≥ vs >, synapse bias, τ lr 2배가 논문에 없음)은 모두 code를 따른다.
+
+### 구현 (기본 경로 그대로; 새 option은 opt-in)
+- `classification/neurons.py`: 공식 block 덧붙이기 + 선언한 수정 하나 (membrane readout 'pre'를 SelectiveFLIF에도 허용; LIF / f-LIF와 같은 식).
+- `classification/layers.py`: `build_neo_neuron` kind `'sel_flif'`; `MaskedDense`, `dh_dense_syops_counter_hook`, `DH_SYOPS_HOOKS`; `DHNeoLayer`, `dh_layers`, `DHEmbedding`, `DHTemporalBlock`.
+- `classification/model.py`: `--neo_dh 1`은 pop LIF memd query model (pop_lif / both / memd / ms, learnable τ·대조·bidir·aux 없음)에서만; neo_neuron / memd 점검이 `sel_flif`를 받음.
+- `classification/config.py`: `--neo_dh`, `--tau_lr`, `--neo_sel_q / _stat / _axis`; run 폴더 `_dh`, `_tlr<v>`, `_sq<q>-<stat>-<axis>`. `load_model.py`가 넘긴다.
+- `classification/utils.py` `make_adamw(tau_lr)`: tau_lr > 0이면 마지막 group = ρ와 DH τ_n / τ_m (lr tau_lr, wd 0; WDX=1 필요). DH인데 tau_lr이 없으면 멈춤.
+- `classification/train.py`, `train_forecast.py`: optimizer step 뒤 DH mask 다시 적용; tau_lr 전달; syops hook에 SelectiveFLIF (FLIFNeuron과 같은 LIF hook)와 DH masked dense. `test.py`: 같은 hook. `energy.py`: DH layer 기록 (보고만).
+- runner: `run_ett_dual.sh`와 `run_mitbih4.sh`에 `rd_dh_memd`, `rd_selflif_memd`, `rd_flif7_memd`, env `TAULR` (`_ltau`만, WDX=1). MIT-BIH는 `PATCH` / `STRIDE` env도 (STRIDE는 이번에 안 씀; 같은 stride 지점용).
+- 새 script: `classification/{check_dh_verbatim.py, check_dh_parity.py, check_nswap_neurons.py, scripts/check_nswap_cmd.sh}`, `forecasting/{summarize_nswap.py, test_summarize_nswap.py, check_nswap_repro.py, check_nswap_smoke.py, scripts/nswap_driver.sh}`.
+
+### 계획과 다른 점
+- f-LIF α 0.7 대조는 env가 아니라 새 condition `rd_flif7_memd`다 (stdout / 폴더 이름이 저절로 달라짐).
+- mask 다시 적용은 `model.after_optimizer_step()` 대신 `layers.dh_layers()`로 두 학습 loop에서 한다 (효과 같음).
+- SelectiveFLIF에 syops의 LIF hook을 FLIFNeuron처럼 준다 (안 주면 q = 1 대조와 neuron 항이 달라짐).
+- 학습 없는 의존도 평가는 driver에 넣지 않았다. pool이 끝난 뒤 따로 돌리고 보고만 한다.
+- MIT-BIH `STRIDE` env를 넣었지만 이번에는 쓰지 않는다.
+- 계획의 점검 5.2 "기존 neuron test (`check_neurons.py`)가 전후 같다"의 `check_neurons.py`는 이 code에 없었다 (`f_lif_pop_v3`의 것을 잘못 적음). 대신 `check_nswap_neurons.py`를 새로 짜서 옛 / 새 `neurons.py`를 직접 비교했다. 계획 5.6 (neutral limit)도 이 script가 한다 (scratchpad 단계에서는 하지 않았고, repo에 합친 뒤 처음 돌렸다).
+
+### 판정 (사전 고정, `summarize_nswap.py` docstring; 두 판정을 항상 함께)
+- ETT (12쌍): R = 쌍별 (MSE_A / MSE_B − 1) 평균. "better" ⇔ R ≤ −1 %이고 8 / 12쌍 이상 낮음, "worse"는 반대, 나머지 "no clear difference". 채택 기준: 4칸 평균 MSE와 MAE가 모두 0.001 이상 낮고 energy (syops) ≤ 1.5배.
+- MIT-BIH (seed 3쌍): d = macro-F1 평균 차이 (%p). "better" ⇔ d ≥ +0.5이고 2 / 3 seed 이상 높음, "worse"는 반대. 채택 기준: d ≥ +0.1 %p이고 energy ≤ 1.5배.
+- 1부 (과제마다): **D1 DH − pop LIF (나)** (주 질문), D2 DH − pop LIF (나) τ lr 0.02 (구조만), D3 pop LIF (나) τ lr 0.02 − pop LIF (나) (τ 학습 규칙), D4 DH, τ lr 0.02 각각 − Spikformer(DE).
+- 2부 (과제 × 지점마다): **E1 memory+f-LIF − f-LIF q = 1** (주 질문; memory의 몫), E2 memory+f-LIF − pop LIF (나), E3 memory+f-LIF − Spikformer(DE) (모두 같은 지점). E4 (보고만): memory+f-LIF 각 지점 − pop LIF (나) patch 32 (patch가 달라 판정 없음).
+- 보고만: cell별 표 (seed 42, 7, 2026 순서), energy 배율, Neocortex firing rate, best epoch, run 시간, 학습된 τ 이동 (DH τ_n / τ_m, τ lr 0.02의 ρ; `tau_reach_*` 방식), memory+f-LIF가 남긴 과거 step, 학습 없는 의존도 평가 (1부 2 model, 2부 memory+f-LIF / f-LIF q = 1).
+- 멈추는 경우 (판정 없음): 빠진 줄, 중복, NaN, SKIP, 예상 밖 조건 / 설정 (pe, wdx, lr, epochs, alpha, patch, taulr, 다른 override), sha 둘 이상, 비교 대상이 칸마다 seed 3개가 아님, reproduction 불일치.
+
+### 사전 예상 (계획 파일에 12-01 22:4x에 씀; smoke와 m1 결과를 보기 전)
+- P1 (D1): ETT와 MIT-BIH 모두 "no clear difference"이고 채택 기준을 넘지 않는다. token이 6 / 11개라 느린 branch (τ 8–404)가 쓰일 시간이 없다.
+- P2 (D3): τ lr 0.02에서 ρ가 bdlt 때보다 크게 움직인다 (ETT median 5배 이상). 정확도는 "no clear difference"다.
+- P3 (E1): 두 지점, 두 과제 모두 "no clear difference"다.
+- P4 (E2): MIT-BIH에서 memory+f-LIF가 pop LIF (나)보다 낮다 (11-14, 11-21의 f-LIF Neocortex처럼).
+- P5: DH energy는 pop LIF (나)의 1.5배 안이다.
+
+### 점검 (모두 ALL PASS, 학습 전; scratchpad에서 한 뒤 repo에 합치고 다시 돌림)
+- 출력은 모두 `classification/results/checks-nswap/*.out`에 있다.
+- `check_dh_verbatim.py` 11 / 11: clone 79ab1fb가 깨끗함, 공식 파일 3개 sha256, 붙인 block 3개가 공식 줄과 바이트 단위로 같음, block 앞 text = 옛 파일 + 선언한 수정 하나, 이름 충돌 없음 (symtable: 붙인 `F`는 옛 code가 읽지 않는 module 이름만 가림; 옛 code의 `F`는 지역 변수).
+- `check_dh_parity.py` 55 / 55: 크기 3개; 공식 설정; mask가 입력을 branch 4개에 나누고 D_out × D_in을 남김; 별도 `python -I -B` process에서 돈 공식 clone과 mem / spike가 bit 단위로 같음 (공식 초기 weight에서는 7 step 안에 spike 없음, weight × 40에서 발화율 2.7–3.7 %); token 순서를 뒤집으면 membrane이 달라짐; 전역 CPU 난수 그대로; step 뒤 `apply_mask`; 저장 / 불러오기; syops 수.
+- `check_nswap_neurons.py` 22 / 22 (새로 짬): 옛 `neurons.py` (commit `c9f187646`)와 새 판이 LIF, f-LIF (α 0.5, 0.7), pop LIF, pop f-LIF, SelectiveFLIF, SelectivePopulationFLIF에서 spike / membrane readout / input gradient가 bit 단위로 같음 (모든 비교가 발화율 0과 1 사이); 옛 판은 SelectiveFLIF의 'pre' readout을 거절함 (새 판에서 허용한 것이 선언한 수정); Neocortex 연결부에서 `sel_flif` q = 1 = `flif` α 0.7 (spike, memd membrane, input gradient), q = 0.5는 다름.
+- `check_nswap_build.py` 30 / 30 (scratchpad와 repo에서 같은 30 줄): 새 model 7개가 runner 명령줄로 만들어지고 한 step 학습됨; DH는 layer 3개, mask 유지, τ group 6 tensor lr 0.02 wd 0; DH model의 생성 뒤 난수 상태와 Neocortex 밖 parameter가 pop LIF memd model과 같음 (ETT, MIT-BIH); sel / flif7은 class와 α 0.7; ltau TAULR은 ρ group lr 0.02. scratchpad 첫 실행에서 `load_model.py`가 새 option을 넘기지 않아 DH가 조용히 pop LIF로 만들어졌다 (내 `make_adamw` 검사가 잡음; 고침).
+- `test_summarize_nswap.py` 35 / 35: 심어 둔 답으로 D1–D4, E1–E3 판정과 멈춤 15종. 처음에 내 기댓값 셋이 틀렸다 (script가 맞음).
+- 비교 대상 filter가 실제 파일에서 ETT m1 pop LIF (나) 12, Spikformer(DE) 12, MIT-BIH rd 3, r1 3 run을 고름.
+- `check_nswap_cmd.sh` (가짜 python, 고치기 전 runner = commit `c9f187646`): 기존 조건 4276 / 4276 같음 (MIT-BIH 1448, ETT 2828; 6740 / 8552가 python에 닿고 나머지는 같은 거절); 새 condition / env 20개가 의도한 option만 더함; 잘못된 조합 26개가 python 전에 멈춤; queue 152 줄의 stdout 이름과 (tag, 과제, 칸, seed) 중복 0. scratchpad에서 처음 짤 때 ETT DH guard가 readout 줄 앞에 있어 `rd_dh_memd`를 거절했고, bash `&&` / `||` 우선순위 실수가 있었다 (둘 다 학습 전 고침).
+- smoke (1 epoch, suite `smoke-nswap-20261202`, 13 run, SKIP 0, 02:57–03:02, `check_nswap_smoke.py` 128 / 128): logargs, run 폴더 접미사, stdout 하나씩, token 수 (ETT 6 / 12 / 24, MIT-BIH 11 / 23 / 46), DH checkpoint의 mask 3개 (밀도 1/4, mask 밖 weight 0), DH τ 6 tensor, ρ가 움직임, MIT-BIH sel / flif7 alpha=0.7. **기본 경로:** pop LIF (나) ETTh1 H96 seed 42 patch 32의 epoch 0 행과 epoch 0 inner validation이 저장 m1 run과 문자 그대로 같다.
+  - **내 실수 (smoke 점검 script, 학습 전 수정):** (1) stdout 이름 pattern이 condition 바로 뒤 `_tlr0.02`를 기대해, MIT-BIH runner가 `_lr0.01_v0_wdx`를 사이에 넣은 이름 (`mitbih_rd_pop_lif_memd_ltau_lr0.01_v0_wdx_tlr0.02_seed42_…`, 정상)을 못 찾았다. (2) DH τ_n을 U(2, 6) ± 0.5 안에 있어야 한다고 했는데, τ는 lr 0.02로 1 epoch (133–160 step)에 최대 약 2.7–3.2 움직일 수 있다. 실제 범위: ETT τ_n 1.58–6.64, τ_m 0.11–4.45; MIT-BIH τ_n 0.72–6.35, τ_m −0.56–4.25 (모두 유한). 범위를 "시작 범위 ± 0.02 × step 수"로 고치고 점검만 다시 돌렸다.
+  - 보고만: 최대 GPU memory 10.5 GB (process 13개 중; MIT-BIH 46 token 쪽이 큼) → GPU당 2 run (8 slot), 다른 대화 process 없음 (03:04 GPU 4장 모두 12 MiB). 1 epoch 시간 44–223 s. energy (1 epoch, µJ): ETT DH 2.00 vs pop LIF (나) 2.03 vs τ lr 0.02 2.03; MIT-BIH DH 6.80 vs τ lr 0.02 6.82. parameter 수에 DH의 mask된 weight도 들어간다 (ETT 39,200 vs 29,696; MIT-BIH 2,008,320 vs 1,089,024; 실제로 쓰이는 synapse 수는 같음).
+  - **DH 초기 발화 (보고만, 중요):** 1 epoch 뒤 Neocortex 발화율 rho_neo가 ETT 0.000000, MIT-BIH 0.001191 (pop LIF (나) ETT 0.003120). ETT의 DH Neocortex는 test 전체에서 spike가 하나도 없다. 이대로면 첫 DH layer 뒤 layer는 입력 spike가 없어 memd readout이 입력과 무관해진다. 학습이 진행되며 발화하는지는 결과에서 보고한다 (layer별 발화율과 함께).
+  - τ lr 0.02의 pop LIF (나): 1 epoch 뒤 |τ / 시작값 − 1|의 최댓값이 ETT 2.03, MIT-BIH 1.47이다 (τ가 시작값의 약 3.0배 / 2.5배가 된 unit이 있음). 11-30 bdlt의 learnable τ (τ lr = model lr)에서는 끝까지 학습해도 median이 시작값의 1 % 안이었다.
+
+### 한계
+- DH는 neuron과 layer 부분만 공식을 따른다. 학습 loop (AdamW, scheduler, batch, epoch, 다른 layer lr)는 우리 것이다. 공식은 Adam, StepLR, batch 100이다.
+- 초기 state 0은 공식 code와 다르다 (사용자 결정).
+- DH 층에는 BN과 membrane shortcut이 없고 pop LIF (나) 층에는 있다. D1, D2는 neuron과 함께 이 층 구조 차이를 포함한다.
+- 공식 초기값 (τ_n U(2, 6) → τ 8.4–404)과 우리 token 수 (6 / 11)가 맞지 않는다. 공식 초기 weight에서 DH layer는 unit 크기 입력에 7 step 안에 발화하지 않았다 (parity 점검). smoke 1 epoch 뒤에도 ETT DH Neocortex는 spike가 하나도 없었다 (rho_neo 0.000000; MIT-BIH 0.0012). 끝까지 발화하지 않으면 D1, D2는 "DH layer" 비교가 아니라 사실상 꺼진 Neocortex와의 비교가 된다. 그때는 결과에 그렇게 쓰고, 초기값 조정 같은 다른 시험은 사용자에게 묻는다.
+- seed 3개. ETT 비교 대상 (m1 part A)은 다른 batch에서 돌았다 (같은 code 경로; reproduction gate로 확인).
+- 2부는 지점 2개뿐이다. 같은 stride 지점은 결과를 본 뒤 사용자에게 묻는다. 작은 patch에서 HP를 튜닝하지 않았다. MIT-BIH 46 token은 처음 돌리는 길이다.
+- 1부 D1–D4와 2부 E1–E3를 과제·지점마다 따로 판정한다 (다중 비교).
+
+### 실행
+- NSMT/에서 `tmux new-session -d -s flif_nswap "bash nsmt_flif_v1/forecasting/scripts/nswap_driver.sh 0,1,2,3,0,1,2,3"`. 1단계 reproduction 2 run (GPU 0, 1) → `check_nswap_repro.py` 통과해야 2단계 150 run (긴 것 먼저) → `summarize_nswap.py`. pool log `forecasting/results/flif-v1-nswap-pool.log`, queue `forecasting/scripts/queues/nswap-<date>.txt` (local). driver의 ALL DONE / STOP 줄을 처음부터 지켜본다.
+- 도는 동안 commit하지 않고 runner와 import되는 .py를 고치지 않는다.
+- branch `exp/nsmt-flif-neo`, 기준 commit `c9f187646` (m1 결과). conda `snn_recall` (torch 1.12.0+cu113), RTX A6000 4장.
+- 이 항목, 위 code, smoke raw.txt를 commit 하나로 묶어 push한 뒤 시작한다 (snapshot, 완료된 학습 아님; 결과 항목에서 tag).

@@ -25,6 +25,7 @@ import model as model
 from load_model import LOAD_MODEL
 
 from test import test, evaluation
+from layers import dh_layers                                           # MODI 2026-12-02 (DH-SNN masks after every optimizer step)
 
 torch.jit.fuser("fuser0")
 # nsmt_flif_v1: debugging switches off (they only synchronise kernels / check backward for NaN; the computation is
@@ -77,6 +78,7 @@ def train_one_epoch(model, data_loader:DataLoader, criterion, optimizer, ratio:f
     
     model.train()
     model.train_mode = 'training'
+    _dhl = dh_layers(model)                                            # MODI 2026-12-02: DH-SNN masks after every step (empty otherwise)
 
     epoch_totloss = 0
     epoch_mse = 0
@@ -107,6 +109,8 @@ def train_one_epoch(model, data_loader:DataLoader, criterion, optimizer, ratio:f
             mse.backward(retain_graph=True)
             optimizer[0].step()
             optimizer[1].step()
+            for _m in _dhl:
+                _m.apply_mask()
             
             epoch_mse += mse.item()
             epoch_ce += ce.item()
@@ -118,6 +122,8 @@ def train_one_epoch(model, data_loader:DataLoader, criterion, optimizer, ratio:f
             if _gc and _gc > 0:
                 torch.nn.utils.clip_grad_norm_(model.parameters(), max_norm=_gc)
             optimizer.step()
+            for _m in _dhl:
+                _m.apply_mask()
             epoch_ce += ce.item()
             if isinstance(output, tuple): 
                 epoch_mse += mse.item()
@@ -235,7 +241,8 @@ def train(args:Config):
     test_criterion = nn.CrossEntropyLoss().to(args.device)
     if int(getattr(args, 'val_per_epoch', 1)) != 1:                    # MODI 2026-11-20: ETT (train_forecast.py) only
         raise NotImplementedError('--val_per_epoch: train_forecast.py only')
-    optimizer1 = make_adamw(model, args.lr, args.weight_decay, bool(int(getattr(args, 'wd_exclude_1d', 0))))   # MODI 2026-11-20
+    optimizer1 = make_adamw(model, args.lr, args.weight_decay, bool(int(getattr(args, 'wd_exclude_1d', 0))),   # MODI 2026-11-20
+                            tau_lr=float(getattr(args, 'tau_lr', 0.) or 0.))                                   # MODI 2026-12-02
 
     _wu = float(getattr(args, 'lr_warmup', -1.0))                      # MODI 2026-11-23 (hyperparameter range 2): < 0 = unchanged
     if _wu >= 0 and (args.scheduler != 'cosine' or _wu != int(_wu) or _wu >= args.epoch):
