@@ -4,6 +4,7 @@ here is a pre-registered verdict). Reads raw.txt, selected.json and order_base.j
      (base = spkmx_lif_muxlin_iand_lr0.0005_L2, H720 seed 7: lowest validation loss of all base H720 runs, highest test MSE)
   B  the lr each arm would get if the validation score used H96 / 192 / 336 only (H720 validation = 41 windows)
   C  report only, chosen on TEST (not usable for any verdict): seed-mean test MSE of every arm at every lr
+  D  report only: base vs memoryless at the same lr, for every lr (the pre-registered C1 pairs each arm at its own lr)
 usage (from cinc_mixer_v1/): python -B results/check-exorder-20261201/posthoc_exorder.py > results/check-exorder-20261201/posthoc_exorder.txt
 """
 import json

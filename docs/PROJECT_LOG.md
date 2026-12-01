@@ -20546,3 +20546,12 @@ label 없이 고른 행 vs test로 고른 행(AD 규칙): AUC-PR worse(−4.28 %
 - 결과(Git): `NSMT/cinc_mixer_v1/results/flif-v1-fc-exchange/{raw.txt, energy_recount.csv}`, `NSMT/cinc_mixer_v1/results/check-exorder-20261201/{selected.json, summary_exorder.md, summary_exorder.json, order_{base,memoryless,sfde,sfde_pe0}.{json,txt}, recheck_exorder.txt, posthoc_exorder.py, posthoc_exorder.txt}`.
 - 로컬만: `driver.log`, `pool_log.txt`, queue `scripts/queues/flif-v1-fc-exchange-20261201.txt`, 각 run의 checkpoint · TensorBoard event.
 - commit: 이 기록 + 위 결과 파일. tag `exp/f-lif-pop-v3-exorder-20261201`(완료된 학습 run). 사전등록은 `f2ae3cf29`다.
+
+## 2026-12-01 17:42 KST — 정정(학습 없음): 17:40 항목 "6. 사후 분석"의 한 문장
+- 틀린 문장: "test로 골라도 base는 다른 arm보다 낫지 않다."
+- 맞는 내용(`posthoc_exorder.txt` C절, test로 고른 값이라 판정에는 쓰지 않음):
+  - arm별로 가장 좋은 lr의 평균 MSE는 base 0.3663(1e-4), sfde 0.3673(1e-4 · 5e-4), sfde_pe0 0.3633(1e-4), memoryless 0.3613(1e-4)다.
+  - 즉 test로 고르면 base는 sfde보다 0.0010 낮다(채택 기준 0.001과 같은 크기). 그러나 memoryless · sfde_pe0보다는 높다. 네 arm 중 3위다.
+- 이 정정은 결론을 바꾸지 않는다. 사전등록 판정(validation 선택)은 그대로 "not supported"이고, C3는 "A worse"다.
+- 함께 commit: `posthoc_exorder.py` docstring에 D절(같은 lr에서 base vs memoryless) 설명 한 줄을 추가했다. 계산과 출력은 바뀌지 않았다.
+- 기록 경위: 17:40 결과 항목 · commit `cbc1054d5` · tag는 17:41에 만들어졌다. 이 정정은 그 뒤 원자료와 대조하다가 찾았다. commit은 이 정정 항목과 함께 이루어진다.
