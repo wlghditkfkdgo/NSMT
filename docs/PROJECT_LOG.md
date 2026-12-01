@@ -20311,3 +20311,115 @@ label 없이 고른 행 vs test로 고른 행(AD 규칙): AUC-PR worse(−4.28 %
   - (c) 튜닝 행을 쓰되 test 선택을 밝히고, 이 행을 함께 보고한다.
 
 **commit:** 이 기록과 `results/check-advalsel-20261130/valsel_ad.{md,json}`. tag `exp/f-lif-pop-v3-advalsel-20261130`(분석, 학습 없음). 해시는 다음 기록에 적는다.
+
+## 2026-12-01 14:38 KST — 사용자 질문 답(학습 없음) + 문헌 확인 + 사전등록 · 구현 · 점검(본 학습 전): "SpkMixer는 순서 · 축적 정보가 중요한 데이터셋을 타깃한 model인가, 그러면 AD는 어렵지 않나", "NSMT 예측 데이터셋 중 ETT 말고 순서가 중요한 것과 그 문헌 근거", 그리고 가장 빨리 순서 주장을 뒷받침할 수 있는 데이터셋으로 실험 → **Exchange 순서 실험**(4 arm × lr 4 × H 4 × seed 3 = 192 run, suite `flif-v1-fc-exchange`)
+
+> 사용자 원문: "SpkMixer는 '순서 정보와 축적 정보가 중요한 데이터셋을 타깃하고 제안한 모델'임에 동의해? 그러면 사실 AD에서 우수한 성적을 보이기 어렵지 않을까? MIT-BIH와 Sleep(혹은 그 밖에 순서가 중요한 데이터셋) 그리고 ETTh1/m1에 대해서 순서 정보를 잘 쓴다는 것만 보여주면, 논문을 작성할 수준의 contribution이 될 수 있을 것 같다고 생각해. - 추가적으로 기존 NSMT에서 실험했던 예측 데이터셋 중에서 ETT를 제외하고 '순서 정보가 중요한 예측 데이터셋'이 무엇인지 그 근거를 선행 문헌들에서 찾고 알려줘. 그리고 가장 빠르게 '순서 주장'을 뒷받침할 수 있는 데이터셋으로 실험을 진행하자."
+
+**앞 기록의 commit:** 11-30 01:32 결과 기록은 `cbc5d0da3`이다(tag `exp/f-lif-pop-v3-advalsel-20261130`, 원격 tag 객체 `dd296704e`).
+
+### 1. 질문 답: SpkMixer = 순서 · 축적 과제용 model인가(기존 기록 값만)
+- **부분 동의한다.** 설계(token 축을 시간 축으로 보는 LIF membrane 동역학, T = N)는 순서와 누적에 맞는 inductive bias다. 그러나 이 branch의 증거는 **"순서"는 있고 "축적"은 따로 보인 적이 없다.**
+
+| 과제 | 학습된 mixer가 순서에 의존하나(test 섞기) | 순서 / 기억이 성능을 올리나(다시 학습한 대조) | 출처 |
+|---|---|---|---|
+| MIT-BIH(평균 head) | 예: mixer 섞기 −35.06 %p(ADD), SF-de SSA −26.47 %p | **예:** IAND 기준에서 순서 섞어 학습 −1.87 %p, 기억 없음 −1.13 %p(둘 다 worse, 3 / 3) | 11-28 14:08, 23:33, 11-29 00:07 |
+| ETTh1 · ETTm1(flat head) | 예: +4.98 %(12 / 12), SF-de SSA +0.49 % | **아니오:** 기억 없음 +0.28 %(no clear difference) | 11-27 23:11, 23:38, 11-28 13:10 |
+| ETTh2 · ETTm2 | 거의 아니오: +0.73 % | not run | 11-27 23:29 |
+| Sleep-EDF | **SpkMixer로는 not run**(다른 세션의 다른 model로만 측정) | not run | — |
+| 축적(긴 과거) | 이 branch에서 따로 시험한 적 없음 | — | — |
+- **AD가 어려운가 → 동의한다.** 11-25 문헌 정리(main tree `NSMT/research_notes/순서와 축적이 중요한 시계열 과제 후보/forecasting_regression_anomaly.md` 4절, 다른 세션이 읽은 원문)에 따르면, TSB-AD(NeurIPS 2024)에서 순서를 모르는 PCA가 가장 좋은 신경망 검출기와 같다(VUS-PR 0.31). MSL · SMAP · PSM에서 순서나 긴 문맥이 필요하다는 출판 근거도 없다. 우리 결과에서도 학습 없는 train-deviation 점수(AUC-PR 23.95)가 튜닝한 SpkMixer(22.62)보다 높았다(11-29 13:39). AD는 "저전력 + AUC로 비교할 만함"의 보조 결과로 두는 것이 맞다고 본다.
+- **"순서를 잘 쓴다는 것만 보이면 논문 수준인가" → 조건부다(내 판단).**
+  - "의존한다"(test에서 섞으면 나빠짐)만으로는 부족하다. reviewer는 "그 순서 처리가 정확도나 energy에 무엇을 주나"를 묻는다. ETT에서는 기억 없는 대조가 같은 정확도였다.
+  - 지금 성능 근거가 있는 과제는 MIT-BIH 하나다. 그곳에서도 SF-de(PE 켬)와의 차이는 +0.27 %p(no clear difference, 채택 기준은 통과, energy 1.15배)다.
+  - 논문 주장을 받치려면 (가) 순서 정보가 몸통을 거쳐야 하는 과제(평균 head 분류)를 하나 더(예: Sleep을 SpkMixer로), (나) 순서를 모르는 같은 크기 baseline(SF-de PE 끔, 기억 없는 SpkMixer)보다 나음, (다) 이것이 여러 과제에서 반복됨이 필요하다고 본다.
+
+### 2. 문헌: NSMT 예측 데이터셋 중 ETT를 뺀 4개(ECL, Exchange, Traffic, Weather)
+- NSMT 원문(papers/NSMT.pdf)의 예측 데이터셋은 ETTh1 · ETTh2 · ETTm1 · ETTm2, ECL(Electricity), Exchange, Traffic, Weather다.
+- 아래 숫자는 subagent가 원문 전체(arXiv PDF, SpikF는 PMLR PDF)에서 읽고 확인했다. 11-25 정리의 주장 일부를 바로잡았다(아래 "정정").
+
+| 데이터셋 | 순서 근거(숫자) | 성격 | 학습 비용(epoch당 표본 수, ETTh1 대비) |
+|---|---|---|---|
+| **Electricity** | Tan et al.(NeurIPS 2024) 부록 Table 22, test에서 섞기: 전체 +212–264 %, **앞(먼 과거) 절반만 +25–116 %**, 두 절반 바꾸기 +323–406 %. **CPG-PE(NeurIPS 2024) Table 1: spiking Spikformer에 위치 정보를 주고 다시 학습하면 RSE .396 → .320(−19 %, 네 데이터셋 중 상대 개선 최대)**. 입력 96 → 336에서 MSE −15 ~ −25 %(PatchTST Table 9). Zeng Table 3: 먼 창 사용 시 FEDformer 0.251 → 0.265 | 가장 강함, 먼 과거의 순서도 쓰임 | 321 ch × 18,317 = 5.9 M(약 98배) |
+| **Traffic** | Tan 부록 Table 24: 전체 +197–238 %, 앞 절반 +12–123 %, 바꾸기 +282–369 %. Zeng Table 6: PE를 빼면 Informer 0.719 → 1.035(H96). 시각 stamp를 쓰는 FEDformer · Autoformer는 거의 그대로 | 강함 | 862 ch × 12,185 = 10.5 M(약 176배) |
+| **Weather** | Tan 부록 Table 24: 전체 +56–78 %, 앞 절반 +2–10 %, 바꾸기 +79–102 %. Repeat(마지막 값 반복)의 MAE가 모든 Transformer보다 낮음(Zeng Table 2) | 중간, 가까운 과거 중심 | 21 ch × 36,792 = 0.77 M(약 13배) |
+| **Exchange** | **Zeng et al.(AAAI 2023) Table 5, 섞기 시험이 출판된 유일한 비-ETT 데이터셋**: Linear 평균 +27.26 %(섞기) / +46.81 %(절반 바꾸기), H96 0.080 → 0.133(+66 %), H720 0.806 → 0.819(+1.6 %); FEDformer −0.09 %, Autoformer +0.09 %, Informer −0.12 %(attention은 순서를 무시). Repeat = DLinear(H96 0.081), 모든 H에서 모든 Transformer보다 좋음(Table 2) | 순서 = "최근 값" 중심, 짧은 H에서만 큼, 긴 입력 이득 없음 | 8 ch × 5,120 = 41 k(약 0.7배) |
+- **정정(11-25 정리 대비):** Tan et al. Table 6 본문은 ETTh1 · Illness만이고, ECL · Traffic · Weather는 부록 Table 22 · 24에만 있다(그 표의 % 정의와 horizon은 원문에 적혀 있지 않다). Zeng Table 5는 재학습 여부를 밝히지 않는다. SpikF 부록 A.1(Figure 7)의 섞기 데이터셋은 이름이 없고 값으로 보아 ETTh1이다(subagent 추정). Liang et al.(2509.20942)은 심사 중 preprint다. CATS(NeurIPS 2024)에는 섞기나 PE 시험이 없다.
+- **순서 근거 강도:** Electricity ≈ Traffic(먼 과거 순서까지, spiking 재학습 근거도 Electricity에 있음) > Weather ≈ Exchange(가까운 과거 / 최근 값).
+
+### 3. 고른 데이터셋: Exchange(가장 빠름)
+- **이유:**
+  - 가장 빠르다. epoch당 표본이 ETTh1의 0.7배이고, smoke에서 2 epoch이 약 45 s였다. 192 run을 약 2시간으로 예상한다. Electricity는 약 98배, Traffic은 약 176배라 같은 설계가 수십 시간 걸린다.
+  - 출판된 섞기 시험이 있고, 그 결과가 우리 주장과 같은 모양이다. 순서를 쓰는 model(Linear)은 섞으면 크게 나빠지고, attention model은 순서를 무시한다. 우리의 ETTh1 결과(neo-mixer +4.98 %, SSA +0.49 %)와 같은 대비를 다른 데이터셋에서 볼 수 있다.
+- **위험(미리 적음):**
+  - Exchange의 순서 정보는 대부분 "마지막 값"이다. 우리 flat head(위치별 weight)가 직접 읽을 수 있으므로, 몸통의 순서 처리가 성능을 올리기는 어렵다고 본다(ETT와 같은 이유).
+  - 긴 과거의 축적은 Exchange로 보일 수 없다(Zeng: 긴 입력 이득 없음).
+  - 순서 근거가 가장 강한 데이터셋은 Electricity다. 비용 설계를 따로 한 뒤 다음 후보로 둔다.
+
+### 4. 사전등록(Exchange 순서 실험)
+- **branch / base:** `exp/f-lif-pop-v3`, base `cbc5d0da3`. 이 기록의 commit이 학습 code다. **기존 학습 code는 바꾸지 않았다**(새 파일만).
+- **데이터:** `NSMT/forecasting/dataset/exchange/exchange.csv`(7,588 일 × 8 ch, 1990–2016). TSLib `custom` loader(70 / 10 / 20 %, train 부분으로 channel별 표준화, features M). 입력 96, H ∈ {96, 192, 336, 720}. window 수는 train 5,120, val 665, test 1,422(H96)로 NSMT · SpikF 표와 같다. H720의 validation window는 41개뿐이다.
+- **설정(고정):** NSMT 원 script `nsmt_base/forecasting/scripts/upstream_exchange_96.sh`(main tree)의 값을 쓴다. ETT runner가 NSMT Table 13 값을 쓴 것과 같은 원칙이다.
+  - patch 24(stride 12, token 8개), emb 128, mlp 2, mixer 층(방향별) 2, batch 64, 50 epoch.
+  - runner 공통 값: block 1, τ 2, weight decay 0.06, patience 10(NSMT script는 3), L1 loss, ReduceLROnPlateau, best-validation weight로 test.
+  - lr만 {1e-4, 2.5e-4, 5e-4, 1e-3}에서 arm마다 validation으로 고른다.
+- **arm 4개:**
+  - base: LIF SpkMixer(muxlin, IAND) — ETT 기준과 같은 구조.
+  - memoryless: base에서 mixer의 token 축 neuron을 매 token reset(`--token_memory off`, 11-27과 같음).
+  - sfde: SF-de(Spikformer식 SSA + 상대 위치 bias, spikeDE LIF).
+  - sfde_pe0: SF-de에서 위치 bias를 뺌(`--ssa_pe 0`, 순서를 모르는 몸통).
+- **lr 선택(validation만):** arm마다 v(lr, H) = seed 평균 best validation L1. score(lr) = H 4개에 대한 v(lr, H) / min_lr' v(lr', H)의 평균. 가장 낮은 lr을 고른다. 차이 ≤ 1e-12면 syops energy가 낮은 쪽, 그다음 작은 lr이다.
+- **판정(규칙은 `results/check-exorder-20261201/summarize_exorder.py` docstring에 고정):**
+  - 정확도(ETT 규칙): (H, seed) 짝마다 r = 100(MSE_A − MSE_B)/MSE_B, R = H 4개의 seed 평균 r의 평균. "A better"는 R ≤ −1 %이고 12쌍 중 8쌍 이상 낮음, "A worse"는 그 반대, 그 밖은 no clear difference다. MAE도 같다. 채택 기준(11-27)은 MSE와 MAE 평균이 둘 다 0.001 이상 낮고 energy(syops) ≤ 1.5배다.
+    - C1 base vs memoryless(token 축 기억이 정확도를 올리나)
+    - C2 base vs sfde_pe0(순서를 처리하는 neuron 몸통 vs 순서를 모르는 attention 몸통)
+    - C3 base vs sfde, C4 sfde vs sfde_pe0, R1(보고) 같은 lr에서 base vs memoryless
+  - 순서(11-27 규칙, 학습 없음): 고른 checkpoint에서 token mixer 입력만 섞고 출력은 되돌린다(순열 seed 3개). R = H 4개의 seed 평균 MSE 변화 %. "order used"는 R ≥ +1 %이고 12 run 중 8 이상 증가다.
+    - **D1(주):** base mixer 섞기.
+    - D2: D = Δ_base(mixer) − Δ_sfde(SSA). "muxlin depends more"는 평균 ≥ +1 %p이고 8쌍 이상 큼이다.
+    - 보고: head · full 섞기, sfde_pe0 SSA와 memoryless mixer 섞기(구조상 0에 가까워야 함).
+  - **Exchange에서 순서 주장:**
+    - "supported with accuracy": D1 = order used이고 C1이 채택 기준을 통과한다.
+    - "supported by mechanism only": D1 = order used, D2 = muxlin depends more이지만 위 조건은 아니다.
+    - 그 밖은 "not supported"다.
+  - 보고(판정 없음): SpikF 논문 Table 11의 Exchange 행(H96 / 192 / 336 / 720 = 0.084 / 0.201, 0.180 / 0.300, 0.334 / 0.417, 0.841 / 0.690, 평균 0.360 / 0.402)과 iTransformer 행(평균 0.360 / 0.403). 우리 설정(입력 96, 같은 split)과 SpikF의 hyperparameter(T 16, lr 1e-4, batch 32)는 다르다.
+- **사전 예상(근거: 위 문헌과 ETT 기록):**
+  - P1: D1은 "order used"이고 R은 +1 ~ +5 % 정도다(확신 낮음). ETTh1 · ETTm1은 +4.98 %, ETTh2 · ETTm2는 +0.73 %였고, Exchange의 순서는 가까운 과거 중심이다.
+  - P2: sfde의 SSA 섞기는 "no evidence"다. P1이 맞으면 D2는 "muxlin depends more"다.
+  - P3: C1은 no clear difference이고 채택 기준을 통과하지 못한다(flat head가 최근 값을 직접 읽음; ETT와 같음).
+  - P4: C2 · C3는 no clear difference다. energy base / SF-de는 약 1.1배다(smoke H96: 13.3 vs 12.0 µJ, lr · PE가 달라 참고만).
+  - P5: C4는 no clear difference다(Zeng: Exchange에서 Transformer는 순서를 무시).
+  - P6: head 섞기는 크다(+30 % 이상).
+  - P7: 결론은 "supported by mechanism only"일 가능성이 가장 높다.
+
+### 구현(새 파일만)
+- `cinc_mixer_v1/scripts/run_fc_spk.sh`: run_ett_spk.sh의 학습 줄에 `--data custom` 인자를 넣은 runner. DS는 Exchange만 받는다. COND는 `spkmx_lif_muxlin_iand` · `spk_ssa`(`--neuron_all lif`, tag `_nalif`)이고, TMEM=off(`_tmoff`), SSAPE=0(`_pe0`), LR 4값만 받는다. stdout 이름과 run 폴더에 tag가 들어간다.
+- `cinc_mixer_v1/scripts/exorder_driver.sh`: queue 192줄(중복 검사) → `gpu_pool2.sh` → RESULT 192 / SKIP 0 / sha 하나 = HEAD → `energy_recount_ett.py` → `summarize_exorder.py --stage select` → 고른 tag 4개에 `order_eval_fc.py`(GPU 4개 병렬) → `--stage final` → `recheck_exorder.py` → driver end. 실패하면 STOP이다.
+- `cinc_mixer_v1/results/check-exorder-20261201/`
+  - `order_eval_fc.py`: 11-27 `order_eval.py`와 같은 섞기 · 순열 · fail closed 점검. 행 선택만 `--suite` · `--tag`로 일반화했다.
+  - `summarize_exorder.py`(선택 · 판정), `recheck_exorder.py`(독립 재계산, 요약 import 없음), `dry_exorder.py`.
+
+### 점검(모두 통과)
+- **runner smoke**(scratchpad, `EPOCHS=2`, 4 run: base H96, memoryless H720, SF-de H720, SF-de PE 끔 H96): 모두 RESULT를 냈다. run당 약 45 s, GPU 메모리 최대 1.75 GB(GPU 하나당 하나씩 돌림)였다. → SLOTS 8(GPU당 2개)로 정했다.
+- **energy 재계산**을 smoke 행에 돌렸다: "all checks passed"(재계산 MSE = 기록, head 입력 binary).
+- **순서 평가 smoke**(smoke checkpoint를 12번 복제한 가짜 suite, SpkMixer와 PE 끈 SF-de):
+  - 항등 순열 점검을 통과했다.
+  - 섞지 않은 MSE가 기록값과 같았다.
+  - PE 끈 SF-de의 SSA 섞기는 −0.00 %였다(의도대로 순서를 모름).
+- **dry run**(`dry_exorder.py`, 가짜 행, 26 PASS):
+  - 선택 lr과 동점 처리를 확인했다.
+  - C1 "A better"(R −4.76 %, 채택 통과), C3 R −0.28 %(8쌍 높지만 no clear difference), D1 · D2를 확인했다.
+  - claim 3가지(supported with accuracy / mechanism only / not supported)가 모두 의도대로 나왔다.
+  - recheck가 통과했다.
+  - SKIP · 행 빠짐 · 중복 · nan · sha 섞임 · 순서 JSON tag 틀림에서 멈췄다(exit 2).
+- **queue:** 192줄이 서로 다르고, tag(lr · tmoff · pe0) · H · seed가 stdout 이름과 run 폴더에 모두 들어간다.
+
+### 실행 계획
+- 이 기록과 code를 commit · push한 뒤, GPU 점유를 따로 확인하고 시작한다. 명령은 `SLOTS=0,1,2,3,0,1,2,3 nohup bash cinc_mixer_v1/scripts/exorder_driver.sh > /dev/null 2>&1 &`(NSMT/에서)이다.
+- pool이 도는 동안 commit하지 않는다.
+- **not run(이번 범위 밖):**
+  - f-LIF · pop LIF. 기본 neuron 세트 규칙은 구조 비교용이고, 이번은 같은 구조의 대조 실험이라 LIF만 쓴다. 사용자가 원하면 더한다.
+  - 예측용 "순서만 떼는" 학습 대조. 기존 `--token_shuffle`은 embedding 전에 섞어 flat head의 위치까지 없애므로 예측에서는 순서만 떼는 대조가 아니다. mixer만 섞는 새 option이 필요하다.
+  - Weather · Electricity · Traffic. SpkMixer로 Sleep-EDF.
+
+**commit:** 이 기록과 위 새 파일 6개.
