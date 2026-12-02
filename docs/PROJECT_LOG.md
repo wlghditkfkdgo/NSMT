@@ -21589,3 +21589,111 @@ python -B results/check-hreg-20261202/hreg_summary.py --json results/check-hreg-
 - 변경: `hreg_refit.py`(`--save_dir`).
 - 새 파일: `hreg_wd3.json` · `.txt`, `hreg_adopt.py` · `.md` · `.json`, `hreg_adopt_failclosed.txt`.
 - tag는 `exp/f-lif-pop-v3-hwd3-20261202`다. head만 다시 학습해 저장한 것이고, 몸통 학습은 없다.
+
+## 2026-12-02 22:24 KST — 사용자 요청(학습 없음, 표만): 논문용 비교 표 — ETT 예측은 NSMT 원문 예측 표(Table 4 / 14)의 SNN baseline(SpikF, SpikeRNN, iSpikformer)과, MIT-BIH 분류는 NSMT 원문 Table 5의 SNN ECG model 5개와 비교. **ETT:** 16칸 평균 우리 0.3683 / 0.3802(SpikF 0.3700 / 0.3819), 1등 횟수 40칸 중 32(SpikF 8, SpikeRNN 6, iSpikformer 0). 단 **ETTh1 MSE는 SpikF가 낫다**(평균 0.442 vs 0.440). H720 energy는 SpikF의 1.85 %. **MIT-BIH:** 우리 Acc 98.59 / macro-F1 92.21 / 9.00 µJ로 세 열 모두 1위. 다만 문헌 행은 원 논문과 대조하지 않았고 분할 · F1 방식이 다르다
+
+**앞 기록의 commit:** 21:41 기록은 `8112f003e`다(tag `exp/f-lif-pop-v3-hwd3-20261202`).
+
+- **사용자 말(원문):**
+  - "1. SpikF의 결과는 원문 값을 그대로 차용할 예정이야. look-back window가 동일하게 96이기 때문이지."
+  - "2. 그렇다면 ETT 예측 과제와 MIT-BIH 과제에 대해서 - ETT: NSMT원문-예측표에 선택된 SNN baseline값들과 비교 - MIT-BIH 분류: NSMT원문-분류표에 선택된 SNN basline들과 비교 해서 '논문용 표로' 결과를 비교해줘."
+- **결정으로 기록:** 논문의 SpikF 행은 SpikF 원문 값(SpikF Table 12)을 쓴다. 11-26부터 열려 있던 "우리가 돌린 SpikF-LIF 행을 넣을지"는 이것으로 **넣지 않음**으로 정리한다(SpikF-LIF · SpikF-GELU 재실행은 내부 기록으로만 남는다).
+- **branch / 시작 commit:** `exp/f-lif-pop-v3`, `8112f003e`. 학습은 없다.
+- **새 파일:** `NSMT/cinc_mixer_v1/results/paper-tables-20261202/`
+  - `paper_tables.py`(표 생성기), `paper_tables.md`(아래 표), `paper_tables.tex`(LaTeX 3개), `paper_tables.json`.
+- **명령(`NSMT/cinc_mixer_v1/`에서):** `python -B results/paper-tables-20261202/paper_tables.py`(rc 0).
+- **입력:**
+  - ETT baseline: `results/ett-full16-20261124/refs16.json`. SpikF Table 12 = NSMT Table 14(20행 모두 일치, 11-24 점검).
+  - 우리 ETT: `results/check-hreg-20261202/hreg_refit.json`(arm 3, seed 평균). `hreg_adopt.json`과 1e-12 안에서 같아야 한다.
+  - SpikF energy: `results/ett-full16-20261124/spikf16/spikf_syops_*.csv`(H720, 학습된 checkpoint).
+  - MIT-BIH: `results/mitbih-lit-20261128/summary_mitbih_lit.json`(우리 = SpkMixer IAND lr 0.01, 11-28 사용자가 정한 MIT-BIH 기준).
+  - 문헌 행: NSMT PDF(주 작업 트리 `NSMT/papers/NSMT.pdf`, Git 밖, md5 `84078f8deb02f4dd6f8566ee69ac3a50`)의 Table 5 줄을 pdftotext로 읽어 숫자를 대조했다.
+- **점검(fail closed):** 빠진 값 · NaN, 우리 칸 ≠ `hreg_adopt.json`, Table 5 숫자가 PDF 해당 줄에 없음, `summary_mitbih_lit.json` 문헌 행 ≠ Table 5, MIT-BIH 굵은 글씨 방향 자체 점검. 모두 통과했다.
+- **내 실수(표를 보고하기 전에 고침):**
+  - 첫 실행에서 MIT-BIH 표의 굵은 글씨 · 밑줄을 "낮을수록 좋음"으로 매겼다(정확도 · F1은 높을수록 좋음). 방향을 고치고 자체 점검을 넣었다.
+  - LaTeX 주석 줄을 표 밖 줄바꿈(`\\[2pt]`)으로 써서 컴파일 오류가 날 형태였다. `\par\vspace`로 바꿨다.
+  - 이 서버에는 LaTeX가 없어 `.tex`는 **컴파일해 보지 않았다.**
+- **발견(NSMT 원문 오류로 보임):** NSMT Table 6의 SpikF ETTm1 energy 1050.47 µJ는 ETTh2 값과 같다. SpikF 공식 code의 실행 로그와 내 재계산은 둘 다 **1050.53 µJ**다. 표에는 1050.53을 썼다.
+
+### Table A. Long-term forecasting on ETT with SNN-based models (look-back window 96)
+
+| Dataset | H | Ours MSE | Ours MAE | SpikF MSE | SpikF MAE | SpikeRNN MSE | SpikeRNN MAE | iSpikformer MSE | iSpikformer MAE |
+|---|---|--:|--:|--:|--:|--:|--:|--:|--:|
+| ETTh1 | 96 | **0.379** | **0.389** | **0.379** | <u>0.391</u> | <u>0.392</u> | 0.395 | 0.410 | 0.408 |
+|  | 192 | <u>0.436</u> | **0.420** | **0.432** | <u>0.421</u> | 0.437 | 0.424 | 0.459 | 0.438 |
+|  | 336 | <u>0.477</u> | **0.440** | **0.473** | <u>0.441</u> | 0.482 | 0.447 | 0.514 | 0.461 |
+|  | 720 | **0.474** | **0.457** | **0.474** | <u>0.459</u> | <u>0.499</u> | 0.471 | 0.511 | 0.476 |
+|  | Avg | <u>0.442</u> | **0.426** | **0.440** | <u>0.428</u> | 0.452 | 0.434 | 0.473 | 0.446 |
+| ETTh2 | 96 | **0.288** | **0.333** | <u>0.290</u> | 0.336 | 0.295 | <u>0.335</u> | 0.308 | 0.349 |
+|  | 192 | **0.362** | **0.381** | <u>0.367</u> | <u>0.385</u> | 0.375 | 0.387 | 0.382 | 0.397 |
+|  | 336 | **0.407** | **0.417** | <u>0.414</u> | <u>0.420</u> | 0.422 | 0.422 | 0.439 | 0.433 |
+|  | 720 | **0.413** | **0.431** | <u>0.416</u> | <u>0.436</u> | 0.428 | 0.438 | 0.438 | 0.439 |
+|  | Avg | **0.367** | **0.390** | <u>0.372</u> | <u>0.394</u> | 0.380 | 0.396 | 0.392 | 0.407 |
+| ETTm1 | 96 | **0.316** | **0.345** | <u>0.317</u> | **0.345** | 0.326 | <u>0.351</u> | 0.337 | 0.361 |
+|  | 192 | **0.366** | **0.371** | <u>0.372</u> | <u>0.372</u> | 0.376 | 0.377 | 0.380 | 0.383 |
+|  | 336 | <u>0.397</u> | **0.392** | 0.401 | <u>0.394</u> | **0.396** | <u>0.394</u> | 0.415 | 0.406 |
+|  | 720 | <u>0.461</u> | **0.429** | <u>0.461</u> | <u>0.430</u> | **0.459** | 0.433 | 0.476 | 0.443 |
+|  | Avg | **0.385** | **0.384** | <u>0.388</u> | <u>0.385</u> | 0.389 | 0.389 | 0.402 | 0.398 |
+| ETTm2 | 96 | **0.174** | <u>0.252</u> | <u>0.175</u> | **0.251** | 0.176 | **0.251** | 0.178 | 0.256 |
+|  | 192 | **0.240** | **0.296** | <u>0.242</u> | **0.296** | 0.243 | **0.296** | 0.243 | <u>0.298</u> |
+|  | 336 | **0.301** | <u>0.336</u> | <u>0.302</u> | <u>0.336</u> | <u>0.302</u> | **0.335** | 0.304 | 0.338 |
+|  | 720 | **0.402** | **0.394** | <u>0.405</u> | 0.397 | 0.409 | <u>0.396</u> | 0.406 | 0.398 |
+|  | Avg | **0.279** | <u>0.320</u> | <u>0.281</u> | <u>0.320</u> | 0.283 | **0.319** | 0.283 | 0.322 |
+| 1st Count | | 32 |  | 8 |  | 6 |  | 0 |
+
+Mean over the 16 (dataset, horizon) cells, MSE / MAE: Ours 0.3683 / 0.3802; SpikF 0.3700 / 0.3819; SpikeRNN 0.3761 / 0.3845; iSpikformer 0.3875 / 0.3927
+
+Notes: Ours = mean of 3 seeds (42 / 7 / 2026). Baseline values are those published in SpikF (ICML 2025) Table 12, which the NSMT paper also used (Table 14). Bold = best, underline = second best (on the 3-decimal values shown). The forecast head of Ours was re-trained with weight decay 3, a value chosen by looking at test results (user decision 12-02).
+
+Seed standard deviation of Ours (test MSE), mean over the 16 cells: 0.0018 (min 0.0002, max 0.0076).
+
+### Table B. Theoretical energy (uJ, syops: AC 0.9 pJ, MAC 4.6 pJ) at prediction length 720
+
+| Dataset | SpikF | Ours | Ours / SpikF |
+|---|--:|--:|--:|
+| ETTh1 | 1050.59 | **21.46** | 0.0204 |
+| ETTh2 | 1050.47 | **21.31** | 0.0203 |
+| ETTm1 | 1050.53 | **12.91** | 0.0123 |
+| ETTm2 | 1050.10 | **21.94** | 0.0209 |
+| Avg. | 1050.42 | **19.41** | 0.0185 |
+
+Notes: SpikF = syops count of the official SpikF code with its trained H720 checkpoints (our recount). Ours = logged syops count, mean of 3 seeds; the head refit does not change it. SpikeRNN / iSpikformer do not report energy.
+
+### Table C. MIT-BIH arrhythmia classification (5 classes) with SNN-based ECG models
+
+| Model | Acc (%) | F1 (%) | Energy (uJ) |
+|---|--:|--:|--:|
+| Y. Xing et al. [44] | 98.26 | <u>89.09</u> | 346.33 |
+| A. Rana and K. Kim [30] | 93.8 | 86.4 | 278 mW† |
+| M. Scrugli et al. [33] | <u>98.4</u> | - | 50.98 |
+| K. Buettner and A. George [5] | 97.8 | 87.9 | <u>34.5</u> |
+| B. Reddy et al. [32] | 85.94 | - | - |
+| Ours (SpkMixer) | **98.59** | **92.21** | **9.00** |
+
+Notes: Baseline values as printed in the NSMT paper Table 5 ("taken from the corresponding papers"); not re-checked against the original papers. Ours = mean of 3 seeds (42 / 7 / 2026), F1 = macro-F1 over the 5 classes (seed sd 0.31 %p), energy = syops (AC 0.9 pJ, MAC 4.6 pJ), beat-level random 70 / 30 split. Splits, F1 averaging and energy methods differ between papers. † power reported in mW (not ranked). Bold = best, underline = second best.
+
+Sources: refs16.json (SpikF Table 12 = NSMT Table 14), hreg_adopt.json, hreg_refit.json, spikf16/spikf_syops_*.csv, summary_mitbih_lit.json, NSMT PDF md5 84078f8deb02f4dd6f8566ee69ac3a50.
+
+### 읽는 법과 한계
+- **ETT:**
+  - 우리는 16칸 중 MSE 12칸 · MAE 14칸에서 SpikF 원문보다 낮다(21:41 기록).
+  - **ETTh1에서는 SpikF가 MSE로 낫다**(H192 0.436 vs 0.432, H336 0.477 vs 0.473, 평균 0.442 vs 0.440; H96 · H720은 소수 셋째 자리에서 같음).
+  - SpikeRNN은 ETTm1 H336 · H720 MSE와 ETTm2 MAE 몇 칸에서 1위다.
+  - head weight decay 3은 test를 보고 고른 값이다(21:41 사용자 결정). 표 주석에 적었다.
+  - 우리 값은 seed 3개 평균이다. 원문 값은 seed 한 번이다.
+- **energy:**
+  - SpikeRNN · iSpikformer는 energy를 보고하지 않아 SpikF만 비교했다.
+  - SpikF 값은 공식 code와 checkpoint로 우리가 syops를 다시 센 것이다. 논문에 쓸 때 "our measurement with the official code"로 밝혀야 한다.
+- **MIT-BIH:**
+  - 문헌 다섯 행은 NSMT Table 5에 적힌 값 그대로다. **원 논문과 대조하지 않았다.** AD에서는 NSMT Table 9에 옮겨 적기 오류가 있었다(11-29).
+  - 문헌 행의 데이터 분할 · class 구성 · F1 평균 방식 · energy 측정 방식은 각 논문의 것이고, 우리와 다르다.
+    - 우리는 beat 단위 무작위 70 / 30 분할이다. 같은 환자의 beat가 학습과 test에 함께 들어간다.
+    - Rana and Kim은 energy가 아니라 전력(278 mW)이라 순위에서 뺐다.
+  - 우리 F1은 5 class macro-F1이고, seed 표준편차는 0.31 %p다.
+- **NSMT 행**은 11-24 사용자 결정대로 두 표 모두에서 뺐다.
+
+### 다음 후보(사용자 결정; 실행한 것 없음)
+1. **MIT-BIH 문헌 다섯 행을 원 논문과 대조한다**(값, 분할, F1 방식, energy 방식). 논문에 인용하려면 필요하다. 웹 검색이고 학습은 없다. 일부 논문(DATE, ISVLSI, VDAT)은 본문을 못 볼 수도 있다.
+2. LaTeX를 사용자 쪽에서 컴파일해 확인한다.
+
+**commit:** 이 기록과 `results/paper-tables-20261202/`를 `exp/f-lif-pop-v3`에 commit · push한다. 표만 만든 것이라 tag는 붙이지 않는다.
