@@ -15243,3 +15243,87 @@ ETT: R = 12쌍 (ETTh1 / ETTm1 × H96 / H720 × seed 3) 평균 (MSE_A / MSE_B −
 - queue: `forecasting/scripts/queues/dhtau-20261202.txt`. pool 로그: `forecasting/results/flif-v1-dhtau-pool.log` (local).
 - 도는 동안 commit하지 않고 code를 고치지 않는다.
 - 이 항목, code, 점검 출력, pilot raw / firing 표를 commit 하나로 묶어 `exp/nsmt-flif-neo`에 push한다. pilot run 폴더와 stdout은 local에 둔다.
+
+## 2026-12-02 15:57 KST — 결과: ETT DH-SNN Neocortex, time constant 초기값을 token 수에 맞춤 (dhtau; 사전 고정 `f042d86ed`, suite `flif-v1-ett-dhtau`, 12 run + reproduction 1 run, SKIP 0) — **이제 DH는 발화하지만 (G 성립, 10 / 12, 기준에 딱 닿음) 정확도 이득은 없다.** F1 (DH taum − pop LIF (나)): R −0.50 % (7 / 12 낮음), "no clear difference", 채택 기준 미달 (MSE 여유 +0.0026은 넘지만 MAE 여유 +0.0008이 0.001에 못 미침). F2 (− DH 공식 초기값) / F3 (− Spikformer(DE))도 "no clear difference"이고 채택 기준 미달이다. F4 (− τ lr 0.02 대조)만 채택 기준을 넘는다 (R −0.77 %, 10 / 12, MSE +0.0036, MAE +0.0012, energy 0.99배; 뚜렷한 차이는 아님). ETTh1 H720 두 run (seed 42, 7)은 layer 0이 꺼져 Neocortex 출력이 입력과 무관하다. 사전 예상 P1–P5는 모두 맞았다
+
+### 실행
+- tmux `flif_dhtau`, `dhtau_driver.sh 0,1,2,3,0,1,2,3`, 15:24:30–15:56:17이다.
+- pool: 13 job. `flif-v1-ett-dhtau` RESULT 12 / 12, `flif-v1-ett-dhtau-repro` RESULT 1 / 1, SKIP 0이다.
+- reproduction gate PASS: 공식 초기값 DH ETTh1 H96 seed 42가 저장 nswap run과 time_s / sha / dir 말고 모두 같다.
+- sha는 f042d86ed 하나다.
+
+### G (사전 고정): DH Neocortex가 입력을 실어 나르는가
+- 발화율 % (입력층 / layer 0 / layer 1, test pass; seed 42 ; 7 ; 2026), `forecasting/results/flif-v1-dhtau-summary.md`:
+
+| 칸 | τ 맞춤 (taum) | 공식 초기값 (nswap) |
+|---|---|---|
+| ETTh1 H96 | 11.87/2.36/0 ; 10.08/1.86/0 ; 14.05/5.49/0 | 0.12/0/0 ; 0/0/0 ; 0/0/0 |
+| ETTh1 H720 | 1.14/**0**/0 ; 0.87/**0**/0 ; 3.14/0.01/0 | 0/0/0 ; 0/0/0 ; 0/0/0 |
+| ETTm1 H96 | 12.41/4.10/0 ; 10.96/9.71/0 ; 15.98/13.58/0.28 | 2.37/1.22/0 ; 0/0/0 ; 0/0/0 |
+| ETTm1 H720 | 15.31/10.05/0 ; 11.82/4.79/0 ; 11.69/8.07/0.01 | 0/0/0 ; 0/0/0 ; 0/0/0 |
+
+- 입력층과 layer 0이 모두 발화한 run: taum 10 / 12, 공식 1 / 12다. **G가 성립한다 (기준 10 / 12에 딱 닿음).**
+- readout 점검 (`check_dhtau_silent.py`, `flif-v1-dhtau-dhsilent.md`, 모든 점검 통과):
+  - 출력이 모든 test 표본에서 같은 run은 2 / 12다 (ETTh1 H720 seed 42, 7; layer 0이 꺼진 두 run).
+  - 나머지 10 run은 표본 간 최대 차이가 0.053–1.73이다.
+  - 공식 초기값에서는 11 / 12 run이 입력과 무관했다.
+- ETTh1 H720은 일찍 멈춘다 (best epoch 3–4, 14–15 epoch). DH가 발화를 배울 시간이 짧다. 이 칸에서 끝까지 덜 깨어난 이유로 보인다 (사후 해석, 확인 안 함).
+
+### 판정 (사전 고정 규칙; 두 판정을 함께)
+
+| | 비교 | R | 낮은 쌍 | 뚜렷한 차이 | 여유 MSE / MAE | energy | 채택 기준 |
+|---|---|---|---|---|---|---|---|
+| F1 | DH taum − pop LIF (나) | −0.50 % | 7/12 | 없음 | +0.0026 / +0.0008 | 0.99배 | 미달 (MAE) |
+| F2 | DH taum − DH 공식 초기값 | −0.17 % | 7/12 | 없음 | +0.0007 / +0.0007 | 1.00배 | 미달 |
+| F3 | DH taum − Spikformer(DE) | +0.04 % | 6/12 | 없음 | −0.0002 / +0.0002 | 1.03배 | 미달 |
+| F4 | DH taum − pop LIF (나) τ lr 0.02 | −0.77 % | 10/12 | 없음 | +0.0036 / +0.0012 | 0.99배 | **통과** |
+
+- 4칸 평균 MSE / MAE / energy (µJ, syops) / rho_neo:
+  - DH taum: 0.41501 / 0.40937 / 6.018 / 4.99 %
+  - DH 공식: 0.41570 / 0.41005 / 5.996 / 0.10 %
+  - pop LIF (나): 0.41756 / 0.41012 / 6.055 / 0.37 %
+  - τ lr 대조: 0.41865 / 0.41057 / 6.061 / 4.02 %
+  - Spikformer(DE): 0.41483 / 0.40960 / 5.821 / —
+- 칸별 표 (seed 열 42 / 7 / 2026), energy, best epoch, run 시간은 `forecasting/results/flif-v1-dhtau-cells.md` (`cells_dhtau.py`)에 있다.
+
+### 사전 예상 점검
+- P1 (G 성립): 맞았다. 다만 10 / 12로 기준에 딱 닿았다.
+- P2 (F1 "no clear difference", 채택 기준 미달): 맞았다. MSE 여유는 넘었고 MAE에서 미달이다.
+- P3 (F2 "no clear difference"): 맞았다.
+- P4 (energy 1.5배 안): 맞았다 (0.99배). 발화율이 0.37 → 4.99 %로 올라도 energy는 그대로다. Neocortex의 syops 비중이 작다 (11-30 taum과 같다).
+- P5 (F3 "no clear difference"): 맞았다.
+
+### 사후 관찰 (사전 고정 밖; 판정 아님)
+- **F1의 평균 이득은 대부분 ETTh1 H720에서 온다.** 칸별 R (DH taum / pop LIF (나) − 1, seed 3개):
+
+| 칸 | R | 낮은 seed |
+|---|---|---|
+| ETTh1 H96 | −0.23 % | 2/3 |
+| ETTh1 H720 | −1.95 % | 3/3 |
+| ETTm1 H96 | +0.30 % | 1/3 |
+| ETTm1 H720 | −0.13 % | 1/3 |
+
+  - 그런데 ETTh1 H720은 DH taum의 layer 0이 seed 2개에서 꺼진 칸이다.
+  - 꺼진 DH 공식 초기값도 이 칸에서 pop LIF (나)보다 낮다 (0.4905 vs 0.4980, −1.5 %).
+  - 그래서 이 칸의 차이는 "DH가 입력을 처리해서"라기보다 DH 층 구조 (BN, membrane shortcut 없음 등) 또는 이 칸의 seed 변동으로 보는 것이 맞다.
+  - DH가 가장 활발한 ETTm1 두 칸에서는 pop LIF (나)와 차이가 없다.
+- ETTm1 H96 seed 42의 결과는 5 epoch pilot과 spike 수까지 같다. best epoch이 2라 같은 checkpoint이기 때문이다 (학습이 bit 단위로 재현됨을 다시 확인).
+
+### 한계
+- seed 3개다. G는 기준에 딱 닿았다.
+- F1에서는 neuron 구조와 τ 초기값이 함께 다르다. pop LIF taum arm은 돌리지 않았다.
+- soma τ 2 고정은 공식 범위와 다르다.
+- 학습 없는 순서 의존도와 τ 이동은 돌리지 않았다 (not run, 사전 고정대로).
+- DH 학습 loop는 우리 것이다.
+
+### 결론
+- τ 초기값을 token 수에 맞추면 ETT에서도 DH Neocortex가 발화하고 입력을 실어 나른다 (10 / 12).
+- 그래도 정확도는 pop LIF (나), DH 공식 초기값, Spikformer(DE)와 구별되지 않는다. 채택 기준도 넘지 못한다 (F4 τ lr 대조 대비만 통과).
+- 논문의 비교 행으로 쓴다면 "발화하는 DH (taum 초기값)" = pop LIF (나)와 같은 수준 (ETT), MIT-BIH는 nswap 결과 (DH = pop LIF (나), Spikformer(DE)보다 +0.59 %p)다.
+- 기준 model은 그대로다.
+
+### 파일과 commit
+- 결과: `forecasting/results/flif-v1-ett-dhtau/raw.txt`, `flif-v1-ett-dhtau-repro/raw.txt`, `flif-v1-dhtau-summary.md`, `flif-v1-dhtau-decision.json`, `flif-v1-dhtau-dhsilent.{md,json}`, `flif-v1-dhtau-cells.md`
+- 새 보고 script: `forecasting/cells_dhtau.py`
+- local만: checkpoint, TensorBoard event, stdout, pool 로그 (`forecasting/results/flif-v1-dhtau-pool.log`)
+- 이 항목과 위 산출물을 commit 하나로 묶고 annotated tag `exp/nsmt-flif-neo-20261202-dhtau`를 단다. 이 항목은 자기 commit을 tag로 가리킨다. branch와 tag만 push한다.
