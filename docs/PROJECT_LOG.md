@@ -21193,3 +21193,155 @@ SLOTS=0,1,2,3,0,1,2,3 nohup bash cinc_mixer_v1/scripts/sleephm_driver.sh > /dev/
 - `results/check-sleephm-20261201/`의 새 출력: `selected.json`, `summary_sleepspk.{md,json}`, `summary_etthmean.{md,json}`, `order_*.{json,txt}`(12쌍), `recheck_sleephm.txt`, `xsession_sfde_pe0.{py,txt}`, `posthoc_sleep_lr.{py,txt}`, `posthoc_order_base_lr0.003.{json,txt}`.
 - driver.log, pool_log.txt, queue, run 폴더, stdout은 로컬에만 둔다.
 - tag: `exp/f-lif-pop-v3-sleephm-20261202`(완료된 학습 run).
+
+## 2026-12-02 18:48 KST — 사용자 질문 답(분석만, 신경망 학습 없음): "예측에서 성능이 안 나오는 이유" — **(1) 입력 96에서 ETT는 거의 선형 문제다**(닫힌 해 선형 예측기 16칸 MSE 0.3791; 우리 0.3716 −2.0 %, SpikF −2.4 %, NSMT −3.9 %, PatchTST +0.5 %). **(2) 우리가 SpikF에 지는 곳은 ETTh1(선형과 같음 +0.3 %)과 ETTm1이다.** **(3) 몸통의 spike에는 SpikF를 넘을 정보가 있지만, 학습된 head가 과적합해 그 정보를 MSE로 꺼내지 못한다.** 같은 spike에 강하게 규제한 선형 head를 다시 맞추면 MSE 0.3688(< SpikF 0.3700). 단 MAE는 0.3864로 SpikF(0.3819)보다 나쁘다. 규제가 없으면 오히려 나빠진다. (4) 우리 기여인 token mixer는 ETT 예측을 거의 정하지 않는다(기존 기록). (5) validation이 긴 예측 길이에서 설정 순위를 맞히지 못하고, seed 차이가 SpikF와의 격차만큼 크다
+
+> 사용자 원문: "예측에서 성능이 안나오는 이유가 무엇인지 분석해줘."
+
+**앞 기록의 commit:** 02:50 결과 기록은 `510d244a1`(tag `exp/f-lif-pop-v3-sleephm-20261202`)이다.
+
+- **branch:** `exp/f-lif-pop-v3`(HEAD `510d244a1`). code 변경과 신경망 학습은 없다. 새 분석 script와 출력만 `results/check-fcwhy-20261202/`에 둔다.
+- **대상 model:** 11-25 판정(`flif-v1-ett-spkmux-retune/judge.json`)의 "첫 튜닝" 최종 LIF SpkMixer다(muxlin, IAND, T 4, 입력 96, flat head, L1 학습).
+  - ETTh1 · ETTm1은 재튜닝 최종 설정, ETTh2 · ETTm2는 11-20 최종 설정이다.
+  - 16칸 × seed 42 / 7 / 2026 = 저장된 best-validation checkpoint 48개를 썼다(suite `flif-v1-ett-spkmux-retune`, `-full16`, `-ettune`).
+  - script가 처음에 확인한 것: seed 평균 test MSE = judge.json 값(16칸), 다시 계산한 test MSE = 기록값(48 run, 상대 1e-5).
+- **"성능이 안 나온다"의 크기(11-25 판정 그대로):** 16칸 평균 MSE / MAE는 우리 0.37162 / 0.38152, SpikF 논문 0.3700 / 0.3819다.
+  - MSE는 0.0016(0.44 %) 나쁘고 MAE는 0.0004 낫다. 그래서 NOT PASSED다.
+  - DNN 5행(PatchTST 0.3809 등)은 모두 넘는다. NSMT 논문값(0.3644)과는 2.0 % 차이다.
+
+### 1. 분석 방법(모두 학습 없음; 닫힌 해 최소제곱만 사용)
+- **`fcwhy_linear.py` → `fcwhy_linear.json` · `.txt`:**
+  - checkpoint마다 ETT loader의 train / val / test(학습 구간 StandardScaler, 기록 지표와 같음)를 우리 Forecaster와 같은 window 정규화로 통과시킨다.
+  - 그 위에서 ridge 선형 회귀를 **train에서만** 맞춘다. 목적은 data scale 제곱오차(행 무게 σ²), 편향은 규제하지 않는다.
+  - 규제 세기 λ = α · trace / 차원이다. α는 {0, 1e-7 … 1e-1, 0.3, 1, 3, 10} 중 **validation MSE로** 고른다.
+  - 맞춘 것:
+    - X: 정규화된 입력 96개 → 선형 예측기. 우리와 같은 입력, 같은 정규화를 쓰는 가장 단순한 model이다.
+    - F: 우리 몸통의 head 입력(token별 spike의 T 평균, N·D = 384–768 차원) → 같은 모양의 선형 head를 다시 맞춘 것.
+    - XF: [입력 96, spike]를 함께 쓰는 선형 head.
+    - surrogate: 입력 → **우리 model의 정규화된 출력**을 선형으로 맞춘 것. test R²는 우리 예측 중 입력의 선형 함수로 재현되는 비율이다.
+    - X336: 입력 길이 336의 X. test 목표 구간은 같다(loader의 test 경계가 seq_len만큼 앞에서 시작).
+- **`fcwhy_curves.py` → `.txt` · `.json`:** 같은 48 run의 stdout에서 epoch별 train / validation L1을 읽는다(best validation이 기록값과 같은지 확인).
+- **`fcwhy_select.py` → `.txt`:** 튜닝 suite(`-ettune` 11-20, `-retune` 11-25)에서 설정(tag)별 seed 평균 validation L1과 test MSE를 비교한다. Spearman 순위 상관, validation이 고른 설정의 test MSE, test로 골랐을 때(정당한 선택 아님)의 값, seed 표준편차를 본다.
+- **`fcwhy_report.py` → `.txt`:** 위 결과와 논문 값(`ett-full16-20261124/refs16.json`의 SpikF · NSMT · PatchTST)을 한 표로 묶는다.
+- **`fcwhy_alpha_curve.json` · `.txt`(진단, 4 run: ETTh1 · ETTm1 × H96 · H720, seed 42):** F의 α별 train / val / test 값이다. **보여 주기만 하고 아무것도 test로 고르지 않는다.**
+  - 이 4 run의 X · F · XF · surrogate · X336 값은 본 계산과 0개 차이로 같다(flag를 더한 뒤에도 기본 경로가 그대로임을 확인).
+- **내 실수(분석 중):** 첫 계산(v1)은 α 범위를 0.1에서 멈췄다. F와 XF가 48개 모두 끝값 0.1을 골라, 그 두 행이 실제보다 나쁘게 나왔다(v1: F 0.3790, XF 0.3722).
+  - 범위를 10까지 넓혀 다시 계산했다(v2, 이 기록의 값).
+  - v1 출력은 `fcwhy_linear_v1_grid01.*`, `fcwhy_report_v1_grid01.txt`로 남긴다.
+  - v2에서도 F 하나(ETTh2 H336 seed 2026)가 끝값 10을 골랐다. report가 경고를 낸다.
+
+### 2. 결과 A — test MSE / MAE(seed 평균; 데이터셋 행 = 4 길이 평균; `fcwhy_report.txt`)
+| 행 | 우리(학습된 SNN) | X 선형(입력 96) | F spike + 다시 맞춘 선형 head | XF 입력 + spike 선형 | 우리의 선형 surrogate | X336 선형(입력 336) | SpikF(논문) | NSMT(논문) | PatchTST(논문) |
+|---|---|---|---|---|---|---|---|---|---|
+| ETTh1 | 0.4459 / 0.4281 | 0.4445 / 0.4324 | 0.4379 / 0.4309 | 0.4371 / 0.4284 | 0.4536 / 0.4394 | 0.4138 / 0.4243 | 0.4395 / 0.4280 | 0.4345 / 0.4245 | 0.4688 / 0.4545 |
+| ETTh2 | 0.3699 / 0.3919 | 0.3735 / 0.3972 | 0.3702 / 0.3970 | 0.3671 / 0.3939 | 0.3760 / 0.3960 | 0.3376 / 0.3839 | 0.3717 / 0.3942 | 0.3645 / 0.3887 | 0.3867 / 0.4068 |
+| ETTm1 | 0.3909 / 0.3863 | 0.4131 / 0.4071 | 0.3880 / 0.3939 | 0.3844 / 0.3906 | 0.4120 / 0.4030 | 0.3586 / 0.3767 | 0.3878 / 0.3852 | 0.3792 / 0.3830 | 0.3872 / 0.4002 |
+| ETTm2 | 0.2797 / 0.3197 | 0.2855 / 0.3276 | 0.2789 / 0.3237 | 0.2784 / 0.3227 | 0.2852 / 0.3221 | 0.2554 / 0.3126 | 0.2810 / 0.3200 | 0.2792 / 0.3190 | 0.2807 / 0.3260 |
+| **16칸** | **0.3716 / 0.3815** | 0.3791 / 0.3911 | **0.3688** / 0.3864 | **0.3667** / 0.3839 | 0.3817 / 0.3901 | 0.3413 / 0.3744 | 0.3700 / 0.3819 | 0.3644 / 0.3788 | 0.3809 / 0.3969 |
+
+- X 선형 대비 16칸 MSE(표의 4자리 값으로 계산): 우리 −1.98 %, SpikF −2.40 %, NSMT −3.88 %, PatchTST +0.47 %, F −2.72 %, XF −3.27 %, X336 −9.97 %.
+- 데이터셋별 X 대비 MSE:
+
+| 데이터셋 | 우리 | SpikF | NSMT |
+|---|---|---|---|
+| ETTh1 | **+0.31 %** | −1.12 % | −2.25 % |
+| ETTh2 | −0.96 % | −0.48 % | — |
+| ETTm1 | −5.37 % | −6.13 % | −8.20 % |
+| ETTm2 | −2.03 % | −1.58 % | — |
+
+- 우리 − SpikF(MSE): ETTh1 +1.46 %, ETTm1 +0.80 %(짐), ETTh2 −0.48 %, ETTm2 −0.46 %(이김).
+- 우리가 X보다 MSE가 낮은 칸은 13 / 16(MAE 15 / 16)이다. X보다 나쁜 칸은 ETTh1 H192 · H336과 ETTh2 H96이다.
+- **X336은 16칸 모두에서 우리와 SpikF보다 낮다.**
+- surrogate R²는 48 run 중앙값 0.857(0.775–0.936)이다. 우리 예측의 약 86 %가 입력의 선형 함수로 재현된다. surrogate 자체의 MSE(0.3817)는 X(0.3791)와 비슷하다.
+
+### 3. 결과 B — 칸별 train / val / test(우리 vs X; `fcwhy_report.txt` 아래 표에서 발췌)
+| 칸 | 우리 train / val / test | X train / val / test |
+|---|---|---|
+| ETTh1 H96 | 0.3462 / 0.6974 / 0.3833 | 0.3531 / 0.6988 / 0.3840 |
+| ETTh1 H192 | 0.4088 / 1.0133 / **0.4396** | 0.4148 / 0.9973 / **0.4341** |
+| ETTh1 H336 | 0.4688 / 1.3106 / **0.4820** | 0.4762 / 1.2808 / **0.4776** |
+| ETTm1 H96 | 0.2899 / 0.3888 / 0.3198 | 0.3386 / 0.4106 / 0.3530 |
+
+- ETTh1에서 우리는 train에서 X보다 낮지만 val · test에서는 X보다 높다. train에서 더 맞춘 부분이 다른 기간으로 옮겨 가지 않는다.
+- ETTm1에서는 train 이득(−14 %)이 test에서도 상당 부분(−9 %) 남는다.
+- ETTh1의 validation MSE(0.70–1.58)는 train(0.35–0.58)과 test(0.38–0.48)보다 훨씬 크다. validation 기간이 다른 양상의 구간이다. ETTh2 · ETTm2는 반대로 validation이 가장 쉽다.
+
+### 4. 결과 C — 다시 맞춘 head의 이득은 "규제"에서 온다(`fcwhy_alpha_curve.txt`, 진단 4 run)
+| run(seed 42) | 학습된 head test MSE | F α = 0(규제 없음, MSE 최소) | F α = 1 | validation이 고른 α |
+|---|---|---|---|---|
+| ETTh1 H96 | 0.3825 | 0.3918 | 0.3753 | 1 |
+| ETTh1 H720 | 0.4866 | 0.5144 | 0.4825 | 3(0.4767) |
+| ETTm1 H96 | 0.3208 | 0.3299 | 0.3237 | 1 |
+| ETTm1 H720 | 0.4675 | 0.4693 | 0.4585 | 0.3(0.4601) |
+
+- 규제 없이 MSE만 최소화한 head(α = 0)는 4 run 모두 **학습된 head보다 나쁘다.** 그래서 이득은 "MSE로 맞췄다"가 아니라 "head weight를 강하게 줄였다"에서 온다. 11-07 MSE loss 시험(+1.61 %, worse)과도 맞는다.
+- α를 키우면 train MSE는 오르고 test MSE는 내려간다(α 0.3–3에서 최저). **학습된 head는 train 기간에 과적합한 상태다.** head는 N·D × H개 weight(예: 768 × 720)를 가진다.
+- 지금의 weight decay(AdamW 0.06–0.1, 모든 weight 공통)와 early stopping으로는 이만큼의 축소가 일어나지 않는다.
+- **대가:** 16칸 F의 MAE(0.3864)는 우리(0.3815)와 SpikF(0.3819)보다 나쁘다. ridge가 제곱오차를 줄이는 쪽이라 큰 오차를 줄이고 작은 오차는 덜 줄인다. 11-24 통과 규칙(MSE와 MAE 모두)으로는 F도 XF(MAE 0.3839)도 SpikF를 넘지 못한다.
+
+### 5. 결과 D — 학습 곡선과 설정 선택(`fcwhy_curves.txt`, `fcwhy_select.txt`)
+- **첫 epoch 뒤의 validation 개선이 작다.** 중앙값으로 ETTh1 3.17 %, ETTh2 0.84 %, ETTm1 1.35 %, ETTm2 1.39 %다.
+  - best epoch 중앙값은 ETTh1 7, ETTh2 3, ETTm1 5.5, ETTm2 5(0부터 셈)다.
+  - 그 뒤에는 train L1만 0.9–5.3 % 더 내려가고 validation은 0.2–1.5 % 오른다.
+  - 일반화되는 부분(대부분 선형)은 처음 몇 epoch에 다 배우고, 그 뒤는 train 기간 맞추기다.
+- **validation이 긴 예측 길이에서 설정 순위를 맞히지 못한다.**
+
+| suite | 칸 | 설정 수 | Spearman(val, test) | val이 고른 test MSE | test로 고른 값(정당하지 않음) | seed sd 중앙값 |
+|---|---|--:|--:|--:|--:|--:|
+| ettune | ETTh2 H96 | 13 | +0.16 | 0.2871 | 0.2859 | 0.0020 |
+| ettune | ETTh2 H720 | 13 | +0.10 | 0.4166 | 0.4137 | 0.0031 |
+| ettune | ETTm2 H96 | 13 | +0.59 | 0.1748 | 0.1743 | 0.0003 |
+| ettune | ETTm2 H720 | 13 | +0.22 | 0.4017 | 0.4013 | 0.0003 |
+| retune | ETTh1 H96 | 35 | +0.75 | 0.3764 | 0.3741 | 0.0024 |
+| retune | ETTh1 H720 | 35 | **−0.09** | 0.4903 | **0.4748** | **0.0073** |
+| retune | ETTm1 H96 | 35 | +0.70 | 0.3198 | 0.3159 | 0.0019 |
+| retune | ETTm1 H720 | 35 | **−0.03** | 0.4703 | 0.4614 | 0.0031 |
+
+- 칸 안의 설정 35개 test MSE 폭은 좁다(ETTh1 H96 0.3741–0.3870).
+- seed 표준편차(0.0003–0.0073)는 SpikF와의 16칸 격차(0.0016)와 같은 크기다.
+- SpikF 논문값이 어떤 선택 절차(seed 수, validation / test)로 나왔는지는 확인하지 않았다.
+
+### 6. 기존 기록에서 이미 확인된 것(새 측정 없음)
+- **token mixer(우리 기여 부분)는 ETT 예측을 거의 정하지 않는다:**
+  - mixer를 끄면 MSE +1.61 %(11-05).
+  - token 축 기억을 끈 대조와 같은 정확도(11-27 +0.28 %, 12-02 F1 −0.20 %).
+  - test 순서 섞기: head 입력 +93.78 % vs mixer 입력 +6.50 %(12-02, NSMT 설정).
+  - SF-de(SSA)와 차이 없음(11-18, 12-02 F2 · F3).
+- **이미 시험해서 원인이 아니거나 개선이 없던 것:**
+  - MSE loss(11-07, +1.61 % worse).
+  - membrane을 읽는 head(11-03, +2.81 % worse).
+  - T 8(11-27, no clear difference).
+  - population · f-LIF neuron 배치(11-18 · 11-19).
+  - block 수(11-26 사후).
+  - mixer 합치기 변형(11-27 sxa 4단계).
+  - 입력 정규화 · loss는 SpikF와 같다(11-25).
+- **입력 길이:** 이 대화의 입력 336 시험(11-18, ETTh2 · ETTm2)에서 LIF SpkMixer는 −3.98 %(10 / 12) 좋아졌고 energy는 3.4배였다. 비교 규칙(SpikF 논문 입력 96)이 입력 96을 고정한다.
+
+### 7. 해석(원인; 확신 정도 함께)
+1. **(높음) 입력 96의 ETT는 model 사이 차이가 작은 거의 선형인 문제다.** 닫힌 해 선형 예측기와 논문 model들의 차이는 −3.9 ~ +0.5 %다. 우리도 그 안(−2.0 %)에 있다. 입력을 336으로 늘린 선형 예측기 하나가 −10 %로 모두를 넘는다. 더 큰 개선에 필요한 정보는 비교 규칙이 잘라낸 긴 과거에 있다.
+2. **(높음) 우리가 지는 곳은 ETTh1 · ETTm1이다. ETTh1에서는 비선형 부분이 일반화되지 않는다.** 우리는 ETTh1에서 선형과 같고(+0.3 %), SpikF는 선형보다 1.1 % 낫다. train에서는 우리가 X보다 낮고 test에서는 높다.
+3. **(중간–높음) 몸통 spike의 정보는 모자라지 않다. head의 과적합이 MSE 격차의 주된 원인 후보다.**
+   - 같은 spike에 강하게 규제한 선형 head를 맞추면 16칸 MSE 0.3688(SpikF 0.3700 미만), ETTh1 0.4379(SpikF 0.4395 미만)다. 규제가 없으면 오히려 나쁘다.
+   - 다만 이것은 사후 분석이다. MAE에서는 나빠지므로 그대로는 통과 규칙을 넘지 못한다.
+4. **(높음) 그래서 몸통(token mixer) 구조를 바꾸는 시험들이 ETT에서 움직이지 않았다.** 예측은 token별 embedding과 head가 정하고, mixer의 몫은 약 1–2 %다.
+5. **(중간) 선택 · seed 잡음이 격차와 같은 크기다.**
+   - H720에서 validation 순위는 test 순위와 무관하다.
+   - ETTh1 validation 기간은 train · test와 양상이 다르다.
+   - seed sd는 0.0003–0.0073이다.
+   - 튜닝을 더 해도 test에서 이긴다는 보장이 약하다.
+
+### 8. 한계
+- 모두 사후 분석이다. 판정 규칙이나 결론을 바꾸지 않는다. 지금 forecaster의 판정은 여전히 NOT PASSED다.
+- 선형 예측기는 닫힌 해 ridge(MSE 목적)다. 우리 model(L1 학습)과 목적이 달라 MSE에서는 선형 쪽이, MAE에서는 우리 쪽이 유리하다.
+- 논문값(SpikF · NSMT · PatchTST)은 다른 code와 선택 절차에서 나왔다.
+- F · XF는 학습된 같은 몸통 위에서만 계산했다. head를 강하게 규제하며 **함께 학습**했을 때 몸통이 어떻게 바뀌는지는 알 수 없다(not run).
+- α 진단 곡선은 4 run(seed 42)뿐이다. F 1개 fit은 α 범위 끝값(10)을 골랐다.
+- surrogate R²는 정규화된 공간의 선형성이다. window 정규화 자체는 model 전체를 비선형으로 만든다.
+
+### 9. 다음 후보(사용자 결정; 실행한 것 없음)
+- (A) **head 규제 시험:** head에만 강한 weight decay(또는 학습 뒤 ridge로 head를 다시 맞추고, 세기는 validation으로 선택)를 둔다. MAE 손해가 없는지 L1 기준으로도 본다. 학습된 checkpoint로 하는 닫힌 해 부분은 학습 없이 바로 가능하고, head weight decay 시험은 새 학습이 필요하다. ETTh1 격차를 직접 겨냥하지만, 이득은 head 쪽이라 T = N 기여의 근거는 아니다.
+- (B) 입력에서 출력으로 바로 가는 선형 경로(XF 형태): 16칸 MSE 0.3667(사후)이다. spiking이 아닌 경로가 생긴다(11-25에는 추천하지 않음).
+- (C) 지금 결과로 정리: "SpikF 수준의 정확도(MSE +0.44 %, MAE −0.09 %), DNN 5행보다 높음, energy는 SpikF의 약 1.2 %"로 쓰고, 구조 기여는 MIT-BIH에서 주장한다.
+- (D) 입력 길이를 늘린 비교(336): 비교 기준(논문 행)을 새로 만들어야 한다.
+
+**commit:** 이 기록과 `NSMT/cinc_mixer_v1/results/check-fcwhy-20261202/` 전체(script 5개, JSON · txt 출력, v1 출력)를 `exp/f-lif-pop-v3`에 commit · push한다. 분석 전용이라 tag는 붙이지 않는다.
