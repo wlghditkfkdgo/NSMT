@@ -15327,3 +15327,45 @@ ETT: R = 12쌍 (ETTh1 / ETTm1 × H96 / H720 × seed 3) 평균 (MSE_A / MSE_B −
 - 새 보고 script: `forecasting/cells_dhtau.py`
 - local만: checkpoint, TensorBoard event, stdout, pool 로그 (`forecasting/results/flif-v1-dhtau-pool.log`)
 - 이 항목과 위 산출물을 commit 하나로 묶고 annotated tag `exp/nsmt-flif-neo-20261202-dhtau`를 단다. 이 항목은 자기 commit을 tag로 가리킨다. branch와 tag만 push한다.
+
+## 2026-12-02 18:33 KST — 사용자 결정 기록 (학습 없음): DH 방향 마무리 + patch 32 질문에 대한 답 + AD 요청 접수
+
+### 사용자 메시지 (12-02, dhtau 보고 뒤)
+1. "DH는 여기서 마무리하고 기록해줘"
+2. "pop LIF (나) 에 대해서, patch 32가 가장 성능이 좋다고 했는데, 다른 논문들 중에서도 patch 32 크기를 사용한 논문이 있어? 정확한 slide 크기는 얼마이며, 왜 patch 크기를 32로 선택한거야?"
+3. "추가적으로 그때 neocortex contribution을 주장하기 어렵다고 했잖아. 만약 AD로 주장할 수 있으면 contribution이 생길까? AD 데이터셋(SwaT 제외)에 대해서 Pop LIF (나)와 pop LIF (나) + aux 모델을 실험해줘. 그리고 test 결과를 공유해줘."
+
+### 1. DH 마무리 (결정)
+- DH-SNN Neocortex 방향은 여기서 닫는다. 더 돌리지 않는 것: pop LIF taum arm, DH 순서 의존도 평가, br4-32 arm, MIT-BIH DH taum.
+- 논문에 쓸 DH 비교 행은 다음과 같다.
+  - ETT: 발화하는 DH(taum 초기값, tag `exp/nsmt-flif-neo-20261202-dhtau`)는 pop LIF (나)와 같은 수준이다(F1 R −0.50 %, 뚜렷한 차이 없음, 채택 기준 미달).
+  - MIT-BIH: DH는 pop LIF (나)와 같고, Spikformer(DE)보다 +0.59 %p 높다(3/3, energy 1.01배; tag `exp/nsmt-flif-neo-20261202-nswap`).
+  - 한계: ETT의 DH 공식 초기값 run은 거의 발화하지 않았다(1 / 12). 따라서 공식 초기값 그대로의 DH 비교 행은 ETT에서 의미가 없다.
+- 기준 model은 그대로 pop LIF (나)다.
+
+### 2. patch 32 질문에 대한 답 (학습 없음, 기존 기록과 11-29 보고서에서)
+- **정확한 설정**
+  - ETT: patch P = 32, stride S = 16(= P / 2), PatchTST식 끝 padding(마지막 값을 S번 복사). 입력 96에서 token N = ⌊(96 − 32) / 16⌋ + 2 = 6개.
+  - MIT-BIH: 처음부터(10-19 stage 5) 저자 ECG code(`nsmt_base/classification/ECG`)의 patch 32 / stride 16을 썼다(token 11개). 튜닝으로 고른 값이 아니다.
+- **왜 32인가 (ETT)**
+  - 11-29 튜닝(사전 고정 `8f5e555be`)에서 validation만으로 골랐다. 순서는 patch 4 / 16(기존 8과 비교) → 16이 이김 → 32를 추가했다. stride는 늘 P / 2였다.
+  - patch 32의 validation L1 변화: ETTm2 −0.57 %(6/6쌍), ETTh2 −0.28 %(4/6쌍). 두 데이터셋 모두 가장 낮았다.
+  - 11-29 patch × stride 격자(18점, `9f4332aa7`)에서도 validation이 고른 다른 점은 test에서 더 나빴다. 그래서 P32 / S16을 유지했다.
+- **"가장 성능이 좋다"의 단서**
+  - test 효과는 작다. 튜닝 전체 R −0.76 %로 "뚜렷한 차이 없음"이다(채택 기준은 통과).
+  - 같은 patch 32에서 돌린 Spikformer(DE)와는 차이가 없다(11-29 14:29, R +0.20 %). 즉 patch 8에서의 앞섬은 model이 아니라 patch 길이에서 왔다.
+  - test만 보면 token이 적을수록 좋아지는 경향이 있다(사후). 가장 좋은 test 점은 P32 / S32(token 4개)였지만 test로 고를 수는 없다.
+  - patch 32에서는 Neocortex가 거의 발화하지 않는다(11-30 01:28 분석, 층 0 0.27 %).
+- **다른 논문** (보고서 `NSMT/reports/ETT patch 길이 관행 조사.md`, 11-29)
+  - 입력 96에서 P32 / S16을 쓴 공식 script는 찾지 못했다. 입력 96의 관행은 P16 / S8(token 11–12개)이다: TSLib PatchTST, CARD, xPatch.
+  - patch 32가 나오는 곳은 다음과 같다.
+    - Pathformer: 입력 96의 patch 후보 4개 중 하나(겹침 없음, token 3개).
+    - MultiPatchFormer(TSLib, ETTh1 / ETTm1): 32 / 6(token 12개).
+    - PITS: 입력 512의 patch sweep 1–32.
+    - 긴 입력의 foundation model: TimesFM 32, Moirai 32 / 64 등.
+  - token 6개라는 수 자체는 선례가 있다: TimeXer(입력 96, P16 / S16, token 6개 + global token 1개).
+  - SNN forecaster인 SpikF는 공개 code에서 입력 96을 길이 2 patch 48개로 자른다. 논문 Table 7의 "d_patch 32"는 patch 길이가 아니라 embedding 폭이다.
+
+### 3. AD 요청
+- 다음 항목에서 사전 고정한다. 데이터셋은 NSMT Table 9에서 SWaT을 뺀 SMD / MSL / SMAP / PSM이다.
+- 이 항목은 log만 바꾼다(code 변경 없음).
