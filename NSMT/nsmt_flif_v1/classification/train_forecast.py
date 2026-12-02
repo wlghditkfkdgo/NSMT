@@ -225,7 +225,8 @@ def main():
         args.past_aux_w = fc.past_aux_w
         print(f'accumulation aux on: w = {fc.past_aux_w}', flush=True)
     opt = make_adamw(model, args.lr, args.weight_decay, bool(int(getattr(args, 'wd_exclude_1d', 0))),   # MODI 2026-11-20 (range 1)
-                     tau_lr=float(getattr(args, 'tau_lr', 0.) or 0.))                                   # MODI 2026-12-02
+                     tau_lr=float(getattr(args, 'tau_lr', 0.) or 0.),
+                     dh_lr=float(getattr(args, 'dh_lr', 0.) or 0.))                                   # MODI 2026-12-02
     sched = get_scheduler(args.scheduler, opt, max_lr=args.lr, min_lr=min(1e-6, args.lr * 1e-2), max_epochs=args.epoch)
     if args.scheduler == 'cosine':
         sched.step(0)

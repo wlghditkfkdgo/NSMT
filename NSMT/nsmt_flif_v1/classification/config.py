@@ -212,6 +212,10 @@ def parse_arguments():
     # MODI 2026-12-02 (neuron swap, plan 1-snuggly-galaxy.md): DH-SNN Neocortex, tau learning rate, memory+f-LIF options
     snn_arg.add_argument('--neo_dh', type=int, choices=[0, 1], default=0,
                          help='1 = the Neocortex of the pop LIF memd query model becomes official DH-SNN layers (layers.DHNeoLayer); needs --tau_lr')
+    snn_arg.add_argument('--dh_tau_init', choices=['official', 'br4-32', 'taum'], default='official',
+                         help='MODI 2026-12-02 (dhtau): initial time-constant range of the DH layers (layers.DH_TAU_INITS); official = unchanged')
+    snn_arg.add_argument('--dh_lr', type=float, default=0.0,
+                         help='MODI 2026-12-02 (dhtau): > 0 = lr of the DH layers\' synapse weights / biases (official script 1e-2); 0 = the model lr (unchanged)')
     snn_arg.add_argument('--tau_lr', type=float, default=0.0,
                          help='> 0: the time-constant parameters (learnable rho, DH tau_n / tau_m) get this lr and no weight decay; 0 = unchanged')
     snn_arg.add_argument('--neo_sel_q', type=float, default=0.5, help='sel_flif: share of past steps kept (q = 1 is f-LIF)')
@@ -384,6 +388,10 @@ class Config():
             _iso += "_dh"
         if float(getattr(args, 'tau_lr', 0.) or 0.) > 0:
             _iso += f"_tlr{args.tau_lr}"
+        if (getattr(args, 'dh_tau_init', 'official') or 'official') != 'official':   # MODI 2026-12-02 (dhtau)
+            _iso += f"_dti{args.dh_tau_init}"
+        if float(getattr(args, 'dh_lr', 0.) or 0.) > 0:
+            _iso += f"_dlr{args.dh_lr}"
         if getattr(args, 'neo_neuron', 'sj_lif') == 'sel_flif':
             _iso += f"_sq{args.neo_sel_q}-{args.neo_sel_stat}-{args.neo_sel_axis}"
         if int(getattr(args, 'token_step', 0) or 0) > 0:                   # MODI 2026-11-26

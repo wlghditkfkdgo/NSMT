@@ -1,0 +1,29 @@
+PASS stored rows: pop LIF (나) p32 12 (12), DH ETTh1 H96 42 1 (1)
+PASS F1 planted x0.98 mae -0.002: rc 0, verdict better, adoption pass
+PASS F1 x0.98: R = -2.00 % (-2.0001), 12 / 12 lower, energy 1.00x
+PASS F1 planted x1.0 mae -0.0: rc 0, verdict no clear difference, adoption below
+PASS F1 planted x1.02 mae --0.002: rc 0, verdict worse, adoption below
+PASS F1 planted x0.995 mae -0.0: rc 0, verdict no clear difference, adoption below
+PASS G planted 12 / 12 carry -> holds True
+PASS G planted 10 / 12 carry -> holds True
+PASS G planted 9 / 12 carry -> holds False
+PASS G planted 0 / 12 carry -> holds False
+PASS G of the stored official DH runs = 1 / 12 (read from their neuron_energy.csv on 12-02: only ETTm1 H96 seed 42 fires in input + layer 0)
+PASS stop: SKIP line (rc 1, no decision file; "STOP: SKIP line in flif-v1-ett-dhtau")
+PASS stop: 11 rows (rc 1, no decision file; "STOP: flif-v1-ett-dhtau has 11 rows, expected 12")
+PASS stop: duplicate (rc 1, no decision file; "STOP: flif-v1-ett-dhtau has 13 rows, expected 12")
+PASS stop: dhtau missing (rc 1, no decision file; "STOP: flif-v1-ett-dhtau: unexpected row rd_dh_memd patch 32 dhtau None dhlr None taulr Non")
+PASS stop: dhtau br4-32 (rc 1, no decision file; "STOP: flif-v1-ett-dhtau: unexpected row rd_dh_memd patch 32 dhtau br4-32 dhlr None taulr N")
+PASS stop: dhlr present (rc 1, no decision file; "STOP: flif-v1-ett-dhtau: unexpected row rd_dh_memd patch 32 dhtau taum dhlr 0.01 taulr Non")
+PASS stop: taulr present (rc 1, no decision file; "STOP: flif-v1-ett-dhtau: unexpected row rd_dh_memd patch 32 dhtau taum dhlr None taulr 0.0")
+PASS stop: other cond (rc 1, no decision file; "STOP: flif-v1-ett-dhtau: unexpected row rd_pop_lif_memd patch 32 dhtau taum dhlr None taul")
+PASS stop: patch 16 (rc 1, no decision file; "STOP: flif-v1-ett-dhtau: unexpected row rd_dh_memd patch 16 dhtau taum dhlr None taulr Non")
+PASS stop: pe 1 (rc 1, no decision file; "STOP: flif-v1-ett-dhtau rd_dh_memd ('ETTm1', '720', '42'): setting pe 1 seq 96 wdx 1 vpe 4")
+PASS stop: NaN mse (rc 1, no decision file; "STOP: non-finite mse in ETT dht ('ETTm1', '720', '42')")
+PASS stop: two shas (rc 1, no decision file; "STOP: code shas ['aaaa', 'bbbb'] in flif-v1-ett-dhtau / flif-v1-ett-dhtau-repro")
+PASS stop: repro sha differs (rc 1, no decision file; "STOP: code shas ['aaaa', 'cccc'] in flif-v1-ett-dhtau / flif-v1-ett-dhtau-repro")
+PASS stop: repro mse differs (rc 1, no decision file; "STOP: reproduction flif-v1-ett-dhtau-repro differs from the stored run in ['mse']: mse 0.3")
+PASS stop: repro with dhtau (rc 1, no decision file; "STOP: flif-v1-ett-dhtau-repro: expected one official rd_dh_memd row ('ETTh1', '96', '42'),")
+PASS stop: repro other seed (rc 1, no decision file; "STOP: flif-v1-ett-dhtau-repro: expected one official rd_dh_memd row ('ETTh1', '96', '42'),")
+PASS stop: firing file missing a layer (rc 1, no decision file; "STOP: /tmp/claude-1001/-home-yschoi-CLS-spiking-transformer-Bio-inspired-Spiking-Memory-Tr")
+ALL PASS (28 checks)

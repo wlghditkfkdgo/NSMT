@@ -17,6 +17,7 @@ from timm.utils import *
 from layers import SpkEncoder, SpikLinearLayer, SpikLinearMaxLayer, MLP, SSA_rel_scl, MutualCrossAttention
 from layers import build_neo_neuron, NeoNeuron, apply_tau_calibration, swap_sj_neurons   # nsmt_flif_v1; swap: MODI 2026-10-29
 from layers import DHEmbedding, DHTemporalBlock   # MODI 2026-12-02 (neuron swap, DH-SNN)
+from layers import DH_TAU_INITS                      # MODI 2026-12-02 (dhtau)
 from positional import tAPE
 from token_order import TokenShuffle, permute_tokens, permute_tokens_det   # MODI 2026-10-28 (shuffle-retrain); 2026-11-02 (neo_shuffle)
 from utils import random_masking_3D, cyclic_shift_batch_dim1
@@ -1073,6 +1074,10 @@ class myModel(nn.Module):
         # initialization; the global RNG state after construction, hence the data order, is that of the pop LIF model). The membrane
         # shortcut stream of neo_res ms is not used (DHEmbedding returns no stream). 0 (default): no change.
         self.neo_dh = bool(int(kwargs.get('neo_dh', 0)))
+        # MODI 2026-12-02 (dhtau): the DH layers' initial time-constant range (layers.DH_TAU_INITS); 'official' (default) = unchanged
+        self.dh_tau_init = kwargs.get('dh_tau_init', 'official') or 'official'
+        if self.dh_tau_init not in DH_TAU_INITS or (self.dh_tau_init != 'official' and not self.neo_dh):
+            raise ValueError(f'dh_tau_init {self.dh_tau_init!r}: one of {sorted(DH_TAU_INITS)}, non-official values need neo_dh 1')
         if self.neo_dh:
             if not (neo_neuron == 'pop_lif' and neo_where == 'both' and self.neo_readout == 'memd' and self.neo_res == 'ms'
                     and not self.neo_learn_tau and not self.neo_memoryless and self.neo_shuffle is None and self.token_shuffle is None
@@ -1080,8 +1085,8 @@ class myModel(nn.Module):
                 raise NotImplementedError('neo_dh: on the pop LIF memd query model only (neo_neuron pop_lif, neo_res ms, neo_readout memd; '
                                           'no learnable tau, controls, bidirectional Neocortex, aux_past or position embedding)')
             with torch.random.fork_rng(devices=[]):
-                self.encoding_neo = DHEmbedding(self.tok_dim, embed_dim)
-                self.time_block = DHTemporalBlock(embed_dim, time_num_layers)
+                self.encoding_neo = DHEmbedding(self.tok_dim, embed_dim, self.dh_tau_init)
+                self.time_block = DHTemporalBlock(embed_dim, time_num_layers, self.dh_tau_init)
 
         if ((self.train_mode != 'training') and (self.train_mode != 'pre_training')):
             for module in self.modules():

@@ -1,4 +1,8 @@
 #!/usr/bin/env bash
+# MODI 2026-12-02 (dhtau, user decision 12-02 "2. (나)": ETT DH with time constants matched to the token count): env DHTAU =
+#   --dh_tau_init <br4-32|taum> (layers.DH_TAU_INITS) and env DHLR = --dh_lr <lr> (lr of the DH synapse weights / biases), rd_dh
+#   conditions only, checked before python; set: stdout name, --tag and the run folder lookup gain _dti<DHTAU> / _dlr<DHLR> (after
+#   _tlr), RESULT gains dhtau= / dhlr=. Unset, and every other condition: unchanged.
 # MODI 2026-12-02 (Neocortex neuron swap, plan 1-snuggly-galaxy.md; user decisions 12-01 / 12-02): three more rd_* Neocortex neurons,
 #   rd_dh_<memd> = official DH-SNN layers in the Neocortex (--neo_dh 1 on the pop LIF memd query model, DH tau lr 0.02 = --tau_lr 0.02;
 #   memd readout only, no suffix), rd_selflif_<r> = memory+f-LIF (non-population SelectiveFLIF, q 0.5, pearson, shared, alpha 0.7),
@@ -233,6 +237,12 @@ TAULR=${TAULR:-}                        # MODI 2026-12-02 (neuron swap): unset =
 if [ -n "$TAULR" ]; then [[ $TAULR =~ ^[0-9]*\.?[0-9]+([eE]-?[0-9]+)?$ ]] && awk -v v="$TAULR" 'BEGIN{exit !(v+0>0)}' || { echo "TAULR: a number > 0"; exit 1; }
   [[ $CF == *"--neo_learn_tau 1"* ]] || { echo "TAULR: _ltau conditions only"; exit 1; }; fi
 TX="$TX${TAULR:+_tlr$TAULR}"; AF="$AF${TAULR:+ --tau_lr $TAULR}"
+DHTAU=${DHTAU:-}; DHLR=${DHLR:-}        # MODI 2026-12-02 (dhtau): unset = unchanged
+if [ -n "$DHTAU" ]; then case $DHTAU in br4-32|taum) ;; *) echo "DHTAU: br4-32 or taum"; exit 1 ;; esac
+  [[ $CF == *"--neo_dh 1"* ]] || { echo "DHTAU: rd_dh conditions only"; exit 1; }; fi
+if [ -n "$DHLR" ]; then [[ $DHLR =~ ^[0-9]*\.?[0-9]+([eE]-?[0-9]+)?$ ]] && awk -v v="$DHLR" 'BEGIN{exit !(v+0>0)}' || { echo "DHLR: a number > 0"; exit 1; }
+  [[ $CF == *"--neo_dh 1"* ]] || { echo "DHLR: rd_dh conditions only"; exit 1; }; fi
+TX="$TX${DHTAU:+_dti$DHTAU}${DHLR:+_dlr$DHLR}"; AF="$AF${DHTAU:+ --dh_tau_init $DHTAU}${DHLR:+ --dh_lr $DHLR}"
 if [[ "$CF $AF" == *"--tau_lr"* ]] && [ "$WDX" != 1 ]; then echo "--tau_lr needs WDX=1 (no weight decay on the time constants)"; exit 1; fi
 LRF=${LR:-$(sed -nE 's/.* -lr ([^ ]+) .*/\1/p' <<<"$HP")}   # MODI 2026-11-24: the lr of the folder lookup (LR, else the dataset's -lr in HP)
 [ -n "$LRF" ] || { echo "no lr for the run folder lookup"; exit 1; }
@@ -265,4 +275,4 @@ EOF
 [ -z "$VALS" ] && { echo "SKIP(result parse failed) ds=$DS pl=$PL cond=$COND seed=$S out=$OUT" | tee -a "$RES/raw.txt"; exit 1; }
 BE=$(cat "$D/log/best_epoch.txt" 2>/dev/null | tr ' ' ':')
 PAR=$(grep -a 'number of parameters' "$OUT" | grep -oE 'parameters : [0-9]+' | grep -oE '[0-9]+'); t1=$(date +%s)
-echo "RESULT exp=nsmt_flif_v1_ett_dual ds=$DS pl=$PL cond=$COND seed=$S $VALS best_epoch_val_epochs=$BE params=$PAR time_s=$((t1-t0)) seq_len=$SEQ${LR:+ lr=$LR}${WD:+ wd=$WD}${DROP:+ drop=$DROP} wdx=$WDX vpe=$VPE${BS:+ bs=$BS}${WU:+ wu=$WU}${EMB:+ emb=$EMB}${PATCH:+ patch=$PATCH}${STRIDE:+ stride=$STRIDE}${TL:+ tl=$TL}${PT:+ pt=$PT}${HEAD:+ head=$HEAD}${TAULR:+ taulr=$TAULR}${AUXS:+ auxs=$AUXS} pe=$PE sha=$SHA dir=$D" | tee -a "$RES/raw.txt"
+echo "RESULT exp=nsmt_flif_v1_ett_dual ds=$DS pl=$PL cond=$COND seed=$S $VALS best_epoch_val_epochs=$BE params=$PAR time_s=$((t1-t0)) seq_len=$SEQ${LR:+ lr=$LR}${WD:+ wd=$WD}${DROP:+ drop=$DROP} wdx=$WDX vpe=$VPE${BS:+ bs=$BS}${WU:+ wu=$WU}${EMB:+ emb=$EMB}${PATCH:+ patch=$PATCH}${STRIDE:+ stride=$STRIDE}${TL:+ tl=$TL}${PT:+ pt=$PT}${HEAD:+ head=$HEAD}${TAULR:+ taulr=$TAULR}${DHTAU:+ dhtau=$DHTAU}${DHLR:+ dhlr=$DHLR}${AUXS:+ auxs=$AUXS} pe=$PE sha=$SHA dir=$D" | tee -a "$RES/raw.txt"

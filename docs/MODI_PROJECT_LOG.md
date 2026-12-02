@@ -15080,3 +15080,166 @@ ETT: R = 12쌍 (ETTh1 / ETTm1 × H96 / H720 × seed 3) 평균 (MSE_A / MSE_B −
 - 새 script: `classification/{order_eval_nswap.py, report_nswap_neo.py, check_dh_silent.py}`, `forecasting/cells_nswap.py`.
 - local에만 (commit 안 함): checkpoint, TensorBoard event, stdout, pool log `forecasting/results/flif-v1-nswap-pool.log`, 의존도 평가 stdout `forecasting/results/flif-v1-nswap-order-log/`.
 - commit: 이 항목과 위 파일을 commit 하나로 묶고 annotated tag `exp/nsmt-flif-neo-20261202-nswap`을 단다 (tag가 이 commit을 가리킴).
+
+## 2026-12-02 15:16 KST — 사용자 결정 기록 + 사전 고정 + 구현 (학습 전): ETT DH-SNN Neocortex의 time constant 초기값을 token 수에 맞추기 (dhtau), suite `flif-v1-ett-dhtau` (12 run) + reproduction 1 run. python이 바뀐다 (opt-in option만, 기본 경로 그대로). 점검 ALL PASS (build 76 / 76, 명령줄 3150 / 3150 같음 + 새 option 5 + 거절 10 + queue 13 줄 distinct, 판정 test 28 / 28, pilot 기반 smoke 65 / 65 (기본 경로 epoch 0–4 = 저장 run)). **내 11:39 원인 가설은 불완전했다:** 학습 전에는 어떤 τ 초기값에서도 DH가 거의 발화하지 않는다 (MIT-BIH도 마찬가지이고, 학습 중에 발화를 배운다). **보여 드린 예 "branch τ 4–32"는 pilot에서 ETTh1 layer 0을 깨우지 못해서**, 11-30 taum 규칙 (branch τ 1.463–8.385, soma τ 2)으로 정했다
+
+### 사용자 결정 (12-02, 11:39 보고에 대한 답)
+- 원문: "1. (가) 2. (나)"
+  - 1. (가) 2부의 같은 stride 지점 (8 / 8, 16 / 16)은 돌리지 않는다.
+  - 2. (나) ETT DH만 τ 초기값을 token 수에 맞춰 다시 돌린다 (보고에 적은 비용: 12 run; "공식 값 그대로"에서 벗어남).
+
+### 설계 전 확인 1 — 학습 없는 초기 발화 (`classification/dh_init_fire.py`, 출력 `forecasting/results/flif-v1-dhtau-initfire.txt`)
+- 방법: nswap DH run (seed 42)의 저장 config로 학습 때와 같은 순서 (seed → model)로 model을 만든다. DH τ_n / τ_m만 후보 범위로 옮긴다 (같은 난수를 새 범위로 옮기는 affine map; `uniform_(lo', hi')`과 같음). train split 30 batch를 넣고 DH layer별 발화율과 soma membrane (최댓값 / 99번째 백분위)을 쟀다. 문턱은 1이다.
+- 후보: A 공식 (τ_n U(2, 6), τ_m U(0, 4)); B branch τ 4–32, soma 공식; C branch τ 4–32, soma τ 2; D taum 규칙 (branch τ 1.463–8.385), soma τ 2.
+- 결과 (입력층 / layer 0 / layer 1 발화율 %):
+
+| run (seed 42) | A 공식 | B | C | D taum | 학습 뒤 (공식 초기값, nswap) |
+|---|---|---|---|---|---|
+| ETTh1 H96 | 0 / 0 / 0 (q99 0.09 / 0.03 / 0.03) | 0 / 0 / 0 | 0 / 0 / 0 (max 1.07) | 0.048 / 0 / 0 (max 2.06) | 0.118 / 0 / 0 |
+| ETTh1 H720 | 0 / 0 / 0 | 0 / 0 / 0 | 0 / 0 / 0 | 0.047 / 0 / 0 | 0 / 0 / 0 |
+| ETTm1 H96 | 0 / 0 / 0 | 0 / 0 / 0 | 0 / 0 / 0 | 0.004 / 0 / 0 | 2.452 / 1.254 / 0 |
+| ETTm1 H720 | 0 / 0 / 0 | 0 / 0 / 0 | 0 / 0 / 0 | 0.006 / 0 / 0 | 0 / 0 / 0 |
+| MIT-BIH | 0 / 0 / 0 | 0 / 0 / 0 | 0 / 0 / 0 | 0.007 / 0 / 0 | 0.222 / 0.054 / 2.340 |
+
+- 읽기:
+  - 학습 전에는 어느 τ에서도 DH가 거의 꺼져 있다. 공식 초기값의 soma membrane 99번째 백분위는 0.03–0.09로, 문턱 1의 1 / 10 아래다.
+  - τ를 짧게 할수록 membrane이 문턱에 가까워진다 (taum이 가장 가깝다).
+  - MIT-BIH도 학습 전에는 꺼져 있고, 학습 (lr 0.01) 중에 발화를 배운다.
+  - **그래서 11:39에 쓴 원인 가설 ("공식 τ_n 때문에 6 token 안에 문턱에 못 닿는다")은 불완전했다.** 학습 전 발화만 보면 τ만으로는 설명되지 않는다. 학습이 발화를 만들 수 있는지가 더 중요하다. 그래서 짧은 pilot으로 확인했다.
+
+### 설계 전 확인 2 — pilot (발화만 확인; 결과로 쓰지 않음)
+- 설정: suite `pilot-dhtau-20261202`, 5 epoch, seed 42, ETTh1 / ETTm1 H96, 12 run, SKIP 0.
+- 조합: τ 초기값 (공식 / br4-32 / taum) × DH synapse weight lr (우리 model lr / 공식 1e-2).
+- 발화율은 test pass에서 잰 값이다 (`log/neuron_energy.csv`). pilot의 test MSE는 판정이나 선택에 쓰지 않는다.
+- 표는 `forecasting/results/pilot-dhtau-20261202/firing.md` (`forecasting/pilot_dhtau_sum.py`)에 있다.
+
+| 칸 | τ 초기값 | DH weight lr | 입력층 % | layer 0 % | layer 1 % |
+|---|---|---|---|---|---|
+| ETTh1 | 공식 | model | 0 | 0 | 0 |
+| ETTh1 | br4-32 | model | 0.191 | **0** | 0 |
+| ETTh1 | taum | model | 5.663 | 0.408 | 0 |
+| ETTh1 | 공식 | 0.01 | 0 | 0.521 | 0 |
+| ETTh1 | br4-32 | 0.01 | 10.361 | 4.422 | 0 |
+| ETTh1 | taum | 0.01 | 10.184 | 5.119 | 0.323 |
+| ETTm1 | 공식 | model | 2.375 | 1.220 | 0 |
+| ETTm1 | br4-32 | model | 5.440 | 1.880 | 0 |
+| ETTm1 | taum | model | 12.410 | 4.105 | 0 |
+| ETTm1 | 공식 | 0.01 | **0** | **0** | 0 |
+| ETTm1 | br4-32 | 0.01 | 14.470 | 17.428 | 14.468 |
+| ETTm1 | taum | 0.01 | 20.411 | 15.840 | 29.481 |
+
+- 읽기:
+  - 보여 드린 예 br4-32는 ETTh1에서 layer 0이 꺼진 채다. 이 경우 Neocortex 출력 (memd = layer 1 soma membrane)은 입력과 무관해진다.
+  - taum은 두 칸 모두 입력층과 layer 0이 발화한다.
+  - DH weight lr만 공식 1e-2로 올리면 (τ 공식) 오히려 ETTm1이 꺼진다. ETTh1 layer 0의 0.521 %는 입력층이 꺼진 채라 bias가 만든 발화다.
+  - 따라서 발화를 막는 주된 요인은 τ 초기값이다. lr 단독은 해결책이 아니다.
+- readout 점검 (`check_dh_silent.one`, pilot taum 두 run): Neocortex 출력이 test 표본마다 다르다 (최대 차이 ETTh1 0.106, ETTm1 0.940). test MSE 재현과 `dh_tau_init taum`도 확인했다.
+
+### 이 batch의 설정 (정한 것과 이유)
+- **τ 초기값 'taum':**
+  - branch τ_n ~ U(log(τ'(4) − 1), log(τ'(32) − 1))이다. τ = 1 + exp(τ_n)이므로 branch τ 1.463–8.385이고, 공식처럼 p = log(τ − 1) 공간에서 균일하게 뽑는다.
+  - τ'(τ) = 1 / (1 − (1 − 1/τ)^4)는 11-30 taum 규칙이다. pop LIF (나)의 branch 범위 끝 4와 32에 적용했다.
+  - soma τ_m = 0 (τ 2)으로 둔다. 공식 범위의 아래 끝이고, pop LIF (나)의 soma와 같다.
+  - mask, weight, 다른 모든 초기값과 난수 순서는 공식 초기값 run과 같다 (build 점검 b3 / b4).
+- **사용자에게 다시 묻지 않은 이유:**
+  - 사용자 결정은 "τ 초기값을 token 수에 맞춘다"이다. 4–32는 내가 든 예였다.
+  - 그 예는 pilot에서 목적 (발화하는 DH)을 이루지 못했다 (ETTh1).
+  - taum은 이 작업에서 이미 쓴 "τ를 token 수에 맞춘 Neocortex" 규칙이다 (11-30, 사용자 결정).
+  - 사용자가 4–32를 원하면 같은 driver로 12 run을 돌릴 수 있다 (`DHTAU=br4-32`; code에 있음).
+- **DH synapse weight lr:** 우리 model lr 그대로 둔다 (12-02 결정 (i)). τ lr은 0.02, 초기 state는 0, token은 순서대로, 공식 mask를 쓴다 (nswap과 같다).
+- **run:**
+  - `rd_dh_memd` `PATCH=32` `DHTAU=taum`, ETTh1 / ETTm1 × H96 / H720 × seed 42 / 7 / 2026 = 12 run.
+  - reproduction 1 run: `rd_dh_memd` 공식 초기값 ETTh1 H96 seed 42 (suite `flif-v1-ett-dhtau-repro`). 저장된 nswap run과 time_s / sha / dir 말고는 모두 같아야 한다. 같은 pool에서 함께 돌리고, 판정 전에 확인한다 (실패하면 요약하지 않는다).
+
+### 구현 (opt-in; 기본값 = 이전과 같음)
+- `classification/layers.py`: `DH_TAU_INITS` (official / br4-32 / taum)와 `_taum`을 넣었다. `DHNeoLayer`, `DHEmbedding`, `DHTemporalBlock`은 `tau_init` 인자를 받는다 (기본 'official' = 이전 값 그대로). 공식 class는 그대로이고, 그 생성 인자 `low_n / high_n / low_m / high_m`만 넘긴다.
+- `classification/model.py`, `load_model.py`: `dh_tau_init`을 전달한다. official이 아닌 값은 `neo_dh 1`에서만 받는다.
+- `classification/config.py`:
+  - `--dh_tau_init {official, br4-32, taum}` (기본 official)을 넣었다.
+  - `--dh_lr` (기본 0 = model lr)을 넣었다.
+  - run 폴더 이름에 `_dti<v>` / `_dlr<v>`가 붙는다.
+- `classification/utils.py` `make_adamw`: `dh_lr > 0`이면 DH dense weight / bias를 lr = dh_lr인 group 두 개로 옮긴다 (weight decay 규칙은 같다). 0이면 group이 이전과 같다.
+- `classification/train_forecast.py`, `train.py`: `dh_lr`를 넘긴다.
+- `forecasting/scripts/run_ett_dual.sh`:
+  - env `DHTAU` / `DHLR`를 넣었다. rd_dh 조건에서만 받고, python 전에 점검한다.
+  - stdout 이름, tag, run 폴더에 `_dti` / `_dlr`가 붙는다. RESULT에는 `dhtau=` / `dhlr=`가 붙는다.
+- 이 batch는 `DHLR`를 쓰지 않는다 (pilot에서만 썼다).
+- 새 파일:
+  - `classification/check_dhtau_build.py`, `classification/check_dhtau_silent.py`, `classification/dh_init_fire.py`
+  - `forecasting/summarize_dhtau.py`, `forecasting/test_summarize_dhtau.py`, `forecasting/check_dhtau_smoke.py`, `forecasting/pilot_dhtau_sum.py`
+  - `forecasting/scripts/check_dhtau_cmd.sh`, `forecasting/scripts/dhtau_driver.sh`
+
+### 점검 (모두 통과)
+- **build** (`check_dhtau_build.py`, 76 / 76; ETTh1 / ETTm1 H96 seed 42와 MIT-BIH seed 42의 저장 config):
+  - b1: 기본 build의 DH mask 3개가 저장 checkpoint와 같다.
+  - b2: official을 명시해도 bit-identical이다.
+  - b3: br4-32 / taum은 τ_n / τ_m 말고 모든 tensor가 bit-identical이다. τ_n은 공식 draw의 affine map이고 (최대 차이 3.4e-7), τ_m은 0이며, branch τ는 preset 범위 안에 있다.
+  - b4: 생성 뒤 RNG 상태가 같다 (data 순서가 같다).
+  - b5: dh_lr 0이면 group 3개가 이전 규칙과 같은 parameter, 같은 순서다.
+  - b6: dh_lr 0.01이면 group이 5개다 (DH weight는 lr 0.01 + weight decay, bias는 decay 없음). parameter는 모두 정확히 한 group에 들어간다.
+  - b7: 잘못된 조합은 거절한다.
+- **명령줄** (`check_dhtau_cmd.sh`, 가짜 python):
+  - 고치기 전 / 뒤 runner에서 기존 ETT 조건 3150개가 모두 같다.
+  - 새 option 5개는 정확히 그 flag만 더한다.
+  - 잘못된 값 10개는 python 전에 거절된다.
+  - 실제 queue 13줄의 stdout 이름과 (tag, 칸, seed)가 모두 다르다.
+- **판정 script test** (`test_summarize_dhtau.py`, 28 / 28):
+  - 심어 둔 답으로 F1 판정 4개와 G 판정 4개를 확인했다.
+  - 저장된 공식 DH run의 G = 1 / 12이다 (파일에서 직접 읽어 확인).
+  - 멈춰야 하는 경우 17개에서 모두 멈추고 판정 파일을 쓰지 않는다.
+- **smoke** (`check_dhtau_smoke.py`, pilot 12 run, 65 / 65):
+  - suffix, logargs (`dh_tau_init`, `dh_lr`, `tau_lr 0.02`, patch 32, ssa_pe 0), token 6개를 확인했다.
+  - **기본 경로:** 고친 code로 돌린 공식 초기값 pilot run의 epoch 0–4 기록 (`log/best_log_0.csv`)이 저장된 nswap run과 글자 그대로 같다 (ETTh1, ETTm1).
+
+### 판정 (사전 고정, `forecasting/summarize_dhtau.py` docstring; 두 판정을 항상 함께)
+- **dht** = DH taum (이 batch)이다. 비교 대상은 저장 run이다 (`summarize_nswap.load`가 고르는 것과 같다):
+  - pop = pop LIF (나) (`flif-v1-ett-m1`)
+  - dh = DH 공식 초기값 (`flif-v1-ett-nswap`)
+  - tl = pop LIF (나) learnable τ, τ lr 0.02 (nswap)
+  - sf = Spikformer(DE) (m1)
+- **G (발화):** 입력층과 layer 0이 test pass에서 모두 발화 (rate > 0)하면 그 run은 "입력을 실어 나른다". 12 run 중 10 run 이상이면 G가 성립한다. G가 성립하지 않으면 F 비교는 nswap처럼 "DH layer 비교가 아닌 run이 섞임"으로 적는다.
+- **F1 (주 질문):** dht − pop
+- **F2 (초기값의 몫):** dht − dh
+- **F3:** dht − sf
+- **F4:** dht − tl
+- **규칙** (`summarize_nswap.compare`, 12쌍):
+  - R = 쌍별 MSE 비 − 1의 평균이다.
+  - R ≤ −1 %이고 8 / 12 이상 낮으면 "better", 반대 방향이면 "worse", 그 밖은 "no clear difference"다.
+  - 채택 기준: 4칸 평균 MSE와 MAE가 모두 0.001 이상 낮고, energy (syops)가 1.5배 이하다.
+- **멈추는 경우:** SKIP, 빠진 줄 / 중복, NaN, 예상 밖 조건 (cond, patch, dhtau, dhlr, taulr, pe / seq / wdx / vpe), 새 suite의 sha 둘, reproduction 불일치, 발화 파일의 층 불일치. 이때는 판정을 내지 않는다.
+- **보고만:**
+  - 칸별 발화율 (taum vs 공식)
+  - readout 입력 의존 점검 (`check_dhtau_silent.py`: test 전체 spike 수, 표본 간 / 위치 간 최대 차이, layer 0이 꺼지면 출력이 표본마다 같아야 함)
+  - 4칸 평균 MSE / MAE / energy / rho_neo
+- **돌리지 않는 것 (not run):**
+  - 학습 없는 순서 의존도 평가, τ 이동 보고
+  - br4-32 arm
+  - pop LIF (나) taum (ETTh1 / ETTm1)
+  - MIT-BIH DH taum
+  - DH weight lr 1e-2 arm
+  - 필요하면 사용자에게 묻는다.
+
+### 사전 예상
+- **P1:** G가 성립한다 (10 / 12 이상). pilot의 seed 42 H96 두 칸에서 발화했다.
+- **P2 (F1):** "no clear difference"이고 채택 기준에 못 미친다. 11-30 taum batch에서 발화를 되살려도 pop LIF 정확도는 그대로였다. m1에서도 ETT patch 32의 Neocortex 몫은 보이지 않았다.
+- **P3 (F2):** "no clear difference"다.
+- **P4:** energy는 pop LIF (나)의 1.5배 안이다 (발화율 몇 % 수준, Neocortex syops 비중이 작다).
+- **P5 (F3):** "no clear difference"다.
+
+### 내 실수 (숫자를 내기 전에 잡음)
+- `summarize_dhtau.py`가 자기 test에서 멈췄다. Spikformer(DE) 행의 `rho_neo=None`을 숫자로 읽으려 했기 때문이다. 고친 뒤 test를 다시 돌렸다.
+- test 안의 기대값 (저장된 공식 DH run의 G)을 처음에 2 / 12로 적었다. 파일을 직접 읽어 1 / 12로 고쳤다. 입력층만 발화한 run (ETTh1 H96 seed 42)을 잘못 셌다.
+- 11:39 보고의 원인 가설이 불완전했다 (위 확인 1).
+
+### 한계
+- F1에서는 neuron 구조와 τ 초기값이 함께 다르다 (pop LIF (나)는 branch τ 4–32, DH taum은 1.463–8.385). 구조만의 비교는 pop LIF taum arm이 있어야 한다 (not run).
+- soma τ 2는 공식 범위 (2–55.6)의 아래 끝으로 고정한 값이다. 공식 "범위에서 뽑기"와 다르다.
+- pilot은 seed 42 H96 두 칸뿐이다. seed 3개다. reproduction은 1 run이다.
+- DH의 학습 loop는 우리 것이다 (nswap 한계와 같다).
+
+### 실행
+- 명령 (NSMT/에서): `tmux new-session -d -s flif_dhtau "bash nsmt_flif_v1/forecasting/scripts/dhtau_driver.sh 0,1,2,3,0,1,2,3"`
+- 순서: pool 13 job → RESULT 12 + 1 / SKIP 0 확인 → reproduction gate (`summarize_dhtau.py --repro-only`) → `summarize_dhtau.py` → `check_dhtau_silent.py`.
+- queue: `forecasting/scripts/queues/dhtau-20261202.txt`. pool 로그: `forecasting/results/flif-v1-dhtau-pool.log` (local).
+- 도는 동안 commit하지 않고 code를 고치지 않는다.
+- 이 항목, code, 점검 출력, pilot raw / firing 표를 commit 하나로 묶어 `exp/nsmt-flif-neo`에 push한다. pilot run 폴더와 stdout은 local에 둔다.

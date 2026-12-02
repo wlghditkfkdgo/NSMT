@@ -1,5 +1,6 @@
 import torch
 import torch.nn as nn
+import math   # MODI 2026-12-02 (dhtau: DH_TAU_INITS)
 
 # snn
 from spikingjelly.clock_driven.neuron import MultiStepLIFNode, surrogate
@@ -695,6 +696,24 @@ def dh_dense_syops_counter_hook(module, input, output):
 DH_SYOPS_HOOKS = {MaskedDense: dh_dense_syops_counter_hook}       # pass in custom_modules_hooks (energy of the DH runs)
 
 
+def _taum(tau):
+    """11-30 taum rule (flif-v1-ett-taum): tau' = 1 / (1 - (1 - 1/tau)^4) (the per-step decay of a 4x longer token step)."""
+    return 1. / (1. - (1. - 1. / tau) ** 4)
+
+
+# MODI 2026-12-02 (dhtau, user decision 12-02 "2. (나)": ETT DH with the time constants matched to the token count). The DH layer's
+# initial time constants as ((low_n, high_n), (low_m, high_m)), parameter units, tau = 1 + exp(p) (sigmoid(p) = 1 - 1/tau), drawn by the
+# official class with nn.init.uniform_ (the same random numbers for every entry: only the range changes, masks and weights do not).
+#   official : tau_n ~ U(2, 6) (SHD script, tau 8.4-404), tau_m ~ U(0, 4) (class default, tau 2-55.6); used by every run before dhtau
+#   br4-32   : branch tau 4-32 (the branch range of pop LIF (나)), soma tau 2 (pop LIF (나)'s soma; the official lower end)
+#   taum     : branch tau 1.463-8.385 (the 11-30 taum rule applied to 4 and 32), soma tau 2
+DH_TAU_INITS = {
+    'official': ((2., 6.), (0., 4.)),
+    'br4-32': ((math.log(3.), math.log(31.)), (0., 0.)),
+    'taum': ((math.log(_taum(4.) - 1.), math.log(_taum(32.) - 1.)), (0., 0.)),
+}
+
+
 class DHNeoLayer(nn.Module):
     """Adapter around neurons.spike_dense_test_denri_wotanh_R (official DH-SFNN layer, copied verbatim, not changed). Official SHD
     settings (main_dense_denri.py, Dense_test_1layer): branch 4, vth 1, dt 1, tau_n ~ U(2, 6), tau_m ~ U(0, 4) (class default),
@@ -708,9 +727,11 @@ class DHNeoLayer(nn.Module):
     layer has neither)."""
     _fr_record, _fr_kind, num_members, alpha, memory = True, 'dh', 4, 1., None   # energy.FiringRateRecorder (report only)
 
-    def __init__(self, in_dim, out_dim):
+    def __init__(self, in_dim, out_dim, tau_init='official'):
         super().__init__()
-        self.dh = spike_dense_test_denri_wotanh_R(in_dim, out_dim, tau_ninitializer='uniform', low_n=2, high_n=6, vth=1, dt=1,
+        (low_n, high_n), (low_m, high_m) = DH_TAU_INITS[tau_init]   # MODI 2026-12-02 (dhtau); 'official' = the values used before
+        self.dh = spike_dense_test_denri_wotanh_R(in_dim, out_dim, tau_minitializer='uniform', low_m=low_m, high_m=high_m,
+                                                  tau_ninitializer='uniform', low_n=low_n, high_n=high_n, vth=1, dt=1,
                                                   branch=4, device='cpu', test_sparsity=False)
         self.dh.dense.__class__ = MaskedDense
         self.register_buffer('mask', self.dh.mask.clone())
@@ -756,10 +777,10 @@ class DHEmbedding(nn.Module):
     model.Embedding's call signature; return_pre gives (spikes, None) (no membrane shortcut stream)."""
     pos = None
 
-    def __init__(self, tok_dim, embed_dim):
+    def __init__(self, tok_dim, embed_dim, tau_init='official'):
         super().__init__()
         self.embed_dim = embed_dim
-        self.layer = DHNeoLayer(tok_dim, embed_dim)
+        self.layer = DHNeoLayer(tok_dim, embed_dim, tau_init)
 
     def forward(self, x, pe=True, return_pre=False, extra=None):
         if extra is not None:
@@ -770,10 +791,10 @@ class DHEmbedding(nn.Module):
 
 class DHTemporalBlock(nn.Module):
     """time_block with DH layers (D -> D, spikes between layers). readout 'memd': the last layer's soma membrane before reset."""
-    def __init__(self, embed_dim, num_layers):
+    def __init__(self, embed_dim, num_layers, tau_init='official'):
         super().__init__()
         self.num_layers = int(num_layers)
-        self.Mem = nn.ModuleList([DHNeoLayer(embed_dim, embed_dim) for _ in range(self.num_layers)])
+        self.Mem = nn.ModuleList([DHNeoLayer(embed_dim, embed_dim, tau_init) for _ in range(self.num_layers)])
 
     def forward(self, x, org_data=None, u0=None, readout='spike'):
         if u0 is not None or readout not in ('spike', 'memd'):

@@ -1,0 +1,77 @@
+PASS stored DH runs found: ETT 2 (want 2), MIT-BIH 1 (want 1)
+PASS flif-v1-ett-nswap/ETTh1/p96/261202/26120: stored config has neo_dh 1, tau_lr 0.02
+PASS b1 flif-v1-ett-nswap/ETTh1/p96/261202/26120: default build, 3 DH masks equal the checkpoint (plain / with loaders: [True])
+PASS b2 flif-v1-ett-nswap/ETTh1/p96/261202/26120: official explicit = default (bit-identical)
+PASS b3 flif-v1-ett-nswap/ETTh1/p96/261202/26120 br4-32: every non-tau tensor bit-identical (66)
+PASS b3 flif-v1-ett-nswap/ETTh1/p96/261202/26120 br4-32: 3 tau_n / 3 tau_m
+PASS b3 flif-v1-ett-nswap/ETTh1/p96/261202/26120 br4-32: tau_n = affine map of the official draws (max diff 3.02e-07)
+PASS b3 flif-v1-ett-nswap/ETTh1/p96/261202/26120 br4-32: tau_m = 0.0 (soma tau 2)
+PASS b3 flif-v1-ett-nswap/ETTh1/p96/261202/26120 br4-32: branch tau in [4.000, 32.000] (min 4.045, max 31.887)
+PASS b4 flif-v1-ett-nswap/ETTh1/p96/261202/26120 br4-32: RNG state after construction = official
+PASS b3 flif-v1-ett-nswap/ETTh1/p96/261202/26120 taum: every non-tau tensor bit-identical (66)
+PASS b3 flif-v1-ett-nswap/ETTh1/p96/261202/26120 taum: 3 tau_n / 3 tau_m
+PASS b3 flif-v1-ett-nswap/ETTh1/p96/261202/26120 taum: tau_n = affine map of the official draws (max diff 3.21e-07)
+PASS b3 flif-v1-ett-nswap/ETTh1/p96/261202/26120 taum: tau_m = 0.0 (soma tau 2)
+PASS b3 flif-v1-ett-nswap/ETTh1/p96/261202/26120 taum: branch tau in [1.463, 8.385] (min 1.471, max 8.353)
+PASS b4 flif-v1-ett-nswap/ETTh1/p96/261202/26120 taum: RNG state after construction = official
+PASS b5 flif-v1-ett-nswap/ETTh1/p96/261202/26120: dh_lr 0 -> 3 groups, same parameters and order as before
+PASS b6 flif-v1-ett-nswap/ETTh1/p96/261202/26120: dh_lr 0.01 -> 5 groups, lr [0.0005, 0.0005, 0.02, 0.01, 0.01], wd [0.06, 0.0, 0.0, 0.06, 0.0]
+PASS b6 flif-v1-ett-nswap/ETTh1/p96/261202/26120: group 3 = the 3 DH dense weights, group 4 = the 3 DH dense biases
+PASS b6 flif-v1-ett-nswap/ETTh1/p96/261202/26120: tau group unchanged
+PASS b6 flif-v1-ett-nswap/ETTh1/p96/261202/26120: every trainable parameter in exactly one group
+PASS b7 flif-v1-ett-nswap/ETTh1/p96/261202/26120: refused taum without neo_dh
+PASS b7 flif-v1-ett-nswap/ETTh1/p96/261202/26120: refused unknown preset
+PASS b7 flif-v1-ett-nswap/ETTh1/p96/261202/26120: refused dh_lr without DH layers
+PASS b7 flif-v1-ett-nswap/ETTh1/p96/261202/26120: refused dh_lr with tau_lr 0
+PASS flif-v1-ett-nswap/ETTh1/p96/261202/26120: DH layers built with the preset (DHNeoLayer count 3)
+PASS flif-v1-ett-nswap/ETTm1/p96/261202/26120: stored config has neo_dh 1, tau_lr 0.02
+PASS b1 flif-v1-ett-nswap/ETTm1/p96/261202/26120: default build, 3 DH masks equal the checkpoint (plain / with loaders: [True])
+PASS b2 flif-v1-ett-nswap/ETTm1/p96/261202/26120: official explicit = default (bit-identical)
+PASS b3 flif-v1-ett-nswap/ETTm1/p96/261202/26120 br4-32: every non-tau tensor bit-identical (66)
+PASS b3 flif-v1-ett-nswap/ETTm1/p96/261202/26120 br4-32: 3 tau_n / 3 tau_m
+PASS b3 flif-v1-ett-nswap/ETTm1/p96/261202/26120 br4-32: tau_n = affine map of the official draws (max diff 3.08e-07)
+PASS b3 flif-v1-ett-nswap/ETTm1/p96/261202/26120 br4-32: tau_m = 0.0 (soma tau 2)
+PASS b3 flif-v1-ett-nswap/ETTm1/p96/261202/26120 br4-32: branch tau in [4.000, 32.000] (min 4.008, max 31.992)
+PASS b4 flif-v1-ett-nswap/ETTm1/p96/261202/26120 br4-32: RNG state after construction = official
+PASS b3 flif-v1-ett-nswap/ETTm1/p96/261202/26120 taum: every non-tau tensor bit-identical (66)
+PASS b3 flif-v1-ett-nswap/ETTm1/p96/261202/26120 taum: 3 tau_n / 3 tau_m
+PASS b3 flif-v1-ett-nswap/ETTm1/p96/261202/26120 taum: tau_n = affine map of the official draws (max diff 3.30e-07)
+PASS b3 flif-v1-ett-nswap/ETTm1/p96/261202/26120 taum: tau_m = 0.0 (soma tau 2)
+PASS b3 flif-v1-ett-nswap/ETTm1/p96/261202/26120 taum: branch tau in [1.463, 8.385] (min 1.464, max 8.383)
+PASS b4 flif-v1-ett-nswap/ETTm1/p96/261202/26120 taum: RNG state after construction = official
+PASS b5 flif-v1-ett-nswap/ETTm1/p96/261202/26120: dh_lr 0 -> 3 groups, same parameters and order as before
+PASS b6 flif-v1-ett-nswap/ETTm1/p96/261202/26120: dh_lr 0.01 -> 5 groups, lr [0.0005, 0.0005, 0.02, 0.01, 0.01], wd [0.06, 0.0, 0.0, 0.06, 0.0]
+PASS b6 flif-v1-ett-nswap/ETTm1/p96/261202/26120: group 3 = the 3 DH dense weights, group 4 = the 3 DH dense biases
+PASS b6 flif-v1-ett-nswap/ETTm1/p96/261202/26120: tau group unchanged
+PASS b6 flif-v1-ett-nswap/ETTm1/p96/261202/26120: every trainable parameter in exactly one group
+PASS b7 flif-v1-ett-nswap/ETTm1/p96/261202/26120: refused taum without neo_dh
+PASS b7 flif-v1-ett-nswap/ETTm1/p96/261202/26120: refused unknown preset
+PASS b7 flif-v1-ett-nswap/ETTm1/p96/261202/26120: refused dh_lr without DH layers
+PASS b7 flif-v1-ett-nswap/ETTm1/p96/261202/26120: refused dh_lr with tau_lr 0
+PASS flif-v1-ett-nswap/ETTm1/p96/261202/26120: DH layers built with the preset (DHNeoLayer count 3)
+PASS flif-v1-mitbih-nswap/MITBIH/261202/26120: stored config has neo_dh 1, tau_lr 0.02
+PASS b1 flif-v1-mitbih-nswap/MITBIH/261202/26120: default build, 3 DH masks equal the checkpoint (plain / with loaders: [True])
+PASS b2 flif-v1-mitbih-nswap/MITBIH/261202/26120: official explicit = default (bit-identical)
+PASS b3 flif-v1-mitbih-nswap/MITBIH/261202/26120 br4-32: every non-tau tensor bit-identical (66)
+PASS b3 flif-v1-mitbih-nswap/MITBIH/261202/26120 br4-32: 3 tau_n / 3 tau_m
+PASS b3 flif-v1-mitbih-nswap/MITBIH/261202/26120 br4-32: tau_n = affine map of the official draws (max diff 3.19e-07)
+PASS b3 flif-v1-mitbih-nswap/MITBIH/261202/26120 br4-32: tau_m = 0.0 (soma tau 2)
+PASS b3 flif-v1-mitbih-nswap/MITBIH/261202/26120 br4-32: branch tau in [4.000, 32.000] (min 4.000, max 31.914)
+PASS b4 flif-v1-mitbih-nswap/MITBIH/261202/26120 br4-32: RNG state after construction = official
+PASS b3 flif-v1-mitbih-nswap/MITBIH/261202/26120 taum: every non-tau tensor bit-identical (66)
+PASS b3 flif-v1-mitbih-nswap/MITBIH/261202/26120 taum: 3 tau_n / 3 tau_m
+PASS b3 flif-v1-mitbih-nswap/MITBIH/261202/26120 taum: tau_n = affine map of the official draws (max diff 3.35e-07)
+PASS b3 flif-v1-mitbih-nswap/MITBIH/261202/26120 taum: tau_m = 0.0 (soma tau 2)
+PASS b3 flif-v1-mitbih-nswap/MITBIH/261202/26120 taum: branch tau in [1.463, 8.385] (min 1.463, max 8.361)
+PASS b4 flif-v1-mitbih-nswap/MITBIH/261202/26120 taum: RNG state after construction = official
+PASS b5 flif-v1-mitbih-nswap/MITBIH/261202/26120: dh_lr 0 -> 3 groups, same parameters and order as before
+PASS b6 flif-v1-mitbih-nswap/MITBIH/261202/26120: dh_lr 0.01 -> 5 groups, lr [0.0005, 0.0005, 0.02, 0.01, 0.01], wd [0.0001, 0.0, 0.0, 0.0001, 0.0]
+PASS b6 flif-v1-mitbih-nswap/MITBIH/261202/26120: group 3 = the 3 DH dense weights, group 4 = the 3 DH dense biases
+PASS b6 flif-v1-mitbih-nswap/MITBIH/261202/26120: tau group unchanged
+PASS b6 flif-v1-mitbih-nswap/MITBIH/261202/26120: every trainable parameter in exactly one group
+PASS b7 flif-v1-mitbih-nswap/MITBIH/261202/26120: refused taum without neo_dh
+PASS b7 flif-v1-mitbih-nswap/MITBIH/261202/26120: refused unknown preset
+PASS b7 flif-v1-mitbih-nswap/MITBIH/261202/26120: refused dh_lr without DH layers
+PASS b7 flif-v1-mitbih-nswap/MITBIH/261202/26120: refused dh_lr with tau_lr 0
+PASS flif-v1-mitbih-nswap/MITBIH/261202/26120: DH layers built with the preset (DHNeoLayer count 3)
+ALL PASS (76 checks)
