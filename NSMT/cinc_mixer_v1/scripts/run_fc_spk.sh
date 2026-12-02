@@ -26,6 +26,14 @@
 #       0.1 / 0.15 / 0.2 / 0.3; unused by these two models in forecasting, as alpha); both batch 64, 50 epochs, patience 3.
 #     HEAD=mean -> --fc_head mean (forecast head Linear(D -> H) on the token mean: order-blind head), tag suffix _hmean; any DS.
 #     Without HEAD and for DS Exchange the command is unchanged.
+#   2026-12-02 22:5x (PROJECT_LOG "remaining NSMT forecasting datasets" pre-registration; user 12-02 "같은 방식으로 NSMT 원문에서 보고한
+#   남은 예측 데이터셋에 대해서 실험을 진행"; settings = "NSMT 원문 설정"): DS Weather / Electricity / Traffic (HP=nsmt only), 'custom'
+#   loader, every argument of the NSMT scripts nsmt_base/forecasting/scripts/upstream_<ds>_96.sh:
+#       Weather     patch 8,  emb 128, heads 8,  mlp 6 (script: --mlp_ratio 6), time_layers 1, batch 32, keep_ratio 0.15, alpha 0.1
+#       Electricity patch 24, emb 512, heads 16, mlp 1.5, time_layers 3, batch 8,  keep_ratio 0.25, alpha 0.1
+#       Traffic     patch 32, emb 512, heads 8,  mlp 2,   time_layers 2, batch 4,  keep_ratio 0.25, alpha 0.5
+#     all lr 5e-4, 50 epochs, patience 2. Batch size and the HP=nsmt patience are now per-dataset variables (BS, NPAT); for Exchange /
+#     ETTh1 / ETTm1 they keep 64 and 3, so those commands are unchanged. The RESULT line gains bs=<batch> at its end.
 set -u
 DS=${1:?}; PL=${2:?}; S=${3:?}; GPU=${4:?}
 W="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"   # cinc_mixer_v1
@@ -33,15 +41,27 @@ R="$(cd "$W/../.." && pwd)"                            # worktree root
 PY=${PY:-/home/yschoi/.conda/envs/snn_recall/bin/python}
 export LD_LIBRARY_PATH="$(dirname "$(dirname "$PY")")/lib${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"
 COND=${COND:?}
+BS=""; NPAT=""                                                   # 2026-12-02: set per dataset below, never taken from the environment
 case $DS in
   Exchange) ROOT="$W/../forecasting/dataset/exchange"; CSVF=exchange.csv; PATCH=24; EMB=128; NH=8; MLPR=2; L0=2; E=50
             DTYPE=custom; NLR=0.0005; NXA="--keep_ratio 0.2 --alpha 0.9" ;;
+  Weather|Electricity|Traffic) [ "${HP:-own}" = nsmt ] || { echo "$DS: HP=nsmt only"; exit 1; }   # 2026-12-02
+            DTYPE=custom; NLR=0.0005; E=50; NPAT=2
+            case $DS in
+              Weather)     ROOT="$W/../forecasting/dataset/weather"; CSVF=weather.csv; PATCH=8; EMB=128; NH=8; MLPR=6; L0=1; BS=32
+                           NXA="--keep_ratio 0.15 --alpha 0.1" ;;
+              Electricity) ROOT="$W/../forecasting/dataset/electricity"; CSVF=electricity.csv; PATCH=24; EMB=512; NH=16; MLPR=1.5; L0=3; BS=8
+                           NXA="--keep_ratio 0.25 --alpha 0.1" ;;
+              Traffic)     ROOT="$W/../forecasting/dataset/traffic"; CSVF=traffic.csv; PATCH=32; EMB=512; NH=8; MLPR=2; L0=2; BS=4
+                           NXA="--keep_ratio 0.25 --alpha 0.5" ;;
+            esac ;;
   ETTh1|ETTm1) [ "${HP:-own}" = nsmt ] || { echo "$DS: HP=nsmt only"; exit 1; }
             ROOT="$W/../forecasting/dataset/ETT-small"; CSVF=$DS.csv; PATCH=8; MLPR=1; L0=2; E=50; DTYPE=$DS
             if [ $DS = ETTh1 ]; then EMB=32; NH=2; NLR=0.0005; NXA="--keep_ratio 0.25 --alpha 0.8"
             else EMB=64; NH=8; NLR=0.001; NXA="--keep_ratio 0.2 --alpha 0.5"; fi ;;
-  *) echo "bad dataset $DS (Exchange | ETTh1 | ETTm1)"; exit 1 ;;
+  *) echo "bad dataset $DS (Exchange | ETTh1 | ETTm1 | Weather | Electricity | Traffic)"; exit 1 ;;
 esac
+BS=${BS:-64}; NPAT=${NPAT:-3}                                    # 2026-12-02: per-dataset batch / NSMT patience (old datasets 64 / 3)
 case $PL in 96|192|336|720) ;; *) echo "bad PL $PL"; exit 1 ;; esac
 case $COND in
   spkmx_lif_muxlin_iand) CF="--model spkMixer --mixer lif --mixer_comb muxlin --connect_f IAND --hippo_T 4" ;;
@@ -61,8 +81,8 @@ PDEF=10
 case ${HP:-own} in
   own) ;;
   nsmt) [ "$LR" = $NLR ] || { echo "HP=nsmt: LR must be $NLR (NSMT script of $DS)"; exit 1; }
-        [ -z "${PATIENCE:-}" ] || { echo "HP=nsmt fixes patience 3"; exit 1; }
-        PDEF=3; XA="$XA $NXA"; TAGC="${TAGC}_nsmt" ;;
+        [ -z "${PATIENCE:-}" ] || { echo "HP=nsmt fixes patience $NPAT"; exit 1; }
+        PDEF=$NPAT; XA="$XA $NXA"; TAGC="${TAGC}_nsmt" ;;
   *) echo "bad HP"; exit 1 ;;
 esac
 case ${HEAD:-flat} in flat) ;; mean) XA="$XA --fc_head mean"; TAGC="${TAGC}_hmean" ;; *) echo "bad HEAD"; exit 1 ;; esac   # 2026-12-01
@@ -76,7 +96,7 @@ OUT=$LOG/fc_${DS}_p${PL}_${TAGC}_seed${S}_${TS}_${SHA}.stdout; t0=$(date +%s)
   --log_dir "$LOG/$DS/p$PL" --seed $S -s -nd 0 --gating attn --no-bias --scheduler reduce -e $E --warm_up_epoch 0 \
   --layers 1 --tau 2.0 --weight_decay 0.06 --patience $P \
   --data $DTYPE --data_path $CSVF --root_path "$ROOT" --seq_len 96 --pred_len $PL --features M --target OT \
-  --patch_size $PATCH -emb $EMB -nh $NH --mlp_ratios $MLPR --time_layers $L0 -lr $LR -bs 64 \
+  --patch_size $PATCH -emb $EMB -nh $NH --mlp_ratios $MLPR --time_layers $L0 -lr $LR -bs $BS \
   $CF$XA --tag $TAGC seed$S > "$OUT" 2>&1)
 RC=$?
 D=$(ls -td "$LOG/$DS/p$PL"/*/*"+${TAGC}+seed${S}+"*"+epoch+${E}+"*/seed${S}_* 2>/dev/null | head -1)
@@ -92,4 +112,4 @@ EOF
 [ -z "$VALS" ] && { echo "SKIP(result parse failed) ds=$DS pl=$PL cond=$COND tag=$TAGC seed=$S out=$OUT" | tee -a "$RES/raw.txt"; exit 1; }
 BE=$(cat "$D/log/best_epoch.txt" 2>/dev/null | tr ' ' ':')
 PAR=$(grep -a 'number of parameters' "$OUT" | grep -oE 'parameters : [0-9]+' | grep -oE '[0-9]+'); t1=$(date +%s)
-echo "RESULT exp=cinc_mixer_v1_fc_spkmux ds=$DS pl=$PL cond=$COND tag=$TAGC lr=$LR layers=$L0 patch=$PATCH emb=$EMB mlpr=$MLPR blocks=1 wd=0.06 seed=$S $VALS best_epoch_val_epochs=$BE params=$PAR time_s=$((t1-t0)) sha=$SHA dir=$D" | tee -a "$RES/raw.txt"
+echo "RESULT exp=cinc_mixer_v1_fc_spkmux ds=$DS pl=$PL cond=$COND tag=$TAGC lr=$LR layers=$L0 patch=$PATCH emb=$EMB mlpr=$MLPR blocks=1 wd=0.06 seed=$S $VALS best_epoch_val_epochs=$BE params=$PAR time_s=$((t1-t0)) sha=$SHA dir=$D bs=$BS" | tee -a "$RES/raw.txt"

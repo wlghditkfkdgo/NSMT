@@ -21697,3 +21697,128 @@ Sources: refs16.json (SpikF Table 12 = NSMT Table 14), hreg_adopt.json, hreg_ref
 2. LaTeX를 사용자 쪽에서 컴파일해 확인한다.
 
 **commit:** 이 기록과 `results/paper-tables-20261202/`를 `exp/f-lif-pop-v3`에 commit · push한다. 표만 만든 것이라 tag는 붙이지 않는다.
+
+## 2026-12-02 23:37 KST — 사전등록 + 구현(학습 전): NSMT 원문의 남은 예측 데이터셋(Weather · Electricity · Traffic 새로 학습 36 run, Exchange는 12-01 run 12개 재사용)을 ETT와 같은 방식(학습 → head weight decay 3 재학습)으로 돌리고, test 값을 SNN baseline(SpikF)과 DNN baseline 5행과 비교한다
+
+**앞 기록의 commit:** 22:24 논문 표 기록은 `3f51f365c`다.
+
+### 사용자 말(원문)
+- "그렇다면, 같은 방식으로 NSMT 원문에서 보고한 남은 예측 데이터셋에 대해서 실험을 진행하고 test값을 SNN baseline들과 비교해줘."
+- 내가 물은 두 질문(범위, 설정)의 답:
+  - 범위: "예측 데이터셋 4개 실험 후 DNN baseline들과 비교"
+  - 설정: "NSMT 원문 설정 (추천)"
+- 그래서 네 데이터셋을 모두 돌린다. 학습 설정은 NSMT 원문 스크립트 값이고, 비교는 SNN baseline과 DNN baseline 둘 다다.
+
+### 1. 무엇을, 왜
+- NSMT 원문 Table 2 / 13의 예측 데이터셋은 ETT 4개 외에 **Weather, Electricity(ECL), Traffic, Exchange**다.
+- **SNN baseline:** NSMT의 SNN 비교 표(Table 4 / 14)는 ETT뿐이다. 입력 96에서 이 네 데이터셋의 SNN 값이 출판된 것은 **SpikF 원문 Table 11의 SpikF뿐**이다. SpikeRNN · iSpikformer는 ETT에만 값이 있다(SpikF Table 12).
+- **DNN baseline:** NSMT Table 13의 5행(Informer, FEDformer, PatchTST, ETSformer, Autoformer)이다. 값은 원 출처를 쓴다(11-24 사용자 결정: NSMT는 인용하지 않음).
+  - Informer · FEDformer · ETSformer · Autoformer는 TimesNet(ICLR 2023) Table 13에서 가져온다.
+  - PatchTST는 SpikF Table 11에서 가져온다(TimesNet에는 PatchTST가 없음).
+  - `make_refs_rest.py`가 pdftotext 본문에서 읽는다. 열 · 행 대응은 ETT horizon 칸이 `refs16.json`과 모두 같은지로 확인했다(PASS).
+- NSMT 행은 11-24 결정대로 넣지 않는다.
+
+### 2. 설계
+- **model:** ETT 기준과 같은 LIF SpkMixer(muxlin, IAND)다. `run_fc_spk.sh COND=spkmx_lif_muxlin_iand HP=nsmt`.
+- **데이터:** TSLib 'custom' loader(70 / 10 / 20 % 분할, 학습 구간으로 채널별 표준화, features M), 입력 96, label 48, 예측 길이 96 / 192 / 336 / 720.
+- **설정:** NSMT 원문 스크립트(`nsmt_base/forecasting/scripts/upstream_<ds>_96.sh`)의 값을 그대로 쓴다.
+
+  | 데이터셋 | 채널 | patch | emb | heads | mlp | time_layers | batch | lr | patience | keep_ratio / alpha(이 model에서 안 씀) |
+  |---|--:|--:|--:|--:|--:|--:|--:|--:|--:|---|
+  | Weather | 21 | 8 | 128 | 8 | 6(스크립트 `--mlp_ratio 6`) | 1 | 32 | 5e-4 | 2 | 0.15 / 0.1 |
+  | Electricity | 321 | 24 | 512 | 16 | 1.5 | 3 | 8 | 5e-4 | 2 | 0.25 / 0.1 |
+  | Traffic | 862 | 32 | 512 | 8 | 2 | 2 | 4 | 5e-4 | 2 | 0.25 / 0.5 |
+  | Exchange(12-01 재사용) | 8 | 24 | 128 | 8 | 2 | 2 | 64 | 5e-4 | 3 | 0.2 / 0.9 |
+
+  - runner가 고정하는 값은 Exchange와 같다. block 1, tau 2, weight decay 0.06, L1 손실, ReduceLROnPlateau, epoch 50 이하, best-validation checkpoint로 test, time step T 4.
+- **seed:** 42 / 7 / 2026.
+- **head 재학습:** ETT 최종(21:41)과 같은 방식이다. 몸통은 고정하고 head만 다시 학습한다.
+  - L1 손실, AdamW(lr = run의 lr, 고정), head 전용 weight decay **3**, 64 window batch, 최대 30 epoch, validation MAE patience 3.
+  - arm은 keep(학습된 head)과 3, 두 개다.
+  - **weight decay 3은 ETT test로 정한 값을 미리 고정해 쓰는 것이다. 이 네 데이터셋의 test로 고르지 않는다.**
+- **suite:**
+  - 새 학습은 `flif-v1-fc-rest-nsmt`(36 run)다.
+  - Exchange는 `flif-v1-fc-exchange-nsmt`의 base tag `spkmx_lif_muxlin_iand_lr0.0005_L2_nsmt` 12 run이고, 새 학습은 없다.
+
+### 3. 코드 변경
+- `scripts/run_fc_spk.sh`에 DS Weather / Electricity / Traffic을 추가했다(HP=nsmt 전용).
+  - batch와 HP=nsmt patience를 데이터셋별 변수(BS, NPAT)로 바꿨다. 기존 Exchange / ETTh1 / ETTm1은 64 / 3 그대로다.
+  - BS · NPAT는 환경 변수에서 받지 않는다.
+  - RESULT 줄 끝에 `bs=`를 붙였다.
+- 새 파일(`results/check-fcrest-20261202/`):
+  - `cmdcheck_fcrest.sh` · `.txt`: runner 명령 점검.
+  - `fc_hrefit.py`: head 재학습. `hreg_refit.py`와 같은 계산이지만, 특징을 CPU RAM에 uint8 개수(f × T)로 담는다. f × T가 0..T의 정수가 아니면 멈춘다.
+  - `run_fc_hrefit.sh`: pool 작업 한 개.
+  - `make_refs_rest.py` · `refs_rest.json` · `refs_rest.txt`: 기준값.
+- `scripts/fcrest_driver.sh`: 학습 pool(36) → RESULT 36 / SKIP 0 / sha 하나 → head 재학습 pool(48) → JSON 48 → "driver end".
+- 학습 code(`*.py`)는 바꾸지 않았다.
+
+### 4. 점검(학습 전, 모두 통과)
+- **명령(`cmdcheck_fcrest.txt`, 4 PASS):**
+  - (a) 기존 명령 92개가 HEAD runner와 글자까지 같다. 환경에 BS=7 · NPAT=9를 넣어도 같다.
+  - (b) 새 명령 36개에 NSMT 값과 실제 data 파일이 들어 있고, 명령 · stdout 이름 · (log 폴더, seed, horizon)이 모두 서로 다르다.
+  - (c) HP=nsmt 없음, HP=nsmt에 PATIENCE 지정, 틀린 LR은 모두 거부된다.
+- **head 재학습 재현:** `fc_hrefit.py`로 ETT run 두 개(ETTh1 H96 seed 42, ETTm2 H720 seed 7)를 다시 돌렸다. keep · arm 3의 val / test / train 값, best epoch, epoch 수, head RMS가 `hreg_refit.json`과 **비트 단위까지 같았다**.
+- **시간 · 메모리 시험(scratchpad `fc_timing.py`, 학습 step 20회; GPU를 다른 세션과 나눠 쓰는 상태):**
+
+  | 데이터셋 | step / epoch | s / step | 학습 1 epoch | 최대 GPU 메모리 | token 수 |
+  |---|--:|--:|--:|--:|--:|
+  | Weather | 1,147 | 0.37 | 약 7분 | 2.4 GB | 24 |
+  | Electricity | 2,278 | 1.09 | 약 41분 | 9.8 GB | 8 |
+  | Traffic | 3,023 | 0.93 | 약 47분 | 8.9 GB | 6 |
+
+- **평가 경로 시험(`fc_evalsmoke.py`, 학습 안 한 model로 validation 1회 + `final_test`):**
+  | 데이터셋(H720) | validation 1회 | final_test 1회(평가 + syops) | 최대 GPU 메모리 |
+  |---|--:|--:|--:|
+  | Traffic | 1.7분 | 14.2분 | 2.7 GB |
+  | Electricity | 1.7분 | 12.3분 | 2.7 GB |
+  | Weather | 0.5분 | 3.1분 | 1.1 GB |
+
+  - 셋 다 오류 없이 끝났다(`fc_evalsmoke.txt`).
+  - final_test는 run마다 두 번(마지막 epoch, 최적 epoch) 돈다. 그래서 Traffic · Electricity run 하나에 약 25–30분이 더해진다.
+  - 예상 run 시간은 Traffic · Electricity가 epoch 수에 따라 3–8시간, Weather가 1–1.5시간이다.
+  - 시험 스크립트와 출력은 `fc_timing.py` · `.txt`, `fc_evalsmoke.py` · `.txt`로 점검 폴더에 복사했다.
+- **기준값(`refs_rest.txt`):** ETT 대응 점검을 통과했다.
+  - NSMT Table 13과 원 출처가 다른 칸은 8 데이터셋 × 5행 중 4칸이다. 원 출처 값을 쓴다.
+    - Weather PatchTST H336 · H720 · Avg: NSMT 0.257 / 0.280, SpikF 0.259 / 0.281.
+    - ETTh1 PatchTST Avg MAE: NSMT 0.455, SpikF 0.454.
+  - ETTh1 PatchTST Avg MAE는 `refs16.json`에도 0.455로 들어 있다. 11-24 출처 대조는 horizon 칸만 봤기 때문이다. 이 값은 지금까지 어떤 판정이나 표에도 쓰이지 않았다.
+- **driver의 tag 찾기:** 가짜 RESULT 36줄로 시험했고, 36개 모두 정확히 한 줄씩 찾았다.
+- **내 실수(commit 전에 고침):** 이 기록에 평가 시험 문단을 붙일 때 shell heredoc 안의 백틱이 명령으로 실행되어 파일 이름 5개가 빠졌다. 붙인 직후 발견해 원래 글로 되돌렸다.
+- **아직 안 한 것:** 요약기(`summarize_fcrest.py`)는 pool이 도는 동안 아래 규칙대로 만든다. 쓰기 전에 가짜 값으로 시험한다. pool 중에는 commit하지 않으므로, 요약기 commit은 driver가 끝난 뒤 결과와 함께 한다.
+
+### 5. 판정 규칙(결과를 보기 전에 고정)
+- **우리 값:** 칸(데이터셋, horizon)마다 seed 3개 평균이다. 데이터셋 평균은 4 horizon 칸의 평균이다.
+  - 주 결과는 head weight decay 3이고, 학습된 head(keep)도 함께 적는다.
+- **기준 값:** 출판된 칸 값이다. 데이터셋 평균은 출판된 Avg 행이다(Table A와 같은 방식).
+- **K1(SNN, 주):** 데이터셋마다 margin = SpikF − 우리(MSE와 MAE 각각)를 구한다.
+  - 둘 다 +0.001 이상이면 "우리가 낫다", 둘 다 −0.001 이하면 "SpikF가 낫다", 그 밖은 "0.001 안 / 엇갈림"이다.
+  - 칸 4개 중 우리가 낮은 칸 수도 적는다.
+- **K2(DNN):** 데이터셋마다 같은 margin 규칙을 DNN 5행 각각에 적용해, 넘은 행 수를 센다.
+- **K3(논문 표):**
+  - (i) 네 데이터셋의 horizon별 + Avg 표(Ours, SpikF, DNN 5행).
+  - (ii) 8 데이터셋 평균 표(ETT는 21:41 결과, 기준은 `refs_rest.json`의 원 출처 값).
+  - 1·2위 표시는 소수 셋째 자리 값으로 정하고(같으면 함께), 1위 횟수를 센다. Markdown과 LaTeX로 낸다.
+- **K4(보고):** weight decay 3 head vs 학습된 head. 데이터셋마다 R %(칸별 seed 평균 r의 평균)와 12쌍 중 낮은 쌍 수를 적는다.
+- **energy:** 우리 syops 기록값(데이터셋별 H720과 4 horizon 평균)을 보고한다. SpikF의 energy는 이 네 데이터셋에서 재지 않았다(보고 안 함).
+- **fail closed(exit 2):** head 재학습 JSON이 48개가 아님, 칸에 seed 3개가 없음, keep test ≠ 기록값, NaN, 기준 칸 빠짐.
+
+### 6. 사전 예상(학습 전)
+| # | 예상 | 확신 |
+|---|---|--:|
+| P1 | Exchange: weight decay 3 head도 SpikF(0.360 / 0.402)보다 나쁘다. 12-01 평균 MSE 0.386이고, H720 한 run이 크게 나빴다 | 85 % |
+| P2 | Electricity: SpikF(0.183 / 0.275)보다 나쁘다. SpikF는 채널을 섞는 구조이고, 채널을 따로 처리하는 PatchTST도 0.205다. Informer · FEDformer · Autoformer보다는 낫다 | 80 % |
+| P3 | Traffic: MSE는 SpikF(0.497)보다 나쁘다 | 70 % |
+| P4 | Weather: SpikF(0.245 / 0.265)보다 나쁘다 | 60 % |
+| P5 | weight decay 3 head vs 학습된 head: 데이터셋마다 차이는 MSE R ±1 % 안이다 | 60 % |
+| P6 | DNN: 네 데이터셋 모두에서 Informer · Autoformer는 넘는다 | 80 % |
+| P7 | 시간: 학습 1.5–3일, head 재학습 3–6시간 | 60 % |
+
+### 7. 실행
+- GPU는 4장 모두 다른 세션이 쓰는 중이다(100 %, 13–23 GB). slot은 GPU당 2개(8개)다. 우리 run 최대 9.8 GB × 2 + 다른 세션 23 GB = 43 GB < 48 GB.
+- head 재학습은 GPU당 1개(4개)다. 특징을 RAM에 담는데, Traffic H720 하나가 약 85 GB이고 RAM은 709 GB가 남아 있다.
+- 디스크 여유는 29 GB(97 % 사용)다. 이번 출력은 checkpoint와 head를 합쳐 약 2 GB로 예상한다.
+- 명령(`NSMT/`에서): `SLOTS=0,1,2,3,0,1,2,3 RSLOTS=0,1,2,3 nohup bash cinc_mixer_v1/scripts/fcrest_driver.sh > /dev/null 2>&1 &`
+- 감시: `results/flif-v1-fc-rest-nsmt/driver.log`의 "driver end" / "STOP".
+
+**commit:** 이 기록과 위 code · 점검 파일을 `exp/f-lif-pop-v3`에 commit · push한 뒤 driver를 시작한다. 이 commit이 학습 sha다. tag는 결과 기록에서 붙인다.

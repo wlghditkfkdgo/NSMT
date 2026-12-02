@@ -1,0 +1,7 @@
+# fc_timing.py output (2026-12-02 22:5x, GPU 3 shared with another session's pool; 20 timed steps after 3 warm-up steps)
+Weather H96 bs 32 emb 128 nh 8 patch 8 mlp 6 L 1: channels 21, windows 36696, steps/epoch 1147, 0.372 s/step -> train epoch ~7.1 min; params 0.56 M; tokens 24; peak mem 2.34 GB
+Weather H720 bs 32 emb 128 nh 8 patch 8 mlp 6 L 1: channels 21, windows 36072, steps/epoch 1128, 0.371 s/step -> train epoch ~7.0 min; params 2.48 M; tokens 24; peak mem 2.38 GB
+Electricity H96 bs 8 emb 512 nh 16 patch 24 mlp 1.5 L 3: channels 321, windows 18221, steps/epoch 2278, 1.086 s/step -> train epoch ~41.2 min; params 3.30 M; tokens 8; peak mem 9.78 GB
+Electricity H720 bs 8 emb 512 nh 16 patch 24 mlp 1.5 L 3: channels 321, windows 17597, steps/epoch 2200, 1.091 s/step -> train epoch ~40.0 min; params 5.86 M; tokens 8; peak mem 9.82 GB
+Traffic H96 bs 4 emb 512 nh 8 patch 32 mlp 2 L 2: channels 862, windows 12089, steps/epoch 3023, 0.930 s/step -> train epoch ~46.9 min; params 2.94 M; tokens 6; peak mem 8.91 GB
+Traffic H720 bs 4 emb 512 nh 8 patch 32 mlp 2 L 2: channels 862, windows 11465, steps/epoch 2867, 0.938 s/step -> train epoch ~44.8 min; params 4.86 M; tokens 6; peak mem 8.95 GB

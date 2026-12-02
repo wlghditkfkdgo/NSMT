@@ -1,0 +1,26 @@
+# Reference rows for Weather / Electricity / Traffic / Exchange (input 96), from the published tables
+
+source text md5: {'timesnet': '142f9b382dfb7ae6bd3d7183ec55e928', 'spikf': 'f235757e771fc026e9964449eb7c5df5', 'nsmt': 'cbc1a8568a9eb796fe2595952af92a81'}
+ETT mapping check: every ETT horizon cell (16 x 6 models + NSMT Table 13 DNN rows) of the parsed tables equals refs16.json (PASS)
+ETT Avg rows, refs16.json (taken from NSMT Table 13 / 14) vs the published source (report): PatchTST ETTh1 Avg: refs16 [0.469, 0.455] vs source [0.469, 0.454]
+
+## NSMT Table 13 vs the published sources (report; the published values are used)
+
+| model | cell | NSMT Table 13 | source value | source |
+|---|---|---|---|---|
+| PatchTST | ETTh1 Avg | 0.469 / 0.455 | 0.469 / 0.454 | SpikF Table 11 |
+| PatchTST | Weather 336 | 0.277 / 0.297 | 0.278 / 0.297 | SpikF Table 11 |
+| PatchTST | Weather 720 | 0.350 / 0.345 | 0.354 / 0.348 | SpikF Table 11 |
+| PatchTST | Weather Avg | 0.257 / 0.280 | 0.259 / 0.281 | SpikF Table 11 |
+
+mismatching cells: 4 of 200 (each cell = MSE / MAE pair; 8 datasets x 5 rows incl. Avg)
+Autoformer TimesNet Table 13 vs SpikF Table 11 on the 8 datasets: 0 of 40 cells differ
+
+## SpikF (SNN) and NSMT Table 13 NSMT column, dataset averages (Avg rows as published)
+
+| dataset | SpikF | NSMT (paper, not used) |
+|---|---|---|
+| Weather | 0.245 / 0.265 | 0.254 / 0.271 |
+| Electricity | 0.183 / 0.275 | 0.199 / 0.279 |
+| Traffic | 0.497 / 0.296 | 0.502 / 0.301 |
+| Exchange | 0.360 / 0.402 | 0.356 / 0.400 |
