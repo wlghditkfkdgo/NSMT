@@ -14953,3 +14953,130 @@ drop = normal − 변형 macro-F1 %p (양수 = 섞거나 기억을 끄면 나빠
 - 도는 동안 commit하지 않고 runner와 import되는 .py를 고치지 않는다.
 - branch `exp/nsmt-flif-neo`, 기준 commit `c9f187646` (m1 결과). conda `snn_recall` (torch 1.12.0+cu113), RTX A6000 4장.
 - 이 항목, 위 code, smoke raw.txt를 commit 하나로 묶어 push한 뒤 시작한다 (snapshot, 완료된 학습 아님; 결과 항목에서 tag).
+
+## 2026-12-02 11:39 KST — 결과: Neocortex neuron 교체 (nswap; 사전 고정 `e39f0d32d`, suite `flif-v1-ett-nswap` / `flif-v1-mitbih-nswap`, 150 run + reproduction gate 2 run + 학습 없는 의존도 평가 90개, SKIP 0) — **두 주 질문 모두 이득이 보이지 않는다.** D1 (DH-SNN Neocortex − pop LIF (나)): ETT R −0.33 % (6 / 12 낮음), MIT-BIH +0.08 %p (2 / 3 높음); 둘 다 "no clear difference"이고 채택 기준에 못 미친다. **ETT에서 DH Neocortex는 사실상 꺼져 있었다:** 12 run 중 10 run은 DH layer 세 개 모두 test 전체에서 spike가 0개였고, 마지막 layer는 12 / 12 run 모두 0개였다. 11 / 12 run에서 Neocortex 출력 (memd)은 모든 test 표본에서 똑같았다 (token 위치에만 따름). 그래서 ETT의 D1 / D2는 "DH layer" 비교가 아니다. E1 (memory+f-LIF − f-LIF q = 1): ETT 두 지점 "no clear difference", MIT-BIH 8 / 4 "worse" (−1.64 %p, 3 / 3), 16 / 8 "no clear difference" (−0.11 %p). MIT-BIH에서는 patch를 줄이면 나빠진다: pop LIF (나)와 Spikformer(DE)는 자기 patch 32보다 −1.4 .. −2.9 %p, memory+f-LIF는 pop LIF (나) patch 32보다 −1.8 .. −4.5 %p 낮다. 좋은 쪽: MIT-BIH에서 DH는 Spikformer(DE)보다 "better" (+0.59 %p, 3 / 3, energy 1.01배, 채택 기준 통과)이지만 pop LIF (나)와는 차이가 없다. 내 예상 P3은 틀렸다 (MIT-BIH 8 / 4)
+
+### 실행
+- tmux `flif_nswap`, `nswap_driver.sh 0,1,2,3,0,1,2,3` (GPU 4장 × 2 slot), 03:06:22 시작.
+- 1단계 reproduction gate (03:06–03:16): pop LIF (나) ETTh1 H96 seed 42 patch 32와 MIT-BIH seed 42를 다시 학습했다. `check_nswap_repro.py` PASS: 저장 run (`flif-v1-ett-m1`, `flif-v1-mitbih-rd`)과 time_s / sha / dir 외 모든 field (ETT 36개, MIT-BIH 42개)가 문자 그대로 같다 (mse 0.383675, macro-F1 0.919580). 바뀐 code가 기본 경로를 바꾸지 않았다.
+- 2단계 (03:16:29–10:38:30): 150 run, RESULT 120 / 120 (ETT) + 30 / 30 (MIT-BIH), SKIP 0, sha 하나 (`e39f0d32d`). run 시간 449–4897 s (합 58.4 GPU-시간). 가장 긴 것은 MIT-BIH 46 token의 memory+f-LIF (평균 4766 s).
+- 3단계: `summarize_nswap.py` → `forecasting/results/flif-v1-nswap-summary.md`, `-decision.json`. 멈춤 조건 해당 없음.
+- pool 뒤 (사전 고정대로 따로, 학습 없음): 의존도 평가 `classification/order_eval_nswap.py` (90개, 10:53–11:38, GPU 4장 × 2 process), Neocortex 발화율과 τ 이동 `classification/report_nswap_neo.py`, DH 출력이 입력에 따르는지 `classification/check_dh_silent.py`, 칸별 표 `forecasting/cells_nswap.py`.
+
+### 판정 (사전 고정 규칙; 두 판정을 함께)
+ETT: R = 12쌍 (ETTh1 / ETTm1 × H96 / H720 × seed 3) 평균 (MSE_A / MSE_B − 1). 채택 기준 = 4칸 평균 MSE와 MAE가 모두 0.001 이상 낮고 energy ≤ 1.5배. MIT-BIH: d = macro-F1 평균 차이 (seed 42 / 7 / 2026). 채택 기준 = d ≥ +0.1 %p, energy ≤ 1.5배.
+
+| 비교 | ETT R (낮은 쌍) | ETT margin MSE / MAE | ETT energy | ETT 뚜렷한 차이 / 채택 | MIT-BIH d %p (seed 42 / 7 / 2026) | MIT-BIH energy | MIT-BIH 뚜렷한 차이 / 채택 |
+|---|---|---|---|---|---|---|---|
+| **D1** DH − pop LIF (나) | −0.33 % (6/12) | +0.0019 / +0.0001 | 0.99배 | no clear difference / 미달 (MAE) | +0.08 (−0.42 / +0.40 / +0.26) | 0.97배 | no clear difference / 미달 |
+| D2 DH − τ lr 0.02 대조 | −0.60 % (9/12) | +0.0029 / +0.0005 | 0.99배 | no clear difference / 미달 | +0.28 (+0.16 / +0.21 / +0.46) | 0.97배 | no clear difference / **통과** |
+| D3 τ lr 0.02 대조 − pop LIF (나) | +0.27 % (4/12) | −0.0011 / −0.0005 | 1.00배 | no clear difference / 미달 | −0.20 (−0.58 / +0.18 / −0.20) | 1.00배 | no clear difference / 미달 |
+| D4 DH − Spikformer(DE) | +0.21 % (6/12) | −0.0009 / −0.0004 | 1.03배 | no clear difference / 미달 | +0.59 (+0.08 / +0.81 / +0.88) | 1.01배 | **better** / **통과** |
+| D4 τ lr 0.02 대조 − Spikformer(DE) | +0.82 % (5/12) | −0.0038 / −0.0010 | 1.04배 | no clear difference / 미달 | +0.31 (−0.08 / +0.60 / +0.42) | 1.04배 | no clear difference / **통과** |
+| **E1** 8 / 4 memory+f-LIF − f-LIF q = 1 | +0.09 % (6/12) | −0.0003 / +0.0001 | 1.00배 | no clear difference / 미달 | −1.64 (−2.04 / −1.59 / −1.31) | 1.16배 | **worse** / 미달 |
+| E2 8 / 4 memory+f-LIF − pop LIF (나) | +0.16 % (5/12) | −0.0009 / +0.0003 | 1.00배 | no clear difference / 미달 | −2.45 (−3.44 / −1.87 / −2.05) | 1.12배 | worse / 미달 |
+| E3 8 / 4 memory+f-LIF − Spikformer(DE) | +0.14 % (4/12) | −0.0005 / +0.0001 | 1.01배 | no clear difference / 미달 | −1.08 (−1.14 / −0.88 / −1.23) | 1.03배 | worse / 미달 |
+| **E1** 16 / 8 memory+f-LIF − f-LIF q = 1 | −0.27 % (6/12) | +0.0017 / +0.0006 | 1.00배 | no clear difference / 미달 | −0.11 (−0.46 / −0.13 / +0.27) | 1.03배 | no clear difference / 미달 |
+| E2 16 / 8 memory+f-LIF − pop LIF (나) | +0.61 % (5/12) | −0.0028 / −0.0010 | 1.00배 | no clear difference / 미달 | −0.40 (−0.32 / −0.99 / +0.12) | 1.03배 | no clear difference / 미달 |
+| E3 16 / 8 memory+f-LIF − Spikformer(DE) | −0.00 % (6/12) | −0.0000 / +0.0001 | 1.02배 | no clear difference / 미달 | +0.37 (−0.02 / +0.40 / +0.73) | 0.97배 | no clear difference / **통과** |
+
+- pop LIF (나), Spikformer(DE)의 patch 32 값은 저장 run이다 (ETT `flif-v1-ett-m1` part A, MIT-BIH `flif-v1-mitbih-rd` / `-r1`). 나머지는 모두 이 batch에서 돌렸다.
+- 4칸 평균 (ETT MSE / MAE)과 MIT-BIH macro-F1 (%): DH 0.41570 / 0.41005, 91.79; τ lr 0.02 대조 0.41865 / 0.41057, 91.51; pop LIF (나) p32 0.41756 / 0.41012, 91.71; Spikformer(DE) p32 0.41483 / 0.40960, 91.20. 8 / 4: memory+f-LIF 0.41246 / 0.40864, 87.23; f-LIF q = 1 0.41220 / 0.40879, 88.87; pop LIF (나) 0.41156 / 0.40895, 89.68; Spikformer(DE) 0.41199 / 0.40879, 88.31. 16 / 8: memory+f-LIF 0.41360 / 0.40957, 89.88; f-LIF q = 1 0.41527 / 0.41018, 89.99; pop LIF (나) 0.41077 / 0.40855, 90.28; Spikformer(DE) 0.41360 / 0.40969, 89.51.
+- **읽기:** 이 batch에서 채택할 것은 없다. D1 (주 질문)은 두 과제 모두 채택 기준에 못 미친다. MIT-BIH에서 채택 기준을 넘은 것은 Spikformer(DE)나 τ lr 0.02 대조에 대한 비교뿐이다 (D2, D4, E3 16 / 8). 이것들은 지금 기준 model인 pop LIF (나)를 넘지 못한다.
+
+### 보고만 (사전 고정)
+- E4 (memory+f-LIF 각 지점 − pop LIF (나) patch 32; patch가 달라 판정 없음): ETT 8 / 4 R −0.97 % (7 / 12), margin +0.0051 / +0.0015, energy 3.26배; 16 / 8 R −0.80 % (7 / 12), +0.0040 / +0.0006, 1.76배. MIT-BIH 8 / 4 −4.49 %p (0 / 3), 3.49배; 16 / 8 −1.83 %p (0 / 3), 1.76배.
+- 같은 model의 작은 patch − patch 32: ETT pop LIF (나) 8 / 4 R −1.11 % (9 / 12, "better", energy 3.25배), 16 / 8 R −1.39 % (9 / 12, "better", 1.75배; margin 둘 다 0.001 넘지만 energy가 1.5배를 넘음); Spikformer(DE) 8 / 4 −0.55 %, 16 / 8 −0.26 % (no clear difference). MIT-BIH pop LIF (나) 8 / 4 −2.03, 16 / 8 −1.43 %p; Spikformer(DE) −2.89, −1.69 %p (모두 "worse", 3 / 3). **MIT-BIH에서는 patch를 줄이면 모든 model이 나빠지고, ETTh1 / ETTm1에서는 pop LIF (나)만 뚜렷하게 좋아진다 (energy 1.75–3.25배).**
+- f-LIF q = 1 − pop LIF (나) 같은 지점: ETT 8 / 4 +0.08 %, 16 / 8 +0.90 % (no clear difference); MIT-BIH 8 / 4 −0.81 %p ("worse"), 16 / 8 −0.29 %p.
+- 칸별 표 (seed 42, 7, 2026 순서), energy, best epoch, run 시간, MIT-BIH class S / V F1: `forecasting/results/flif-v1-nswap-cells.md`. MIT-BIH class S F1: DH 84.74, pop LIF (나) 84.25, Spikformer(DE) 82.39; memory+f-LIF 8 / 4는 73.30.
+- energy (syops, ETT 4칸 평균 / MIT-BIH µJ): DH 5.996 / 7.630, pop LIF (나) p32 6.055 / 7.860, Spikformer(DE) p32 5.821 / 7.543. 16 / 8은 1.7–1.8배, 8 / 4는 3.0–3.5배 (token 수에 비례).
+
+### DH Neocortex가 발화했는가 (`forecasting/results/flif-v1-nswap-neo.md` (A), `flif-v1-nswap-dhsilent.md`)
+| 과제 | model | 발화율 input / layer 0 / layer 1 (평균; spike 0인 run 수) | 세 layer 모두 0인 run |
+|---|---|---|---|
+| ETT | DH | 0.00208 (10/12) / 0.00102 (11/12) / 0.00000 (12/12) | 10 / 12 |
+| ETT | τ lr 0.02 대조 | 0.02287 / 0.03653 / 0.06108 (0인 run 없음) | 0 / 12 |
+| ETT | pop LIF (나) p32 | 0.00122 / 0.00478 / 0.00511 (0인 run 없음) | 0 / 12 |
+| MIT-BIH | DH | 0.00319 / 0.00175 / 0.01529 (0인 run 없음) | 0 / 3 |
+| MIT-BIH | pop LIF (나) p32 | 0.02389 / 0.05184 / 0.17056 | 0 / 3 |
+
+- ETT DH에서 spike가 있었던 run은 둘이다: ETTh1 H96 seed 42 (input layer만 4413개, 나머지 0)와 ETTm1 H96 seed 42 (input 729,273, layer 0 374,631, layer 1 0).
+- **Neocortex 출력이 입력과 무관한지 직접 확인했다** (`check_dh_silent.py`, test 전체, 저장 weight). layer 0이 spike를 내지 않은 11 run에서 memd 출력은 모든 test 표본에서 bit 단위로 같다 (최대 차이 0). token 위치 사이에는 0.056–0.32만큼 다르다. layer 1은 입력 spike가 없으므로 bias만으로 충전되고, 그 값이 token 위치마다 다르다. 즉 이 11 run의 DH Neocortex는 입력을 처리하지 않고 위치마다 고정된 query만 hippocampus에 준다. ETTm1 H96 seed 42는 표본마다 0.064까지 다르다. MIT-BIH 3 run은 0.98–1.08 다르다 (입력을 처리함).
+- 그래도 ETT 정확도는 pop LIF (나)와 같다 (D1 R −0.33 %). patch 32 ETT에서 Neocortex가 정확도에 거의 기여하지 않는다는 앞선 결과 (11-29 p32 memoryless, 12-01 m1)와 맞는다.
+- **원인 (가설, 시험하지 않음):** 공식 초기값에서 branch decay sigmoid(τ_n)은 0.88–0.998이다 (τ_n U(2, 6)). 그래서 한 step에 branch에 들어가는 입력은 (1 − β) = 0.002–0.12배다. token이 6개뿐이라 soma가 문턱 1에 닿기 전에 끝난다. parity 점검 (공식 초기 weight에서 7 step 안에 spike 없음)과 smoke (1 epoch 뒤 ETT rho_neo 0)에서 본 그대로다. MIT-BIH (token 11개, emb 384)는 학습 중 발화하게 되었다.
+
+### 학습된 time constant (`flif-v1-nswap-neo.md` (B); 사전 고정 보고 항목)
+- 단위: 학습되는 parameter p (DH τ_n / τ_m, pop LIF ρ), τ = 1 + exp(p) (time step). "갈 수 있었던 거리" = AdamW lr × step 수 (ETT는 시험한 checkpoint까지, plateau 감쇠 무시) 또는 warm-up + cosine 합 (MIT-BIH).
+- **DH 초기값 복원:** 학습 script와 같은 순서 (`set_random_seed` → `LOAD_MODEL`)로 model을 다시 만들고, 세 DH layer의 mask가 checkpoint와 정확히 같을 때만 그 초기값을 썼다. 15 / 15 run이 data loader 없이 같았다.
+- ETT DH: input layer의 τ는 거의 움직이지 않았다 (중앙값 |Δp| τ_m 0.0057, τ_n 0.0024). layer 1이 가장 많이 움직였다 (τ_m 0.86, τ_n 0.87; τ_n 중앙값 54.0 → 24.5 step, 59.5 %가 10 % 넘게 줄었다). 갈 수 있었던 거리 (29.3)의 0.01–3 %다.
+- MIT-BIH DH: |Δp| 중앙값 0.14–0.42. τ_m 중앙값 8.6 → 6.9 (input), τ_n layer 1 55.4 → 43.9. 여전히 token 수 (11)보다 긴 τ가 대부분이다.
+- τ lr 0.02 대조 (pop LIF (나)): ETT |Δρ| 중앙값 0.44–0.93, branch τ 중앙값 8 → 9.2 / 11.5 / 12.3 (input / layer 0 / layer 1), soma 2 → 1.7–2.2. MIT-BIH 0.17–0.42.
+- **P2 확인 (branch ρ, 같은 통계):** ETT τ lr 0.02 / bdlt (model lr) = 26.3배 (input), 34.0배 (layer 0), 44.1배 (layer 1). MIT-BIH는 1.8–1.9배뿐이다 (MIT-BIH model lr 0.01이라 τ lr 0.02는 2배일 뿐). 비교한 bdlt ETT는 ETTh2 / ETTm2 (다른 dataset 쌍)이다.
+
+### 학습 없는 의존도 평가 (`forecasting/results/flif-v1-nswap-order.md`; 사전 고정 보고 항목, 90개, 10:53–11:38, 모든 점검 통과)
+- 방법: `order_eval_p32.py` (ETT) / `order_eval_ctl.py` (MIT-BIH)의 변형과 점검을 그대로 썼다. test에서 표본마다 token 순서를 무작위로 섞는다 (R = 5). body = 두 경로를 모두 섞고 hippocampus 출력을 제자리로 돌린다 (= Neocortex만 섞은 것과 같음을 점검). memoff = Neocortex가 token을 하나씩 따로 처리 (이번 batch에서는 사전 고정하지 않았다; 추가 보고). 값이 양수면 섞었을 때 나빠진다 (ETT MSE 변화율 %, MIT-BIH macro-F1 하락 %p). 읽기 규칙은 11-29 / 11-30과 같다 (ETT 평균 ≥ +0.5 %이고 12 run 중 10 이상 양수, MIT-BIH 평균 ≥ 0.5 %p이고 3 seed 중 2 이상 양수 → "relies").
+
+| 과제 | model | body (순서 섞기) 평균 | 양수 run | 읽기 | memoff 평균 | 양수 run |
+|---|---|---|---|---|---|---|
+| ETT | DH, p32 | +2.62 % | 11/12 | relies | +4.60 % | 12/12 |
+| ETT | τ lr 0.02 대조, p32 | +0.74 % | 11/12 | relies | +1.57 % | 11/12 |
+| ETT | (참고, 12-02 m1) pop LIF (나), p32 | +0.40 % | 9/12 | barely relies | +0.89 % | 12/12 |
+| ETT | memory+f-LIF 8 / 4 | +3.49 % | 12/12 | relies | +4.34 % | 12/12 |
+| ETT | f-LIF q = 1, 8 / 4 | +6.27 % | 12/12 | relies | +11.44 % | 12/12 |
+| ETT | memory+f-LIF 16 / 8 | +5.62 % | 12/12 | relies | +6.81 % | 12/12 |
+| ETT | f-LIF q = 1, 16 / 8 | +3.96 % | 12/12 | relies | +5.89 % | 12/12 |
+| MIT-BIH | DH, p32 | +12.61 %p | 3/3 | relies | +31.12 %p | 3/3 |
+| MIT-BIH | τ lr 0.02 대조, p32 | +18.25 %p | 3/3 | relies | +39.08 %p | 3/3 |
+| MIT-BIH | (참고, 11-30 ctl) pop LIF (나), p32 | +18.93 %p | 3/3 | relies | +41.34 %p | 3/3 |
+| MIT-BIH | memory+f-LIF 8 / 4 | +13.68 %p | 3/3 | relies | +11.22 %p | 3/3 |
+| MIT-BIH | f-LIF q = 1, 8 / 4 | +9.53 %p | 3/3 | relies | +60.29 %p | 3/3 |
+| MIT-BIH | memory+f-LIF 16 / 8 | +13.09 %p | 3/3 | relies | +19.35 %p | 3/3 |
+| MIT-BIH | f-LIF q = 1, 16 / 8 | +6.94 %p | 3/3 | relies | +22.37 %p | 3/3 |
+
+- **주의 (DH, ETT):** ETT DH의 순서 의존 (+2.62 %)은 pop LIF (나)보다 크다. 그러나 11 / 12 run에서 DH 출력은 입력과 무관하다 (위 절). 그래서 이 의존은 "Neocortex가 순서대로 입력을 처리한다"는 뜻이 아니다. Neocortex가 token 위치마다 고정된 query를 주고, 섞으면 hippocampus token이 다른 위치의 query를 받기 때문이다 (학습된 위치 신호처럼 쓰임). ETTh1은 6 run 모두 입력과 무관한데도 body +3.4 .. +5.2 %다. 의존은 이득이 아니라는 기존 해석에 이 경우가 더해진다.
+- MIT-BIH에서 DH (+12.61 %p)는 pop LIF (나) (+18.93 %p)보다 순서에 덜 의존하면서 같은 정확도를 낸다.
+- memory+f-LIF와 f-LIF q = 1은 모두 순서와 Neocortex 기억에 의존한다. 고르기가 의존을 일정한 방향으로 바꾸지는 않는다 (ETT 8 / 4는 q = 1이 더 크고 16 / 8은 memory+f-LIF가 더 큼). MIT-BIH memoff는 q = 1이 memory+f-LIF보다 크다 (8 / 4 +60.29 vs +11.22 %p, 16 / 8 +22.37 vs +19.35 %p). 8 / 4에서 고르기가 있는 model은 기억을 끈 상태 (과거 없음)와 덜 다르게 학습되었다.
+
+**memory+f-LIF가 남긴 과거 step (사전 고정 보고 항목; 같은 평가의 추가 정상 pass, 정확도가 기록과 같음을 점검):**
+- q 0.5이므로 아무 선호가 없으면 각 과거 step은 약 0.5의 비율로 남는다. lag = 지금 step − 과거 step.
+- ETT (8 / 4, 16 / 8): 바로 앞 step (lag 1)은 0.67–0.73, lag 2는 0.63–0.78, 가장 오래된 첫 token은 0.68–0.72 비율로 남는다. 남긴 step의 평균 lag는 균일 선택의 0.91–0.93배 (최근 쪽으로 조금 치우침).
+- MIT-BIH 8 / 4: lag 1은 0.22–0.29만 남고 lag 2는 0.93이 남는다. patch 8 / stride 4에서 바로 앞 token은 절반이 겹치는데, 그 token을 오히려 버린다. 평균 lag 비율 0.98–0.99. 16 / 8: lag 1 0.46–0.69, lag 2 0.82–0.83, 평균 lag 비율 0.81–0.92.
+- 어느 경우에도 "멀리 떨어진 비슷한 과거"를 특별히 고르는 모양은 보이지 않는다. 정확도 이득도 없다 (E1).
+
+### 사전 예상 점검
+- **P1 (D1: 두 과제 모두 no clear difference, 채택 기준 미달) — 맞음.** 다만 내가 적은 이유 ("느린 branch가 쓰일 시간이 없다")는 ETT에서 더 극단적으로 나타났다: DH가 아예 발화하지 않았다.
+- **P2 (D3: ρ가 bdlt보다 크게 움직임, ETT 중앙값 5배 이상; 정확도 no clear difference) — 맞음.** ETT 26–44배, D3 ETT R +0.27 %, MIT-BIH −0.20 %p.
+- **P3 (E1: 두 지점, 두 과제 모두 no clear difference) — 틀림.** MIT-BIH 8 / 4에서 memory+f-LIF가 f-LIF q = 1보다 뚜렷하게 나쁘다 (−1.64 %p, 3 / 3). 나머지 세 칸은 맞음.
+- **P4 (E2: MIT-BIH에서 memory+f-LIF < pop LIF (나)) — 평균으로는 두 지점 모두 맞음.** 8 / 4 −2.45 %p (worse), 16 / 8 −0.40 %p (no clear difference, 1 / 3 높음).
+- **P5 (DH energy ≤ pop LIF (나)의 1.5배) — 맞음.** ETT 0.99배, MIT-BIH 0.97배.
+
+### 사후 관찰 (사전 고정 밖; 판정 아님)
+- 같은 patch 지점에서 pop LIF (나) − Spikformer(DE) (`flif-v1-nswap-cells.md` 끝, 같은 규칙으로 계산):
+  - MIT-BIH: p32 +0.51 %p, 16 / 8 +0.77 %p, 8 / 4 +1.37 %p (모두 "better", 3 / 3, energy 0.92–1.04배). token이 많을수록 차이가 커진다 (11 → 23 → 46). 다만 두 model 모두 patch 32에서 가장 좋다.
+  - ETT: p32 R +0.55 %, 16 / 8 R −0.59 % (8 / 12; margin MSE +0.0028, MAE +0.0011, energy 1.02배 → 채택 기준 "통과", 뚜렷한 차이는 아님), 8 / 4 R −0.01 %.
+  - f-LIF q = 1 − Spikformer(DE): MIT-BIH 16 / 8 +0.48 %p, 8 / 4 +0.56 %p; ETT +0.29 %, +0.06 %.
+- 이것은 결과를 본 뒤 고른 비교다. 사전 고정 시험이 아니므로 결론으로 쓰지 않는다.
+
+### 내 실수와 고친 것 (모두 결과 숫자를 내기 전에 멈추고 고침; 재학습 없음)
+- `order_eval_nswap.py` 첫 판: MIT-BIH 결과 줄은 patch 32일 때 `patch=` field가 없고 작은 patch만 `patch=8` / `patch=16`이 있다 (ETT는 반대로 patch 8이 기본). 내 filter가 ETT 규칙을 MIT-BIH에 써서 DH 0 run을 골랐고, script가 멈췄다. 과제별 규칙으로 고쳤다.
+- `report_nswap_neo.py` 첫 판: (1) `forecasting/`을 import 경로 앞에 넣어 classification의 `model.py` 대신 forecasting의 것을 불렀다 (ImportError로 멈춤). (2) 참고로 쓴 bdlt ETTh2 run은 Neocortex가 1층이라 layer 1 τ가 없다. 모든 run에 있다고 가정해 KeyError로 멈췄다. 있는 run만 묶고 run 수를 표에 적게 고쳤다.
+
+### 한계
+- 1부의 ETT 결과는 꺼진 DH Neocortex에 대한 것이다 (11 / 12 run에서 입력을 처리하지 않음). "DH layer가 ETT에서 pop LIF (나)보다 낫거나 못하다"는 말할 수 없다.
+- DH는 neuron과 layer만 공식을 따른다. 학습 loop (AdamW, scheduler, batch, epoch), BN / membrane shortcut이 없는 층 구조, 초기 state 0은 우리 것이다 (사전 고정 한계 그대로).
+- seed 3개. 1부 비교 대상 (patch 32 pop LIF (나), Spikformer(DE))은 다른 batch의 저장 run이다 (reproduction gate로 같은 code 경로 확인).
+- 2부는 stride = patch / 2 두 지점뿐이다. 작은 patch에서 HP를 튜닝하지 않았다. MIT-BIH 46 token은 처음 돌린 길이다.
+- 1부 D1–D4와 2부 E1–E3를 과제·지점마다 따로 판정했다 (다중 비교).
+- 사후 관찰은 결과를 본 뒤 고른 비교다.
+
+### 결론
+- **DH-SNN Neocortex (공식 layer, 공식 초기값):** MIT-BIH에서는 pop LIF (나)와 같은 정확도 (+0.08 %p)를 같은 energy (0.97배)로 낸다. Spikformer(DE)보다는 뚜렷하게 낫다 (+0.59 %p). ETT patch 32 (token 6개)에서는 거의 발화하지 않아 비교가 성립하지 않는다. 기준 model은 pop LIF (나) 그대로 둔다.
+- **τ 학습 규칙 (τ lr 0.02):** τ는 크게 움직이지만 정확도는 달라지지 않는다 (D3). learnable τ는 이번에도 채택하지 않는다.
+- **memory+f-LIF:** 과거 token이 많은 작은 patch에서도 고르기 (q 0.5)의 이득은 보이지 않는다. MIT-BIH 8 / 4에서는 오히려 나쁘다. 채택하지 않는다.
+- **다음:** 사용자에게 두 가지를 묻는다 (사전 고정대로). (1) 2부의 같은 stride 지점 (8 / 8, 16 / 16)을 돌릴지. (2) ETT에서 꺼진 DH를 어떻게 할지 (초기값 조정 등).
+
+### 파일과 commit
+- 결과: `forecasting/results/flif-v1-ett-nswap/raw.txt`, `flif-v1-ett-nswap-repro/raw.txt`, `classification/results/flif-v1-mitbih-nswap/raw.txt`, `flif-v1-mitbih-nswap-repro/raw.txt`, `forecasting/results/flif-v1-nswap-{summary.md, decision.json, cells.md, neo.md, neo.json, dhsilent.md, dhsilent.json, order.md, order.json}`, `forecasting/results/flif-v1-nswap-order/shard{0..7}of8.jsonl`.
+- 새 script: `classification/{order_eval_nswap.py, report_nswap_neo.py, check_dh_silent.py}`, `forecasting/cells_nswap.py`.
+- local에만 (commit 안 함): checkpoint, TensorBoard event, stdout, pool log `forecasting/results/flif-v1-nswap-pool.log`, 의존도 평가 stdout `forecasting/results/flif-v1-nswap-order-log/`.
+- commit: 이 항목과 위 파일을 commit 하나로 묶고 annotated tag `exp/nsmt-flif-neo-20261202-nswap`을 단다 (tag가 이 commit을 가리킴).
