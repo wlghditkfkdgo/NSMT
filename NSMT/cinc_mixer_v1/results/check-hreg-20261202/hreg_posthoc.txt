@@ -1,0 +1,10 @@
+| arm (all datasets) | runs lower MSE / MAE (of 48) | MSE R % | MAE R % | 16-cell MSE / MAE | margin vs SpikF MSE / MAE | 11-24 SpikF row |
+|---|---|--:|--:|---|---|---|
+| wd_run | 25 / 23 | -0.117 | -0.021 | 0.37118 / 0.38143 | -0.00118 / +0.00045 | no |
+| 0.3 | 28 / 25 | -0.167 | -0.046 | 0.37099 / 0.38133 | -0.00099 / +0.00054 | no |
+| 1 | 37 / 32 | -0.416 | -0.179 | 0.37001 / 0.38082 | -0.00001 / +0.00106 | no |
+| 3 | 44 / 42 | -0.839 | -0.348 | 0.36832 / 0.38015 | +0.00168 / +0.00172 | would pass |
+| 10 | 42 / 30 | -0.826 | +0.073 | 0.36810 / 0.38170 | +0.00190 / +0.00017 | no |
+| 30 | 13 / 0 | +3.313 | +3.434 | 0.38294 / 0.39432 | -0.01294 / -0.01244 | no |
+arm 3: validation MAE lower than keep in 26 / 48 runs; best epoch median 2, head RMS keep / arm median 0.0305 / 0.0291
+arm 10: validation MAE lower than keep in 11 / 48 runs; best epoch median 1, head RMS keep / arm median 0.0305 / 0.0227

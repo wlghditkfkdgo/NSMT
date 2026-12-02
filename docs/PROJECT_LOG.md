@@ -21419,3 +21419,64 @@ python -B results/check-hreg-20261202/hreg_summary.py --json results/check-hreg-
 - **2단계(몸통까지 head 전용 weight decay로 다시 학습)는 아직 사전등록하지 않는다.** 1단계 결과와 함께 비용(새 학습 run 수 · 시간)을 설명하고 사용자와 정한다. 1단계에서 validation이 다시 학습을 고르지 않으면, 2단계의 기대 이득은 작다고 본다.
 
 **commit:** 이 기록과 `results/check-hreg-20261202/`(script 5개, 점검 · smoke 출력)를 `exp/f-lif-pop-v3`에 commit · push한 뒤 실행한다.
+
+## 2026-12-02 19:53 KST — 결과: (A) 1단계(몸통 고정, head만 L1 손실 + head 전용 weight decay로 다시 학습; 48 checkpoint × 7 arm; 사전등록 `0298c9557`) → **J1 NOT PASSED**(validation이 ETTh1 · ETTh2 · ETTm1에서 원래 head(keep)를, ETTm2에서 weight decay 3을 골라 16칸 MSE / MAE 0.37147 / 0.38148, SpikF 대비 margin −0.0015 / +0.0004). J2 no clear difference, 채택 기준 불통과. **보고만:** weight decay 3을 네 데이터셋 모두에 쓰면 test에서는 0.36832 / 0.38015로 SpikF 행도 넘는다(+0.0017 / +0.0017). 그러나 validation MAE는 그 arm에서 48 run 중 26개만 낮아져 그 선택을 할 수 없다
+
+**앞 기록의 commit:** 19:16 사전등록은 `0298c9557`이다.
+
+- **실행:** 19:17경 시작 → 19:50 끝(약 33분). GPU 0을 다른 세션과 나눠 썼다. `hreg_refit.py --out hreg_refit.json`(48 run, 출력 `hreg_refit.txt`) → `hreg_summary.py` → `hreg_summary.md` · `.json`. 둘 다 rc 0이다.
+  - 사전등록한 멈춤 조건(keep의 test MSE = 기록값, run · arm 빠짐, NaN)에 걸린 것은 없다.
+- 몸통 학습은 없다. energy(syops)는 기록값 그대로다(spike · head 모양이 같음).
+
+### 1. 판정(사전등록 규칙, `hreg_summary.md`)
+**데이터셋별 validation 점수**(12 run의 validation MAE / keep의 validation MAE 평균; 낮을수록 좋음):
+
+| 데이터셋 | keep | wd_run | 0.3 | 1 | 3 | 10 | 30 | 선택 |
+|---|---|---|---|---|---|---|---|---|
+| ETTh1 | 1.00000 | 1.00091 | 1.00090 | 1.00088 | 1.00096 | 1.00319 | 1.02044 | **keep** |
+| ETTh2 | 1.00000 | 1.00222 | 1.00205 | 1.00151 | 1.00045 | 1.00065 | 1.01318 | **keep** |
+| ETTm1 | 1.00000 | 1.00312 | 1.00239 | 1.00057 | 1.00023 | 1.01442 | 1.08730 | **keep** |
+| ETTm2 | 1.00000 | 1.00094 | 1.00082 | 1.00033 | 0.99871 | 1.00026 | 1.01525 | **3** |
+
+- **J1(주): NOT PASSED.** 고른 arm의 16칸 MSE / MAE는 0.37147 / 0.38148이다. SpikF(0.3700 / 0.3819) 대비 margin은 −0.0015 / +0.0004로 둘 다 0.001에 못 미친다. 나머지 7행(SpikeRNN, iSpikformer, DNN 5개)은 통과한다.
+- **J2:** 고른 arm vs keep. MSE R −0.062 %(낮음 11 / 높음 1), MAE R −0.019 %(9 / 3)로 둘 다 "no clear difference"다. 16칸 평균 차는 −0.00014 / −0.00005로 채택 기준을 넘지 못한다.
+
+### 2. 보고만(판정 뒤; validation이 하지 않은 선택; `hreg_posthoc.py` · `.txt`)
+| arm(네 데이터셋 모두) | test가 keep보다 낮은 run(MSE / MAE, 48 중) | MSE R % | MAE R % | 16칸 MSE / MAE | SpikF 대비 margin | 11-24 SpikF 행 |
+|---|---|--:|--:|---|---|---|
+| wd_run | 25 / 23 | −0.117 | −0.021 | 0.37118 / 0.38143 | −0.00118 / +0.00045 | 아님 |
+| 0.3 | 28 / 25 | −0.167 | −0.046 | 0.37099 / 0.38133 | −0.00099 / +0.00054 | 아님 |
+| 1 | 37 / 32 | −0.416 | −0.179 | 0.37001 / 0.38082 | −0.00001 / +0.00106 | 아님 |
+| **3** | **44 / 42** | −0.839 | −0.348 | **0.36832 / 0.38015** | **+0.00168 / +0.00172** | **넘음**(test 선택이라 무효) |
+| 10 | 42 / 30 | −0.826 | +0.073 | 0.36810 / 0.38170 | +0.00190 / +0.00017 | 아님(MAE) |
+| 30 | 13 / 0 | +3.313 | +3.434 | 0.38294 / 0.39432 | −0.01294 / −0.01244 | 아님 |
+
+- weight decay 3 arm: validation MAE가 keep보다 낮은 run은 26 / 48(거의 반반)인데, test MSE가 낮은 run은 44 / 48이다. best epoch 중앙값은 2, head RMS 중앙값은 0.0305 → 0.0291이다.
+- weight decay 10 arm: validation이 낮은 run은 11 / 48, test MSE가 낮은 run은 42 / 48이다. head RMS는 0.0227이다.
+- 데이터셋별(test, weight decay 3, MSE / MAE): ETTh1 0.4417 / 0.4264, ETTh2 0.3674 / 0.3905, ETTm1 0.3850 / 0.3842, ETTm2 0.2791 / 0.3195. keep은 0.4459 / 0.4281, 0.3699 / 0.3919, 0.3909 / 0.3863, 0.2797 / 0.3197이다.
+- **뜻:** head를 L1 손실 아래에서 조금 더 규제하면 test는 대부분 run에서 좋아진다. 그러나 ETT의 validation 구간은 그 차이(0.1 % 이하)를 보여 주지 못한다. 18:48 §5(validation이 test 순위를 맞히지 못함)와 같은 현상이다.
+  - **test로 weight decay 3을 고르는 것은 판정에 쓸 수 없다.** 이 숫자로 "SpikF를 넘었다"고 말하지 않는다.
+
+### 3. 사전 예상과 비교(19:16 §4)
+| # | 예상 | 결과 | 맞음? |
+|---|---|---|---|
+| P1 | J1 NOT PASSED(85 %) | NOT PASSED | 맞음 |
+| P2 | 2개 이상 데이터셋에서 keep 선택(65 %) | 3개(ETTm2만 3) | 맞음 |
+| P3 | J2 no clear difference, 채택 불통과(70 %) | 그대로 | 맞음 |
+| P4 | weight decay 3–10 arm이 대부분 run에서 test MSE가 낮음(60 %) | 44 / 48, 42 / 48 | 맞음 |
+| P5 | 약 40분 | 약 33분 | 맞음 |
+
+### 4. 해석과 한계
+- (A)의 전제("head를 더 규제하면 학습 손실 아래에서도 나아진다")는 **test에서는 맞지만, 정당한 선택(validation)으로는 보이지 않는다.** 그래서 사전등록 판정은 NOT PASSED다.
+- 2단계(몸통까지 head 전용 weight decay로 다시 학습)도 같은 validation으로 고르게 된다. validation 점수 차가 0.1 % 안이므로, 같은 결론이 될 가능성이 높다(확신 중간).
+- 한계:
+  - 몸통 고정 · 일정 lr · patience 3이라 원래 학습과 다르다.
+  - seed는 3개다.
+  - SpikF 논문값의 선택 절차는 확인하지 않았다.
+
+### 5. 다음 후보(사용자 결정; 실행한 것 없음)
+1. **(추천) (A)를 여기서 멈추고 정리한다.** ETT는 "SpikF와 같은 수준(MSE +0.44 %, MAE −0.09 %), DNN 5행보다 높음, energy SpikF의 약 1.2 %, 11-24 규칙으로는 NOT PASSED"로 쓴다.
+2. **2단계:** 몸통까지 head 전용 weight decay {3, 10}로 다시 학습한다. 4 데이터셋 × H96 · H720 × seed 3 × 2값 = 48 run이다. 다른 세션이 GPU를 다 쓰는 지금은 6–10시간이 걸린다. 선택은 validation으로 하므로 이득을 볼 가능성이 낮다.
+3. **validation 대신 학습 구간 안의 시간 블록 교차검증으로 weight decay를 고른다.** 캐시한 특징으로 1시간 안에 가능하다. 다만 "weight decay 3이 test에서 좋다"를 본 뒤에 만든 규칙이라, 결과는 사후로 표시해야 한다.
+
+**commit:** 이 기록과 `results/check-hreg-20261202/`의 출력(`hreg_refit.json` · `.txt`, `hreg_summary.md` · `.json`, `hreg_posthoc.py` · `.txt`)을 `exp/f-lif-pop-v3`에 commit · push한다. tag는 `exp/f-lif-pop-v3-hreg1-20261202`다(head만 다시 학습한 run이고, 몸통 학습은 없음).
