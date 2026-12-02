@@ -21345,3 +21345,77 @@ SLOTS=0,1,2,3,0,1,2,3 nohup bash cinc_mixer_v1/scripts/sleephm_driver.sh > /dev/
 - (D) 입력 길이를 늘린 비교(336): 비교 기준(논문 행)을 새로 만들어야 한다.
 
 **commit:** 이 기록과 `NSMT/cinc_mixer_v1/results/check-fcwhy-20261202/` 전체(script 5개, JSON · txt 출력, v1 출력)를 `exp/f-lif-pop-v3`에 commit · push한다. 분석 전용이라 tag는 붙이지 않는다.
+
+## 2026-12-02 19:16 KST — 사용자 결정 "(A)" + **정정(18:48 기록의 "학습된 head는 과적합" 해석은 틀림)** + 사전등록 · 구현 · 점검(신경망 몸통 학습 없음): (A) 1단계 = 몸통을 고정하고 head만 L1 손실 + head 전용 weight decay로 다시 학습(저장된 checkpoint 48개 × 7 arm). 2단계(몸통까지 다시 학습)는 1단계 결과를 보고 사용자와 정한다
+
+> 사용자 원문: "(A)"
+
+**앞 기록의 commit:** 18:48 분석 기록은 `c4a601039`다.
+
+- **branch / base:** `exp/f-lif-pop-v3`, base `c4a601039`. 학습 code(`*.py`, runner)는 바꾸지 않았다. 새 파일은 `NSMT/cinc_mixer_v1/results/check-hreg-20261202/`에만 있다.
+
+### 1. 정정: 18:48 기록 §4 · §7-3과 그 commit 메시지의 "학습된 head는 train 기간에 과적합한 상태다 / the trained head overfits"는 틀렸다
+- **근거 1(`train_mse_count.py` · `.txt`, `fcwhy_linear.json`에서 계산):** validation이 고른 ridge head(F)는 **48 run 중 47개에서 학습된 head보다 train MSE도 낮다.**
+  - train MSE 중앙값: ETTh1 0.4405 → 0.4276, ETTh2 0.5595 → 0.5423, ETTm1 0.3519 → 0.3468, ETTm2 0.3675 → 0.3607.
+  - test MSE는 38 / 48에서 낮고, **test MAE는 1 / 48에서만 낮다.**
+- **근거 2(`calib_headrms.py` · `.txt`, CPU, ETTh1 seed 42):** 학습된 head weight의 RMS(제곱평균제곱근)는 0.0298(H96) / 0.0284(H720)다. validation이 고른 세기 근처의 ridge head(α 1)는 0.0253 / 0.0301이다. 크기가 비슷하다. 규제 없는 ridge(α 0)는 0.0672 / 0.0822로 크다.
+- **바른 해석:**
+  - 학습된 head는 ridge보다 train에 더 맞춘 해가 아니다. MSE 기준으로는 train · test 둘 다 덜 맞춘 해다.
+  - 학습된 head는 L1(MAE) 손실과 early stopping으로 얻은 해다. ridge는 MSE를 줄이는 대신 MAE를 잃는다.
+  - "규제 없는 MSE head는 과적합한다"는 맞다(α 0 곡선). 그러나 그것은 ridge에 대한 말이지 학습된 head에 대한 말이 아니다.
+  - 남는 사실은 두 가지다. (i) 같은 spike로 MSE를 더 낮출 수 있다. (ii) 지금 손실(L1) 아래에서 더 좋은 head가 있는지는 알 수 없다.
+- 그래서 18:48 §7-3의 "(중간–높음) head의 과적합이 MSE 격차의 주된 원인 후보"를 철회한다. 대신 "MSE 격차의 일부는 head가 L1 쪽으로 맞춰진 데서 온다(MSE ↔ MAE 맞바꿈)"로 둔다(사후, 확신 중간).
+- 사용자는 18:48 보고(틀린 해석 포함)를 보고 (A)를 골랐다. 이번 1단계는 (A)의 전제("head를 더 규제하면 학습 손실 아래에서도 나아진다")를 학습 없이 직접 시험한다.
+
+### 2. (A) 1단계 사전등록(`hreg_refit.py`, `hreg_summary.py`)
+- **목적:** 몸통(spike)은 그대로 두고, head만 run의 학습 손실(data scale L1)로 다시 학습하면서 **head에만** AdamW weight decay를 크게 준다. validation MAE와 test MSE / MAE가 나아지는지, 11-24 통과 규칙을 넘는지 본다.
+- **run:** 18:48 분석과 같은 48개다. 11-25 판정의 "첫 튜닝" 최종 LIF SpkMixer, 16칸 × seed 42 / 7 / 2026, best-validation checkpoint다. seed 평균 = judge.json이 아니면 멈춘다.
+- **방법:**
+  - run마다 head 입력 f(token별 spike의 T 평균, eval mode = test 경로), window 평균 μ · 표준편차 σ, 목표 y를 train / val / test에서 한 번 캐시한다.
+  - arm:
+    - keep: 학습된 head 그대로. 다시 계산한 test MSE가 기록값과 다르면(상대 1e-5) 멈춘다.
+    - wd_run: run 자신의 weight decay(0.06 / 0.1)로 다시 학습한다. "head를 더 학습한 효과"의 대조다.
+    - 0.3, 1, 3, 10, 30: 그 weight decay로 다시 학습한다.
+  - 다시 학습은 학습된 head에서 시작한다. AdamW(lr = run의 lr, 일정), batch = window 64개(모든 channel)이고 무작위 순서(run seed · epoch로 고정)다.
+  - 손실은 mean |head(f)·σ + μ − y|(학습된 Forecaster의 nn.L1Loss와 같음)다.
+  - 최대 30 epoch, validation MAE로 early stopping(patience 3)한다. arm의 head = best-validation epoch다(epoch ≥ 0).
+  - 원래 학습과 다른 점은 두 가지다. lr이 일정하다(ReduceLROnPlateau 없음). patience가 3이다.
+- **energy:** spike와 head 모양이 같으므로 모든 arm의 syops 수는 기록값 그대로다(11-25: 16 / 16칸 SpikF 아래).
+- **선택(학습 전 고정):** 데이터셋마다, 12 run(4 길이 × 3 seed)의 "validation MAE / keep의 validation MAE" 평균이 가장 낮은 arm을 고른다. keep도 후보다. 차이가 1e-12 안이면 keep, 그다음 목록의 앞 arm이다.
+- **판정(`hreg_summary.py`에 고정):**
+  - **J1(주):** 고른 arm의 16칸 평균 test MSE / MAE를 11-24 규칙의 8개 행과 비교한다(SpikF, SpikeRNN, iSpikformer, Informer, FEDformer, PatchTST, ETSformer, Autoformer; `refs16.json`). 모든 행에서 MSE와 MAE 모두 0.001 이상 낮으면 **PASS**다.
+  - **J2:** 고른 arm vs keep, 48쌍(칸 × seed)이다. R = 16칸의 seed 평균 r의 평균이다. R ≤ −1 %이고 32 / 48 이상 낮으면 "A better", 대칭이면 "A worse", 그 밖은 "no clear difference"다. MAE도 같다. 채택 기준은 16칸 평균 MSE와 MAE가 모두 0.001 이상 낮을 것(energy 비 1)이다.
+  - 보고만: 모든 arm의 16칸 · 데이터셋별 평균, 데이터셋별 validation 점수.
+
+### 3. 점검(모두 통과; 실행 전)
+- **`hreg_dry.py` · `.txt`(16 PASS):** 가짜 JSON 두 경우로 선택 · J1 · J2 · 채택 기준을 손 계산과 대조했다. run 빠짐 · 중복 · NaN · keep ≠ 기록값 · arm 빠짐에서 exit 2로 멈춘다.
+- **`hreg_check_smoke.txt`(`--check`, 실제 checkpoint 2개: ETTh1 H96 · ETTm1 H720, seed 42):**
+  - (c1) 캐시한 특징으로 만든 예측 = Forecaster forward(최대 차 0).
+  - (c2) lr 0으로 다시 학습하면 학습된 head와 정확히 같다.
+  - (c3) 같은 다시 학습을 두 번 하면 head가 같다(그리고 학습된 head와 달라진다).
+  - 시간: ETTh1 H96 21초, ETTm1 H720 73초(GPU를 다른 세션과 나눠 씀).
+- **공개:** smoke 2 run의 arm별 값을 이 사전등록 전에 보았다. 판정 · 선택 code(`hreg_summary.py`, `hreg_dry.py`)는 smoke 전에 썼고, 그 뒤 바꾸지 않았다.
+  - 그 2 run에서는 모든 다시 학습 arm의 validation MAE가 keep보다 조금 나빴다(ETTh1 H96 0.5469 → 0.5479–0.5654).
+  - 반면 test MSE는 weight decay 3–10까지 좋아졌다(0.3825 → 0.3758).
+  - 아래 예상은 이것을 본 뒤에 적었다.
+
+### 4. 사전 예상(smoke 2 run을 본 뒤; 확신 함께)
+| # | 예상 | 확신 |
+|---|---|---|
+| P1 | J1 NOT PASSED | 높음(85 %) |
+| P2 | 4개 데이터셋 중 2개 이상에서 keep이 선택된다(다시 학습해도 validation MAE가 낮아지지 않음) | 중간(65 %) |
+| P3 | J2 MSE · MAE "no clear difference", 채택 기준 불통과 | 중간(70 %) |
+| P4 | 보고만: weight decay 3–10 arm은 대부분 run에서 test MSE가 keep보다 낮다(validation과 test가 어긋남) | 중간(60 %) |
+| P5 | 시간: 48 run 약 40분 | 중간 |
+
+### 5. 실행과 2단계
+- 실행(GPU 0, 다른 세션과 공유; GPU 사용 상황은 따로 확인함):
+
+```
+CUDA_VISIBLE_DEVICES=0 python -B -W ignore results/check-hreg-20261202/hreg_refit.py --out results/check-hreg-20261202/hreg_refit.json
+python -B results/check-hreg-20261202/hreg_summary.py --json results/check-hreg-20261202/hreg_refit.json --out results/check-hreg-20261202/hreg_summary.json
+```
+
+- **2단계(몸통까지 head 전용 weight decay로 다시 학습)는 아직 사전등록하지 않는다.** 1단계 결과와 함께 비용(새 학습 run 수 · 시간)을 설명하고 사용자와 정한다. 1단계에서 validation이 다시 학습을 고르지 않으면, 2단계의 기대 이득은 작다고 본다.
+
+**commit:** 이 기록과 `results/check-hreg-20261202/`(script 5개, 점검 · smoke 출력)를 `exp/f-lif-pop-v3`에 commit · push한 뒤 실행한다.
