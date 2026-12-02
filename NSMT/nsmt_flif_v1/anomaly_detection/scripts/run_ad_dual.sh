@@ -1,0 +1,66 @@
+#!/usr/bin/env bash
+# MODI 2026-12-02 (AD batch; user request 12-02 "AD 데이터셋(SwaT 제외)에 대해서 Pop LIF (나)와 pop LIF (나) + aux 모델을 실험해줘"; pre-registered
+# in docs/MODI_PROJECT_LOG.md): one reconstruction anomaly-detection run of the dual-path model (classification/train_ad.py).
+# usage: COND=<cond> run_ad_dual.sh <DS: SMD|MSL|SMAP|PSM> <seed> <gpu>
+#   COND: rd_pop_lif_memd      pop LIF (나): the forecasting runner's rd_pop_lif_memd model (run_ett_dual.sh), unchanged
+#         rd_pop_lif_memd_acc  pop LIF (나) + aux: + the accumulation aux (--aux_past rand --past_aux_w 0.1, as run_ett_dual.sh _acc)
+#   Base training flags as run_ett_dual.sh: -nd 0 --gating attn --no-bias --scheduler reduce --warm_up_epoch 0 --layers 1 --tau 2.0
+#   --weight_decay 0.06, no relative position bias (--ssa_pe 0, default since 11-20), --wd_exclude_1d 1 (range 1); one validation per
+#   epoch (as NSMT / TSLib AD; MIT-BIH also runs without VPE).
+#   Per dataset (NSMT's own AD scripts, nsmt_base/anomaly_detection/scripts/<DS>.sh): patch, emb, heads 8, mlp, Neocortex layers, lr,
+#   batch, anomaly ratio; window 100. Epochs: at most EPOCHS (10, the TSLib AD default) with early stopping (PATIENCE 3, NSMT's
+#   EarlyStopping default) -- NSMT's scripts set 100 / 50 epochs; see the pre-registration for why 10.
+#   env: SUITE RES LOG PY THREADS DATA_ROOT EPOCHS (10) PATIENCE (3) RELIANCE (1: test-time memoff / neoshuf, report only; 0 = off)
+set -u
+DS=${1:?}; S=${2:?}; GPU=${3:?}
+W="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"   # task root (nsmt_flif_v1/anomaly_detection)
+C="$(cd "$W/../classification" && pwd)"               # model code + train_ad.py
+R="$(cd "$W/../.." && pwd)"                            # NSMT root
+PY=${PY:-/home/yschoi/.conda/envs/snn_recall/bin/python}
+export LD_LIBRARY_PATH="$(dirname "$(dirname "$PY")")/lib${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"
+DATA_ROOT=${DATA_ROOT:-$R/anomaly_detection/dataset}
+COND=${COND:?}
+BASE="--model myModel --neo_neuron pop_lif --neo_where both --pop_soma_init 0.5 --hippo_T 4 --hippo_xattn --hippo_xattn_mode query --neo_grad 1.0 --neo_res ms --neuron_all lif --neo_readout memd"
+case $COND in
+  rd_pop_lif_memd)     CF="$BASE" ;;
+  rd_pop_lif_memd_acc) CF="$BASE --aux_past rand --past_aux_w 0.1" ;;
+  *) echo "bad cond $COND (rd_pop_lif_memd | rd_pop_lif_memd_acc)"; exit 1 ;;
+esac
+case $DS in                       # patch emb heads mlp neocortex-layers lr batch | anomaly ratio   (NSMT AD scripts)
+  SMD)  HP="--patch_size 8  -emb 32  -nh 8 --mlp_ratios 4 --time_layers 2 -lr 0.0005 -bs 128"; AR=0.5 ;;
+  MSL)  HP="--patch_size 12 -emb 64  -nh 8 --mlp_ratios 4 --time_layers 4 -lr 0.0005 -bs 128"; AR=1 ;;
+  SMAP) HP="--patch_size 8  -emb 128 -nh 8 --mlp_ratios 2 --time_layers 2 -lr 0.0005 -bs 64";  AR=1 ;;
+  PSM)  HP="--patch_size 16 -emb 64  -nh 8 --mlp_ratios 4 --time_layers 4 -lr 0.0001 -bs 256"; AR=1 ;;
+  *) echo "bad dataset $DS (SMD | MSL | SMAP | PSM)"; exit 1 ;;
+esac
+[[ $S =~ ^[0-9]+$ ]] || { echo "bad seed $S"; exit 1; }
+E=${EPOCHS:-10}; P=${PATIENCE:-3}; RL=${RELIANCE:-1}
+[[ $E =~ ^[1-9][0-9]*$ ]] || { echo "EPOCHS: a positive integer"; exit 1; }
+[[ $P =~ ^[1-9][0-9]*$ ]] || { echo "PATIENCE: a positive integer"; exit 1; }
+[ "$RL" = 0 ] || [ "$RL" = 1 ] || { echo "RELIANCE: 0 or 1"; exit 1; }
+[ -d "$DATA_ROOT/$DS" ] || { echo "no data folder $DATA_ROOT/$DS"; exit 1; }
+LRF=$(sed -nE 's/.* -lr ([^ ]+) .*/\1/p' <<<"$HP")
+SUITE=${SUITE:-flif-v1-ad-$(date +%Y%m%d)}
+RES=${RES:-$W/results/$SUITE}; LOG=${LOG:-$W/log/$SUITE}
+mkdir -p "$RES" "$LOG"; RES="$(cd "$RES" && pwd)"; LOG="$(cd "$LOG" && pwd)"
+SHA=$(cd "$R" && git rev-parse --short HEAD); TS=$(date +%Y%m%d)
+OUT=$LOG/ad_${DS}_${COND}_ep${E}_pt${P}_seed${S}_${TS}_${SHA}.stdout; t0=$(date +%s)
+(cd "$C" && CUDA_VISIBLE_DEVICES=$GPU OMP_NUM_THREADS=${THREADS:-4} $PY ./train_ad.py \
+  --log_dir "$LOG/$DS" --seed $S -s -nd 0 --gating attn --no-bias --scheduler reduce -e $E --warm_up_epoch 0 \
+  --layers 1 --tau 2.0 --weight_decay 0.06 --patience $P --anomaly_ratio $AR --reliance $RL \
+  --data $DS --root_path "$DATA_ROOT/$DS" --seq_len 100 \
+  $HP $CF --ssa_pe 0 --wd_exclude_1d 1 --tag ${COND}_ep${E}_pt${P} seed$S > "$OUT" 2>&1)
+RC=$?
+D=$(ls -td "$LOG/$DS"/*/*"+${COND}_ep${E}_pt${P}+seed${S}+"*"+epoch+${E}+lr+${LRF}+"*/seed${S}_* 2>/dev/null | head -1)
+CSV="$D/log/final+result.csv"
+if [ $RC -ne 0 ] || [ ! -s "$CSV" ]; then echo "SKIP(rc=$RC, no result) ds=$DS cond=$COND seed=$S out=$OUT" | tee -a "$RES/raw.txt"; exit 1; fi
+VALS=$($PY - "$CSV" <<'PYEOF'
+import csv, sys
+b = next(csv.DictReader(open(sys.argv[1])))
+print(' '.join(f'{k}={v}' for k, v in b.items() if k != 'weights'))
+PYEOF
+)
+[ -z "$VALS" ] && { echo "SKIP(result parse failed) ds=$DS cond=$COND seed=$S out=$OUT" | tee -a "$RES/raw.txt"; exit 1; }
+PAR=$(grep -a 'number of parameters' "$OUT" | grep -oE 'parameters : [0-9]+' | grep -oE '[0-9]+')
+TOK=$(grep -a 'number of parameters' "$OUT" | grep -oE 'tokens [0-9]+' | grep -oE '[0-9]+'); t1=$(date +%s)
+echo "RESULT exp=nsmt_flif_v1_ad ds=$DS cond=$COND seed=$S ar=$AR epochs=$E patience=$P reliance=$RL tokens=$TOK $VALS params=$PAR time_s=$((t1-t0)) pe=0 wdx=1 sha=$SHA dir=$D" | tee -a "$RES/raw.txt"

@@ -1,0 +1,26 @@
+PASS A1 AUC-PR planted {'aux_d': 0.02}: rc 0, better, adoption pass
+PASS A1 AUC-PR planted {'aux_d': -0.02}: rc 0, worse, adoption below
+PASS A1 AUC-PR planted {'aux_d': 0.002}: rc 0, no clear difference, adoption pass
+PASS A1 AUC-PR planted {'aux_d': 0.0005}: rc 0, no clear difference, adoption below
+PASS A1 AUC-PR planted {'aux_d': 0.02, 'n_pos': 7}: rc 0, no clear difference, adoption pass
+PASS A1 AUC-PR planted {'aux_d': 0.002, 'aux_energy': 16.0}: rc 0, no clear difference, adoption below
+PASS A1 PA-F1 planted -3 %p: worse (AUC-PR no clear difference)
+PASS A2 planted {'zero_drop': 0.01}: ('neozero', 'relies')
+PASS A2 planted {'mem_drop': -0.01}: ('memoff', 'reversed')
+PASS A2 planted {'shuf_drop': 0.004}: ('neoshuf', 'no clear reliance')
+PASS A2 fchg 0 everywhere: changed runs 0 / 12
+PASS stop: SKIP line (rc 1, no decision file; "STOP: SKIP line: SKIP(rc=1, no result) ds=SMD cond=rd_pop_lif_memd seed=42 out=x")
+PASS stop: 23 rows (rc 1, no decision file; "STOP: 23 rows, missing [('SMD', 'rd_pop_lif_memd', '42')]")
+PASS stop: duplicate (rc 1, no decision file; "STOP: duplicate row ('SMD', 'rd_pop_lif_memd', '42')")
+PASS stop: two shas (rc 1, no decision file; "STOP: code shas ['aaaa', 'bbbb']")
+PASS stop: epochs 1 (rc 1, no decision file; "STOP: ('SMD', 'rd_pop_lif_memd_acc', '7'): {'epochs': '1'}")
+PASS stop: reliance 0 (rc 1, no decision file; "STOP: ('SMD', 'rd_pop_lif_memd_acc', '7'): {'reliance': '0'}")
+PASS stop: tokens wrong (rc 1, no decision file; "STOP: ('SMD', 'rd_pop_lif_memd', '42'): {'tokens': '6'}")
+PASS stop: ar wrong (rc 1, no decision file; "STOP: ('SMD', 'rd_pop_lif_memd', '42'): {'ar': '1'}")
+PASS stop: check FAIL (rc 1, no decision file; "STOP: ('MSL', 'rd_pop_lif_memd_acc', '42'): {'check': 'FAIL'}")
+PASS stop: NaN aucpr (rc 1, no decision file; "STOP: ('MSL', 'rd_pop_lif_memd_acc', '7'): aucpr not finite")
+PASS stop: missing neozero (rc 1, no decision file; "STOP: ('MSL', 'rd_pop_lif_memd_acc', '2026'): neozero_fchg missing or not a number (None)")
+PASS stop: other cond (rc 1, no decision file; "STOP: unexpected row ('SMD', 'rd_pop_lif_memd_nml', '42')")
+PASS stop: other dataset (rc 1, no decision file; "STOP: unexpected row ('SWaT', 'rd_pop_lif_memd', '42')")
+PASS stop: pe 1 (rc 1, no decision file; "STOP: ('SMD', 'rd_pop_lif_memd', '7'): {'pe': '1'}")
+ALL PASS (25 checks)

@@ -15369,3 +15369,130 @@ ETT: R = 12쌍 (ETTh1 / ETTm1 × H96 / H720 × seed 3) 평균 (MSE_A / MSE_B −
 ### 3. AD 요청
 - 다음 항목에서 사전 고정한다. 데이터셋은 NSMT Table 9에서 SWaT을 뺀 SMD / MSL / SMAP / PSM이다.
 - 이 항목은 log만 바꾼다(code 변경 없음).
+
+## 2026-12-02 18:52 KST — 사전 고정 + 구현 (학습 전): AD에서 pop LIF (나)와 pop LIF (나) + aux, SMD / MSL / SMAP / PSM × seed 3개 (suite `flif-v1-ad`, 24 run)
+
+### 목적
+- 사용자 요청(18:33 항목의 3): "만약 AD로 주장할 수 있으면 contribution이 생길까? AD 데이터셋(SwaT 제외)에 대해서 Pop LIF (나)와 pop LIF (나) + aux 모델을 실험해줘. 그리고 test 결과를 공유해줘."
+- 두 가지를 본다.
+  - aux(축적 aux loss)가 AD 점수를 바꾸는가 (A1).
+  - 학습된 AD model이 Neocortex를 실제로 쓰는가: 같은 weight로 test 때 Neocortex를 끄거나 바꿔 본다 (A2, 보고만).
+- contribution 주장에는 다시 학습한 통제 model(기억 없는 / 순서 섞은 Neocortex)이 필요하다. 이번 batch는 그 앞 단계다.
+
+### branch와 code
+- branch `exp/nsmt-flif-neo`, 기준 commit `919519891`(18:33 항목).
+- 새 파일만 더했다. 기존 파일은 고치지 않았으므로 기존 runner의 명령줄과 학습 경로는 그대로다.
+  - `classification/train_ad.py`: AD 학습과 test.
+  - `classification/ad_metrics.py`: NSMT `adjustment` 글자 그대로 + threshold + 지표.
+  - `anomaly_detection/scripts/run_ad_dual.sh`(runner), `anomaly_detection/scripts/ad_driver.sh`(driver).
+  - `anomaly_detection/summarize_ad.py` + `test_summarize_ad.py`.
+  - `anomaly_detection/check_ad_cmd.py`, `ad_random_baseline.py`, `diag_neo_reach.py`, `ad_timing.py`.
+  - `anomaly_detection/results/flif-v1-ad-dnnref.json`.
+
+### 설정 (사전 고정)
+- **model**
+  - pop LIF (나) = forecasting runner의 `rd_pop_lif_memd`와 같은 flag다: query form, Neocortex pop LIF, membrane readout memd, Neocortex membrane shortcut(`--neo_res ms`), 모든 hippocampus LIF = SpikeDE LIF, relative position bias 끔(`--ssa_pe 0`), `--wd_exclude_1d 1`.
+  - + aux = `rd_pop_lif_memd_acc`: `--aux_past rand --past_aux_w 0.1`. 무작위 과거 token을 Neocortex 출력에서 복원하는 축적 aux이고, rd batch와 같다.
+- **AD 구조**
+  - `forecast_wrap.Forecaster`를 pred_len = 입력 길이 = 100으로 쓴다. 출력은 자기 입력 창의 복원이다.
+  - 채널마다 따로 처리하고(channel-independent), 창마다 정규화하며, flat head는 N·D → 100이다.
+  - NSMT 원문 AD model(`nsmt_base/anomaly_detection/model.py`의 `_testing`)과 같은 배치이고, 우리 ETT forecaster 그대로다.
+- **data와 평가 (NSMT test.py = TSLib)**
+  - TSLib AD loader: 학습 파일로 맞춘 StandardScaler, 창 100, step 1(SMD 100). validation은 학습 파일의 마지막 20 %다(학습 창과 겹침, TSLib 관행).
+  - 점수 = 채널 평균 제곱 오차.
+  - threshold = 학습 + test 점수의 (100 − anomaly ratio) 백분위. anomaly ratio는 SMD 0.5, 나머지 1이다.
+  - 지표: point-adjusted P / R / F1(NSMT Table 9 지표), raw F1, AUC-PR, AUC-ROC.
+- **데이터셋별 hyperparameter (NSMT 원문 AD script 값 그대로, 튜닝 없음)**
+
+| dataset | 채널 | patch / stride | token | emb | mlp | Neocortex 층 | lr | batch |
+|---|---|---|---|---|---|---|---|---|
+| SMD | 38 | 8 / 4 | 25 | 32 | 4 | 2 | 5e-4 | 128 |
+| MSL | 55 | 12 / 6 | 16 | 64 | 4 | 4 | 5e-4 | 128 |
+| SMAP | 25 | 8 / 4 | 25 | 128 | 2 | 2 | 5e-4 | 64 |
+| PSM | 25 | 16 / 8 | 12 | 64 | 4 | 4 | 1e-4 | 256 |
+
+- **학습**
+  - loss: MSE 복원(NSMT AD의 점수 loss). aux는 (1 − 0.1)·MSE + 0.1·aux다.
+  - AdamW, ReduceLROnPlateau(validation MSE), early stopping patience 3(NSMT EarlyStopping 기본값), epoch당 validation 1번.
+  - best-validation weight로 test한다. label은 고르기에 쓰지 않는다.
+  - epoch은 최대 10이다(TSLib AD 기본값). NSMT script는 100 / 50 epoch이다.
+    - 10을 쓰는 이유: validation이 학습 창과 겹쳐 early stopping이 늦게 걸린다. SMAP은 1 epoch이 9–18분이라 100 epoch이면 run 하나가 하루를 넘는다.
+- **patch**: ETT의 patch 32가 아니라 NSMT AD script 값을 쓴다. 입력 100에서 patch 32면 token 6개가 되고, 그때 Neocortex가 거의 발화하지 않는다(11-30 분석). 이번 질문은 Neocortex의 몫이므로 원문 값(token 12–25개)을 쓴다.
+- **seed**: 42 / 7 / 2026. 모두 2 model × 4 dataset × 3 seed = 24 run.
+- **GPU**: 4장 × 2 slot. 대기열은 SMAP, MSL, PSM, SMD 순(긴 것부터)이다.
+- **test 때 변형 (같은 weight, 보고만)**
+  - neozero: Neocortex readout을 0으로 바꾼다(lesion).
+  - memoff: token마다 Neocortex를 따로 돌린다(state가 token을 건너가지 않음).
+  - neoshuf: Neocortex가 row마다 무작위 순서로 token을 읽는다(CPU generator seed 1000, 출력은 제자리로 돌림).
+  - 각각 AUC-PR / AUC-ROC를 재고, test 점수가 하나라도 바뀌었는지(fchg)와 가장 큰 변화(dmax)를 기록한다.
+
+### 구현 중 발견 (설계에 반영함)
+- **Neocortex 경로는 닫힌 채로 시작한다.** hippocampus block은 x ← x·(1 − attention 출력 spike)다. 학습 전에는 attention 출력 neuron이 발화하지 않아, Neocortex 출력을 0으로 바꾸든 10배 + 3으로 바꾸든 model 출력이 정확히 같다.
+  - 측정(`diag_neo_reach.py`, `results/checks-ad/neo_reach.txt`)
+    - ETT config 학습 전: 0 / 0. AD SMD config 학습 전: 0 / 0.
+    - 학습된 ETT model(ETTh1 H96 seed 42): 0.314 / 0.98.
+    - SMD 1 epoch smoke(55 step): 0 / 0.
+  - 그래서 lesion 변형(neozero)과 "점수가 하나라도 바뀐 run 수"를 판정 보고에 넣었다.
+  - PSM 1 epoch smoke(516 step)에서는 memoff / neoshuf가 AUC-PR을 +0.04 %p 바꿨다. 학습이 경로를 열기 시작한다.
+
+### 점검 (ALL PASS)
+- 명령줄 178 / 178 (`results/checks-ad/cmd.txt`)
+  - 가짜 python으로 driver 대기열 24줄을 모두 runner에 통과시켰다.
+  - 데이터셋 flag가 NSMT AD script와 같고, model flag가 forecasting runner의 `rd_pop_lif_memd`와 같다(+ `_acc`의 aux).
+  - 학습 flag, stdout 이름과 run 폴더가 모두 다르다.
+  - 잘못된 입력 7가지가 python 전에 거절된다.
+- 요약 script 시험 25 / 25 (`results/checks-ad/summarize_test.txt`): 답을 심은 A1 / A2 판정 11개와 멈춤 조건 14개(SKIP, 23줄, 중복, sha 둘, epoch, reliance, token 수, anomaly ratio, check FAIL, NaN, 열 누락, 다른 조건, 다른 dataset, pe).
+- 지표 크기 시험: SMAP 크기(42.75 M 점) 가짜 점수에서 81초, 3.5 GB.
+- smoke (1 epoch, seed 42; `results/smoke-ad-20261202/raw.txt`, `-20261202b/raw.txt`)
+  - SMD 두 model은 neozero를 넣기 전과 후 code에서 AUC-PR이 같다(14.5593 / 14.5320, bit 재현).
+  - SMD 1 epoch에서는 세 변형 모두 test 점수를 하나도 바꾸지 않는다(fchg 0).
+  - PSM 두 model(neozero 넣기 전 code)은 1 run에 약 8.5분, 최대 GPU memory 5.53 GB다.
+  - 학습 속도(`ad_timing.py`, 혼자 돌 때; `results/checks-ad/timing.txt`)
+
+| dataset | epoch당 | 최대 GPU memory |
+|---|---|---|
+| SMD | 0.3분 | 4.4 GB |
+| MSL | 3.6분 | 8.4 GB |
+| SMAP | 9.4분 | 4.5 GB |
+| PSM | 2.8분 | 5.5 GB |
+
+- 참고 행 (보고만)
+  - 무작위 점수(`ad_random_baseline.py`, 5회): `results/flif-v1-ad-random.{md,json}`. SMD PA-F1 79.8, MSL 84.6(다른 대화 계산 84.60과 같음). AUC-PR은 이상 비율과 같다.
+  - 발표된 DNN PA-F1(`results/flif-v1-ad-dnnref.json`)
+    - TimesNet Table 15: Informer, Autoformer, ETSformer, FEDformer. One Fits All Table 27: PatchTST.
+    - NSMT Table 9의 PSM 열 오류는 원문 값으로 고쳤다.
+    - NSMT 행은 내부 참고만 한다.
+
+### 판정 (사전 고정; 두 판정을 늘 함께 낸다)
+- **A1** aux − 기준
+  - 12쌍(4 dataset × 3 seed)에서 d = aux − 기준을 구한다.
+  - AUC-PR(주 지표)과 PA-F1에 각각 적용한다.
+  - 뚜렷한 차이: 평균 d ≥ +1 %p이고 d > 0이 8 / 12쌍 이상이면 "better", 반대 방향이면 "worse", 그 밖은 "no clear difference".
+  - 채택 기준: 평균 d ≥ 0.001(0.1 %p)이고 energy(syn_energy_uJ 12 run 평균)가 1.5배 이하.
+- **A2** (보고만; model마다, 변형마다)
+  - drop = AUC-PR(정상) − AUC-PR(변형).
+  - "relies": 평균 drop ≥ 0.5 %p이고 drop > 0이 10 / 12 run 이상.
+  - "reversed": 평균 drop ≤ −0.5 %p이고 drop < 0이 10 / 12 이상.
+  - 그 밖은 "no clear reliance". 점수가 하나라도 바뀐 run 수도 낸다.
+  - 의존은 이득이 아니다.
+- **멈춤**: 빠진 줄, 중복, SKIP, NaN, sha 둘, 예상 밖 설정 중 하나라도 있으면 판정하지 않는다.
+
+### 사전 예상
+- **P1:** A1 AUC-PR "no clear difference". aux는 학습 때만 쓰는 decoder이고, ETT / MIT-BIH에서도 +aux는 기준과 같은 수준이었다.
+- **P2:** SMD에서는 Neocortex가 출력에 닿지 않는 run(neozero fchg = 0)이 model마다 3개 중 2개 이상이다. SMD는 epoch당 55 step뿐이다. 다른 세 dataset은 모든 run에서 닿는다.
+- **P3:** A2 neozero / memoff / neoshuf 모두 "no clear reliance"다. 창 복원은 token마다 자기 자신을 복원하면 되므로 token 사이의 기억이 필요 없다(추론).
+- **P4:** 두 model의 PA-F1은 4 dataset 중 2개 이상에서 무작위 점수보다 낮다(다른 대화의 SpkMixer AD 결과와 같은 방향).
+- **P5:** energy aux / 기준은 0.95–1.05배다. 추론 구조가 같기 때문이다.
+
+### 한계
+- hyperparameter는 NSMT가 자기 model에 맞춘 값이다(튜닝 방법 미상).
+- epoch은 최대 10이다. 학습 창과 겹치는 validation으로 고른다.
+- PA-F1은 무작위 점수로도 높게 나오는 지표다. 그래서 AUC-PR을 주 지표로 둔다.
+- seed는 3개다. 채널마다 따로 처리하므로 계산량이 채널 수(25–55)배다.
+- AD 복원 과제가 Neocortex의 순서 / 기억을 요구하는지는 이 batch로 답하지 못한다. 다시 학습한 통제가 필요하다.
+
+### 실행
+- NSMT 폴더에서 `tmux new-session -d -s flif_ad "bash nsmt_flif_v1/anomaly_detection/scripts/ad_driver.sh 0,1,2,3,0,1,2,3"`.
+- pool 로그는 `anomaly_detection/results/flif-v1-ad-pool.log`(local)다.
+- 도는 동안 commit하지 않고 code를 고치지 않는다.
+- checkpoint, TensorBoard event, stdout은 local에 둔다.
