@@ -17,7 +17,11 @@ Recorded per arm: validation MAE / MSE, test MSE / MAE, train MAE, epochs, best 
 Energy: the body's spikes and the head's shape are unchanged, so the syops count (synaptic energy) is the logged one for every arm.
 --check runs the pre-training checks on the first run: (c1) cached-feature forecast = Forecaster forward (max abs diff),
 (c2) an arm with lr 0 reproduces 'keep' exactly, (c3) the same arm twice gives identical heads. Exit 2 on failure.
-usage (from cinc_mixer_v1/): CUDA_VISIBLE_DEVICES=<g> python -B -W ignore results/check-hreg-20261202/hreg_refit.py --out <json> [--check]
+--save_dir <dir> (added 12-02 21:xx after the user adopted head weight decay 3; default off = the part-1 behaviour unchanged): saves every
+refit arm's head weight to <dir>/<ds>_H<pl>_seed<seed>_wd<arm>.pt and evaluates it through the full Forecaster forward on the whole test
+loader (the normal model path, not the cached features); records fwd_test_mse / fwd_test_mae in the arm; exit 2 if they differ from the
+cached-feature test values by more than relative 1e-5.
+usage (from cinc_mixer_v1/): CUDA_VISIBLE_DEVICES=<g> python -B -W ignore results/check-hreg-20261202/hreg_refit.py --out <json> [--check] [--save_dir <dir>]
 """
 import argparse
 import copy
@@ -46,6 +50,7 @@ ap.add_argument('--cells', default='')
 ap.add_argument('--seeds', default='42,7,2026')
 ap.add_argument('--arms', default='keep,wd_run,0.3,1,3,10,30')
 ap.add_argument('--check', action='store_true')
+ap.add_argument('--save_dir', default='')
 a = ap.parse_args()
 R = os.path.join(C, 'results')
 dev = 'cuda' if torch.cuda.is_available() else 'cpu'
@@ -134,6 +139,20 @@ def refit(W0, tr, va, lr, wd, seed):
     return best_W, best_ep, ep + 1
 
 
+@torch.no_grad()
+def fwd_test(model, cfg, W, H):                                  # whole test loader through Forecaster.forward with head weight W
+    W_orig = model.head.weight.detach().clone()
+    model.head.weight.copy_(W)
+    ds_, _ = data_provider(data_args(cfg, cfg), 'test')
+    se = ae = 0.; n = 0
+    for x, y, _, _ in DataLoader(ds_, batch_size=256, shuffle=False, num_workers=0, drop_last=False):
+        d = (model(x.float().to(dev)) - y.float().to(dev)[:, -H:, :]).double()
+        functional.reset_net(model)
+        se += float((d * d).sum()); ae += float(d.abs().sum()); n += d.numel()
+    model.head.weight.copy_(W_orig)
+    return se / n, ae / n
+
+
 out = []
 for k, ((ds, pl, seed), r) in enumerate(sorted(runs.items(), key=lambda kv: (kv[0][0], int(kv[0][1]), kv[0][2]))):
     t0 = time.time()
@@ -183,6 +202,15 @@ for k, ((ds, pl, seed), r) in enumerate(sorted(runs.items(), key=lambda kv: (kv[
         v, t, trm = ev(W, va), ev(W, te), ev(W, tr)
         o['arms'][arm] = dict(val_mse=v[0], val_mae=v[1], test_mse=t[0], test_mae=t[1], train_mae=trm[1], best_epoch=be, epochs=ne,
                               head_rms=float(W.pow(2).mean().sqrt()))
+        if a.save_dir and arm != 'keep':
+            fw = fwd_test(model, cfg, W, H)
+            o['arms'][arm]['fwd_test_mse'], o['arms'][arm]['fwd_test_mae'] = fw
+            if not all(math.isfinite(x) and abs(x - y) <= 1e-5 * abs(y) for x, y in zip(fw, t)):
+                sys.exit(f'STOP: {ds} H{pl} seed {seed} arm {arm}: forward test {fw} != cached-feature test {t}')
+            os.makedirs(a.save_dir, exist_ok=True)
+            torch.save(dict(weight=W.detach().cpu(), ds=ds, pl=pl, seed=seed, arm=arm, tag=r['tag'], run_dir=r['dir'], lr=float(cfg.lr),
+                            test_mse=t[0], test_mae=t[1], fwd_test_mse=fw[0], fwd_test_mae=fw[1], val_mae=v[1], best_epoch=be),
+                       os.path.join(a.save_dir, f'{ds}_H{pl}_seed{seed}_wd{arm}.pt'))
     out.append(o)
     print(f'{ds} H{pl} seed {seed} ({time.time() - t0:.0f}s): ' + ' | '.join(
         f'{arm} val {o["arms"][arm]["val_mae"]:.4f} test {o["arms"][arm]["test_mse"]:.4f}/{o["arms"][arm]["test_mae"]:.4f}' for arm in ARMS), flush=True)

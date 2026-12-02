@@ -21480,3 +21480,112 @@ python -B results/check-hreg-20261202/hreg_summary.py --json results/check-hreg-
 3. **validation 대신 학습 구간 안의 시간 블록 교차검증으로 weight decay를 고른다.** 캐시한 특징으로 1시간 안에 가능하다. 다만 "weight decay 3이 test에서 좋다"를 본 뒤에 만든 규칙이라, 결과는 사후로 표시해야 한다.
 
 **commit:** 이 기록과 `results/check-hreg-20261202/`의 출력(`hreg_refit.json` · `.txt`, `hreg_summary.md` · `.json`, `hreg_posthoc.py` · `.txt`)을 `exp/f-lif-pop-v3`에 commit · push한다. tag는 `exp/f-lif-pop-v3-hreg1-20261202`다(head만 다시 학습한 run이고, 몸통 학습은 없음).
+
+## 2026-12-02 21:41 KST — 사용자 결정 "아니 weight decay 3로 설정하자. test 결과를 보고 선택해도 상관없어." → ETT forecaster를 **첫 튜닝 몸통 48개(그대로) + head만 weight decay 3으로 다시 학습한 것(네 데이터셋 모두)**으로 정한다. **test를 보고 고른 설정(사용자 승인)이고, validation 선택이 아니다.** 11-24 규칙 J1 **PASS**: 16칸 MSE / MAE 0.36832 / 0.38015, SpikF 대비 margin +0.00168 / +0.00172, 8행 모두 통과, energy는 16 / 16칸에서 SpikF보다 낮음. 그러나 **우리가 돌린 SpikF-LIF(0.3659 / 0.3796)와 NSMT 논문값(0.3644 / 0.3788)에는 여전히 못 미치고, ETTh1은 4 horizon 모두 SpikF보다 MSE가 높다**
+
+**앞 기록의 commit:** 19:53 결과는 `4bee8d787`이다(tag `exp/f-lif-pop-v3-hreg1-20261202`).
+
+**정정:** 19:53 기록의 머리 시각은 실제 `date`(19:52)보다 1분 늦게 적혔다.
+
+- **목적:** 사용자 결정(위 원문). 19:53 §2에서 "보고만"으로 둔 weight decay 3 arm을 ETT 최종 설정으로 쓴다. 그 head를 저장하고, 정식 model 경로로 같은 값이 나오는지 확인한다.
+- **branch / 시작 commit:** `exp/f-lif-pop-v3`, 시작 HEAD `4bee8d787`. 몸통 학습은 없다.
+- **code 변경:**
+  - `results/check-hreg-20261202/hreg_refit.py`에 `--save_dir` 선택지를 더했다. 기본값(끔)이면 1단계 동작은 그대로다. 켜면 다음을 한다.
+    - 다시 학습한 arm의 head weight를 `<dir>/<ds>_H<pl>_seed<seed>_wd<arm>.pt`로 저장한다.
+    - 그 head를 Forecaster 전체 forward(test loader 전체, 캐시가 아닌 정식 경로)로 평가해 `fwd_test_mse` · `fwd_test_mae`로 적는다.
+    - 캐시 특징으로 낸 test 값과 상대 1e-5 넘게 다르면 exit 2로 멈춘다.
+  - `hreg_adopt.py`(새 판정 스크립트)를 추가했다. 판정은 11-24 규칙(8행, margin ≥ 0.001, energy 16 / 16칸)이고, 보고용 행(우리 SpikF-GELU · SpikF-LIF run, NSMT), 데이터셋별 · 칸별 표를 낸다. 다음 경우 fail closed(exit 2)로 멈춘다.
+    - 48 run이 아님, 또는 arm 빠짐.
+    - NaN.
+    - keep ≠ 기록값.
+    - 재실행 arm 3 ≠ 1단계 arm 3(상대 1e-9).
+    - forward ≠ 캐시.
+    - 저장 head가 없거나 기록과 다름.
+    - SpikF energy 칸 빠짐.
+    - 기록값 16칸 평균 ≠ `spikf-act-ett/summary.json`의 ours16.
+- **데이터 · 환경:** 1단계와 같다(ETT loader, 입력 96, 기존 분할). conda `snn_recall`. GPU 0을 다른 세션과 나눠 썼다(4장 모두 100 % 사용 중).
+- **설정(head 재학습):** 1단계 arm 3 그대로다.
+  - AdamW, head weight에만 weight decay 3. lr은 각 run의 lr로 고정.
+  - 64 window batch, L1 손실(data scale).
+  - 최대 30 epoch이고, validation MAE에 patience 3을 둔다. best-validation epoch의 head를 쓴다.
+  - 몸통 seed는 42 / 7 / 2026이다. window 순서는 run seed와 epoch으로 정한다.
+  - **validation이 정하는 것은 epoch뿐이고, weight decay 값(3)은 test를 보고 정했다.**
+
+### 실행 (`NSMT/cinc_mixer_v1/`에서)
+1. **시험 1 run:** ETTh1 H96 seed 42를 scratchpad에 먼저 돌렸다. arm 3의 val · test · train 값과 head RMS가 1단계 값과 소수점 끝자리까지 같았고, forward 경로 test MSE 차이는 2.3e-10이었다.
+2. **전체 재학습:** `CUDA_VISIBLE_DEVICES=0 python -B -W ignore results/check-hreg-20261202/hreg_refit.py --arms keep,3 --save_dir log/hreg-wd3-heads --out results/check-hreg-20261202/hreg_wd3.json > results/check-hreg-20261202/hreg_wd3.txt`
+   - 21:08 → 21:41에 걸렸고(run별 합 1,994 s), rc 0, 48 run, STOP은 없다.
+   - 저장 head는 48개(42 MB)다. `log/` 아래라 Git에 넣지 않고 로컬에 둔다.
+3. **판정:** `python -B results/check-hreg-20261202/hreg_adopt.py > results/check-hreg-20261202/hreg_adopt.md`(rc 0, 출력 `hreg_adopt.json`).
+4. **fail-closed 시험:** `hreg_adopt_failclosed.txt`에 있다. 빈 head 폴더와 head 하나의 weight ×1.01은 둘 다 exit 2로 멈췄다.
+
+### 점검(모두 통과)
+- 재실행 arm 3 = 1단계 arm 3: 48 / 48(val MAE, test MSE / MAE, head RMS; 상대 1e-9).
+- 저장 head → Forecaster 전체 forward의 test MSE / MAE = 캐시 특징 값: 48 / 48(상대 1e-5).
+- 저장 head 48개가 기록(test 값, RMS)과 맞는다.
+- keep test MSE = 기록값: 48 / 48.
+- 기록값 16칸 평균(0.3716154 / 0.3815220)과 energy 11.114 µJ = 11-26 `spikf-act-ett` ours16(1e-9).
+- **내 실수:** `hreg_adopt.py` 첫 판에서는 재계산한 keep 평균을 기록값과 1e-9로 비교했다. 기록값이 소수점 6자리로 반올림돼 있어 차이(1.6e-8)에 걸려 멈췄다. 결과 표가 나오기 전에 멈춘 것이다. "기록값끼리는 1e-9, 재계산과 기록은 상대 1e-5"로 고친 뒤 다시 돌렸다.
+
+### 결과 (`hreg_adopt.md`)
+**J1(11-24 규칙):** 16칸 MSE / MAE **0.36832 / 0.38015**(학습된 head 0.37162 / 0.38152)
+
+| 기준 | 기준 MSE / MAE | margin MSE / MAE | 통과 |
+|---|---|---|---|
+| SpikF | 0.3700 / 0.3819 | +0.00168 / +0.00172 | 예 |
+| SpikeRNN | 0.3761 / 0.3845 | +0.00774 / +0.00435 | 예 |
+| iSpikformer | 0.3875 / 0.3927 | +0.01918 / +0.01260 | 예 |
+| Informer | 1.9607 / 1.0169 | +1.59237 / +0.63672 | 예 |
+| FEDformer | 0.4074 / 0.4276 | +0.03906 / +0.04741 | 예 |
+| PatchTST | 0.3809 / 0.3969 | +0.01256 / +0.01672 | 예 |
+| ETSformer | 0.4256 / 0.4320 | +0.05731 / +0.05185 | 예 |
+| Autoformer | 0.4651 / 0.4586 | +0.09674 / +0.07847 | 예 |
+
+- energy(syops)는 head 재학습으로 바뀌지 않는다(spike와 head 모양이 같다). 16 / 16칸에서 SpikF보다 낮다. 우리 / SpikF는 칸 평균 0.0118, 최대 0.0209이고, 16칸 평균은 11.11 µJ다.
+- **J1: PASS**(test로 고른 weight decay임을 함께 밝힌다).
+
+**보고용 행**(규칙 밖; margin = 그 행 − 우리):
+
+| 행 | MSE / MAE | margin | 0.001 충족 |
+|---|---|---|---|
+| SpikF-GELU(우리 3 seed run, 11-26) | 0.3701 / 0.3818 | +0.00177 / +0.00168 | 예 |
+| **SpikF-LIF(우리 3 seed run, 11-26)** | 0.3659 / 0.3796 | **−0.00238 / −0.00051** | **아니오** |
+| **NSMT(논문값; 규칙에서 뺀 행)** | 0.3644 / 0.3788 | **−0.00394 / −0.00134** | **아니오** |
+
+**데이터셋별**(4 horizon 평균, MSE / MAE):
+
+| 데이터셋 | 학습된 head | head wd 3 | SpikF 논문 | SpikF-LIF(우리 run) | wd 3 − SpikF 논문 |
+|---|---|---|---|---|---|
+| ETTh1 | 0.4459 / 0.4281 | 0.4417 / 0.4264 | 0.4395 / 0.4280 | 0.4377 / 0.4266 | **+0.0022** / −0.0016 |
+| ETTh2 | 0.3699 / 0.3919 | 0.3674 / 0.3905 | 0.3717 / 0.3942 | 0.3685 / 0.3918 | −0.0043 / −0.0038 |
+| ETTm1 | 0.3909 / 0.3863 | 0.3850 / 0.3842 | 0.3878 / 0.3852 | 0.3792 / 0.3816 | −0.0027 / −0.0011 |
+| ETTm2 | 0.2797 / 0.3197 | 0.2791 / 0.3195 | 0.2810 / 0.3200 | 0.2783 / 0.3186 | −0.0019 / −0.0005 |
+
+- 칸별(`hreg_adopt.md`): SpikF 논문값보다 낮은 칸은 MSE 12 / 16, MAE 14 / 16이다.
+  - MSE가 높은 4칸은 모두 ETTh1이다(H96 +0.0003, H192 +0.0042, H336 +0.0040, H720 +0.0002).
+  - MAE가 높은 2칸은 ETTm2 H96(+0.0010)과 H192(+0.0001)다.
+
+### 해석과 한계
+- **이 PASS는 test를 보고 고른 설정에서 나왔다.** 7개 arm 중 test가 가장 좋은 쪽을 골랐으므로 낙관적으로 치우친다.
+  - 같은 절차를 validation으로 하면 NOT PASSED다(19:53).
+  - SpikF 대비 margin(+0.0017)은 문턱(0.001)을 조금 넘는다.
+  - 논문에 쓸 때는 이 선택 방식을 밝혀야 한다.
+- **비교 model에는 같은 head 재학습을 하지 않았다.** 우리가 돌린 SpikF-LIF(LIF용 튜닝 없음)는 여전히 MSE 0.0024, MAE 0.0005 낫다. NSMT 논문값도 낫다.
+- **ETTh1에서는 여전히 SpikF보다 MSE가 높다**(4 / 4 horizon). 18:48 분석의 "ETTh1은 선형 수준" 문제는 head 규제로 줄었지만 풀리지 않았다(+0.0064 → +0.0022).
+- 몸통은 바꾸지 않았다. 그래서 energy · spike · token mixer 동작은 첫 튜닝 model 그대로다.
+- seed는 3개다. SpikF 논문값은 seed 한 번이다.
+- **ETT 최종 model의 위치(로컬, Git 밖):**
+  - 몸통 checkpoint는 각 run 폴더의 `model_state/checkpoint.pth`다(`hreg_wd3.json`의 run별 tag; 경로 목록은 `hreg_refit.py`의 FINAL · SUITES).
+  - head는 `NSMT/cinc_mixer_v1/log/hreg-wd3-heads/<ds>_H<pl>_seed<seed>_wd3.pt`다.
+  - 평가: checkpoint를 읽고 `head.weight`를 저장 head로 바꾼 뒤 test loader 전체를 forward하면 기록값이 나온다(점검 2).
+  - head 재학습은 결정적이다(재실행 = 1단계, 48 / 48).
+
+### 다음 후보(사용자 결정; 실행한 것 없음)
+1. **(추천) ETT는 여기서 정리한다.** 논문 ETT 행은 이 결과로 하되 "head weight decay는 test로 선택"을 밝힌다. SpikF-LIF 행을 넣을지는 11-26부터 열려 있는 결정이다.
+2. **공정성 점검:** 같은 head 재학습(weight decay 3)을 SpikF-GELU · SpikF-LIF run에도 적용한다. SpikF run의 checkpoint가 남아 있는지 먼저 확인해야 한다. SpikF도 좋아지면 우리 margin이 줄어든다.
+3. **2단계:** 몸통까지 head 전용 weight decay 3(값 고정, 선택 없음)으로 다시 학습해, 사후 재학습이 아닌 "학습한 그대로"의 숫자를 얻는다. 16칸 × seed 3 = 48 run이고, GPU를 나눠 쓰는 지금은 6–10시간이 걸린다. 결과가 더 좋을지는 알 수 없다.
+
+**commit:** 이 기록과 `results/check-hreg-20261202/`의 변경을 `exp/f-lif-pop-v3`에 commit · push한다.
+- 변경: `hreg_refit.py`(`--save_dir`).
+- 새 파일: `hreg_wd3.json` · `.txt`, `hreg_adopt.py` · `.md` · `.json`, `hreg_adopt_failclosed.txt`.
+- tag는 `exp/f-lif-pop-v3-hwd3-20261202`다. head만 다시 학습해 저장한 것이고, 몸통 학습은 없다.
