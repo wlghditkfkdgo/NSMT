@@ -15679,3 +15679,91 @@ ETT: R = 12쌍 (ETTh1 / ETTm1 × H96 / H720 × seed 3) 평균 (MSE_A / MSE_B −
 
 ### commit
 - AD pool이 끝난 뒤 19:30 / 21:15 / 이 항목과 `head_refit.py`, `compare_p8.py`, `anomaly_detection/gate_probe.py`, `results/checks-ad/gate_probe.txt`, `forecasting/results/flif-v1-ett-headrefit/`를 별도 commit으로 넣는다.
+
+## 2026-12-03 09:30 KST — 결과: AD에서 pop LIF (나)와 pop LIF (나) + aux, SMD / MSL / SMAP / PSM × seed 3개 (사전 고정 `416a42457`, suite `flif-v1-ad`, 24 run, SKIP 0) — **AD로는 Neocortex contribution을 주장할 근거가 없다.** 학습된 model에서 test 때 Neocortex 출력을 0으로 바꿔도 AUC-PR은 평균 +0.02 / +0.07 %p만 내려간다("no clear reliance", 두 model × 세 변형 모두). 기준 model 자체도 약하다: SMAP에서는 점수 순위가 무작위보다 나쁘다(AUC-ROC 45.3 %, AUC-PR 11.88 < 무작위 12.79). PA-F1은 MSL / SMAP에서 무작위 점수보다 낮다. A1(aux − 기준)은 AUC-PR +0.02 %p, PA-F1 +0.07 %p로 둘 다 "no clear difference"이고 채택 기준 미달이다. 내 예상 P2는 틀렸다(SMD에서도 Neocortex는 모든 run에서 출력에 닿는다)
+
+### 목적과 설정
+- 사용자 요청(12-02 18:33 항목의 3)과 설정은 18:52 사전 고정 항목 그대로다. 학습 중 code, runner, 설정을 바꾸지 않았다.
+- branch `exp/nsmt-flif-neo`, 모든 run의 sha `416a42457`. 24 run, SKIP 0, driver `ALL DONE`(12-03 09:28).
+- 요약 `anomaly_detection/results/flif-v1-ad-summary.md`, 판정 `flif-v1-ad-decision.json`, RESULT 줄 `results/flif-v1-ad/raw.txt`.
+- pool 로그, stdout, checkpoint, TensorBoard event는 local(`anomaly_detection/log/flif-v1-ad/`, `results/flif-v1-ad-pool.log`)에 둔다.
+
+### 나쁜 결과 먼저
+- **SMAP에서는 무작위보다 나쁘다.** AUC-ROC 45.31 / 45.21 %(50 %가 무작위), AUC-PR 11.88 / 11.86 %(무작위 12.79 %). 이상 지점의 복원 오차가 정상 지점보다 평균적으로 작다.
+- **PA-F1(point-adjusted F1, NSMT Table 9 지표)은 MSL / SMAP에서 무작위 점수보다 낮다**(두 model 모두). PSM은 기준 95.93(무작위 95.91과 같은 수준), aux 95.68(무작위보다 낮음).
+- **raw F1(point adjustment 없음)은 2.9–10.7 %다.**
+- **학습은 10 epoch 상한에서 끊겼다.** 24 run 중 20 run은 마지막(10번째) epoch이 best validation이다. 일찍 멈춘 것은 SMAP 4 run뿐이다(best 5번째 / 6번째 epoch, early stopping).
+- **Neocortex를 꺼도 결과가 거의 같다(아래 A2).**
+
+### 결과 (3 seed 평균, %; 괄호는 seed 42 / 7 / 2026)
+
+AUC-PR (주 지표; threshold 없이 이상 지점에 점수를 얼마나 높게 주는가)
+
+| model | SMD | MSL | SMAP | PSM | 4개 평균 |
+|---|---|---|---|---|---|
+| pop LIF (나) | 14.88 | 15.07 | 11.88 | 39.02 | 20.21 |
+| pop LIF (나) + aux | 14.93 | 15.11 | 11.86 | 39.03 | 20.23 |
+| 무작위 점수 (5회) | 4.16 | 10.54 | 12.79 | 27.73 | 13.81 |
+
+PA-F1 (이상 구간에서 한 점만 맞혀도 구간 전체를 맞힌 것으로 치는 F1)
+
+| model | SMD | MSL | SMAP | PSM | 4개 평균 |
+|---|---|---|---|---|---|
+| pop LIF (나) | 85.82 (85.59 / 85.41 / 86.48) | 75.34 (75.90 / 74.14 / 75.99) | 74.92 (75.51 / 69.36 / 79.87) | 95.93 (95.72 / 96.36 / 95.71) | 83.00 |
+| pop LIF (나) + aux | 86.38 (86.43 / 86.25 / 86.47) | 75.23 (74.10 / 75.88 / 75.71) | 74.99 (73.46 / 75.64 / 75.86) | 95.68 (95.66 / 95.68 / 95.69) | 83.07 |
+| 무작위 점수 (5회) | 79.81 | 84.57 | 93.82 | 95.91 | 88.53 |
+| DNN 5개 (논문 값, 범위) | 81.65–85.11 | 78.57–85.03 | 68.82–71.12 | 77.10–97.23 | 78.18–82.91 |
+
+- AUC-ROC 평균: 기준 SMD 74.12, MSL 61.66, SMAP 45.31, PSM 60.57; aux 74.19 / 61.99 / 45.21 / 60.58.
+- energy(syops, syn_energy_uJ): SMD 35.4, MSL 68.4, SMAP 74.9–77.4, PSM 30.5–31.3 µJ. aux / 기준 = 1.008배.
+- run 시간(GPU를 다른 세션 batch와 나눠 씀): SMD 0.4 h, MSL 1.7–3.1 h, PSM 3.0–3.2 h, SMAP 10.4–14.6 h.
+
+### A1: aux − 기준 (12쌍, 사전 고정)
+
+| 지표 | 평균 d | d > 0 / d < 0 | 뚜렷한 차이 | energy | 채택 기준 |
+|---|---|---|---|---|---|
+| AUC-PR | +0.02 %p | 8 / 4 | no clear difference | 1.008배 | 미달 (0.1 %p 필요) |
+| PA-F1 | +0.07 %p | 4 / 8 | no clear difference | 1.008배 | 미달 |
+
+### A2: 같은 weight로 test 때 Neocortex만 바꿈 (보고만; drop = AUC-PR 정상 − 변형)
+
+| model | 변형 | 평균 drop | drop > 0 / < 0 | 읽기 | 점수가 바뀐 run |
+|---|---|---|---|---|---|
+| pop LIF (나) | neozero (출력 0) | +0.024 %p | 5 / 7 | no clear reliance | 12 / 12 |
+| pop LIF (나) | memoff (token마다 따로) | +0.011 %p | 4 / 8 | no clear reliance | 12 / 12 |
+| pop LIF (나) | neoshuf (순서 섞기) | +0.048 %p | 4 / 8 | no clear reliance | 12 / 12 |
+| + aux | neozero | +0.069 %p | 6 / 6 | no clear reliance | 12 / 12 |
+| + aux | memoff | +0.052 %p | 6 / 6 | no clear reliance | 12 / 12 |
+| + aux | neoshuf | +0.084 %p | 5 / 7 | no clear reliance | 12 / 12 |
+
+- Neocortex 출력은 모든 run에서 점수에 닿는다(neozero로 바뀐 test 지점 비율: SMD 0.997–1.000, MSL 0.826–1.000, SMAP 0.840–0.848, PSM 1.000). 닿지만 탐지 성능에는 거의 영향이 없다.
+
+### 사전 예상 대조
+- P1 (A1 AUC-PR "no clear difference"): 맞음.
+- **P2 (SMD에서 Neocortex가 출력에 닿지 않는 run이 model마다 2 / 3 이상): 틀림.** SMD 6 run 모두 neozero가 test 점수의 99.7 % 이상을 바꾼다. 18:52의 "닫힌 채로 시작" 판단은 21:15에 측정 방식 잘못으로 정정했고, 이 예상도 그 판단에 기대고 있었다.
+- P3 (A2 모두 "no clear reliance"): 맞음.
+- P4 (PA-F1이 4개 중 2개 이상에서 무작위보다 낮음): 맞음(기준 MSL / SMAP, aux MSL / SMAP / PSM).
+- P5 (energy 0.95–1.05배): 맞음(1.008배).
+
+### 사후 관찰 (사전 고정 아님, 보고만)
+- **SMAP에서만 Neocortex를 끄면 AUC-PR이 6 / 6 run 모두 내려간다**(neozero drop 기준 +0.161 / +0.249 / +0.288, aux +0.204 / +0.139 / +0.484 %p, 평균 +0.25 %p). 사전 고정한 "relies" 기준(평균 0.5 %p, 10 / 12)에는 못 미친다. 게다가 SMAP은 model이 무작위보다 나쁜 dataset이다.
+- **aux는 Neocortex 발화율을 올리지만 정확도는 바꾸지 않는다.** rho_neo 기준 → aux: SMD 3.88 → 9.52 %, MSL 4.85 → 4.72 %, SMAP 0.94 → 4.22 %, PSM 6.25 → 23.70 %. energy는 0.8 %만 는다.
+- **PA-F1 평균만 보면 우리 model(83.00 / 83.07)이 DNN 5개 평균(78.18–82.91)보다 높다.** SMD와 SMAP에서는 DNN 5개 모두보다 높다. 하지만 같은 protocol의 무작위 점수가 88.53으로 모두보다 높다. SMAP에서는 AUC-ROC가 50 % 아래인데도 PA-F1이 DNN보다 높다. 그래서 이 PA-F1 비교는 탐지 능력의 근거가 되지 못한다. DNN 값은 그 논문의 pipeline이고, 무작위 점수만 우리 pipeline에서 같은 protocol로 쟀다.
+
+### 결론 (사용자 질문 "AD로 주장할 수 있으면 contribution이 생길까?"에 대한 답)
+- 이번 batch로는 **생기지 않는다.**
+  - 학습된 model이 Neocortex 없이도 같은 점수를 낸다(A2, 두 model × 세 변형 모두 "no clear reliance").
+  - 기준 detector 자체가 약하다. AUC-PR은 SMD / MSL / PSM에서 무작위보다 높지만 SMAP에서는 낮다.
+  - aux는 이득이 없다(A1).
+- 창 복원은 token마다 자기 자신을 복원하면 되는 과제라 token 사이의 기억이 필요 없을 수 있다(18:52의 추론; 이번 결과와 맞지만 다시 학습한 통제로 확인하지는 않았다).
+- 사전 고정한 대로 기준 model은 바꾸지 않는다.
+
+### 한계
+- hyperparameter는 NSMT 원문 AD script 값이고 튜닝하지 않았다. 학습은 10 epoch 상한에 걸렸다(20 / 24 run).
+- validation은 학습 창과 겹친다(TSLib 관행).
+- seed는 3개다. A2는 같은 weight로 test 때만 바꾼 것이다. 다시 학습한 통제(기억 없는 Neocortex 등)는 돌리지 않았다.
+- DNN 값은 각 논문의 결과이고, 우리 pipeline에서 다시 돌린 값이 아니다.
+
+### commit / tag
+- 결과 commit에 이 항목, `results/flif-v1-ad/raw.txt`, `flif-v1-ad-summary.md`, `flif-v1-ad-decision.json`을 넣는다. tag `exp/nsmt-flif-neo-20261203-ad`(이 항목이 든 commit을 가리킴).
+- 앞서 head 재적합 분석(12-02 19:30 / 21:15 / 21:26 항목과 파일)을 `bfb52f56f`로 따로 commit했다.
