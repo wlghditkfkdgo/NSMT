@@ -16071,3 +16071,113 @@ PA-F1 (이상 구간에서 한 점만 맞혀도 구간 전체를 맞힌 것으�
 - **학습 상한:** SMD에서 상한을 늘리면 AUC-PR은 세 model이 똑같이 오른다. 반면 우리 PA-F1은 내려가 Spikformer(DE)와의 차이가 벌어진다.
 - **사용자 결정을 기다림:** (가) 상한 10 유지(이 결과를 본 뒤이므로 "test 결과를 보고 정함"으로 기록), (나) 상한 100으로 4 dataset × 3 model 36 run, (다) 두 상한 모두 보고. 어떤 상한이든 모든 dataset과 세 model에 같이 쓴다.
 - **commit / tag:** 이 항목이 들어간 commit은 tag `exp/nsmt-flif-neo-20261203-adsf`로 식별한다(학습 완료 결과 tag). 별도 worktree의 detached commit이며 부모는 `4d01ade9e`다. low-rank pool이 끝난 뒤 branch를 fast-forward한다.
+
+## 2026-12-03 20:39 KST — 결과: S3 low-rank head, patch 8 (사전 등록 `0f77b69fe`, 실행 sha `1f18b5ef8`) — 50 / 50 run, SKIP 0, 재현 gate PASS
+
+### 요약 (나쁜 결과 먼저)
+- **L3: low-rank head를 단 pop LIF (나) patch 8은 지금 기준(patch 32 flat)보다 "worse"다.**
+  - R은 +1.04 %이고, 12쌍 중 11쌍에서 MSE가 높다.
+  - MSE / MAE 여유는 −0.0036 / −0.0032로 채택 기준에 못 미친다. energy는 1.22배다.
+  - **P3의 판정 예상("no clear difference")은 틀렸다.**
+- **L2: 같은 patch 8의 flat head보다도 낫지 않다.**
+  - R +0.27 %(7 / 5)로 "no clear difference"이고, 여유 −0.0010 / −0.0011로 채택 기준에 못 미친다.
+  - energy는 0.38배로 크게 줄지만 정확도는 오르지 않는다.
+  - **P1의 "채택 기준은 넘는다"는 틀렸다.**
+- **L1 (주): pop LIF (나) low-rank는 Spikformer(DE) low-rank와 구별되지 않는다.**
+  - R +0.57 %(5 / 7)로 "no clear difference"이고, 4칸 평균은 오히려 조금 나쁘다(−0.0020 / −0.0009). 채택 기준에 못 미치고 energy는 1.01배다.
+  - P2는 맞았다.
+- **SpikF 논문값과의 여유** (4칸 평균 0.3215 / 0.355, 양수 = 우리가 나음)
+  - pop LIF (나) P8 low-rank: −0.0025 / −0.0013으로 SpikF보다 나쁘다.
+  - 지금 기준 P32 flat: +0.0011 / +0.0019로 SpikF보다 낫다.
+- **결론: patch 8 + low-rank head는 채택하지 않는다.** 지금 기준(pop LIF (나) P32 flat)을 유지한다.
+
+### rank 선택 (validation만 사용; best val L1의 H96 / H720 × 3 seed 평균)
+| model | dataset | r = 16 | r = 64 | 고른 r |
+|---|---|---|---|---|
+| pop LIF (나) | ETTh2 | 0.427821 | 0.425552 | 64 |
+| pop LIF (나) | ETTm2 | 0.300405 | 0.300124 | 64 |
+| Spikformer(DE) | ETTh2 | 0.425662 | 0.424736 | 64 |
+| Spikformer(DE) | ETTm2 | 0.299451 | 0.299402 | 64 |
+
+### 판정 (사전 고정 규칙; 12쌍, R = 평균(MSE 비 − 1))
+| 비교 A − B | R | A 낮음 / 높음 | 판정 | A MSE / MAE | B MSE / MAE | 여유 MSE / MAE | energy A / B | 채택 기준 |
+|---|---|---|---|---|---|---|---|---|
+| L1 pop LIF (나) P8 low-rank − Spikformer(DE) P8 low-rank | +0.57 % | 5 / 7 | no clear difference | 0.32403 / 0.35627 | 0.32202 / 0.35539 | −0.0020 / −0.0009 | 1.01배 | 미달 |
+| L2 pop LIF (나) P8 low-rank − pop LIF (나) P8 flat | +0.27 % | 7 / 5 | no clear difference | 0.32403 / 0.35627 | 0.32301 / 0.35520 | −0.0010 / −0.0011 | 0.38배 | 미달 |
+| L3 pop LIF (나) P8 low-rank − pop LIF (나) P32 flat (지금 기준) | +1.04 % | 1 / 11 | **worse** | 0.32403 / 0.35627 | 0.32038 / 0.35311 | −0.0036 / −0.0032 | 1.22배 | 미달 |
+
+**보고만**
+| 비교 A − B | R | 낮음 / 높음 | 판정 | 여유 MSE / MAE | energy | 채택 기준 |
+|---|---|---|---|---|---|---|
+| Spikformer(DE) P8 low-rank − 그 P8 flat | −0.57 % | 9 / 3 | no clear difference | +0.0022 / +0.00099 | 0.37배 | 미달 (MAE가 0.001에 조금 못 미침) |
+| Spikformer(DE) P8 low-rank − 그 P32 flat | +0.68 % | 4 / 8 | no clear difference | −0.0023 / −0.0024 | 1.26배 | 미달 |
+| pop LIF (나) P8 low-rank − Spikformer(DE) P32 flat | +1.24 % | 1 / 11 | worse | −0.0043 / −0.0033 | 1.27배 | 미달 |
+| flat head끼리: pop LIF (나) P8 − Spikformer(DE) P8 | −0.27 % | 8 / 4 | no clear difference | +0.0012 / +0.0012 | 1.00배 | 통과 |
+| pop LIF (나) r16 − 그 P8 flat | +0.55 % | 5 / 7 | no clear difference | −0.0019 / −0.0015 | 0.26배 | 미달 |
+| Spikformer(DE) r16 − 그 P8 flat | −0.35 % | 8 / 4 | no clear difference | +0.0015 / +0.0010 | 0.26배 | 미달 |
+
+### 칸별 test MSE / MAE (3 seed 평균; 괄호 안 MSE 42 / 7 / 2026)
+| model | ETTh2 H96 | ETTh2 H720 | ETTm2 H96 | ETTm2 H720 | 4칸 평균 | energy µJ | Neocortex 발화율 |
+|---|---|---|---|---|---|---|---|
+| pop LIF (나) P8 low-rank r64 (= r*) | 0.2930 / 0.3366 (0.2918 / 0.2983 / 0.2890) | 0.4238 / 0.4392 (0.4200 / 0.4227 / 0.4286) | 0.1761 / 0.2535 (0.1760 / 0.1765 / 0.1759) | 0.4032 / 0.3958 (0.4033 / 0.4015 / 0.4049) | 0.32403 / 0.35627 | 9.74 | 3.52 % |
+| Spikformer(DE) P8 low-rank r64 (= r*) | 0.2875 / 0.3339 (0.2864 / 0.2876 / 0.2886) | 0.4200 / 0.4380 (0.4114 / 0.4289 / 0.4196) | 0.1769 / 0.2538 (0.1768 / 0.1764 / 0.1774) | 0.4037 / 0.3959 (0.4039 / 0.4037 / 0.4036) | 0.32202 / 0.35539 | 9.66 | — |
+| pop LIF (나) P8 low-rank r16 | 0.2959 / 0.3397 | 0.4227 / 0.4375 | 0.1761 / 0.2530 | 0.4049 / 0.3966 | 0.32487 / 0.35668 | 6.83 | 3.65 % |
+| Spikformer(DE) P8 low-rank r16 | 0.2908 / 0.3358 | 0.4209 / 0.4374 | 0.1765 / 0.2531 | 0.4025 / 0.3953 | 0.32269 / 0.35539 | 6.81 | — |
+| pop LIF (나) P8 flat (저장) | 0.2912 / 0.3352 | 0.4208 / 0.4371 | 0.1763 / 0.2530 | 0.4037 / 0.3954 | 0.32301 / 0.35520 | 25.90 | 3.60 % |
+| Spikformer(DE) P8 flat (저장) | 0.2903 / 0.3355 | 0.4249 / 0.4403 | 0.1767 / 0.2534 | 0.4048 / 0.3963 | 0.32418 / 0.35639 | 25.82 | — |
+| pop LIF (나) P32 flat (지금 기준, 저장) | 0.2887 / 0.3331 | 0.4167 / 0.4330 | 0.1756 / 0.2526 | 0.4005 / 0.3937 | 0.32038 / 0.35311 | 7.98 | 0.22 % |
+| Spikformer(DE) P32 flat (저장) | 0.2880 / 0.3326 | 0.4150 / 0.4325 | 0.1753 / 0.2532 | 0.4006 / 0.3937 | 0.31974 / 0.35301 | 7.68 | — |
+
+- **best epoch (중앙값):** low-rank 1.0–2.0, P8 flat 1.5, P32 flat 2.5–3.0. 모두 아주 이른 epoch에서 best였다.
+- **재현 gate:** Spikformer(DE)와 pop LIF (나) ETTh2 H96 seed 42 모두 저장 run과 공유 필드 31개가 같다(MSE 0.287915 / 0.289432).
+- **run 시간 (보고만):**
+  - pop LIF (나) low-rank는 ETTh2 1,818–2,672 s, ETTm2 12,164–24,460 s였다.
+  - Spikformer(DE) low-rank는 ETTh2 672–930 s, ETTm2 2,627–6,903 s였다.
+  - 다른 대화의 batch가 같은 GPU를 쓰고 있었다.
+- 전체 표: `nsmt_flif_v1/forecasting/results/flif-v1-lowrank-summary.md`, `-decision.json`.
+
+### 사전 예상 채점
+- **P1 (L2 "no clear difference"이지만 채택 기준은 넘는다): 틀림.**
+  - 판정은 맞았지만 여유가 −0.0010 / −0.0011이라 기준에 못 미친다.
+  - 근거로 든 "몸통 고정 head 재적합 −1.12 %"는 학습 중에 head 자유도를 줄이는 것과 같은 효과를 내지 않았다.
+- **P2 (L1 "no clear difference", 기준 미달): 맞음.**
+- **P3 (L3 "no clear difference", 기준 미달; r16 4칸 energy는 P32의 1.5배 안): 일부 틀림.**
+  - 판정은 "worse"로 틀렸다.
+  - 기준 미달은 맞았다. r16 energy는 6.83 / 7.98 = 0.86배로 1.5배 안이었다(맞음).
+
+### 사후 관찰 (사전 등록에 없음)
+- **head 크기를 줄여도 Spikformer(DE)는 조금 나아지고 pop LIF (나)는 그렇지 않다.**
+  - Spikformer(DE): low-rank − flat이 R −0.57 %, 9 / 3이다.
+  - pop LIF (나): R +0.27 %, 7 / 5다.
+  - 둘 다 "no clear difference"다.
+- **patch 8은 두 model 모두 patch 32 flat보다 나쁘다.**
+  - flat head에서는 pop LIF (나) P8이 Spikformer(DE) P8보다 여유 +0.0012 / +0.0012로 앞선다(기준 통과, R −0.27 %로 판정은 "no clear difference").
+  - 그러나 low-rank를 달면 이 차이가 사라진다.
+
+### 한계
+- 비교 대상 flat run은 다른 batch다. 재현 gate로 같은 code 경로임을 확인했다.
+- r은 16과 64 두 값만 봤고, 네 칸 모두 64가 골라졌다. 더 큰 r은 보지 않았다.
+- seed는 3개다. ETTh2 / ETTm2만 봤다(사용자 결정 12).
+
+### 실행 기록
+- **branch / 기준:** `exp/nsmt-flif-neo`. 사전 등록 `0f77b69fe`, 실행 HEAD `1f18b5ef8`(감사 201 수정 commit). 모든 run이 sha `1f18b5ef8`을 적었다.
+- **환경:** 4× A6000 서버, conda env `snn_recall`. GPU 4장 × 2 slot이었고, 다른 대화의 batch와 이 대화의 AD batch가 함께 돌았다.
+- **명령** (12-03 09:37:16 시작, 20:37:50 ALL DONE):
+  `cd NSMT && tmux new-session -d -s flif_lowrank "bash nsmt_flif_v1/forecasting/scripts/lowrank_driver.sh 0,1,2,3,0,1,2,3"`
+- **driver:** 50줄을 `scripts/gpu_pool2.sh`로 돌렸다. RESULT 48 + 2와 SKIP 0을 확인한 뒤 `summarize_lowrank.py`를 돌렸다.
+- **seed / hyperparameter:** seed 42 / 7 / 2026이다. hyperparameter는 사전 등록 "설정"과 같다(patch 8 / stride 4, `HEAD=lowrank HRANK=16|64`).
+- **commit된 결과 text** (`nsmt_flif_v1/forecasting/results/`):
+  - `flif-v1-ett-lowrank/raw.txt` (48줄), `flif-v1-ett-lowrank-repro/raw.txt` (2줄)
+  - `flif-v1-lowrank-summary.md`, `flif-v1-lowrank-decision.json`
+- **local에만 둔 것:** pool 로그 `flif-v1-lowrank-pool.log`, stdout, checkpoint, TensorBoard event.
+- **branch 정리 (같은 시각):**
+  - low-rank pool이 끝난 뒤 `exp/nsmt-flif-neo`를 별도 worktree의 AD 결과 commit `94ac84e72`(tag `exp/nsmt-flif-neo-20261203-adsf`)까지 fast-forward했다. 부모 사슬은 `1f18b5ef8` → `4d01ade9e` → `94ac84e72`다.
+  - 그 전에 원래 worktree의 log(HEAD + 09:36 정정 항목)가 `94ac84e72` log의 앞부분과 byte 단위로 같음을 확인했다.
+  - push한 뒤 원격 ref가 `94ac84e72`인지 확인했다.
+  - 이 low-rank 결과 commit은 그 위에 놓인다.
+
+### 결론
+- patch 8에서 head를 rank 16 / 64로 줄여도 pop LIF (나)는 나아지지 않았다(L2). Spikformer(DE)를 이기지 못하고(L1), 지금 기준 patch 32 flat보다 나쁘다(L3 "worse").
+- 그래서 "patch 8 + head 변경으로 Spikformer(DE)를 이긴다"는 가설은 이 실험에서 지지되지 않는다. 앞의 head 재적합(12-02 21:26)과 같은 결론이다.
+- 지금 기준(pop LIF (나) P32 flat)을 유지한다.
+- **commit / tag:** 이 항목이 들어간 commit은 tag `exp/nsmt-flif-neo-20261203-lowrank`로 식별한다(학습 완료 결과 tag).
