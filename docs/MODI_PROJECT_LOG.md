@@ -15863,3 +15863,90 @@ PA-F1 (이상 구간에서 한 점만 맞혀도 구간 전체를 맞힌 것으�
 - **수정:** `summarize_bdlt.py`를 다시 돌려 `summary.md`를 만들었다(모든 점검 통과).
   - 바뀐 곳은 τ 표 35행뿐이다. ETT layer 1 다섯 행이 12에서 6 run이 되었고, 모든 행에 unit 수 열(768 / 384 / 1152)이 붙었다.
   - 수치(중앙값, 10–90 %, 짧아진 / 길어진 비율)와 `decision.json`은 바뀌지 않았다. 판정에도 영향이 없다.
+
+## 2026-12-03 09:36 KST — 정정 (학습 없음): 바로 앞 항목의 머리 시각
+
+- 앞 항목("감사 201 지적 수정")의 머리 시각 09:40은 틀렸다. `date`는 09:36:36이었고, 그 항목은 09:36에 쓰고 commit했다(`1f18b5ef8`). 내용은 그대로다.
+
+## 2026-12-03 12:20 KST — 사용자 요청 기록 + 사전 고정 + 구현 (학습 전): AD에서 Spikformer(DE)(PE 없음) vs pop LIF (나) / + aux, 그리고 SMD 학습 상한 시험 — suite `flif-v1-ad-sfde` (12 run) + `flif-v1-ad-ep100` (9 run) + 재현 1 run
+
+### 사용자 요청 (12-03)
+- 10:3x 무렵(정확한 시각은 기록하지 못함): "1. AD는 'PA-F1 평균만 보면 우리 model(83.0)이 DNN 5개(78.2–82.9)보다 높습니다.'로 논문을 쓸 예정이야. 이때, SF-DE 모델(PE없음)과 비교하면 성능 차이가 어떻게 되는지 popLIF(나)와 그것의 +aux 모델 기준으로 비교해줘. 2. '학습 상한'을 늘리면 성능이 더 괜찮아 질수도 있겠는데?"
+- 내 답(10:5x): 2번에 대해 (가) NSMT 원문 상한으로 세 model 36 run, (나) SMD만 먼저 원문 상한으로 세 model 9 run(권장), (다) 늘리지 않음을 제시했다.
+- 12:16 무렵: "계속 진행". 선택지를 고르지는 않았다. **권장한 (나)를 받아들인 것으로 해석해 이 batch에 넣었다.** 사용자가 원하지 않으면 이 9 run만 멈춘다(SMD라 짧다).
+- 함께 알린 위험: 같은 protocol에서 uniform random 점수의 PA-F1이 88.53으로 우리(83.0)와 DNN 5개를 모두 이긴다(12-03 09:30 항목). point adjustment가 점수를 부풀린다는 비판이 알려져 있다(Kim et al., AAAI 2022).
+
+### 이번에 다르게 한 것: 별도 worktree에서 사전 등록 commit
+- **이유:** low-rank pool(12-03 09:37–, sha `1f18b5ef8`)이 돈다. 12:16 기준 50 run 중 6 run이 끝났다. runner는 run마다 HEAD sha를 적는다. 그래서 그 pool이 끝날 때까지 `exp/nsmt-flif-neo`에 commit할 수 없다.
+- **방법**
+  - `git worktree add --detach /home/yschoi/CLS_spiking_transformer/wt-nsmt-adsf 1f18b5ef8`로 별도 worktree를 만들었다.
+  - 이 사전 등록과 code를 거기서 detached commit으로 만들고, snapshot tag `exp/nsmt-flif-neo-20261203-adsf-prereg`를 push한다. 이 tag는 학습 결과가 아니라 사전 등록 snapshot이다.
+  - AD batch는 그 worktree에서 돈다(run은 이 commit의 sha를 적는다). 원래 worktree의 HEAD와 code는 그대로다.
+- **pool이 끝난 뒤**
+  - `exp/nsmt-flif-neo`를 이 commit으로 fast-forward한다(부모가 `1f18b5ef8`). 그다음 low-rank 결과를 그 위에 commit한다.
+  - 이 commit에는 원래 worktree에 commit하지 않고 남아 있던 09:36 정정 항목도 글자 그대로 들어 있다.
+- **파일 위치:** 결과 text는 worktree의 `anomaly_detection/results/`에 쓰이고, 결과 commit 때 원래 worktree로 옮긴다. stdout, checkpoint, TensorBoard event는 worktree의 `anomaly_detection/log/`에 local로 남긴다.
+- **data:** worktree에는 dataset이 없다. 그래서 `DATA_ROOT`를 원래 worktree의 `NSMT/anomaly_detection/dataset`으로 준다.
+
+### 구현 (opt-in; pop LIF (나) / + aux 경로 그대로)
+- `classification/train_ad.py`: Forecaster kind 'ssa'(Spikformer(DE), `myModel --hippo_ssa`)도 받는다. Neocortex가 없으므로 `--reliance 1`과 accumulation aux는 학습 전에 거절한다. dual-path model의 code 경로와 난수 사용은 그대로다.
+- `anomaly_detection/scripts/run_ad_dual.sh`: `COND=spkall_lif`를 더했다.
+  - model flag는 ETT runner(`run_ett_mixer.sh`)의 spkall_lif와 같다: `--model myModel --hippo_ssa --hippo_T 4 --neuron_all lif`.
+  - 나머지는 pop LIF (나)와 같다: dataset별 patch / emb / heads / mlp / 층 / lr / batch / anomaly ratio, 학습 flag, `--ssa_pe 0`(PE 없음), `--wd_exclude_1d 1`.
+  - RELIANCE 기본값은 spkall_lif에서 0이고, RELIANCE=1은 python 전에 거절한다.
+- 새 파일: `anomaly_detection/{summarize_adsf.py, test_summarize_adsf.py, check_adsf_cmd.py, check_adsf_smoke.py}`, `anomaly_detection/scripts/adsf_driver.sh`.
+- scratchpad 복사본에서 만들고 smoke를 돌린 뒤 worktree로 옮겼다. 두 파일의 원본은 복사 시점 sha256과 같았다. smoke에 쓴 파일과 commit하는 파일도 sha256이 같다(`results/checks-adsf/smoke_code_identity.txt`).
+
+### 설정
+- **(A) Spikformer(DE) 비교, suite `flif-v1-ad-sfde`**
+  - `spkall_lif` × SMD / MSL / SMAP / PSM × seed 42 / 7 / 2026 = 12 run.
+  - 12-02 AD protocol 그대로다. window 100, 최대 10 epoch, patience 3, validation MSE로 best epoch을 고르고 label은 고르기에 쓰지 않는다. dataset별 hyperparameter는 NSMT AD script 값이다.
+  - 비교 대상은 저장된 `flif-v1-ad`의 pop LIF (나), pop LIF (나) + aux 24 run이다(sha `416a42457`, 새로 돌리지 않음).
+- **(B) 학습 상한 시험, suite `flif-v1-ad-ep100`**
+  - pop LIF (나), pop LIF (나) + aux, Spikformer(DE) × SMD × seed 3개 = 9 run.
+  - `EPOCHS=100 PATIENCE=3`이다. SMD에 대한 NSMT 원문 상한이다. 나머지는 (A)와 같다.
+- **재현 gate, suite `flif-v1-ad-sfde-repro`**
+  - pop LIF (나) SMD seed 42를 새 code로 다시 돌린다.
+  - 저장 run과 RESULT 필드가 time_s / sha / dir 말고 모두 같아야 한다. 다르면 판정하지 않는다.
+- **대기열 22줄 (긴 것부터):** gate, SMAP 3, (B) 9, MSL 3, PSM 3, SMD 3.
+- **GPU:** 4장 × 2 slot. 최대 memory는 smoke에서 3.5 / 4.5 GB, 12-02 batch에서 최대 8.4 GB(MSL)였다. low-rank pool(run당 0.5 GB)과 다른 대화의 batch와 함께 돈다.
+
+### 판정 (사전 고정; 두 판정 함께)
+- **(A)** 12쌍(4 dataset × 3 seed), d = 우리 − Spikformer(DE)이다.
+  - S1: pop LIF (나) − Spikformer(DE). S2: pop LIF (나) + aux − Spikformer(DE).
+  - 지표는 AUC-PR(주, threshold 없음)과 PA-F1(NSMT Table 9 지표, 논문에 쓸 지표)이다.
+  - 뚜렷한 차이(12-02 A1 규칙): 평균 d ≥ +1 %p이고 12쌍 중 8쌍 이상 d > 0이면 "better", 반대 방향이면 "worse", 그 밖은 "no clear difference"다.
+  - 기준: 평균 d ≥ +0.1 %p이고 energy(syops)가 Spikformer(DE)의 1.5배 이하다.
+  - 보고만: AUC-ROC, raw F1, dataset별 d, energy, best epoch, uniform random 점수와 DNN 논문값.
+- **(B)** 보고만 한다.
+  - model마다 d = 상한 100 − 상한 10을 seed별로 계산한다. 상한 10 쪽은 pop LIF 둘은 `flif-v1-ad`, Spikformer(DE)는 (A)의 SMD run이다.
+  - 지표(AUC-PR, PA-F1)별 읽기: 평균 d ≥ +1 %p이고 3 / 3 seed가 d > 0이면 "up", 반대면 "down", 그 밖은 "no clear change"다.
+  - 상한 100에서 우리 − Spikformer(DE)(3쌍)도 함께 적는다.
+  - 다른 dataset의 상한을 늘릴지는 사용자가 정한다. 어떤 상한을 고르든 모든 dataset과 세 model에 같이 쓴다. test 결과를 보고 dataset마다 다른 상한을 고르지 않는다.
+- **멈춤:** SKIP, 빠짐, 중복, 예상 밖 설정(epochs / patience / reliance / pe / wdx / ar / tokens), NaN, sha 둘, check FAIL, 재현 불일치. 이때는 판정하지 않는다.
+
+### 점검 (ALL PASS; `anomaly_detection/results/checks-adsf/`)
+- 요약 script 시험 61 / 61 (`summarize_test.txt`)
+  - 심은 답으로 S1 / S2 판정과 기준, 재현 gate, (B) 읽기를 확인했다.
+  - 멈춤 23가지를 확인했다. 전체 모드와 `--repro-only` 모드, 저장 suite 결손을 포함한다.
+- 명령줄 134 / 134 (`cmd.txt`)
+  - 기존 두 조건 × 4 dataset × env 5조합에서 고치기 전 runner와 명령, stdout 이름, 반환값이 같다.
+  - spkall_lif는 pop LIF (나) 명령에서 model flag, `--reliance 0`, tag만 바뀐다.
+  - 거절 5가지를 확인했다.
+  - driver 대기열 22줄은 서로 다르고 칸이 맞다. (B) 줄에는 `-e 100 --patience 3`이 들어간다.
+- smoke 17 / 17 (`smoke.txt`, `smoke/raw.txt`; 1 epoch, SMD seed 42, scratchpad 복사본, 12-03 10:4x)
+  - Spikformer(DE): logargs가 hippo_ssa True, hippo_xattn False, neuron_all lif, ssa_pe 0, wdx 1이다. reliance 0, token 25, parameter 93,184, energy 31.68 µJ, GPU memory 3.48 GB.
+  - pop LIF (나): epoch 0 행이 저장 run과 글자까지 같다(기본 경로 그대로). parameter 95,296, energy 32.78 µJ, GPU memory 4.45 GB.
+
+### 사전 예상
+- P1 (S1, AUC-PR): "no clear difference"(|평균 d| < 1 %p). 근거: 학습된 pop LIF (나)에서 Neocortex를 꺼도 AUC-PR이 0.02 %p만 바뀌었고, 모든 model이 SMAP에서 무작위 수준이다.
+- P2 (S1, PA-F1): "no clear difference".
+- P3 (S2): S1과 같은 판정. 근거: aux − 기준이 AUC-PR +0.02 %p, PA-F1 +0.07 %p였다.
+- P4 (energy): pop LIF (나) / Spikformer(DE) energy 비가 0.8–1.25배다.
+- P5 ((B)): 세 model 모두 validation MSE가 더 내려가고, 더 많은 epoch을 쓴다(10 epoch을 넘는다). AUC-PR과 PA-F1은 "no clear change"다. 근거: SMAP에서 best epoch이 5–9로 갈린 run들 사이에 AUC-PR 차이가 약 0.1 %p였다(사후 관찰이라 약한 근거).
+
+### 한계
+- Spikformer(DE)는 pop LIF (나)와 같은 hyperparameter를 쓴다(ETT 비교와 같은 방식). 따로 튜닝하지 않았다.
+- 비교 대상은 다른 batch(sha `416a42457`)다. 재현 gate로 같은 code 경로임을 확인한다.
+- (A)는 10 epoch 상한이 그대로다(12-02 batch에서 20 / 24 run이 상한에 걸림). (B)는 SMD 한 dataset, seed 3개뿐이다.
+- (B)를 넣은 것은 "계속 진행"을 내 권장안 수락으로 해석한 결과다(위).

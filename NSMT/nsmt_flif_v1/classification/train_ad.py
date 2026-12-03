@@ -23,6 +23,9 @@ output at all -- found in the 12-02 smoke); AUC-PR / AUC-ROC only (threshold-fre
 the share of test steps whose score changed (fchg).
 Outputs: log/best_log_0.csv, train_0 / val_0 TensorBoard events, logargs.txt, best_epoch.txt, final+result.csv,
 model_state/{config.pt, best+model.pt}.
+MODI 2026-12-03 (user request 12-03 "SF-DE 모델(PE없음)과 비교하면 성능 차이가 어떻게 되는지 popLIF(나)와 그것의 +aux 모델 기준으로
+비교해줘"): Spikformer(DE) (myModel --hippo_ssa, Forecaster kind 'ssa'; no Neocortex) is accepted as well, with --reliance 0 and no aux
+(both need the Neocortex; refused before training). The dual-path models are unchanged (same code path, same RNG use).
 usage: python train_ad.py --data MSL --root_path <dataset/MSL> --seq_len 100 --anomaly_ratio 1 --model myModel ... (scripts/run_ad_dual.sh)
 """
 import argparse
@@ -221,8 +224,10 @@ def main():
     args.print_info()
     model = Forecaster(LOAD_MODEL[args.model](args, True), args.embed_dim, args.seq_len, bias=args.bias,
                        seq_len=args.seq_len).to(args.device)
-    if model.kind != 'dual':
-        raise SystemExit(f'train_ad.py: dual-path models only (got {model.kind})')
+    if model.kind not in ('dual', 'ssa'):                             # MODI 2026-12-03: + 'ssa' (Spikformer(DE))
+        raise SystemExit(f'train_ad.py: dual-path models or Spikformer(DE) only (got {model.kind})')
+    if model.kind != 'dual' and (fc.reliance or fc.past_aux_w != 0 or getattr(args, 'aux_past', 'none') != 'none'):
+        raise SystemExit(f'train_ad.py: --reliance 1 and the accumulation aux need the Neocortex (dual-path models; got {model.kind})')
     functional.reset_net(model)
     n_params = sum(p.numel() for p in model.parameters() if p.requires_grad)
     print(f'creating model >> number of parameters : {n_params}  tokens {model.num_patches}  T {model.T}'

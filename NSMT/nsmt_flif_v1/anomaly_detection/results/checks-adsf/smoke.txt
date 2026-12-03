@@ -1,0 +1,18 @@
+PASS s1 no SKIP
+PASS s1 2 rows (['rd_pop_lif_memd', 'spkall_lif'])
+PASS s1 spkall_lif: epochs 1 patience 3 tokens 25 ar 0.5 check ok ds SMD seed 42
+PASS s1 spkall_lif: one stdout file
+PASS s1 spkall_lif: tokens 25 in the stdout
+PASS s4 spkall_lif: aucpr 0.146279 pa_f1 0.838237 syn_energy_uJ 31.682111 params 93184 finite
+PASS s4 spkall_lif: peak GPU memory 3.48 GB
+PASS s1 rd_pop_lif_memd: epochs 1 patience 3 tokens 25 ar 0.5 check ok ds SMD seed 42
+PASS s1 rd_pop_lif_memd: one stdout file
+PASS s1 rd_pop_lif_memd: tokens 25 in the stdout
+PASS s4 rd_pop_lif_memd: aucpr 0.145593 pa_f1 0.848242 syn_energy_uJ 32.784069 params 95296 finite
+PASS s4 rd_pop_lif_memd: peak GPU memory 4.45 GB
+PASS s2 spkall_lif logargs: model myModel hippo_ssa True hippo_xattn False neuron_all lif hippo_T 4 ssa_pe 0 wdx 1
+PASS s2 spkall_lif: reliance 0, no Neocortex variant fields
+PASS s3 pop LIF (나): reliance 1 with neozero / memoff / neoshuf
+PASS s3 one stored row (flif-v1-ad SMD rd_pop_lif_memd 42)
+PASS s3 pop LIF (나): epoch-0 row identical to the stored run (['0', '0.217660', '0.137776'])
+ALL PASS (17 checks)

@@ -4,6 +4,10 @@
 # usage: COND=<cond> run_ad_dual.sh <DS: SMD|MSL|SMAP|PSM> <seed> <gpu>
 #   COND: rd_pop_lif_memd      pop LIF (나): the forecasting runner's rd_pop_lif_memd model (run_ett_dual.sh), unchanged
 #         rd_pop_lif_memd_acc  pop LIF (나) + aux: + the accumulation aux (--aux_past rand --past_aux_w 0.1, as run_ett_dual.sh _acc)
+#         spkall_lif           Spikformer(DE) without relative position bias (MODI 2026-12-03, user request 12-03 "SF-DE 모델(PE없음)과
+#                              비교하면 ..."): the forecasting runner's spkall_lif model (run_ett_mixer.sh: myModel --hippo_ssa --hippo_T 4
+#                              --neuron_all lif), the same base / dataset flags and --ssa_pe 0; no Neocortex, so RELIANCE defaults to 0
+#                              and RELIANCE=1 is refused. The two dual-path conditions: command line, folders and RESULT unchanged.
 #   Base training flags as run_ett_dual.sh: -nd 0 --gating attn --no-bias --scheduler reduce --warm_up_epoch 0 --layers 1 --tau 2.0
 #   --weight_decay 0.06, no relative position bias (--ssa_pe 0, default since 11-20), --wd_exclude_1d 1 (range 1); one validation per
 #   epoch (as NSMT / TSLib AD; MIT-BIH also runs without VPE).
@@ -24,7 +28,8 @@ BASE="--model myModel --neo_neuron pop_lif --neo_where both --pop_soma_init 0.5 
 case $COND in
   rd_pop_lif_memd)     CF="$BASE" ;;
   rd_pop_lif_memd_acc) CF="$BASE --aux_past rand --past_aux_w 0.1" ;;
-  *) echo "bad cond $COND (rd_pop_lif_memd | rd_pop_lif_memd_acc)"; exit 1 ;;
+  spkall_lif)          CF="--model myModel --hippo_ssa --hippo_T 4 --neuron_all lif" ;;   # MODI 2026-12-03: Spikformer(DE), as run_ett_mixer.sh
+  *) echo "bad cond $COND (rd_pop_lif_memd | rd_pop_lif_memd_acc | spkall_lif)"; exit 1 ;;
 esac
 case $DS in                       # patch emb heads mlp neocortex-layers lr batch | anomaly ratio   (NSMT AD scripts)
   SMD)  HP="--patch_size 8  -emb 32  -nh 8 --mlp_ratios 4 --time_layers 2 -lr 0.0005 -bs 128"; AR=0.5 ;;
@@ -34,10 +39,12 @@ case $DS in                       # patch emb heads mlp neocortex-layers lr batc
   *) echo "bad dataset $DS (SMD | MSL | SMAP | PSM)"; exit 1 ;;
 esac
 [[ $S =~ ^[0-9]+$ ]] || { echo "bad seed $S"; exit 1; }
-E=${EPOCHS:-10}; P=${PATIENCE:-3}; RL=${RELIANCE:-1}
+RLD=1; [ "$COND" = spkall_lif ] && RLD=0   # MODI 2026-12-03: no Neocortex in Spikformer(DE), so no test-time Neocortex variants
+E=${EPOCHS:-10}; P=${PATIENCE:-3}; RL=${RELIANCE:-$RLD}
 [[ $E =~ ^[1-9][0-9]*$ ]] || { echo "EPOCHS: a positive integer"; exit 1; }
 [[ $P =~ ^[1-9][0-9]*$ ]] || { echo "PATIENCE: a positive integer"; exit 1; }
 [ "$RL" = 0 ] || [ "$RL" = 1 ] || { echo "RELIANCE: 0 or 1"; exit 1; }
+if [ "$COND" = spkall_lif ] && [ "$RL" = 1 ]; then echo "RELIANCE=1 needs the Neocortex (dual-path conditions only)"; exit 1; fi
 [ -d "$DATA_ROOT/$DS" ] || { echo "no data folder $DATA_ROOT/$DS"; exit 1; }
 LRF=$(sed -nE 's/.* -lr ([^ ]+) .*/\1/p' <<<"$HP")
 SUITE=${SUITE:-flif-v1-ad-$(date +%Y%m%d)}
