@@ -1,0 +1,12 @@
+smoke 2026-12-04 (check_hwd3grid_smoke.py = scratchpad copy, same sha256; GPU 1, LD_LIBRARY_PATH=<snn_recall>/lib; peak = torch max allocated)
+('pop_p48_s48', 'ETTh2', 96, 42) feat 192 head ['0.294470', '0.336426'] logged (0.29447, 0.336426) wd3 ['0.29257', '0.33509'] time 12s peak 0.45 GB
+('sf_p32_s8', 'ETTm2', 96, 42) feat 640 head ['0.176473', '0.254236'] logged (0.176473, 0.254236) wd3 ['0.17453', '0.25297'] time 32s peak 4.26 GB
+('pop_p8_s2', 'ETTm2', 720, 42) feat 2944 head ['0.408456', '0.397455'] logged (0.408456, 0.397455) wd3 ['0.40986', '0.39777'] time 416s peak 20.24 GB
+run_pop_p12_s6_ETTh2_96_42.json features 1024 stored head test [0.29043989261293124, 0.33395310285341334] logged (6 decimals) [0.29044, 0.333953] max |diff| 1.1e-07 (<= 2e-6: True) wd3 test [0.28588392520903033, 0.3311549498211559] time_s 20
+run_pop_p32_s16_ETTh2_96_42.json features 384 stored head test [0.28771050620075944, 0.3326237341543345] logged (6 decimals) [0.287711, 0.332624] max |diff| 4.9e-07 (<= 2e-6: True) wd3 test [0.28605734321451803, 0.33119751275795856] time_s 27
+run_pop_p48_s48_ETTh2_96_42.json features 192 stored head test [0.2944701284985541, 0.33642601755322465] logged (6 decimals) [0.29447, 0.336426] max |diff| 1.3e-07 (<= 2e-6: True) wd3 test [0.2925727364806564, 0.3350924590036036] time_s 12
+run_pop_p4_s2_ETTh2_96_42.json features 3072 stored head test [0.2941568434409613, 0.3395232493336125] logged (6 decimals) [0.294157, 0.339523] max |diff| 2.5e-07 (<= 2e-6: True) wd3 test [0.2871884876898305, 0.33470355196198637] time_s 60
+run_pop_p8_s2_ETTm2_720_42.json features 2944 stored head test [0.4084561994446662, 0.3974549699747334] logged (6 decimals) [0.408456, 0.397455] max |diff| 2.0e-07 (<= 2e-6: True) wd3 test [0.40985771154901957, 0.3977693984891646] time_s 416
+run_sf_p32_s8_ETTm2_96_42.json features 640 stored head test [0.1764727789555492, 0.2542360747781213] logged (6 decimals) [0.176473, 0.254236] max |diff| 2.2e-07 (<= 2e-6: True) wd3 test [0.1745279541447435, 0.25297004091317277] time_s 32
+reproduction vs 12-02 refit (pop_p32_s16 = tuned, ETTh2 H96 seed 42): every b row test max |diff| 0.0 ; epochs equal True ; ridge equal True
+the first smoke attempt (without LD_LIBRARY_PATH) stopped at import: timm needs torch.fx (AttributeError); no run file was written

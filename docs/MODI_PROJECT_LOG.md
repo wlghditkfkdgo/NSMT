@@ -16181,3 +16181,91 @@ PA-F1 (이상 구간에서 한 점만 맞혀도 구간 전체를 맞힌 것으�
 - 그래서 "patch 8 + head 변경으로 Spikformer(DE)를 이긴다"는 가설은 이 실험에서 지지되지 않는다. 앞의 head 재적합(12-02 21:26)과 같은 결론이다.
 - 지금 기준(pop LIF (나) P32 flat)을 유지한다.
 - **commit / tag:** 이 항목이 들어간 commit은 tag `exp/nsmt-flif-neo-20261203-lowrank`로 식별한다(학습 완료 결과 tag).
+
+## 2026-12-04 00:38 KST — 사용자 질문·요청 기록 + 사전 고정 + 구현 (학습 없음): head 재적합 weight decay 3을 저장된 patch × stride 조합 전체에 적용, 결과 `flif-v1-ett-hwd3grid` (264 재적합, 몸통 학습 없음)
+
+### 사용자 질문과 내 답 (12-03 저녁; 기록하지 않았던 사후 계산을 여기 적는다)
+- 질문: "head의 weight deacy를 3으로 바꾸는 것은 이미 시도했어?"
+- **답 1 — 학습 중 head에만 wd 3 (12-02 해법 후보 S2):** 이 workstream에서는 돌리지 않았다. 사용자가 S3(low-rank)을 골랐다.
+- **답 2 — 학습 뒤 몸통 고정, head만 wd 3으로 재적합 (S1):** 다른 대화(exp/f-lif-pop-v3, tag `exp/f-lif-pop-v3-hwd3-20261202`)의 "head wd 3"이 이 방식이다. test를 보고 고르는 것을 사용자가 허락했다.
+- 우리 12-02 재적합(`head_refit.py`)은 b ∈ {0, 0.06, 0.3, 1, 3, 10}을 모두 계산해 두었다. 그래서 저장 JSON에서 b = 3 행만 뽑아 답했다(사후, test를 본 고정값). 4칸 평균 MSE / MAE는 아래와 같다.
+
+| model | 학습된 head | wd 3 재적합 | R | 낮아진 쌍 |
+|---|---|---|---|---|
+| pop LIF (나) P32 / S16 | 0.32038 / 0.35311 | 0.31965 / 0.35235 | −0.28 % | 9 / 12 |
+| Spikformer(DE) P32 / S16 | 0.31974 / 0.35301 | 0.31847 / 0.35201 | −0.43 % | 11 / 12 |
+| pop LIF (나) P8 / S4 | 0.32301 / 0.35520 | 0.32034 / 0.35320 | −0.89 % | 11 / 12 |
+| Spikformer(DE) P8 / S4 | 0.32418 / 0.35639 | 0.32092 / 0.35340 | −0.97 % | 12 / 12 |
+| pop LIF (나) P32, ETTh1 / ETTm1 | 0.41756 / 0.41012 | 0.41110 / 0.40842 | −1.43 % | 12 / 12 |
+
+  - 둘 다 wd 3로 맞추면 pop LIF (나) − Spikformer(DE)는 P32에서 R +0.35 %(3 / 12), 여유 −0.0012 / −0.0003이다. P8에서는 R −0.19 %(8 / 12), 여유 +0.0006 / +0.0002다.
+  - 이 값들은 이번 사전 고정 전에 이미 보았다. 아래 판정에는 쓰지 않는다(W1, W2는 이번에 새로 계산하는 조합 선택에 달려 있다).
+
+### 사용자 요청 (12-04 자정 무렵, 정확한 시각은 기록하지 못함)
+- "patch 32가 아닌 다른 patch 길이와 slide 조합에 대해서 wd 3을 적용해보고 싶은데"
+- **해석:** 바로 앞 답의 S1(몸통 고정, head만 wd 3 재적합)을 다른 patch 길이 × stride 조합에 적용한다.
+  - pop LIF (나)는 11-29 patch 격자(`flif-v1-ett-pgrid`) + `memdtune` + `rd`의 ETTh2 / ETTm2 checkpoint가 19개 조합 모두(각 12 run) 남아 있다. 그래서 학습 없이 할 수 있다.
+  - 학습 중 wd 3(S2)은 돌리지 않는다. 결과를 본 뒤 사용자에게 묻는다.
+
+### 구현 (새 파일만; 기존 code는 그대로)
+- `classification/head_refit_grid.py`
+  - 12-02 `head_refit.py`의 `one()`을 그대로 부른다. 몸통 고정, train에서 head 재적합(data scale L1, AdamW lr 1e-3, b ∈ {0, 0.06, 0.3, 1, 3, 10}, b마다 epoch은 validation L1로 고름), test는 한 번만 본다.
+  - 대상 run을 고르는 규칙만 새로 썼다: cond와 (patch, stride)로 고른다. RESULT에 stride가 없으면 runner 기본값 patch / 2다.
+  - 그 밖의 override(emb / tl / lr / wd / drop / bs / wu / auxs / head / hrank / pt / taulr / dhtau / dhlr)가 있는 run은 쓰지 않는다.
+  - 빠짐, 중복, pe ≠ 0, seq_len ≠ 96, wdx ≠ 1, vpe ≠ 4이면 계산 전에 멈춘다.
+  - 각 run은 저장 head의 test가 기록값과 2e-6 안에서 같아야 한다(`one()`의 검사).
+  - JSON에 group, cond, patch, stride, suite, energy(syops, 저장 RESULT 값), HEAD sha를 더한다.
+- **group (264 재적합)**
+  - pop LIF (나) 19조합 × 12: 4/2, 8/2, 8/4, 8/8, 12/3, 12/6, 12/12, 16/4, 16/8, 16/16, 24/6, 24/12, 24/24, 32/8, 32/16, 32/32, 48/12, 48/24, 48/48.
+  - Spikformer(DE): P8 / S4 (12, `r1`), P32 / S16 (12, `p32`), 11-29 validation 선택점 P12 / S12 (ETTh2 6), P32 / S8 (ETTm2 6, `pgrid`).
+- `forecasting/summarize_hwd3grid.py` (요약과 판정), `forecasting/test_summarize_hwd3grid.py` (심은 답 시험)
+- `classification/check_hwd3grid_smoke.py` (smoke), `forecasting/scripts/hwd3grid_driver.sh` (GPU마다 shard 1개, 끝나면 요약)
+
+### 판정 (사전 고정; 두 판정을 함께 낸다)
+- **wd3** = b = 3 행(그 안의 epoch은 validation L1로 고름).
+- **조합 선택 (validation만, dataset마다, pop LIF (나) 19조합):**
+  - v = (wd3 head의 validation L1 / 같은 (H, seed)의 P8 / S4 wd3 validation L1 − 1)의 H96 / H720 × 3 seed 평균이다. 11-29 격자와 같은 상대값이다.
+  - v가 가장 낮은 조합을 고른다. 같으면 feature(token)가 적은 쪽, 그다음 patch가 큰 쪽을 고른다.
+- **W1 (주):** 고른 조합 wd3 − 지금 기준 P32 / S16 wd3, 12쌍(ETTh2 run은 ETTh2 선택, ETTm2 run은 ETTm2 선택). 둘 다 P32 / S16이면 "같은 설정"이다.
+- **W2:** 고른 조합 wd3 − 같은 조합의 Spikformer(DE) wd3. 저장된 Spikformer(DE) run이 두 선택 조합을 다 덮을 때만 낸다. 아니면 "not run"이고, Spikformer(DE)를 그 조합에서 학습할지는 사용자에게 묻는다.
+- **규칙:** R = 평균(MSE_A / MSE_B − 1)이다.
+  - "better": R ≤ −1 %이고 8 / 12쌍 이상 낮음. "worse": R ≥ +1 %이고 8 / 12 이상 높음. 그 밖은 "no clear difference".
+  - 채택 기준: 4칸 평균 MSE와 MAE 여유(B − A)가 모두 0.001 이상이고 energy(syops) A / B ≤ 1.5배.
+- **보고만:**
+  - 조합마다 학습된 head / wd3 / validation이 고른 b의 4칸 평균, wd3 − 학습된 head, wd3 − P32 / S16 wd3(test, 사후).
+  - test로 가장 좋은 조합(test로 고른 것이라고 표시).
+  - Spikformer(DE) 비교(P8 / S4, P32 / S16, 11-29 선택점), SpikF 논문값 여유, v와 test 변화의 Spearman.
+- **멈춤 (판정 파일 없음):**
+  - run 빠짐 / 남음 / 중복, 파일 이름과 내용 불일치, sha 둘, 유한하지 않은 값, 저장 head ≠ 기록값(> 2e-6).
+  - b 행 집합이 {0, 0.06, 0.3, 1, 3, 10}이 아님.
+  - 12-02와 겹치는 4 group(P32 / S16, P8 / S4 × 두 model)의 학습된 head test가 12-02 결과와 다름.
+
+### 점검 (ALL PASS; `forecasting/results/checks-hwd3grid/`)
+- **요약 script 시험 23 / 23** (`summarize_test.txt`)
+  - 선택(같은 값일 때 규칙, P8 / S4 기준 상대값 포함), W1 better / worse / no clear difference, 기준(energy 1.2배 통과, 2배 미달).
+  - W2 not run과 계산, "같은 설정", 멈춤 11가지.
+- **smoke 6 run** (`smoke.txt`, `smoke/`; GPU 1, 12-04 00:1x)
+  - 대상: pop P32 / S16, P4 / S2, P12 / S6(기본 stride), P48 / S48 (ETTh2 H96 seed 42), Spikformer(DE) P32 / S8 (ETTm2 H96), pop P8 / S2 (ETTm2 H720, 가장 큰 feature 2,944).
+  - 6개 모두 저장 head가 기록값과 2e-6 안에서 같다.
+  - pop P32 / S16은 12-02 재적합과 b 6행의 test, epoch, ridge가 모두 똑같다(최대 차이 0).
+  - 시간은 12–416초이고, 최대 GPU memory는 P8 / S2 ETTm2 H720에서 20.24 GB다. 그래서 GPU마다 shard 1개로 돌린다(다른 대화가 GPU마다 22–25 GB를 쓰고 있다).
+  - smoke script는 scratchpad 사본과 sha256이 같다(`smoke_code_identity.txt`).
+- **내 실수:** 첫 smoke는 `LD_LIBRARY_PATH=<snn_recall>/lib` 없이 돌려 import에서 멈췄다(timm이 torch.fx를 찾지 못함). 12-02 재적합은 이 경로를 주고 돌렸다. driver가 이 경로를 넣는다. run 파일은 만들어지지 않았다.
+
+### 사전 예상
+- **P1:** wd3가 학습된 head보다 test MSE를 낮추는 조합(R < 0)이 pop 19조합 중 15개 이상이다. feature 수가 많을수록 낮아지는 폭이 크다(feature 수와 R의 Spearman < 0).
+  - 근거: 12-02의 P8 > P32 결과. 다만 smoke의 P8 / S2 ETTm2 H720 한 run은 wd3가 더 나빴다(0.40986 vs 0.40846).
+- **P2:** validation 선택이 적어도 한 dataset에서 P32 / S16이 아니다. W1은 "no clear difference"이고 채택 기준에 못 미친다.
+  - 근거: 11-29 격자에서 validation 차이가 잡음 수준이었다(Spearman ETTh2 +0.24).
+- **P3:** W2는 "not run"이다(선택 조합에 Spikformer(DE) run이 없음). 내더라도 "no clear difference"다.
+
+### 한계
+- 몸통은 학습된 그대로다. 학습 중 wd 3(S2)과는 다르다.
+- Spikformer(DE)는 저장된 4 group만 있다. 공정 비교는 같은 조합에서만 한다.
+- wd 3은 다른 대화에서 test를 보고 고른 값이다(사용자 허락). 이번 조합 선택은 validation만 쓴다.
+- ETTh2 / ETTm2, seed 3개.
+
+### 실행
+- `cd NSMT && tmux new-session -d -s flif_hwd3 "bash nsmt_flif_v1/forecasting/scripts/hwd3grid_driver.sh 0,1,2,3"`
+- pool 로그 `forecasting/results/flif-v1-ett-hwd3grid-pool.log`(+ `.shard<i>`, local). run JSON은 결과와 함께 commit한다.
+- 도는 동안 commit하지 않고 code를 고치지 않는다.

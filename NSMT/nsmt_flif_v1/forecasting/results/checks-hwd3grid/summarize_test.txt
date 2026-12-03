@@ -1,0 +1,24 @@
+PASS case 1: rc 0 (SpikF paper 4-cell mean 0.3215 / 0.355, margins (positive = )
+PASS case 1: choice ETTh2 P16/S8 ETTm2 P32/S8
+PASS case 1: W1 better R -0.0200 lower 12 bar pass energy 1.20
+PASS case 1: W2 not run (not run (no stored Spikformer(DE) run at ETTh2 P16/S8))
+PASS case 1: repro 4 groups x 12 runs, diff 0
+PASS case 1: grid has 19 rows; best by test is one of the planted combos
+PASS case 2: energy 2x -> better, bar below
+PASS case 3: chosen +2 % -> worse, below
+PASS case 4: choice {'ETTh2': 'P12/S12', 'ETTm2': 'P32/S8'}, W2 computed R -0.004999999999999995 no clear difference
+PASS case 5: base chosen -> W1 same configuration; W2 vs SF P32/S16 better
+PASS case 6: tie -> fewer features ({'ETTh2': 'P48/S48', 'ETTm2': 'P48/S48'})
+PASS case 7: relative v -> P8/S4 ({'ETTh2': 'P8/S4', 'ETTm2': 'P8/S4'})
+PASS stop: missing run (rc 1, no decision file; "STOP: 263 runs; missing [('pop_p24_s6', 'ETTm2', 720, 7)]; extra []")
+PASS stop: two shas (rc 1, no decision file; "STOP: shas ['aaaa', 'bbbb']")
+PASS stop: content != file name (rc 1, no decision file; "STOP: run_pop_p24_s6_ETTm2_720_7.json holds ('pop_p24_s6', 'ETTm2', 720, 42)")
+PASS stop: NaN wd3 test (rc 1, no decision file; "STOP: non-finite or malformed values in ('sf_p32_s8', 'ETTm2', 96, 42)")
+PASS stop: missing energy (rc 1, no decision file; "STOP: non-finite or malformed values in ('pop_p4_s2', 'ETTh2', 96, 42)")
+PASS stop: head != logged (rc 1, no decision file; "STOP: ('pop_p4_s2', 'ETTh2', 96, 42): stored head [0.29, 0.335] vs logged [0.29001, 0.335]")
+PASS stop: b row missing (rc 1, no decision file; "STOP: ('pop_p4_s2', 'ETTh2', 96, 42): b rows [0.0, 0.06, 0.3, 1.0, 3.0]")
+PASS stop: b 3 duplicated (rc 1, no decision file; "STOP: ('pop_p4_s2', 'ETTh2', 96, 42): b rows [0.0, 0.06, 0.3, 1.0, 3.0, 3.0]")
+PASS stop: 12-02 trained head differs (rc 1, no decision file; "STOP: sf_p8_s4 ETTm2 720 2026: trained head [0.4002, 0.3952] vs 12-02 [0.4003, 0.3952]")
+PASS stop: 12-02 file missing (rc 1, no decision file; "STOP: 12-02 refit file missing /tmp/claude-1001/-home-yschoi-CLS-spiking-transformer-Bio-i")
+PASS stop: extra run (rc 1)
+ALL PASS (23 checks)
