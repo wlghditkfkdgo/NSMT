@@ -15496,3 +15496,186 @@ ETT: R = 12쌍 (ETTh1 / ETTm1 × H96 / H720 × seed 3) 평균 (MSE_A / MSE_B −
 - pool 로그는 `anomaly_detection/results/flif-v1-ad-pool.log`(local)다.
 - 도는 동안 commit하지 않고 code를 고치지 않는다.
 - checkpoint, TensorBoard event, stdout은 local에 둔다.
+
+## 2026-12-02 19:30 KST — 분석 (신경망 학습 없음): "head 과적합" 가설을 pop LIF (나)에 적용 — 저장된 checkpoint 48개의 몸통을 고정하고 head만 다시 맞춤 — **지금 기준 model(patch 32, ETTh2 / ETTm2)에서는 head 과적합의 몫이 작다(L1 재적합 MSE −0.16 % / MAE −0.18 %, 채택 기준 미달).** 몫은 head가 클수록 커진다(patch 8: −1.12 / −0.68 %, 12 / 12). ETTh1 / ETTm1에서는 −0.77 / −0.27 %로 채택 기준을 넘는다(사후). 같은 처리가 Spikformer(DE)에도 같은 만큼 듣는다(−0.38 / −0.28 %). ridge(MSE 목적)는 다른 세션처럼 MAE를 +1.2–1.6 % 나쁘게 한다
+
+### 사용자 질문 (12-02)
+- "추가적으로, 다른 세션에서 예측 성능이 낮은 이유가, head에서의 과적합이라는 가설을 세웠어. 우리 [pop LIF (나) 모델]에서도 적용될 수 있는 가설인지 점검하고 이에 대한 효과적인 솔루션을 제시해줘."
+- 다른 세션 = `exp/f-lif-pop-v3`의 `docs/PROJECT_LOG.md` 12-02 18:48 항목(LIF SpkMixer)이다. 그쪽은 같은 spike에 강하게 규제한 ridge head를 다시 맞추면 16칸 MSE가 0.3716 → 0.3688이 되지만 MAE는 0.3815 → 0.3864로 나빠진다고 보고했다.
+
+### 방법 (`classification/head_refit.py`, 결과 `forecasting/results/flif-v1-ett-headrefit/`)
+- **대상** (저장된 best-validation weight, 학습 없음; seed 42 / 7 / 2026 × 4칸 = model마다 12 run)
+  - 지금 기준 pop LIF (나) patch 32, ETTh2 / ETTm2 (`flif-v1-ett-memdtune`)
+  - 같은 model, ETTh1 / ETTm1 (`flif-v1-ett-m1` flat head)
+  - pop LIF (나) patch 8, token 24개 (`flif-v1-ett-rd`)
+  - Spikformer(DE) patch 32 (`flif-v1-ett-p32`)
+- **공통**
+  - 몸통을 고정하고 head 입력(T_h 평균 spike, N·D)을 train / val / test에서 뽑는다.
+  - 학습된 head의 test MSE / MAE가 기록과 같은지 확인했다(48 / 48, |차이| ≤ 2e-6).
+  - head는 train에서만 맞추고, 세기는 validation으로 고르며, test는 한 번만 본다.
+- **ridge**: 다른 세션과 같은 방법이다. 행 가중치는 σ², 편향은 벌점 없음, λ = a·trace / 차원이고 a는 validation MSE로 고른다.
+- **L1 재적합**: 우리 학습 loss(data scale L1)로 bias 없는 선형 head를 0에서 학습한다. AdamW lr 1e-3, weight decay b ∈ {0, 0.06, 0.3, 1, 3, 10}, 최대 30 epoch이다. (b, epoch)는 validation L1로 고른다.
+- **참고**: 입력만 쓰는 선형 예측기(x), ridge 세기 곡선, 학습 곡선(best_log_0.csv).
+- 실행: GPU 2 / 3에서 shard 2개, run당 7–159초. AD pool과 GPU를 나눠 썼다.
+
+### 결과 (r = 다시 맞춘 head / 학습된 head − 1, 음수가 좋음)
+
+| model | head parameter (전체 중) | ridge r MSE / MAE | L1 재적합 r MSE / MAE (낮아진 run) | 입력만 쓰는 선형 r MSE / MAE | best epoch 중앙값 | best 뒤 train L1 / val L1 |
+|---|---|---|---|---|---|---|
+| pop LIF (나) P32, ETTh2 / ETTm2 | 156,672 (71 %) | −0.29 / +1.19 % | −0.16 / −0.18 % (10 / 11) | +1.39 / +2.11 % | 3 | −2.9 / +0.5 % |
+| pop LIF (나) P32, ETTh1 / ETTm1 | 117,504 (73 %) | −0.76 / +1.59 % | −0.77 / −0.27 % (9 / 10) | +2.82 / +3.11 % | 4.5 | −1.0 / −0.1 % |
+| pop LIF (나) P8, ETTh2 / ETTm2 | 626,688 (91 %) | −0.70 / +0.78 % | −1.12 / −0.68 % (12 / 12) | +0.63 / +1.56 % | 1.5 | −6.0 / +1.2 % |
+| Spikformer(DE) P32, ETTh2 / ETTm2 | 156,672 (75 %) | −0.27 / +1.22 % | −0.38 / −0.28 % (11 / 11) | +1.59 / +2.11 % | 2.5 | −2.8 / +0.4 % |
+
+4칸 평균 test MSE / MAE:
+
+| model | 학습된 head | ridge | L1 재적합 |
+|---|---|---|---|
+| pop LIF (나) P32, ETTh2 / ETTm2 | 0.32038 / 0.35311 | 0.31980 / 0.35722 | 0.31990 / 0.35246 |
+| pop LIF (나) P32, ETTh1 / ETTm1 | 0.41756 / 0.41012 | 0.41350 / 0.41631 | 0.41401 / 0.40895 |
+| pop LIF (나) P8, ETTh2 / ETTm2 | 0.32301 / 0.35520 | 0.32096 / 0.35776 | 0.31951 / 0.35270 |
+| Spikformer(DE) P32, ETTh2 / ETTm2 | 0.31974 / 0.35301 | 0.31912 / 0.35718 | 0.31867 / 0.35203 |
+
+- 칸별 표, 고른 a / b, ridge 세기 곡선은 `summary.md`에 있다.
+- **ridge 세기 곡선** (P32 ETTh2 / ETTm2, 12 run 평균, 학습된 head 대비 test MSE)
+  - 규제 없는 최소제곱(a = 0): train −7.4 %, test +4.4 %.
+  - a = 1: test −0.20 %로 최저점이다.
+  - 학습된 head는 이미 최저점 근처다(early stopping, best epoch 약 3).
+  - patch 8에서는 a = 0이 test +8.8 %로 과적합 폭이 두 배다.
+
+### 읽기 (사후 분석, 판정 규칙 아님)
+1. **head 과적합은 우리 model에도 있지만, 지금 기준(patch 32, ETTh2 / ETTm2)에서는 작다.**
+   - 다른 세션 model에서는 몫이 −0.75 %(MSE)였다. 우리는 L1 재적합 −0.16 % / −0.18 %다.
+   - 4칸 평균 여유는 +0.0005 / +0.0007로 채택 기준(0.001)에 못 미친다.
+   - patch 32가 head를 4배 줄였고(token 24 → 6), early stopping이 최저점 근처에서 멈추기 때문이다.
+2. **head가 클수록 과적합이 크다.**
+   - patch 8은 head가 model의 91 %이고, 재적합으로 −1.12 / −0.68 %(12 / 12) 좋아진다.
+   - 재적합 뒤 patch 8(0.31951 / 0.35270)은 재적합 뒤 patch 32(0.31990 / 0.35246)와 거의 같다.
+   - 즉 11-29 튜닝에서 patch 32가 이긴 몫(0.3230 → 0.3204)은 대부분 head를 작게 만든 효과로 설명된다.
+3. **ETTh1 / ETTm1에서는 몫이 크다.**
+   - L1 재적합 −0.77 / −0.27 %, 4칸 여유 +0.0036 / +0.0012다. 채택 기준을 넘는다(사후).
+   - 대부분 H720에서 온다(ETTh1 0.4980 → 0.4895, ETTm1 0.4708 → 0.4658).
+   - 고른 b는 대부분 0이다. weight decay보다 "몸통이 끝난 뒤 head를 다시 맞춘 것"이 몫을 만든다.
+   - ETTh1 H720에서 학습된 model은 입력만 쓰는 선형 예측기보다 나쁘다(0.4980 vs 0.4822).
+4. **Spikformer(DE)에도 같은 만큼 듣는다(−0.38 / −0.28 %).**
+   - 공통인 flat head 구조의 성질이지 Neocortex의 성질이 아니다.
+   - 재적합 뒤에도 Spikformer(DE)가 앞선다(0.31867 / 0.35203 vs 0.31990 / 0.35246).
+   - 그래서 baseline 대비 상대 우위는 생기지 않는다. 절대값(SpikF 논문값 대비 여유)만 조금 는다.
+5. **ridge(MSE 목적)는 MAE를 나쁘게 한다(+0.8 ~ +1.6 %).** 다른 세션과 같다. 우리 학습 loss(L1)로 다시 맞추면 MAE도 함께 좋아진다.
+
+### 해결책 후보 (사용자 결정 대기; 실행한 것 없음)
+- (S1) 학습 뒤 head만 L1 + weight decay로 다시 맞춘다. 몸통 고정, validation 선택이다.
+  - 몸통 학습은 다시 하지 않는다. run당 수십 초이고 energy는 그대로다(head 모양 동일).
+  - baseline(Spikformer(DE), SpikF 재실행)에도 똑같이 적용해야 공정하다.
+  - 채택하려면 사전 고정한 뒤, 이번에 보지 않은 저장 run에서 확인해야 한다(예: aux32, nml32, taum, ltau P32 run).
+- (S2) 학습 때 head에만 강한 weight decay를 준다(AdamW param group 분리). 다시 학습해야 한다.
+  - ETTh1 / ETTm1에서는 재적합이 고른 b가 0이라, S2가 S1의 몫을 재현한다는 근거는 약하다.
+- (S3) head를 작게 만든다: low-rank head(N·D → r → H).
+  - token을 늘려도(patch 8 / 16, Neocortex가 발화하고 순서를 쓰는 길이) head 과적합을 막을 수 있다.
+  - 다시 학습해야 한다. Neocortex contribution 쪽과 이어진다.
+- 권하지 않음
+  - head dropout: 11-19에 0.3(범위 끝)을 골랐지만 −0.18 %였다.
+  - 전체 weight decay 0.2: 효과가 거의 없었다.
+  - MSE loss: 다른 세션에서 +1.61 %였다.
+  - token 평균 head: 12-01, 12-02에 더 나빴다.
+
+### 한계
+- 사후 분석이다. 판정과 기준 model은 바꾸지 않는다.
+- 몸통을 고정한 채 head만 맞췄다. head 규제를 함께 학습했을 때 몸통이 어떻게 바뀌는지는 모른다(not run).
+- L1 재적합은 SGD라 시작점과 순서(seed 0)에 조금 달려 있다.
+- ETTh1 / ETTm1의 Spikformer(DE) 재적합은 돌리지 않았다(not run).
+
+### commit
+- `classification/head_refit.py`와 `forecasting/results/flif-v1-ett-headrefit/`(run JSON 48개, summary.md / .json, run_log.txt)를 이 항목과 함께 commit한다.
+- AD pool이 도는 동안에는 commit하지 않는다(run마다 sha를 기록하므로). pool이 끝나면 AD 결과와 별도 commit으로 넣는다.
+
+## 2026-12-02 21:15 KST — 정정 (학습 없음): 18:52 사전 고정의 "Neocortex 경로는 닫힌 채로 시작한다"는 측정 방식이 잘못된 주장이었다 + 사용자 요청 기록과 비교 규칙 고정 (Spikformer(DE) patch 8 head 재적합, 학습 없음)
+
+### 사용자 메시지 (12-02)
+1. "patch 8(token 24개)+head 변경은 Spikformer (DE)를 이길 수도 있으니, SPikformer의 patch 8 (head 변경) 을 실험해줘."
+2. "학습 전에는 Neocortex 경로가 닫혀 있습니다. hippocampus의 attention 출력 neuron이 발화하지 않아 Neocortex 출력이 결과에 닿지 않습니다. : 이게 무슨 소리야?"
+
+### 정정 (내 실수)
+- **구조** (code: `model.py` Block, `layers.py` SSA_rel_scl)
+  - hippocampus block은 x ← x·(1 − s)다. s는 attention 출력 neuron(`data_block.0.ssa.proj_linear.lif`)의 0/1 spike다.
+  - memd에서는 attention의 query가 Neocortex membrane(BN만 거친 실수값)이고, key / value는 hippocampus spike다.
+  - 그래서 Neocortex가 model 출력에 닿는 유일한 길은 s다. s가 test 전체에서 0이면 Neocortex 출력은 결과에 영향이 없다.
+  - Neocortex 출력을 0으로 바꾸면 query가 0이라 s도 늘 0이다(측정 0.000 %).
+- **18:52 항목의 측정이 틀렸던 이유**
+  - 18:52 항목은 학습 전 model을 평가 모드로만 쟀다. 평가 모드에서 BatchNorm은 학습되지 않은 기본 통계(평균 0, 분산 1)를 쓰고, 그때 s가 0이었다.
+  - 학습은 batch 통계를 쓰는 학습 모드로 돈다. 그 모드에서는 학습 전에도 s가 발화하고 Neocortex가 출력에 닿는다.
+  - 다시 잰 값(`gate_probe.py`, 실제 data 첫 batch)
+
+| 경우 | 출력 neuron 발화 | Neocortex를 0으로 바꿨을 때 출력 최대 변화 |
+|---|---|---|
+| AD SMD config, 학습 전, 학습 모드 BN | 1.795 % | 0.369 |
+| AD SMD config, 학습 전, 평가 모드 BN (18:52이 잰 경우) | 0 % | 0 |
+| AD SMD 1 epoch(55 step) 뒤, 평가 모드 | 0 % | 0 |
+| ETT config, 학습 전, 학습 모드 BN | 0.097 % | 0.0295 |
+| 학습된 ETT (ETTh1 H96 seed 42), 평가 모드 | 0.729 % | 0.71 |
+
+  - test 전체 발화율(`neuron_energy.csv`)도 같은 그림이다: SMD 1 epoch smoke 0.0 %, PSM 1 epoch smoke 0.81 %, 학습된 ETTh1 1.10 %.
+- **맞는 서술**
+  - "학습 전에 닫혀 있다"는 틀렸다.
+  - 맞는 것은 "SMD를 1 epoch(55 step)만 학습한 model은 test 때 s가 한 번도 발화하지 않아 Neocortex가 결과에 닿지 않는다"이다.
+  - 왜 그렇게 되는지(학습 모드와 평가 모드의 BN 통계 차이인지, 학습된 weight 때문인지)는 확인하지 않았다(추론 없음).
+- **영향**: AD 설계와 판정은 바뀌지 않는다. lesion 변형(neozero)과 "점수가 바뀐 run 수"는 학습된 model의 test 때 경로를 재므로 그대로 의미가 있다. 18:52 사전 예상 P2(SMD에서 닿지 않는 run이 많다)도 그대로 둔다.
+- 18:52 항목과 commit `416a42457`의 commit message에도 같은 잘못된 문장이 있다. append-only라 고치지 않고 여기서 정정한다.
+
+### 사용자 요청 1 — 비교 규칙 (결과를 보기 전에 고정)
+- **대상**: Spikformer(DE) patch 8(`spkall_lif`, suite `flif-v1-ett-r1`; pe 0, wdx 1, vpe 4) ETTh2 / ETTm2 × H96 / H720 × seed 42 / 7 / 2026, 12 run.
+- **방법**: 19:30 항목과 같은 `head_refit.py`(몸통 고정, head만 train에서 다시 맞춤, validation 선택). model 이름은 `sf8`로 추가한다. 다른 model의 계산은 바꾸지 않는다.
+- **주 비교 Q1**: pop LIF (나) patch 8 + L1 재적합 − Spikformer(DE) patch 8 + L1 재적합. 같은 patch, 같은 head 처리다.
+  - R = 12쌍 평균(MSE 비 − 1). "better"는 R ≤ −1 %이고 8 / 12쌍 이상 낮을 때, "worse"는 반대, 그 밖은 "no clear difference"다.
+  - 채택 기준: 4칸 평균 MSE와 MAE 여유가 모두 0.001 이상이고 energy(syn_energy_uJ, 학습된 run의 값)가 1.5배 이하.
+- **보고만** (같은 규칙으로 계산)
+  - Q2: pop LIF (나) patch 8 + 재적합 − Spikformer(DE) patch 32 + 재적합(우리가 가진 가장 좋은 Spikformer(DE) 설정).
+  - Q3: pop LIF (나) patch 8 + 재적합 − 지금 기준(pop LIF (나) patch 32, 학습된 head).
+  - Q4: 재적합 전 pop LIF (나) patch 8 − Spikformer(DE) patch 8.
+  - Q5: SpikF 논문값과의 여유.
+- **사전 예상**
+  - P1: Q1은 "no clear difference"이고 채택 기준 미달이다. patch 32에서 재적합의 몫이 두 model에 비슷했다(−0.16 % vs −0.38 %).
+  - P2: Spikformer(DE) patch 8의 재적합 몫도 −0.8 ~ −1.2 %로, pop LIF (나) patch 8과 비슷하다.
+- **한계**: 사후 분석이 이어진 것이다(19:30 결과를 본 뒤의 요청). 저장 run은 batch가 다르다(r1 `546d16ba5`, rd `ebcf18399`). 같은 code 경로다.
+
+## 2026-12-02 21:26 KST — 결과 (학습 없음): Spikformer(DE) patch 8 head 재적합 (21:15 고정 규칙) — **patch 8 + head 재적합은 같은 처리를 한 Spikformer(DE) patch 8을 이기지 못한다(Q1 R −0.26 %, 9 / 12, no clear difference; 여유 +0.0007 / +0.0004, 채택 기준 미달).** Spikformer(DE) patch 8도 head 재적합으로 똑같이 좋아진다(−1.14 / −0.86 %, 12 / 12). 사전 예상 P1, P2 맞음
+
+### 실행
+- `classification/head_refit.py --models sf8`(model `sf8` 추가, 다른 model 계산 그대로). run당 12–108초, GPU 3. 학습된 head 재현 12 / 12.
+- `classification/compare_p8.py` → `forecasting/results/flif-v1-ett-headrefit/compare_p8.{md,json}`. `summary.md`도 sf8을 넣어 다시 만들었다(기존 48 run 값 그대로).
+
+### 결과 (4칸 평균 test MSE / MAE; 여유 = B − A, 양수면 A가 좋음)
+
+| 비교 A − B | R (12쌍) | A가 낮은 쌍 | 판정 | 여유 MSE / MAE | energy A / B | 채택 기준 |
+|---|---|---|---|---|---|---|
+| **Q1 pop LIF (나) P8 + 재적합 − Spikformer(DE) P8 + 재적합** | −0.26 % | 9 / 12 | no clear difference | +0.0007 / +0.0004 | 1.00배 | 미달 |
+| Q2 − Spikformer(DE) P32 + 재적합 (보고만) | +0.21 % | 3 / 12 | no clear difference | −0.0008 / −0.0007 | 3.37배 | 미달 |
+| Q3 − 지금 기준 (pop LIF (나) P32, 학습된 head) (보고만) | −0.36 % | 9 / 12 | no clear difference | +0.0009 / +0.0004 | 3.25배 | 미달 |
+| Q4 학습된 head끼리: pop LIF (나) P8 − Spikformer(DE) P8 (보고만) | −0.27 % | 8 / 12 | no clear difference | +0.0012 / +0.0012 | 1.00배 | 통과 |
+
+| model | 4칸 MSE / MAE | SpikF 논문값(0.3215 / 0.3550) 대비 여유 | energy µJ |
+|---|---|---|---|
+| pop LIF (나) P8 + 재적합 | 0.31951 / 0.35270 | +0.0020 / +0.0023 | 25.90 |
+| Spikformer(DE) P8 + 재적합 | 0.32021 / 0.35309 | +0.0013 / +0.0019 | 25.82 |
+| pop LIF (나) P32 (지금 기준, 학습된 head) | 0.32038 / 0.35311 | +0.0011 / +0.0019 | 7.98 |
+| pop LIF (나) P32 + 재적합 | 0.31990 / 0.35246 | +0.0016 / +0.0025 | 7.98 |
+| Spikformer(DE) P32 + 재적합 | **0.31867 / 0.35203** | +0.0028 / +0.0030 | 7.68 |
+
+- Spikformer(DE) P8의 재적합 몫: L1 −1.14 / −0.86 %(12 / 12), ridge −0.83 / +0.69 %. pop LIF (나) P8(−1.12 / −0.68 %)과 같은 크기다.
+
+### 읽기
+1. **patch 8에서 head를 고쳐도 pop LIF (나)는 Spikformer(DE)와 구별되지 않는다.**
+   - 학습된 head끼리는 pop LIF (나)가 채택 기준을 넘었다(Q4 +0.0012 / +0.0012).
+   - 두 model의 head를 똑같이 다시 맞추면 여유가 +0.0007 / +0.0004로 줄어 기준 아래가 된다.
+   - patch 8에서 보이던 작은 우위의 일부는 head 과적합 정도의 차이였다(사후).
+2. **head 과적합은 두 model이 공유하는 flat head의 성질이다.** 재적합의 몫이 같은 patch에서 거의 같다.
+3. **가장 좋은 조합은 Spikformer(DE) P32 + 재적합이다(0.31867 / 0.35203).** patch 8 + 재적합은 이보다 나쁘고 energy는 3.4배다.
+4. 재적합을 하면 모든 조합이 SpikF 논문값을 넘는다. 이것은 공통 처리의 효과다.
+
+### 한계
+- 몸통은 고정했고 head만 다시 맞췄다(사후, 학습 없음).
+- 저장 run은 batch가 다르다(r1 `546d16ba5`, rd `ebcf18399`). 같은 code 경로다.
+- seed는 3개다.
+
+### commit
+- AD pool이 끝난 뒤 19:30 / 21:15 / 이 항목과 `head_refit.py`, `compare_p8.py`, `anomaly_detection/gate_probe.py`, `results/checks-ad/gate_probe.txt`, `forecasting/results/flif-v1-ett-headrefit/`를 별도 commit으로 넣는다.
