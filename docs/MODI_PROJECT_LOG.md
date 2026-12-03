@@ -15855,3 +15855,11 @@ PA-F1 (이상 구간에서 한 점만 맞혀도 구간 전체를 맞힌 것으�
 - NSMT 폴더에서 `tmux new-session -d -s flif_lowrank "bash nsmt_flif_v1/forecasting/scripts/lowrank_driver.sh 0,1,2,3,0,1,2,3"`.
 - pool 로그는 `forecasting/results/flif-v1-lowrank-pool.log`(local)다.
 - 도는 동안 commit하지 않고 code를 고치지 않는다. checkpoint, TensorBoard event, stdout은 local에 둔다.
+
+## 2026-12-03 09:40 KST — 감사 201 지적 수정 (학습 없음): bdlt 통합 요약표의 학습된 τ 표를 `tau.md`와 맞춤
+
+- **지적 (감사 201, 12-02 21:44):** `classification/results/flif-v1-cls-bdlt/summary.md` 117–121행(ETT pop LIF layer 1의 branch 0–3과 soma)이 12 run으로 남아 있다. `tau.json` / `tau.md`는 12-01에 6 run / unit 384개로 고쳤다.
+- **사실 확인:** 맞다. ETT layer 1은 ETTm2 model에만 있으므로(ETTh2는 Neocortex 층 1개) 6 run이다. 12-01에 `tau.md`만 고치고, 그 표를 붙여 만드는 통합 요약을 다시 만들지 않은 내 누락이다.
+- **수정:** `summarize_bdlt.py`를 다시 돌려 `summary.md`를 만들었다(모든 점검 통과).
+  - 바뀐 곳은 τ 표 35행뿐이다. ETT layer 1 다섯 행이 12에서 6 run이 되었고, 모든 행에 unit 수 열(768 / 384 / 1152)이 붙었다.
+  - 수치(중앙값, 10–90 %, 짧아진 / 길어진 비율)와 `decision.json`은 바뀌지 않았다. 판정에도 영향이 없다.
