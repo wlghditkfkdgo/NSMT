@@ -1,0 +1,45 @@
+PASS s1 no SKIP
+PASS s1 6 rows (6)
+PASS s1 spkall_lif r16: head=lowrank hrank=16, tag spkall_lif_hlowrank16, folder _fhlowrankd16
+PASS s1 spkall_lif r16: one stdout file
+PASS s2 spkall_lif r16: logargs fc_head lowrank fc_head_dim 16 patch 8 ssa_pe 0 wdx 1 vpe 4
+PASS s2 spkall_lif r16: 24 tokens
+PASS s3 spkall_lif r16: params 47936 = flat 169280 - 147456 + 26112
+PASS s5 spkall_lif r16: mse 0.294384 mae 0.340175 syn_energy_uJ 6.228595 finite
+PASS s5 spkall_lif r16: peak GPU memory 0.39 GB
+PASS s1 spkall_lif r64: head=lowrank hrank=64, tag spkall_lif_hlowrank64, folder _fhlowrankd64
+PASS s1 spkall_lif r64: one stdout file
+PASS s2 spkall_lif r64: logargs fc_head lowrank fc_head_dim 64 patch 8 ssa_pe 0 wdx 1 vpe 4
+PASS s2 spkall_lif r64: 24 tokens
+PASS s3 spkall_lif r64: params 126272 = flat 169280 - 147456 + 104448
+PASS s5 spkall_lif r64: mse 0.291356 mae 0.337388 syn_energy_uJ 8.719199 finite
+PASS s5 spkall_lif r64: peak GPU memory 0.39 GB
+PASS s1 rd_pop_lif_memd r64: head=lowrank hrank=64, tag rd_pop_lif_memd_hlowrank64, folder _fhlowrankd64
+PASS s1 rd_pop_lif_memd r64: one stdout file
+PASS s2 rd_pop_lif_memd r64: logargs fc_head lowrank fc_head_dim 64 patch 8 ssa_pe 0 wdx 1 vpe 4
+PASS s2 rd_pop_lif_memd r64: 24 tokens
+PASS s3 rd_pop_lif_memd r64: params 128064 = flat 171072 - 147456 + 104448
+PASS s5 rd_pop_lif_memd r64: mse 0.291692 mae 0.337379 syn_energy_uJ 8.779348 finite
+PASS s5 rd_pop_lif_memd r64: peak GPU memory 0.50 GB
+PASS s1 rd_pop_lif_memd flat: no head / hrank key, tag rd_pop_lif_memd, no _fh in folder
+PASS s1 rd_pop_lif_memd flat: one stdout file
+PASS s2 rd_pop_lif_memd flat: logargs fc_head flat fc_head_dim 8 patch 8 ssa_pe 0 wdx 1 vpe 4
+PASS s2 rd_pop_lif_memd flat: 24 tokens
+PASS s4 rd_pop_lif_memd flat: epoch-0 row identical to the stored flif-v1-ett-rd run (['0', '0.361704', '0.313019', '0.216227', '0.312810'])
+PASS s5 rd_pop_lif_memd flat: mse 0.287224 mae 0.334407 syn_energy_uJ 10.140760 finite
+PASS s5 rd_pop_lif_memd flat: peak GPU memory 0.50 GB
+PASS s1 spkall_lif flat: no head / hrank key, tag spkall_lif, no _fh in folder
+PASS s1 spkall_lif flat: one stdout file
+PASS s2 spkall_lif flat: logargs fc_head flat fc_head_dim 8 patch 8 ssa_pe 0 wdx 1 vpe 4
+PASS s2 spkall_lif flat: 24 tokens
+PASS s4 spkall_lif flat: epoch-0 row identical to the stored flif-v1-ett-r1 run (['0', '0.362870', '0.313463', '0.216141', '0.313237'])
+PASS s5 spkall_lif flat: mse 0.288713 mae 0.335218 syn_energy_uJ 10.061423 finite
+PASS s5 spkall_lif flat: peak GPU memory 0.39 GB
+PASS s1 rd_pop_lif_memd r16: head=lowrank hrank=16, tag rd_pop_lif_memd_hlowrank16, folder _fhlowrankd16
+PASS s1 rd_pop_lif_memd r16: one stdout file
+PASS s2 rd_pop_lif_memd r16: logargs fc_head lowrank fc_head_dim 16 patch 8 ssa_pe 0 wdx 1 vpe 4
+PASS s2 rd_pop_lif_memd r16: 24 tokens
+PASS s3 rd_pop_lif_memd r16: params 49728 = flat 171072 - 147456 + 26112
+PASS s5 rd_pop_lif_memd r16: mse 0.293343 mae 0.340301 syn_energy_uJ 6.278801 finite
+PASS s5 rd_pop_lif_memd r16: peak GPU memory 0.50 GB
+ALL PASS (44 checks)

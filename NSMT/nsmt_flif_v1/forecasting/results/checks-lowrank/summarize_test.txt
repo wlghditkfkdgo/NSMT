@@ -1,0 +1,23 @@
+PASS repro-only on stored copies: rc 0, PASS, no decision file (reproduction gate PASS)
+PASS rank choice: pop LIF ETTh2 16 / ETTm2 64, Spikformer(DE) 16 / 16
+PASS rank choice tie -> 16 everywhere
+PASS planted {'pop_f': 0.98, 'pop_dmae': 0.002}: {'L1 pop LIF (나) P8 low-rank - Spikformer(DE) P8 low-rank': ('better', 'pass'), 'L2 pop LIF (나) P8 low-rank - pop LIF (나) P8 flat': ('better', 'pass'), 'L3 pop LIF (나) P8 low-rank - pop LIF (나) P32 flat (current base)': (None, 'below')}
+PASS planted {'pop_f': 1.02}: {'L2 pop LIF (나) P8 low-rank - pop LIF (나) P8 flat': ('worse', 'below')}
+PASS planted {}: {'L2 pop LIF (나) P8 low-rank - pop LIF (나) P8 flat': ('no clear difference', 'below')}
+PASS planted {'pop_f': 0.995, 'pop_dmae': 0.002}: {'L2 pop LIF (나) P8 low-rank - pop LIF (나) P8 flat': ('no clear difference', 'pass')}
+PASS L3 energy P8 / P32 > 1.5 (adoption below by energy)
+PASS stop: SKIP (rc 1, no decision file; "STOP: flif-v1-ett-lowrank: SKIP line")
+PASS stop: 47 rows (rc 1, no decision file; "STOP: 47 rows, missing [('rd_pop_lif_memd', '16', 'ETTh2', '96', '42')]")
+PASS stop: duplicate (rc 1, no decision file; "STOP: duplicate row ('rd_pop_lif_memd', '16', 'ETTh2', '96', '42')")
+PASS stop: head missing (rc 1, no decision file; "STOP: unexpected row ('rd_pop_lif_memd', '64', 'ETTh2', '96', '7') head None")
+PASS stop: hrank 32 (rc 1, no decision file; "STOP: unexpected row ('rd_pop_lif_memd', '32', 'ETTm2', '96', '7') head lowrank")
+PASS stop: patch key (rc 1, no decision file; "STOP: ('rd_pop_lif_memd', '16', 'ETTm2', '96', '7'): unexpected setting ['patch']")
+PASS stop: pe 1 (rc 1, no decision file; "STOP: ('rd_pop_lif_memd', '16', 'ETTm2', '96', '7'): {'pe': '1'}")
+PASS stop: vpe 1 (rc 1, no decision file; "STOP: ('rd_pop_lif_memd', '16', 'ETTm2', '96', '7'): {'vpe': '1'}")
+PASS stop: two shas (rc 1, no decision file; "STOP: code shas ['aaaa', 'bbbb']")
+PASS stop: NaN mse (rc 1, no decision file; "STOP: ('rd_pop_lif_memd', '16', 'ETTm2', '96', '7'): mse not finite")
+PASS stop: bad validation field (rc 1, no decision file; "STOP: ('rd_pop_lif_memd', '16', 'ETTm2', '96', '7'): best_epoch_val_epochs 3")
+PASS stop: repro mse differs (rc 1, no decision file; "STOP: repro spkall_lif: fields differ [('mse', '0.1', '0.287915')]")
+PASS stop: repro missing row (rc 1, no decision file; "STOP: repro: 1 rows")
+PASS stop: repro with head (rc 1, no decision file; "STOP: repro: unexpected or duplicate row ('rd_pop_lif_memd', 'ETTh2', '96', '42')")
+ALL PASS (22 checks)

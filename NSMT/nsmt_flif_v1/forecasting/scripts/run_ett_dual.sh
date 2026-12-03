@@ -1,4 +1,8 @@
 #!/usr/bin/env bash
+# MODI 2026-12-02 (S3 low-rank head, user request 12-02 "S3 low-rank head로 patch 8 실험해줘"): HEAD=lowrank with HRANK=<r> = --fc_head
+#   lowrank --fc_head_dim r (forecast_wrap: Linear(N*D -> r) then Linear(r -> H), no nonlinearity, no bias). Checked before python:
+#   HEAD mean | lowrank, HEAD=lowrank needs HRANK (a positive integer), HRANK only with HEAD=lowrank, no DROP. Set: stdout name, --tag
+#   and the run folder lookup gain _hlowrank<r>, RESULT gains head=lowrank hrank=<r>. HEAD unset / HEAD=mean: unchanged.
 # MODI 2026-12-02 (dhtau, user decision 12-02 "2. (나)": ETT DH with time constants matched to the token count): env DHTAU =
 #   --dh_tau_init <br4-32|taum> (layers.DH_TAU_INITS) and env DHLR = --dh_lr <lr> (lr of the DH synapse weights / biases), rd_dh
 #   conditions only, checked before python; set: stdout name, --tag and the run folder lookup gain _dti<DHTAU> / _dlr<DHLR> (after
@@ -230,9 +234,12 @@ if [ -n "$PT" ]; then [[ $CF == *"--neo_neuron pop_lif"* || $CF == *"--neo_neuro
   [[ $PT =~ ^[0-9]+(\.[0-9]+)?(,[0-9]+(\.[0-9]+)?){3}$ ]] && awk -v s="$PT" 'BEGIN{n=split(s,a,","); for(i=1;i<=n;i++) if(a[i]+0<=1) exit 1}' || { echo "PT: 4 comma-separated time constants, each > 1"; exit 1; }
   [ "$PT" != "4,8,16,32" ] || { echo "PT: 4,8,16,32 is the default (leave PT unset)"; exit 1; }; fi
 HEAD=${HEAD:-}                          # MODI 2026-12-01 (order-blind head): unset = the flat head, unchanged
-if [ -n "$HEAD" ]; then [ "$HEAD" = mean ] || { echo "HEAD: mean (the token-mean head; leave HEAD unset for the flat head)"; exit 1; }
-  [ -z "${DROP:-}" ] || { echo "HEAD=mean: no DROP (head dropout is a flat-head option)"; exit 1; }; fi
-TX="$TX${EMB:+_e$EMB}${PATCH:+_p$PATCH}${STRIDE:+_s$STRIDE}${TL:+_tl$TL}${PT:+_pt${PT//,/-}}${HEAD:+_h$HEAD}"; AF="${EMB:+-emb $EMB}${PATCH:+ --patch_size $PATCH}${TL:+ --time_layers $TL}${STRIDE:+ --token_step $STRIDE --token_pad 1}${PT:+ --pop_taus $PT}${HEAD:+ --fc_head $HEAD}"
+HRANK=${HRANK:-}                        # MODI 2026-12-02 (S3 low-rank head): unset = unchanged
+if [ -n "$HEAD" ]; then case $HEAD in mean) ;; lowrank) [[ $HRANK =~ ^[1-9][0-9]*$ ]] || { echo "HEAD=lowrank needs HRANK, a positive integer"; exit 1; } ;;
+    *) echo "HEAD: mean (token-mean head) or lowrank (low-rank flat head, with HRANK); leave HEAD unset for the flat head"; exit 1 ;; esac
+  [ -z "${DROP:-}" ] || { echo "HEAD=$HEAD: no DROP (head dropout is a flat-head option)"; exit 1; }; fi
+if [ -n "$HRANK" ] && [ "$HEAD" != lowrank ]; then echo "HRANK: with HEAD=lowrank only"; exit 1; fi
+TX="$TX${EMB:+_e$EMB}${PATCH:+_p$PATCH}${STRIDE:+_s$STRIDE}${TL:+_tl$TL}${PT:+_pt${PT//,/-}}${HEAD:+_h$HEAD}${HRANK}"; AF="${EMB:+-emb $EMB}${PATCH:+ --patch_size $PATCH}${TL:+ --time_layers $TL}${STRIDE:+ --token_step $STRIDE --token_pad 1}${PT:+ --pop_taus $PT}${HEAD:+ --fc_head $HEAD}${HRANK:+ --fc_head_dim $HRANK}"
 TAULR=${TAULR:-}                        # MODI 2026-12-02 (neuron swap): unset = unchanged
 if [ -n "$TAULR" ]; then [[ $TAULR =~ ^[0-9]*\.?[0-9]+([eE]-?[0-9]+)?$ ]] && awk -v v="$TAULR" 'BEGIN{exit !(v+0>0)}' || { echo "TAULR: a number > 0"; exit 1; }
   [[ $CF == *"--neo_learn_tau 1"* ]] || { echo "TAULR: _ltau conditions only"; exit 1; }; fi
@@ -275,4 +282,4 @@ EOF
 [ -z "$VALS" ] && { echo "SKIP(result parse failed) ds=$DS pl=$PL cond=$COND seed=$S out=$OUT" | tee -a "$RES/raw.txt"; exit 1; }
 BE=$(cat "$D/log/best_epoch.txt" 2>/dev/null | tr ' ' ':')
 PAR=$(grep -a 'number of parameters' "$OUT" | grep -oE 'parameters : [0-9]+' | grep -oE '[0-9]+'); t1=$(date +%s)
-echo "RESULT exp=nsmt_flif_v1_ett_dual ds=$DS pl=$PL cond=$COND seed=$S $VALS best_epoch_val_epochs=$BE params=$PAR time_s=$((t1-t0)) seq_len=$SEQ${LR:+ lr=$LR}${WD:+ wd=$WD}${DROP:+ drop=$DROP} wdx=$WDX vpe=$VPE${BS:+ bs=$BS}${WU:+ wu=$WU}${EMB:+ emb=$EMB}${PATCH:+ patch=$PATCH}${STRIDE:+ stride=$STRIDE}${TL:+ tl=$TL}${PT:+ pt=$PT}${HEAD:+ head=$HEAD}${TAULR:+ taulr=$TAULR}${DHTAU:+ dhtau=$DHTAU}${DHLR:+ dhlr=$DHLR}${AUXS:+ auxs=$AUXS} pe=$PE sha=$SHA dir=$D" | tee -a "$RES/raw.txt"
+echo "RESULT exp=nsmt_flif_v1_ett_dual ds=$DS pl=$PL cond=$COND seed=$S $VALS best_epoch_val_epochs=$BE params=$PAR time_s=$((t1-t0)) seq_len=$SEQ${LR:+ lr=$LR}${WD:+ wd=$WD}${DROP:+ drop=$DROP} wdx=$WDX vpe=$VPE${BS:+ bs=$BS}${WU:+ wu=$WU}${EMB:+ emb=$EMB}${PATCH:+ patch=$PATCH}${STRIDE:+ stride=$STRIDE}${TL:+ tl=$TL}${PT:+ pt=$PT}${HEAD:+ head=$HEAD}${HRANK:+ hrank=$HRANK}${TAULR:+ taulr=$TAULR}${DHTAU:+ dhtau=$DHTAU}${DHLR:+ dhlr=$DHLR}${AUXS:+ auxs=$AUXS} pe=$PE sha=$SHA dir=$D" | tee -a "$RES/raw.txt"

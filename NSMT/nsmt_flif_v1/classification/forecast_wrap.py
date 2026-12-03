@@ -22,6 +22,9 @@ MODI 2026-12-01 (order-blind head, user request 12-01 "head가 순서를 못 보
 Linear(D -> H) on the mean over the N tokens of the same per-token features the flat head reads. The head is then blind to the token
 order: any use of the order must come through the body (Neocortex; without the relative position bias the attention is order-blind).
 The dual-path auxiliary decoder (weak_decoder) is never called here (plain forecasting loss), so it gets no gradient.
+MODI 2026-12-02 (S3 low-rank head, user request 12-02 "S3 low-rank head로 patch 8 실험해줘"): head_kind 'lowrank' = Linear(N * D -> r) then
+Linear(r -> H) on the same flattened per-token features as the flat head, no nonlinearity in between (a rank-r linear head), r =
+head_dim; both layers trunc_normal(0.02) like the other heads. Default 'flat': unchanged.
 MODI 2026-11-19 (aux loss): with aux = True (train_forecast.py --aux_alpha > 0) the Neocortex output of each forward is kept and
 aux_rec_loss() returns NSMT's reconstruction MSE through weak_decoder; aux = False (default): unchanged.
 """
@@ -66,13 +69,19 @@ class Forecaster(nn.Module):
         elif head_kind == 'mean':                                          # MODI 2026-12-01 (order-blind head)
             self.head = nn.Linear(embed_dim, self.pred_len, bias=bias)
             heads = [self.head]
+        elif head_kind == 'lowrank':                                       # MODI 2026-12-02 (S3 low-rank head): Linear(N*D -> r)
+            if int(head_dim) < 1:                                          # then Linear(r -> H), no nonlinearity; r = head_dim
+                raise ValueError('lowrank head: head_dim (the rank) >= 1')
+            self.head_in = nn.Linear(embed_dim * self.num_patches, int(head_dim), bias=bias)
+            self.head = nn.Linear(int(head_dim), self.pred_len, bias=bias)
+            heads = [self.head_in, self.head]
         elif head_kind == 'h6':                                            # MODI 2026-11-04
             self.proj = nn.Linear(embed_dim, head_dim, bias=bias)
             self.head = nn.Linear(head_dim * self.num_patches, self.pred_len, bias=bias)
             self.shortcut = nn.Linear(int(seq_len), self.pred_len, bias=bias)
             heads = [self.proj, self.head, self.shortcut]
         else:
-            raise ValueError('head_kind in {flat, h6, mean}')
+            raise ValueError('head_kind in {flat, h6, mean, lowrank}')
         for h in heads:
             trunc_normal_(h.weight, std=.02)
             if h.bias is not None:
@@ -151,6 +160,9 @@ class Forecaster(nn.Module):
             y = y.reshape(B, C, self.pred_len).permute(0, 2, 1)
             return y * stdev + means
         f = self.features(z)
+        if self.head_kind == 'lowrank':                                    # MODI 2026-12-02 (S3): [B', N*D] -> r -> H
+            y = self.head(self.head_in(f.reshape(B * C, -1))).reshape(B, C, self.pred_len).permute(0, 2, 1)
+            return y * stdev + means
         if self.head_kind == 'mean':                                       # MODI 2026-12-01: [B', N, D] -> token mean [B', D]
             y = self.head(f.mean(1)).reshape(B, C, self.pred_len).permute(0, 2, 1)
             return y * stdev + means

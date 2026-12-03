@@ -156,7 +156,7 @@ def parse_arguments():
                               'original positions (hippocampus order unchanged)')
     snn_arg.add_argument('--head_pool', choices=['mean', 'attn', 'last'], default='mean',   # MODI 2026-11-26: + last (Sleep-EDF target epoch)
                          help='MODI 2026-11-04 (H2): token pooling in front of the classification head (attn = learned-query attention pooling)')
-    snn_arg.add_argument('--fc_head', choices=['flat', 'h6', 'mean'], default='flat',   # MODI 2026-12-01: + mean (order-blind head)
+    snn_arg.add_argument('--fc_head', choices=['flat', 'h6', 'mean', 'lowrank'], default='flat',   # MODI 2026-12-01: + mean (order-blind head); 12-02: + lowrank (rank = --fc_head_dim)
                          help='MODI 2026-11-04 (H6, ETT): flat = Linear(N*D -> H); h6 = linear shortcut Linear(L -> H) on the normalised input '
                               '+ small head (per-token Linear(D -> fc_head_dim), then Linear(N*fc_head_dim -> H)); MODI 2026-12-01: mean = '
                               'Linear(D -> H) on the token mean of the body output (blind to the token order)')

@@ -15767,3 +15767,91 @@ PA-F1 (이상 구간에서 한 점만 맞혀도 구간 전체를 맞힌 것으�
 ### commit / tag
 - 결과 commit에 이 항목, `results/flif-v1-ad/raw.txt`, `flif-v1-ad-summary.md`, `flif-v1-ad-decision.json`을 넣는다. tag `exp/nsmt-flif-neo-20261203-ad`(이 항목이 든 commit을 가리킴).
 - 앞서 head 재적합 분석(12-02 19:30 / 21:15 / 21:26 항목과 파일)을 `bfb52f56f`로 따로 commit했다.
+
+## 2026-12-03 09:35 KST — 사용자 요청 기록 + 사전 고정 + 구현 (학습 전): S3 low-rank head, patch 8 — pop LIF (나)와 Spikformer(DE), suite `flif-v1-ett-lowrank` (48 run) + 재현 gate 2 run (`flif-v1-ett-lowrank-repro`). python이 바뀐다 (opt-in option만, 기본 경로 그대로). 점검 ALL PASS (build 54 / 54, 명령줄 681 / 681, 요약 script 시험 22 / 22, smoke 44 / 44). **내 실수:** repo에서 처음 돌린 명령줄 점검이 FAIL 1개로 멈췄다. 옛 runner 사본이 git 밖에 있어 stdout 이름 끝의 commit 번호가 비었기 때문이다(인자 84개는 같음). 점검 script만 고쳐 다시 돌렸다
+
+### 사용자 요청 (12-02 21:3x)
+- "S3 low-rank head로 patch 8 실험해줘".
+- 앞 요청: "patch 8(token 24개)+head 변경은 Spikformer (DE)를 이길 수도 있으니, SPikformer의 patch 8 (head 변경) 을 실험해줘" (21:26 항목: head 재적합으로는 이기지 못함).
+- S3은 19:30 항목에서 제안한 해법 중 하나다: head를 두 개의 작은 선형층으로 나눠 head의 자유도를 줄인다.
+
+### branch와 code
+- branch `exp/nsmt-flif-neo`, 기준 commit `78fdc9178`(AD 결과 commit).
+- AD pool(12-02 18:53 – 12-03 09:28)이 도는 동안 scratchpad 복사본에서 만들고 점검했다. pool이 끝난 뒤 repo에 합쳤다.
+  - 합치기 전에 repo의 네 파일이 scratchpad에 떠 둔 원본과 byte 단위로 같음을 확인했다(그동안 안 바뀜).
+  - 바뀐 파일 4개와 새 파일 6개 말고는 scratchpad 사본이 repo와 같았다.
+- **구현 (opt-in; 기본 경로 그대로)**
+  - `classification/forecast_wrap.py`: head_kind `lowrank`.
+    - Linear(N·D → r) 다음 Linear(r → H)이다. 중간 비선형과 bias가 없다(rank r 선형 head).
+    - 두 층 모두 다른 head처럼 trunc_normal(0.02)로 시작한다. r = `--fc_head_dim`.
+  - `classification/config.py`: `--fc_head` 선택지에 lowrank를 더했다. 폴더 이름에 `_fhlowrankd<r>`가 붙는다.
+  - `forecasting/scripts/run_ett_dual.sh`, `run_ett_mixer.sh`: env `HEAD=lowrank HRANK=<r>`.
+    - stdout, tag, 폴더 조회에 `_hlowrank<r>`가 붙고, RESULT에 `head=lowrank hrank=<r>`가 붙는다.
+    - 잘못된 조합(HRANK 없음, 0 / 숫자 아님, HEAD 없이 HRANK, HEAD=mean + HRANK, lowrank + DROP, 모르는 HEAD)은 python 전에 거절한다.
+  - 새 파일: `classification/check_lowrank_build.py`, `forecasting/{check_lowrank_cmd.py, check_lowrank_smoke.py, summarize_lowrank.py, test_summarize_lowrank.py}`, `forecasting/scripts/lowrank_driver.sh`.
+
+### 설정 (사전 고정)
+- **model**: pop LIF (나) `rd_pop_lif_memd`와 Spikformer(DE) `spkall_lif`.
+  - patch 8 / stride 4, token 24개(runner 기본값).
+  - 나머지도 runner 기본값이다: ETTh2 emb 64, Neocortex 층 1, mlp 0.5; ETTm2 emb 64, 층 2, nh 16; lr 5e-4, batch 64, PE 0, WDX 1, VPE 4.
+- **rank**: r ∈ {16, 64}.
+  - model과 dataset마다 validation이 낮은 r을 고른다(best val의 H96 / H720 × 3 seed 평균). 같으면 16이다.
+  - test는 고르기에 쓰지 않는다.
+- **칸과 seed**: ETTh2 / ETTm2 × H96 / H720 × seed 42 / 7 / 2026. 2 model × 2 r × 12 = 48 run.
+- **재현 gate**
+  - flat head 2 run(pop LIF (나), Spikformer(DE), ETTh2 H96 seed 42)을 다시 학습한다.
+  - 저장 run(`flif-v1-ett-rd`, `flif-v1-ett-r1`)과 공유하는 RESULT 필드가 모두 같아야 한다. 다르면 판정하지 않는다.
+- **비교 대상** (저장 run, 각 12)
+  - pop LIF (나) P8 flat(`flif-v1-ett-rd`), Spikformer(DE) P8 flat(`flif-v1-ett-r1`).
+  - 지금 기준 pop LIF (나) P32 flat(`flif-v1-ett-memdtune`의 채택 행), Spikformer(DE) P32 flat(`flif-v1-ett-p32`).
+
+### 판정 (사전 고정; 두 판정을 늘 함께 낸다)
+- **규칙**: 12쌍에서 R = 평균(MSE 비 − 1).
+  - "better": R ≤ −1 %이고 12쌍 중 8쌍 이상 낮음. "worse": 반대 방향. 그 밖은 "no clear difference".
+  - 채택 기준: 4칸 평균 MSE와 MAE 여유가 모두 0.001 이상이고 energy(syops)가 1.5배 이하.
+- **비교**
+  - L1 (주): pop LIF (나) P8 low-rank(r*) − Spikformer(DE) P8 low-rank(r*).
+  - L2: pop LIF (나) P8 low-rank(r*) − pop LIF (나) P8 flat.
+  - L3: pop LIF (나) P8 low-rank(r*) − 지금 기준(P32 flat).
+  - 보고만: Spikformer(DE) low-rank − 그 flat / P32 flat, r마다 − flat, SpikF 논문값과의 여유, 칸별 값, energy, rho_neo, best epoch.
+- **멈춤**: SKIP, 빠진 줄, 중복, 예상 밖 설정, NaN, sha 둘, 재현 불일치. 이때는 판정하지 않는다.
+
+### 점검 (ALL PASS; `forecasting/results/checks-lowrank/`)
+- **build 54 / 54** (`build.txt`; 비교 기준 = HEAD `78fdc9178`의 `config.py` / `forecast_wrap.py`)
+  - 기본 경로: pop LIF (나), Spikformer(DE) × H96 / H720에서 state_dict, 난수 상태, 고정 batch 출력이 원래 code와 같다.
+  - low-rank: 모양, parameter 수(= flat − N·D·H + N·D·r + r·H), 출력 = rank r 선형 map, 두 weight 모두 weight decay group에 있다.
+  - 거절 2가지(rank 0, head dropout)를 확인했다.
+- **명령줄 681 / 681** (`cmd.txt`; 가짜 python)
+  - 기존 runner 7 조건 × 4 dataset × 2 H × env 7 조합에서 명령과 stdout 이름이 같다.
+  - lowrank는 `--fc_head lowrank --fc_head_dim r`만 더해진다. 거절 7가지 × runner 2개를 확인했다.
+  - 대기열 50줄이 stdout 이름과 run 폴더에서 모두 다르다.
+  - **내 실수:** 처음 repo에서 돌렸을 때 c1 첫 줄에서 FAIL로 멈췄다. 옛 runner 사본(scratchpad)은 git 밖이라 stdout 이름 끝의 commit 번호가 비고, repo 쪽은 `78fdc9178`이 붙었다. 인자 84개는 같았다. scratchpad에서는 두 쪽 모두 git 밖이라 드러나지 않았다. 점검 script가 두 쪽의 commit 번호를 같은 표시로 바꿔 비교하도록 고쳤다(`check_lowrank_cmd.py`). runner는 고치지 않았다.
+- **요약 script 시험 22 / 22** (`summarize_test.txt`): 재현 gate, rank 선택(동점 포함), L1–L3 판정, 멈춤 14가지.
+- **smoke 44 / 44** (`smoke.txt`, `smoke/raw.txt`; 1 epoch, ETTh2 H96 seed 42, 6 run; 12-02 scratchpad에서 돌림)
+  - smoke를 돌린 code와 repo code의 sha256이 같다(`smoke_code_identity.txt`, 바뀐 파일 4개).
+  - flat 두 run의 epoch 0 행이 저장 run과 글자까지 같다.
+  - parameter 공식이 맞고, GPU memory는 최대 0.5 GB다.
+  - smoke에서 본 energy (ETTh2 H96, 1 epoch)
+
+| model | flat | r16 | r64 |
+|---|---|---|---|
+| pop LIF (나) | 10.14 µJ | 6.28 | 8.78 |
+| Spikformer(DE) | 10.06 µJ | 6.23 | 8.72 |
+
+  - patch 8에서는 head가 energy의 큰 부분이다.
+  - 참고(저장 run 평균): P32 flat은 H96 약 3.8–4.0 µJ, H720 약 11.5 µJ이고, P8 flat은 H96 10.1–10.9, H720 41.0–41.5 µJ다.
+
+### 사전 예상
+- **P1 (L2):** "no clear difference"이지만 채택 기준(0.001)은 넘는다. 근거: 몸통을 고정한 head 재적합에서 −1.12 / −0.68 %였고, 11-04 H6(작은 head + 지름길)은 −0.25 %였다.
+- **P2 (L1):** "no clear difference"이고 채택 기준 미달이다. 근거: 두 model의 head 과적합 몫이 같다(재적합 −1.12 vs −1.14 %).
+- **P3 (L3):** "no clear difference"이고 MSE / MAE 여유는 채택 기준 미달이다. 4칸 평균 energy는 r16이면 P32 기준의 1.5배 안이다(H720에서 low-rank head가 작아지기 때문; H96만 보면 1.5배를 넘을 수 있다).
+
+### 한계
+- 비교 대상 flat run은 다른 batch다(rd `ebcf18399`, r1 `546d16ba5`, memdtune, p32). 재현 gate로 같은 code 경로임을 확인한다.
+- r은 두 값만 본다. seed는 3개다.
+- 다른 세션의 예측 batch가 같은 GPU 4장을 쓰고 있다(09:35 사용률 100 %, memory 22–25 GB / 49 GB). 결과에는 영향이 없고 시간만 늘어난다.
+
+### 실행
+- NSMT 폴더에서 `tmux new-session -d -s flif_lowrank "bash nsmt_flif_v1/forecasting/scripts/lowrank_driver.sh 0,1,2,3,0,1,2,3"`.
+- pool 로그는 `forecasting/results/flif-v1-lowrank-pool.log`(local)다.
+- 도는 동안 commit하지 않고 code를 고치지 않는다. checkpoint, TensorBoard event, stdout은 local에 둔다.

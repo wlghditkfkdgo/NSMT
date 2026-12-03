@@ -1,4 +1,8 @@
 #!/usr/bin/env bash
+# MODI 2026-12-02 (S3 low-rank head, user request 12-02 "S3 low-rank head로 patch 8 실험해줘"): HEAD=lowrank with HRANK=<r> = --fc_head
+#   lowrank --fc_head_dim r (forecast_wrap: Linear(N*D -> r) then Linear(r -> H), no nonlinearity, no bias). Checked before python:
+#   HEAD mean | lowrank, HEAD=lowrank needs HRANK (a positive integer), HRANK only with HEAD=lowrank, no DROP. Set: stdout name, --tag
+#   and the run folder lookup gain _hlowrank<r>, RESULT gains head=lowrank hrank=<r>. HEAD unset / HEAD=mean: unchanged.
 # MODI 2026-12-01 (order-blind head, user request 12-01 "head가 순서를 못 보게 하는 시험도 진행(m1 vs. m2)"): env HEAD=mean = --fc_head
 #   mean (Linear(D -> H) on the token mean; the head cannot see the token order), as run_ett_dual.sh. Checked before python: HEAD unset or
 #   mean, not with DROP. The stdout name, --tag and the run folder lookup gain _hmean (after _p / _s), RESULT gains head=mean. Unset: unchanged.
@@ -109,9 +113,12 @@ STRIDE=${STRIDE:-}                      # MODI 2026-11-29 (patch x stride grid):
 if [ -n "$STRIDE" ]; then PEFF=${PATCH:-$(sed -nE 's/.*--patch_size ([0-9]+) .*/\1/p' <<<"$HP")}
   [[ $STRIDE =~ ^[1-9][0-9]*$ ]] && [ -n "$PEFF" ] && [ "$STRIDE" -le "$PEFF" ] && [ $((STRIDE * 2)) -ne "$PEFF" ] || { echo "STRIDE: a positive integer <= the patch ${PEFF:-?}, not patch / 2 (the default: leave STRIDE unset)"; exit 1; }; fi
 HEAD=${HEAD:-}                          # MODI 2026-12-01 (order-blind head): unset = the flat head, unchanged
-if [ -n "$HEAD" ]; then [ "$HEAD" = mean ] || { echo "HEAD: mean (the token-mean head; leave HEAD unset for the flat head)"; exit 1; }
-  [ -z "${DROP:-}" ] || { echo "HEAD=mean: no DROP (head dropout is a flat-head option)"; exit 1; }; fi
-TX="$TX${PATCH:+_p$PATCH}${STRIDE:+_s$STRIDE}${HEAD:+_h$HEAD}"; AF="${PATCH:+--patch_size $PATCH}${STRIDE:+ --token_step $STRIDE --token_pad 1}${HEAD:+ --fc_head $HEAD}"
+HRANK=${HRANK:-}                        # MODI 2026-12-02 (S3 low-rank head): unset = unchanged
+if [ -n "$HEAD" ]; then case $HEAD in mean) ;; lowrank) [[ $HRANK =~ ^[1-9][0-9]*$ ]] || { echo "HEAD=lowrank needs HRANK, a positive integer"; exit 1; } ;;
+    *) echo "HEAD: mean (token-mean head) or lowrank (low-rank flat head, with HRANK); leave HEAD unset for the flat head"; exit 1 ;; esac
+  [ -z "${DROP:-}" ] || { echo "HEAD=$HEAD: no DROP (head dropout is a flat-head option)"; exit 1; }; fi
+if [ -n "$HRANK" ] && [ "$HEAD" != lowrank ]; then echo "HRANK: with HEAD=lowrank only"; exit 1; fi
+TX="$TX${PATCH:+_p$PATCH}${STRIDE:+_s$STRIDE}${HEAD:+_h$HEAD}${HRANK}"; AF="${PATCH:+--patch_size $PATCH}${STRIDE:+ --token_step $STRIDE --token_pad 1}${HEAD:+ --fc_head $HEAD}${HRANK:+ --fc_head_dim $HRANK}"
 LRF=${LR:-$(sed -nE 's/.* -lr ([^ ]+) .*/\1/p' <<<"$HP")}   # MODI 2026-11-24: the lr of the folder lookup (LR, else the dataset's -lr in HP)
 [ -n "$LRF" ] || { echo "no lr for the run folder lookup"; exit 1; }
 SUITE=${SUITE:-flif-v1-gen-ett-$(date +%Y%m%d)}
@@ -138,4 +145,4 @@ EOF
 [ -z "$VALS" ] && { echo "SKIP(result parse failed) ds=$DS pl=$PL cond=$COND seed=$S out=$OUT" | tee -a "$RES/raw.txt"; exit 1; }
 BE=$(cat "$D/log/best_epoch.txt" 2>/dev/null | tr ' ' ':')
 PAR=$(grep -a 'number of parameters' "$OUT" | grep -oE 'parameters : [0-9]+' | grep -oE '[0-9]+'); t1=$(date +%s)
-echo "RESULT exp=nsmt_flif_v1_gen_ett ds=$DS pl=$PL cond=$COND seed=$S $VALS best_epoch_val_epochs=$BE params=$PAR time_s=$((t1-t0)) seq_len=$SEQ${LR:+ lr=$LR}${WD:+ wd=$WD}${DROP:+ drop=$DROP} wdx=$WDX vpe=$VPE${BS:+ bs=$BS}${WU:+ wu=$WU}${PATCH:+ patch=$PATCH}${STRIDE:+ stride=$STRIDE}${HEAD:+ head=$HEAD} pe=$PE sha=$SHA dir=$D" | tee -a "$RES/raw.txt"
+echo "RESULT exp=nsmt_flif_v1_gen_ett ds=$DS pl=$PL cond=$COND seed=$S $VALS best_epoch_val_epochs=$BE params=$PAR time_s=$((t1-t0)) seq_len=$SEQ${LR:+ lr=$LR}${WD:+ wd=$WD}${DROP:+ drop=$DROP} wdx=$WDX vpe=$VPE${BS:+ bs=$BS}${WU:+ wu=$WU}${PATCH:+ patch=$PATCH}${STRIDE:+ stride=$STRIDE}${HEAD:+ head=$HEAD}${HRANK:+ hrank=$HRANK} pe=$PE sha=$SHA dir=$D" | tee -a "$RES/raw.txt"
