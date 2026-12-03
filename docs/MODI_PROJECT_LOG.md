@@ -15950,3 +15950,124 @@ PA-F1 (이상 구간에서 한 점만 맞혀도 구간 전체를 맞힌 것으�
 - 비교 대상은 다른 batch(sha `416a42457`)다. 재현 gate로 같은 code 경로임을 확인한다.
 - (A)는 10 epoch 상한이 그대로다(12-02 batch에서 20 / 24 run이 상한에 걸림). (B)는 SMD 한 dataset, seed 3개뿐이다.
 - (B)를 넣은 것은 "계속 진행"을 내 권장안 수락으로 해석한 결과다(위).
+
+## 2026-12-03 19:02 KST — 결과: AD에서 Spikformer(DE)(PE 없음) vs pop LIF (나) / + aux (사전 등록 `4d01ade9e`), 그리고 SMD 학습 상한 시험 — 22 / 22 run, SKIP 0, 재현 gate PASS
+
+### 요약 (나쁜 결과 먼저)
+- **AD의 어느 지표에서도 우리 두 model은 Spikformer(DE)보다 낫지 않다.**
+  - S1과 S2 모두 AUC-PR과 PA-F1에서 "no clear difference"이고, 기준(평균 +0.1 %p)도 넘지 못했다.
+  - energy는 우리가 1.031배 / 1.040배로 조금 더 많다.
+- **PA-F1 4-dataset 평균은 Spikformer(DE)가 가장 높다:** Spikformer(DE) 83.64, pop LIF (나) 83.00, + aux 83.07.
+  - 따라서 "PA-F1 평균만 보면 우리 model(83.0)이 DNN 5개(78.2–82.9)보다 높다"는 문장은 같은 protocol의 Spikformer(DE)에도 그대로 성립한다.
+  - 우리 model만의 장점을 보여 주지 못한다. uniform random 점수(88.53)는 여전히 세 model을 모두 이긴다.
+- **학습 상한 시험(SMD, 보고만):** 상한을 10에서 100으로 늘리면 세 model 모두 AUC-PR이 약 +2 %p 오른다("up").
+  - PA-F1은 우리 두 model만 내려간다(−1.53 / −1.49, "down"). Spikformer(DE)는 +0.10("no clear change")이다.
+  - 그래서 상한 100에서는 우리 PA-F1이 Spikformer(DE)보다 3 / 3 seed 모두 낮다(−1.87 / −1.28 %p).
+  - **P5는 틀렸다**(아래).
+
+### 판정 (사전 고정 규칙; 12쌍, d = 우리 − Spikformer(DE), %p)
+| 비교 | 지표 | 평균 d | d > 0 / d < 0 | 뚜렷한 차이 | energy 우리 / SF(DE) | 기준 | SMD | MSL | SMAP | PSM |
+|---|---|---|---|---|---|---|---|---|---|---|
+| S1 pop LIF (나) − SF(DE) | AUC-PR (주) | −0.01 | 6 / 6 | no clear difference | 1.031배 | 미달 | −0.07 | −0.02 | +0.01 | +0.03 |
+| S1 | PA-F1 | −0.64 | 6 / 6 | no clear difference | 1.031배 | 미달 | −0.24 | +0.91 | −3.43 | +0.22 |
+| S2 pop LIF (나) + aux − SF(DE) | AUC-PR (주) | +0.01 | 7 / 5 | no clear difference | 1.040배 | 미달 | −0.03 | +0.02 | −0.01 | +0.05 |
+| S2 | PA-F1 | −0.57 | 3 / 9 | no clear difference | 1.040배 | 미달 | +0.31 | +0.80 | −3.36 | −0.04 |
+
+- 보고만 한 지표: AUC-ROC는 S1 −0.02, S2 +0.06이고, raw F1은 S1 +0.03, S2 +0.00이다(모두 "no clear difference").
+- 재현 gate는 PASS다. pop LIF (나) SMD seed 42를 새 code로 다시 돌렸고, 54개 필드가 저장 run(`416a42457`)과 같다.
+
+### 칸별 값 (%; 3 seed 평균, 괄호 안 42 / 7 / 2026)
+| model | SMD | MSL | SMAP | PSM | 평균 |
+|---|---|---|---|---|---|
+| AUC-PR, Spikformer(DE) | 14.96 (14.93 / 14.96 / 14.97) | 15.09 (15.06 / 14.99 / 15.21) | 11.87 (11.81 / 11.88 / 11.94) | 38.99 (38.87 / 39.02 / 39.08) | 20.23 |
+| AUC-PR, pop LIF (나) | 14.88 | 15.07 | 11.88 | 39.02 | 20.21 |
+| AUC-PR, + aux | 14.93 | 15.11 | 11.86 | 39.03 | 20.23 |
+| AUC-PR, uniform random | 4.16 | 10.54 | 12.79 | 27.73 | 13.81 |
+| PA-F1, Spikformer(DE) | 86.07 (86.58 / 84.97 / 86.67) | 74.43 (76.32 / 72.67 / 74.28) | 78.35 (77.61 / 77.61 / 79.82) | 95.71 (95.72 / 95.72 / 95.70) | 83.64 |
+| PA-F1, pop LIF (나) | 85.82 (85.59 / 85.41 / 86.48) | 75.34 (75.90 / 74.14 / 75.99) | 74.92 (75.51 / 69.36 / 79.87) | 95.93 (95.72 / 96.36 / 95.71) | 83.00 |
+| PA-F1, + aux | 86.38 (86.43 / 86.25 / 86.47) | 75.23 (74.10 / 75.88 / 75.71) | 74.99 (73.46 / 75.64 / 75.86) | 95.68 (95.66 / 95.68 / 95.69) | 83.07 |
+| PA-F1, uniform random | 79.81 | 84.57 | 93.82 | 95.91 | 88.53 |
+| PA-F1, DNN 논문값 5개 (Informer / Autoformer / ETSformer / FEDformer / PatchTST) | | | | | 78.18 / 82.14 / 82.36 / 82.91 / 82.06 |
+
+- **energy (syops, µJ, 3 seed 평균):**
+  - Spikformer(DE): SMD 34.83, MSL 64.62, SMAP 74.40, PSM 29.48, 평균 50.83.
+  - pop LIF (나): 35.42, 68.41, 75.31, 30.56, 평균 52.43.
+  - + aux: 35.50, 68.39, 76.22, 31.28, 평균 52.85.
+- **best epoch:** Spikformer(DE)도 SMAP 말고는 모두 10 epoch 상한에서 best다(9 / 10). SMAP은 5 / 6 / 9로, 우리 두 model과 seed별로 같다.
+- **run 시간 (보고만):** Spikformer(DE)는 SMD 485–676 s, MSL 6,344–6,488 s, SMAP 22,747–23,808 s, PSM 4,934–5,301 s였다.
+  - pop LIF (나)는 12-02 batch에서 SMD 1,376–1,613 s, SMAP 39,252–48,248 s, PSM 10,845–11,444 s였다.
+  - batch와 GPU 공유 상태가 달라 비교하지 않는다.
+- 전체 표: `nsmt_flif_v1/anomaly_detection/results/flif-v1-adsf-summary.md`, `-decision.json`.
+
+### 학습 상한 시험 (SMD, 상한 100 vs 10, patience 3; 보고만)
+| model | 지표 | 상한 10 (42 / 7 / 2026) | 상한 100 (42 / 7 / 2026) | 평균 d | seed d > 0 / < 0 | 읽기 |
+|---|---|---|---|---|---|---|
+| pop LIF (나) | AUC-PR | 14.88 (14.89 / 14.82 / 14.93) | 16.81 (16.94 / 16.76 / 16.74) | +1.93 | 3 / 0 | up |
+| pop LIF (나) | PA-F1 | 85.82 (85.59 / 85.41 / 86.48) | 84.30 (84.80 / 83.53 / 84.56) | −1.53 | 0 / 3 | down |
+| + aux | AUC-PR | 14.93 (14.94 / 14.84 / 15.01) | 17.02 (17.14 / 16.99 / 16.92) | +2.09 | 3 / 0 | up |
+| + aux | PA-F1 | 86.38 (86.43 / 86.25 / 86.47) | 84.89 (84.68 / 84.68 / 85.31) | −1.49 | 0 / 3 | down |
+| Spikformer(DE) | AUC-PR | 14.96 (14.93 / 14.96 / 14.97) | 16.96 (16.84 / 16.98 / 17.05) | +2.00 | 3 / 0 | up |
+| Spikformer(DE) | PA-F1 | 86.07 (86.58 / 84.97 / 86.67) | 86.17 (86.54 / 85.16 / 86.80) | +0.10 | 2 / 1 | no clear change |
+
+- **보고만:** AUC-ROC는 세 model 모두 약 +1.9–2.0이고, raw F1은 +1.5–1.6이다(모두 3 / 3 seed에서 오름).
+- **학습 길이:** validation MSE가 0.039–0.043에서 0.009–0.013으로 내려갔다. 멈춘 epoch은 pop LIF (나) 66 / 72 / 76, + aux 75 / 65 / 55, Spikformer(DE) 48 / 65 / 57이다.
+- **energy:** 상한 10에서 100으로 가면서 1.03–1.04배가 된다.
+- **run 시간:** 상한 100에서 pop LIF (나) 8,204–10,371 s, + aux 7,756–9,292 s, Spikformer(DE) 2,328–3,341 s였다.
+- **상한 100에서 우리 − Spikformer(DE) (3쌍)**
+  - pop LIF (나): AUC-PR −0.14 (1 / 2), PA-F1 −1.87 (0 / 3).
+  - + aux: AUC-PR +0.06 (2 / 1), PA-F1 −1.28 (0 / 3).
+
+### 사전 예상 채점
+- P1 (S1 AUC-PR "no clear difference"): 맞음 (−0.01).
+- P2 (S1 PA-F1 "no clear difference"): 맞음 (−0.64, 6 / 6).
+- P3 (S2가 S1과 같은 판정): 맞음 (AUC-PR +0.01, PA-F1 −0.57, 둘 다 "no clear difference").
+- P4 (energy 비 0.8–1.25배): 맞음 (1.031 / 1.040배).
+- **P5 (상한 시험): 일부 틀림.**
+  - 맞은 부분: validation MSE가 내려가고, 10 epoch을 넘겨 학습했다.
+  - 틀린 부분: "AUC-PR과 PA-F1은 no clear change"는 Spikformer(DE)의 PA-F1에만 맞았다. AUC-PR은 세 model 모두 "up"이고, 우리 두 model의 PA-F1은 "down"이다.
+  - 근거로 든 SMAP best-epoch 관찰(사후, 약한 근거)이 SMD에는 맞지 않았다.
+
+### 사후 관찰 (사전 등록에 없음; 판정에 쓰지 않음)
+- **PA-F1 평균 차이는 SMAP에서 온다.**
+  - SMAP을 빼면 PA-F1 평균 d가 S1 +0.30 %p, S2 +0.36 %p다(9쌍; S1 5 / 4, 하나는 0.00; S2 3 / 6).
+  - SMAP의 seed별 d는 S1 −2.10 / −8.24 / +0.05, S2 −4.15 / −1.97 / −3.96이다.
+  - SMAP에서는 세 model의 점수 순위가 무작위보다 나쁘다(AUC-ROC 45.2–45.3 %, AUC-PR이 uniform random 12.79보다 낮음). 그래서 이 PA-F1 차이는 탐지 능력의 차이로 읽지 않는다.
+- AUC-PR의 쌍별 |d|는 최대 0.22 %p다. threshold 없는 지표로는 세 model의 점수가 사실상 같다.
+- 상한 시험에서 우리 두 model만 PA-F1이 내려간 이유는 확인하지 않았다. SMD 한 dataset, seed 3개다.
+
+### 계획과 다르게 한 것
+- 사전 등록에는 "결과 commit 때 결과 text를 원래 worktree로 옮긴다"고 적었다.
+- 그러나 low-rank pool(sha `1f18b5ef8`)이 아직 원래 worktree에서 돈다(19:00 기준 50 run 중 16 run 끝남). 그 branch HEAD에 commit하면 run별 sha 기록이 갈린다.
+- 그래서 결과도 별도 worktree(`/home/yschoi/CLS_spiking_transformer/wt-nsmt-adsf`)에서 사전 등록 commit `4d01ade9e` 위에 detached commit으로 만들고 tag를 push한다.
+- low-rank pool이 끝나면 `exp/nsmt-flif-neo`를 이 결과 commit으로 fast-forward한다. 결과 text는 같은 상대 경로에 그대로 들어간다.
+
+### 실행 기록
+- **branch / 기준:** `exp/nsmt-flif-neo`, 사전 등록 commit `4d01ade9e`(부모 `1f18b5ef8`). run은 모두 sha `4d01ade9e`를 적었다.
+- **환경:** 4× A6000 서버, conda env `snn_recall` (`/home/yschoi/.conda/envs/snn_recall/bin/python`). GPU 4장 × 2 slot이었고, low-rank pool과 다른 대화의 batch가 함께 돌았다.
+- **명령** (12:22:15 시작, 18:59:03 ALL DONE):
+  `cd /home/yschoi/CLS_spiking_transformer/wt-nsmt-adsf/NSMT && tmux new-session -d -s flif_adsf "DATA_ROOT=/home/yschoi/CLS_spiking_transformer/Bio-inspired-Spiking-Memory-Transformer-for-time-series-representation-learning/NSMT/anomaly_detection/dataset bash nsmt_flif_v1/anomaly_detection/scripts/adsf_driver.sh 0,1,2,3,0,1,2,3"`
+- **driver:** 대기열 22줄을 `scripts/gpu_pool2.sh`로 돌렸다. RESULT 수(12 + 1 + 9)와 SKIP 0을 확인한 뒤 `summarize_adsf.py --repro-only`, 이어서 `summarize_adsf.py`를 돌렸다.
+- **seed:** 42 / 7 / 2026.
+- **hyperparameter:** 12-02 AD batch와 같다(사전 등록 항목 "설정"). Spikformer(DE)는 `--model myModel --hippo_ssa --hippo_T 4 --neuron_all lif --ssa_pe 0 --reliance 0`이고, 상한 시험은 `EPOCHS=100 PATIENCE=3`이다.
+- **commit된 결과 text** (`nsmt_flif_v1/anomaly_detection/results/`):
+  - `flif-v1-ad-sfde/raw.txt` (12줄), `flif-v1-ad-sfde-repro/raw.txt` (1줄), `flif-v1-ad-ep100/raw.txt` (9줄)
+  - `flif-v1-adsf-summary.md`, `flif-v1-adsf-decision.json`
+- **local에만 둔 것** (worktree 안):
+  - pool 로그 `nsmt_flif_v1/anomaly_detection/results/flif-v1-adsf-pool.log`
+  - run 폴더(`log/best_log_0.csv`, `final+result.csv`, TensorBoard event, `logargs.txt`, `model_state/`)와 stdout: `nsmt_flif_v1/anomaly_detection/log/flif-v1-ad-sfde{,-repro}/`, `log/flif-v1-ad-ep100/`
+  - worktree는 지우지 않는다.
+
+### 한계
+- Spikformer(DE)는 pop LIF (나)와 같은 hyperparameter를 쓰고, 따로 튜닝하지 않았다.
+- 비교 대상 pop LIF 24 run은 다른 batch(`416a42457`)다. 재현 gate로 같은 code 경로임을 확인했다.
+- (A)는 10 epoch 상한이다. 36 run 중 30 run이 상한에서 best였다(SMAP seed 42 / 7의 6 run 말고 모두).
+- (B)는 SMD 한 dataset, seed 3개다.
+- seed는 3개다.
+
+### 결론
+- **Spikformer(DE)와 비교:** AD에서 pop LIF (나)와 + aux는 Spikformer(DE)(PE 없음)와 구별되지 않는다(AUC-PR −0.01 / +0.01 %p).
+  - PA-F1 평균은 Spikformer(DE)가 0.6 %p 높고, 그 차이는 무작위보다 나쁜 SMAP에서 온다.
+- **논문 문장:** "PA-F1 평균이 DNN 5개보다 높다"는 문장은 Spikformer(DE)에도 성립한다. 그래서 우리 model의 근거로 쓰기 어렵다. uniform random 점수가 셋을 모두 이기는 문제도 그대로다.
+- **학습 상한:** SMD에서 상한을 늘리면 AUC-PR은 세 model이 똑같이 오른다. 반면 우리 PA-F1은 내려가 Spikformer(DE)와의 차이가 벌어진다.
+- **사용자 결정을 기다림:** (가) 상한 10 유지(이 결과를 본 뒤이므로 "test 결과를 보고 정함"으로 기록), (나) 상한 100으로 4 dataset × 3 model 36 run, (다) 두 상한 모두 보고. 어떤 상한이든 모든 dataset과 세 model에 같이 쓴다.
+- **commit / tag:** 이 항목이 들어간 commit은 tag `exp/nsmt-flif-neo-20261203-adsf`로 식별한다(학습 완료 결과 tag). 별도 worktree의 detached commit이며 부모는 `4d01ade9e`다. low-rank pool이 끝난 뒤 branch를 fast-forward한다.
