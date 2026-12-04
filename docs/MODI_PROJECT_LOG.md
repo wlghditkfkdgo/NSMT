@@ -16428,3 +16428,63 @@ PA-F1 (이상 구간에서 한 점만 맞혀도 구간 전체를 맞힌 것으�
 - 기준을 넘는 경우는 P8 / S4(재적합 없이도 넘음)와 test로 고른 P24 / S12뿐이다.
 - 기준과 결정은 바꾸지 않는다. 사용자의 다음 결정(ETT 다음 단계, AD 학습 상한)을 기다린다.
 - **commit:** 이 항목과 script, 표를 한 commit에 넣는다. hash는 다음 항목이나 memory에 적는다(tag 없음, 사후 표).
+
+## 2026-12-04 11:38 KST — 사후 표 (학습 없음): NSMT 공개 script의 patch / stride(P8 / S4) 그대로 쓴 model의 ETT 결과
+
+### 목적
+- **사용자 질문 원문 (12-04):** "원래 NSMT 원문의 세팅 값의 patch/slide크기 를 그대로 사용한 모델은 예측 결과가 어때?"
+- 새 학습 없이, 이미 저장된 run을 모아 보고한다. 사전 고정된 판정이 아니다. **보고만 한다.**
+
+### NSMT 설정 확인
+- **NSMT 공개 script:** `nsmt_base/forecasting/scripts/run_ett.sh`에서 ETTh1 / ETTh2 / ETTm1 / ETTm2 모두 `--patch_size 8`이다.
+- **stride:** code(`ours.py`)에서 `stride = patch_size // 2` = 4다. 끝에 한 stride만큼 복제 padding을 붙여 token은 (96 − 8) / 4 + 2 = 24개다.
+- **논문 본문:** stride는 적혀 있지 않다(`papers/NSMT_code_mapping.md` 28행).
+- **우리 runner 기본값:** `run_ett_dual.sh` / `run_ett_mixer.sh` 기본값이 이 설정이다(PATCH / STRIDE를 주지 않은 run).
+- **다른 점:** 나머지 HP도 NSMT Table 13 값(emb, heads, mlp, 층 수, lr, batch, epoch)이다. 다만 early stopping patience는 10이다(NSMT 2–3). NSMT의 저주파 복원 보조 decoder(keep_ratio / α)도 쓰지 않는다.
+
+### 방법
+- **입력:**
+  - `flif-v1-ett-rd`(sha `ebcf18399`): LIF / f-LIF / pop LIF (나), 모두 memd readout.
+  - `flif-v1-ett-r1`(sha `546d16ba5`): Spikformer(DE) `spkall_lif`.
+  - `flif-v1-ett-hwd3grid`(sha `0ecbc31ea`): wd3 재적합, 그리고 P32 / S16 비교 대상.
+- **과제:** ETTh2 / ETTm2 × H96 / H720 × seed 42 / 7 / 2026.
+- **확인:** 재적합 JSON에 저장된 학습 head test 값과 raw.txt 값의 최대 차이는 4.9e-7이다(raw.txt가 소수 6자리).
+- **script:** `NSMT/nsmt_flif_v1/forecasting/summarize_nsmt_patch.py`. 빠진 행, 중복, NaN이 있으면 멈춘다.
+- **명령:** `cd NSMT/nsmt_flif_v1/forecasting && python3 -B summarize_nsmt_patch.py`
+- **출력:** `results/flif-v1-ett-nsmtpatch-summary.md`.
+- **판정 규칙:** 기존과 같다. R ≤ −1 %이고 8 / 12쌍 이상이면 뚜렷한 차이로 본다. 채택 기준은 0.001 / energy 1.5x다.
+
+### 결과 (나쁜 것 먼저)
+- **NSMT 설정(P8 / S4)에서는 학습 head 그대로 쓴 model 넷 모두 SpikF 논문 4칸 평균(0.3215 / 0.3550)보다 MSE가 나쁘다.**
+  - pop LIF (나): 0.32301 / 0.35520 → MSE −0.0015, MAE −0.0002.
+  - Spikformer(DE): 0.32418 / 0.35639 → −0.0027 / −0.0014.
+  - LIF: 0.32454 / 0.35627 → −0.0030 / −0.0013.
+  - f-LIF: 0.32638 / 0.35722 → −0.0049 / −0.0022.
+- **energy:** P8 / S4는 token 24개라 P32 / S16(token 6개)보다 약 3.3배 크다(pop LIF (나) 25.90 vs 7.98 µJ).
+- **P32 / S16과 비교 (P8 / S4 − P32 / S16):**
+  - pop LIF (나): R +0.767 %, 0 / 12, "no clear difference". 차이 −0.0026 / −0.0021, energy 3.25x.
+  - Spikformer(DE): R +1.254 %, 0 / 12, "worse".
+- **P8 / S4 안에서 비교:**
+  - pop LIF (나) − Spikformer(DE): R −0.274 %, 8 / 4, "no clear difference". 차이 +0.00117 / +0.00119, energy 1.00x → 채택 기준 통과.
+  - pop LIF (나) − LIF: R −0.529 %, 9 / 3, "no clear difference". +0.00153 / +0.00107 → 통과.
+  - pop LIF (나) − f-LIF: R −0.996 %, 11 / 1. −1 %에 0.004 %p 모자라 "no clear difference". +0.00337 / +0.00202 → 통과.
+  - LIF − Spikformer(DE): R +0.264 %, 3 / 9, 기준 미달.
+  - f-LIF − Spikformer(DE): R +0.770 %, 5 / 7, 기준 미달.
+- **wd3 재적합:**
+  - pop LIF (나) P8 / S4는 0.32034 / 0.35320이 되어 SpikF 논문보다 +0.0012 / +0.0018 낮다.
+  - 그러나 Spikformer(DE)도 0.32092 / 0.35340으로 좋아진다. 둘 다 wd3이면 R −0.194 %, 8 / 4, 차이 +0.00058 / +0.00021로 기준 미달이다.
+
+### 점검
+- 판정 함수 test: "not run". 이 script는 새로 쓴 단순 집계이고, 같은 규칙을 다시 구현했다.
+- 대신 pop P8 / S4 − Spikformer(DE) P8 / S4 학습 head 결과를 11:24 표의 같은 행과 맞춰 보았다(`summarize_hwd3grid.compare` 결과 R −0.27 %, 8 / 4, +0.0012 / +0.0012, 1.00x). 일치한다.
+
+### 한계
+- 비교 대상이 서로 다른 batch에서 돌았다. rd 11-28, r1 11-20, P32 / S16은 11-29 grid와 memdtune이다. code 경로는 같다.
+- seed는 3개다.
+- NSMT 설정 중 patch / stride와 model HP만 같다. 학습 규칙(patience)과 보조 decoder는 다르다.
+
+### 결론
+- NSMT의 patch / stride(P8 / S4)를 그대로 쓰면 우리 model 넷 모두 지금 기준(P32 / S16)보다 정확도가 낮고, energy는 약 3.3배다.
+- 그 설정 안에서는 pop LIF (나)가 Spikformer(DE), LIF, f-LIF보다 평균 0.001 이상 낮다(채택 기준 통과). 다만 뚜렷한 차이 판정은 모두 "no clear difference"다.
+- 기준(P32 / S16)은 바꾸지 않는다.
+- **commit:** 이 항목과 script, 표를 한 commit에 넣는다(tag 없음, 사후 표).
