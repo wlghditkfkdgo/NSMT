@@ -16371,3 +16371,60 @@ PA-F1 (이상 구간에서 한 점만 맞혀도 구간 전체를 맞힌 것으�
 - validation으로 고른 조합도 P32 / S16보다 낫지 않다.
 - 지금 기준(pop LIF (나) P32 / S16)을 유지한다. 논문 표의 절대 수치를 올리는 용도라면 wd 3 재적합을 두 model에 똑같이 적용하는 것은 가능하다(사용자 결정).
 - **commit / tag:** 이 항목이 들어간 commit은 tag `exp/nsmt-flif-neo-20261204-hwd3grid`로 식별한다(분석 결과 tag, 네트워크 학습 없음).
+
+## 2026-12-04 11:24 KST — 사후 표 (학습 없음, 새 재적합 없음): pop LIF (나)만 wd3 head 재적합, Spikformer(DE)는 학습된 head 그대로
+
+### 목적
+- **사용자 요청 원문 (12-04):** "우리 모델에만 wd3 을 적용하고 SF-DE에는 적용하지 않았을 때 비교표를 작성해줘."
+- 두 model을 다르게 다루는 비교다. 사용자가 물은 것이라 그대로 만들었지만, 공정한 비교가 아니고 사전 고정된 판정도 아니다. **보고만 한다.**
+
+### 방법
+- **branch / base:** `exp/nsmt-flif-neo`, HEAD `9324d2af6`(tag `exp/nsmt-flif-neo-20261204-hwd3grid`).
+- **입력:** commit된 `forecasting/results/flif-v1-ett-hwd3grid/` run JSON 264개(code sha `0ecbc31ea`). 새 학습과 새 재적합은 없다.
+- **비교:** A = pop LIF (나)의 wd3 행(재적합, b = 3), B = Spikformer(DE)의 `head` 행(학습된 head, 재적합 없음).
+- **과제:** ETTh2 / ETTm2 × H96 / H720 × seed 42 / 7 / 2026. 4칸 평균을 쓴다.
+- **판정:** 기존 규칙을 그대로 쓴다.
+  - R = 12쌍 (MSE_A / MSE_B − 1)의 평균. R ≤ −1 %이고 8 / 12쌍 이상 낮으면 "better", 반대는 "worse", 그 밖은 "no clear difference".
+  - 채택 기준: 4칸 평균 MSE와 MAE가 모두 0.001 이상 낮고, energy(syops) 1.5배 이하.
+- **script:** `NSMT/nsmt_flif_v1/forecasting/compare_hwd3_asym.py`(`summarize_hwd3grid.load` / `compare` 재사용, 표준 library만 사용).
+- **명령:** `cd NSMT/nsmt_flif_v1/forecasting && python3 -B compare_hwd3_asym.py`
+- **출력:** `forecasting/results/flif-v1-ett-hwd3grid-asym.md`.
+
+### 결과 (나쁜 것 먼저)
+- **지금 기준 P32 / S16:** 우리 model에만 재적합을 줘도 채택 기준에 못 미친다.
+  - pop wd3 0.31965 / 0.35235, Spikformer(DE) 학습 head 0.31974 / 0.35301.
+  - R −0.09 %, 7 / 5, "no clear difference". 차이 MSE +0.000085, MAE +0.000657(+ = 우리 쪽이 낮음), energy 1.04x → 기준 미달.
+  - 두 model 모두 wd3이면 Spikformer(DE)가 앞선다(0.31847 / 0.35201, R +0.35 %, 3 / 9, 차이 −0.0012 / −0.0003).
+- **validation으로 고른 조합(ETTh2 P12 / S12, ETTm2 P32 / S8; Spikformer(DE)도 같은 조합):**
+  - 0.31898 / 0.35268 vs 0.32044 / 0.35367. 12 / 12쌍 모두 낮지만 R −0.50 %라 "no clear difference".
+  - 차이 MSE +0.001465, MAE +0.000985 → MAE가 0.001에 0.000015 모자라 기준 미달. energy 1.03x.
+- **P8 / S4:** pop wd3 0.32034 / 0.35320 vs Spikformer(DE) 0.32418 / 0.35639. R −1.16 %, 12 / 0 "better", 차이 +0.0038 / +0.0032, energy 1.00x, 기준 통과.
+  - 다만 재적합 없이도 이미 기준을 넘는다(pop 학습 head − Spikformer(DE): R −0.27 %, 8 / 4, 차이 +0.0012 / +0.0012, 통과).
+  - Spikformer(DE)는 P8 / S4에서 약하다(P32 / S16 0.31974보다 나쁨). pop P8 / S4 wd3 − Spikformer(DE) P32 / S16 학습 head는 R +0.07 %, energy 3.37x다.
+- **pop 19개 조합(wd3) − Spikformer(DE) P32 / S16 학습 head:**
+  - 19개 모두 "no clear difference"다.
+  - 기준을 넘는 것은 P24 / S12 하나다(0.31862 / 0.35198, R −0.36 %, 9 / 3, 차이 +0.001114 / +0.001033, energy 1.30x).
+  - 이것은 test를 보고 19개 중에서 고른 결과라 채택 근거가 되지 않는다.
+  - test 기준 가장 좋은 P16 / S16 wd3(0.31828 / 0.35219)은 MAE 차이 +0.000822라 기준 미달이다.
+- **칸별 P32 / S16 (seed 3개 평균, MSE / MAE):**
+
+| row | ETTh2 H96 | ETTh2 H720 | ETTm2 H96 | ETTm2 H720 | 4칸 평균 |
+|---|---|---|---|---|---|
+| pop LIF (나) wd3 | 0.2883 / 0.3323 | 0.4165 / 0.4325 | 0.1745 / 0.2521 | 0.3994 / 0.3925 | 0.31965 / 0.35235 |
+| pop LIF (나) 학습 head | 0.2887 / 0.3331 | 0.4167 / 0.4330 | 0.1756 / 0.2526 | 0.4005 / 0.3937 | 0.32038 / 0.35311 |
+| Spikformer(DE) 학습 head | 0.2880 / 0.3326 | 0.4150 / 0.4325 | 0.1753 / 0.2532 | 0.4006 / 0.3937 | 0.31974 / 0.35301 |
+| Spikformer(DE) wd3 | 0.2856 / 0.3311 | 0.4143 / 0.4315 | 0.1746 / 0.2527 | 0.3993 / 0.3927 | 0.31847 / 0.35201 |
+| SpikF (논문 값) | 0.2900 / 0.3360 | 0.4160 / 0.4360 | 0.1750 / 0.2510 | 0.4050 / 0.3970 | 0.32150 / 0.35500 |
+
+### 점검
+- 입력 JSON과 판정 함수는 `9324d2af6`의 것을 그대로 쓴다(`test_summarize_hwd3grid.py` 23 / 23, 그 commit에서 확인함). 이번에 따로 test를 다시 돌리지는 않았다: "not run".
+
+### 한계
+- 한쪽에만 재적합을 주는 비대칭 비교다. 재적합은 Spikformer(DE)도 같은 만큼 좋게 한다(위 두 model wd3 행).
+- wd3 값은 다른 대화에서 test를 보고 고른 값이다(사용자 승인). seed 3개.
+
+### 결론
+- 우리 model에만 wd3을 줘도 지금 기준(P32 / S16)에서는 Spikformer(DE)와 차이가 채택 기준(0.001)보다 작다.
+- 기준을 넘는 경우는 P8 / S4(재적합 없이도 넘음)와 test로 고른 P24 / S12뿐이다.
+- 기준과 결정은 바꾸지 않는다. 사용자의 다음 결정(ETT 다음 단계, AD 학습 상한)을 기다린다.
+- **commit:** 이 항목과 script, 표를 한 commit에 넣는다. hash는 다음 항목이나 memory에 적는다(tag 없음, 사후 표).
