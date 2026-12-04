@@ -16488,3 +16488,131 @@ PA-F1 (이상 구간에서 한 점만 맞혀도 구간 전체를 맞힌 것으�
 - 그 설정 안에서는 pop LIF (나)가 Spikformer(DE), LIF, f-LIF보다 평균 0.001 이상 낮다(채택 기준 통과). 다만 뚜렷한 차이 판정은 모두 "no clear difference"다.
 - 기준(P32 / S16)은 바꾸지 않는다.
 - **commit:** 이 항목과 script, 표를 한 commit에 넣는다(tag 없음, 사후 표).
+
+## 2026-12-04 23:23 KST — 사용자 의견·결정 기록 + 사전 고정 + 구현 (학습 전): NSMT patch 설정(patch 8 / stride 4)에서 입력 길이 시험, ETTh1 / ETTm1 (suite `flif-v1-ett-lenp8-336` / `-720`, 학습 48 run + 재현 점검 2 run + wd3 head 재적합 36개)
+
+### 사용자 메시지 원문 (12-04)
+- **의견:**
+  - "1. patch 개수가 적다면, 즉 token이 6개 밖에 안된다면 T=N contribution을 뒷받침하기 어려운 설정이라고 생각해."
+  - "- token 길이가 길어질 수록 성능이 올라가야, 시간 축적의 이점을 설명할 수 있기 때문이지."
+  - "2. 그래서 [pop LIF (나) + wd3]을 선택하는 것이 contribution 측면에서는 적절한 것 같아."
+- **내 답(요약):**
+  - 먼저 나쁜 소식을 알렸다. 입력 96에서는 token을 늘릴수록 MSE가 높아진다. 아래 "token 수 정리"를 보라.
+  - P8 / S4를 고르는 이유는 "token이 많아서"가 아니라 "NSMT 설정을 따름"으로 써야 한다고 권했다.
+  - 결정 1(SF-de head 처리: (가) 둘 다 wd3, 추천 / (나) 우리만 wd3 / (다) 둘 다 싣기)을 물었다.
+  - 결정 2(T = N 근거: (가) ETT는 정확도와 energy만, T = N은 MIT-BIH, 추천 / (나) 지금 model로 입력 길이 시험 / (다) 약한 상대 근거만)를 물었다.
+- **결정 원문:** "결정 1 - (나) 결정 2 - (나) ETTh1/m1 으로 진행"
+- **해석:**
+  - **결정 1 (나):** 우리 model(pop LIF (나), patch 8 / stride 4)에는 wd3 head 재적합을 쓴다. Spikformer(DE)(SF-de)는 학습된 head를 그대로 쓴다. 비대칭 처리이고, 사용자의 결정이다.
+  - **결정 2 (나), ETTh1 / ETTm1:** patch 8 / stride 4로 고정하고 입력을 96 → 336 → 720으로 늘린다. token은 24 → 84 → 180개가 된다.
+  - **ETT 범위:** ETTh2 / ETTm2 대신 ETTh1 / ETTm1을 쓰는 것은 ETT 범위 결정의 예외이고, 사용자 지시다. H96 / H720은 그대로다.
+  - **model 범위:** 제안대로 pop LIF (나)와 SF-de만 돌린다. LIF / f-LIF는 넣지 않는다. 이 시험은 구조 비교가 아니라 입력 길이 시험이다. 필요하면 48 run을 더하면 된다.
+
+### token 수 정리 (12-04 답에서 계산, 학습 없음)
+- **script / 출력:** `forecasting/summarize_tokens_hwd3grid.py` → `results/flif-v1-ett-hwd3grid-tokens.md`.
+- **대상:** pop LIF (나) 19개 조합(입력 96, ETTh2 / ETTm2, 4칸 평균).
+- **결과 (token 수: 학습 head MSE / wd3 MSE):**
+  - 3개: 0.32080 / 0.32003
+  - 4개(P32 / S32): 0.31920 / 0.31870
+  - 6개(P32 / S16): 0.32038 / 0.31965
+  - 24개(P8 / S4): 0.32301 / 0.32034
+  - 48개(P4 / S2): 0.32615 / 0.32195
+- **순위 상관 (token 수와 MSE):** 학습 head +0.903, wd3 +0.512. 입력 96에서는 token이 많을수록 나빠진다. patch만 짧아질 뿐 더 먼 과거를 보지 않기 때문이다.
+
+### 확인하려는 것
+- 사용자의 주장은 "token이 많아질수록(시간이 길수록) 성능이 올라가야 시간 축적의 이점을 설명할 수 있다"이다.
+- 이번 시험은 patch를 고정하고 입력 길이(과거)를 늘려 token을 늘린다. 이때 다음 둘을 ETTh1 / ETTm1에서 본다.
+  - (1) 우리 model이 좋아지는가.
+  - (2) SF-de보다 더 좋아지는가.
+- 11-16 ~ 18에 이전 base model로 ETTh2 / ETTm2에서 같은 질문을 했다. 그때는 격차가 커지지 않았다(L2 "변화 없음").
+
+### 설정
+- **바꾸는 것:** `SEQ` 하나(336, 720)뿐이다.
+- **나머지는 입력 96 기준 run과 같다.** 기준 run은 `flif-v1-ett-nswap`(12-02, sha `e39f0d32d`)의 patch field 없는 행이다.
+  - patch 8, stride 4(= patch // 2, 끝에 한 stride만큼 복제 padding)는 runner 기본값이고 NSMT 공개 설정이다.
+  - ETTh1: emb 32, heads 2, mlp 1, Neocortex 2층, lr 5e-4, batch 64, 50 epoch.
+  - ETTm1: emb 64, heads 8, mlp 1, 2층, lr 1e-3, batch 64, 50 epoch.
+  - 공통: patience 10, L1 손실, PE 없음(pe 0), seed 42 / 7 / 2026.
+  - 길이마다 hyperparameter를 다시 고르지 않는다.
+- **model:**
+  - pop LIF (나) `rd_pop_lif_memd`(`run_ett_dual.sh`).
+  - SF-de `spkall_lif`(`run_ett_mixer.sh`).
+- **suite:** 길이마다 따로 둔다(`flif-v1-ett-lenp8-336`, `-720`). runner의 stdout 이름과 run 폴더 이름에 `SEQ`가 들어가지 않기 때문이다.
+- **입력 96:** 새로 돌리지 않고 nswap의 24 run을 쓴다. 재현 점검 2 run으로 지금 code가 같은 결과를 내는지 확인한다.
+- **head:** pop LIF (나)는 wd3 재적합을 쓴다.
+  - `classification/head_refit_len.py`: body를 얼리고, train split에서 data-scale L1로 bias 없는 linear head를 다시 맞춘다. AdamW lr 1e-3, weight decay 3, epoch는 validation L1로 고른다.
+  - hwd3grid의 wd3 행과 같은 code(`head_refit.l1_fit`)다. b = 3만 돌리고 ridge는 뺀다.
+  - 특징을 뽑는 batch는 64 window다(아래 점검 4).
+  - SF-de는 학습된 head를 쓴다(결정 1 (나)).
+- **데이터:** ETT 표준 분할(train 12개월 / val 4 / test 4)과 window 정규화를 쓴다. 입력이 L이면 표준 loader가 val / test 시작을 L만큼 앞당긴다. 그래서 test 예측 대상(target 구간)은 입력 길이와 관계없이 같다.
+
+### 단계 (`forecasting/scripts/lenp8_driver.sh`)
+1. **재현 점검:** pop LIF (나)와 SF-de의 ETTh1 H96 seed 42, 입력 96 run 2개를 다시 돌린다. `check_lenp8_repro.py`로 nswap 행과 비교해 time_s / sha / dir 말고 모두 같아야 한다. 하나라도 다르면 멈춘다.
+2. **학습 pool:** 48 run, slot 8개(GPU당 2개). 긴 것부터 돌린다. 각 suite가 RESULT 24, SKIP 0이 아니면 멈춘다.
+3. **wd3 재적합:** 36개(입력 96 / 336 / 720 × 12). GPU마다 shard 하나씩 돌린다. 파일이 36개가 아니면 멈춘다.
+4. **판정:** `summarize_lenp8.py`로 `results/flif-v1-ett-lenp8-summary.md`와 `-decision.json`을 만든다.
+
+### 판정 (사전 고정; 값이 빠지거나 중복되거나 유한하지 않으면 멈춤)
+- **기호:** A = pop LIF (나) wd3, B = SF-de 학습 head. 12쌍 = ETTh1 / ETTm1 × H96 / H720 × seed.
+- **비교 규칙:** r = MSE_A / MSE_B − 1이다. 평균 ≤ −1 %이고 8 / 12쌍 이상이 낮으면 "better", 그 거울이면 "worse", 그 밖은 "no clear difference"다.
+- **격차 변화:** g = r(L) − r(96)(%p, 쌍마다)이다. 평균 ≤ −1이고 8 / 12쌍 이상이 음수면 "grows"(우리가 더 얻음), 그 거울이면 "shrinks", 그 밖은 "no change"다.
+- **채택 기준:** 4칸 평균 차이(B − A)가 MSE와 MAE 모두 0.001 이상이고, energy A / B ≤ 1.5다.
+- **비교 항목:**
+  - **G1 (주):** A(L) − A(96), L = 336, 720. token이 많아지면 우리 model이 좋아지는가.
+  - **G2 (주):** L = 336, 720에서 A − B의 격차 변화. 우리 model이 SF-de보다 더 얻는가.
+  - **G3:** A(L) − B(L), L = 96, 336, 720. 판정과 채택 기준.
+  - **G4:** B(L) − B(96). SF-de도 좋아지는가.
+- **종합:**
+  - G2 중 하나라도 "shrinks"면 "opposite"(SF-de가 긴 입력에서 더 얻음).
+  - 아니면, 같은 L에서 G1 "better"이고 G2 "grows"면 "supported". ETTh1 / ETTm1에서 사용자의 T = N 설명을 지지한다.
+  - 아니면, G1 "better"가 있으면 "longer input helps, not specific to our model". 긴 입력은 도움이 되지만 우리 model만의 이득은 아니다.
+  - 그 밖은 "not supported".
+- **보고만:**
+  - 학습 head로 본 G1–G3.
+  - A(720) − A(336), B(720) − B(336), wd3 − 학습 head.
+  - 칸별 표, seed별 값(42, 7, 2026 순서), energy, token 수, 재적합 epoch.
+  - SpikF 논문 값(ETTh1 / ETTm1 칸, 입력 96 비교용).
+
+### 사전 예상
+- **P1 (G1):** 입력 336은 "better"다. 긴 입력은 ETT에서 보통 MSE를 낮췄다(11-17 시험에서 모든 model −2.45 ~ −3.92 %). 입력 720은 "better" 또는 "no clear difference"다. 긴 입력일수록 과적합이 이르다(11-18 분석). 확신은 중간이다.
+- **P2 (G2):** 두 길이 모두 "no change"다(11-17 / 18의 L2와 같음). 확신은 중간이다.
+- **P3 (G3):** 세 길이 모두 우리 쪽이 낮다. 판정은 "no clear difference" 또는 "better"다. 입력 96은 채택 기준을 통과한다. ETTh2 / ETTm2 P8 / S4에서 같은 비대칭 비교가 +0.0038 / +0.0032였다. 확신은 낮다.
+- **P4 (G4):** SF-de도 입력 336에서 "better"다.
+- **P5 (종합):** "longer input helps, not specific to our model".
+- **P6:** energy는 token 수에 거의 비례한다. 입력 336은 약 3.5배, 720은 약 7.5배다.
+
+### 점검 (모두 통과; 학습 전)
+1. **판정 script test:** `test_summarize_lenp8.py` 33 / 33(`results/checks-lenp8/summarize_test.txt`).
+   - 심어 둔 답으로 종합 판정 네 가지와 G1–G4를 확인했다.
+   - 멈춰야 하는 16가지 경우를 확인했다: 빠진 행, 중복, NaN, SKIP, sha 둘, seq_len 틀림, 다른 조건, override, 재적합 불일치·누락·sha·NaN·b·dir·여분 파일, suite 없음.
+2. **명령 점검:** QONLY 대기열은 50줄(재현 2 + 학습 48)이다(`results/checks-lenp8/queue_check.txt`).
+   - stdout 이름과 run 폴더가 모두 다르다.
+   - 길이마다 336 / 720 × 2 model × 12다.
+   - PATCH / STRIDE / EMB / TL / LR / WD / HEAD / EPOCHS는 없다.
+3. **학습 smoke (1 epoch):** `scripts/lenp8_smoke.sh` → `results/checks-lenp8/smoke_train.txt`. throw-away suite `smoke-lenp8-336/720-20261204`, sha `99249ac9d`, GPU는 비어 있었다.
+   - token 수: 84 / 180(로그 "len of tokens").
+   - **ETTm1 H720 입력 720:**
+     - pop LIF (나): 773 s / epoch, 최대 14.7 GB, energy 313.1 µJ.
+     - SF-de: 138 s / epoch, 9.4 GB, 310.9 µJ.
+   - **ETTh1 H96 입력 336:**
+     - pop LIF (나): 61 s / epoch, 3.7 GB, 17.9 µJ.
+     - SF-de: 17 s / epoch, 2.1 GB, 17.4 µJ.
+   - **slot:** GPU당 2개다. pop LIF (나) 입력 720 두 개가 같은 GPU에 있어도 약 29 GB다.
+4. **재적합 점검:** `classification/check_lenp8_refit.py` → `results/checks-lenp8/refit_check.txt`.
+   - **(1) identity:** 저장된 run(ETTh2 H96 seed 42, P8 / S4)에서 hwd3grid JSON의 b = 3 행과 정확히 같다(epoch 3, train / val / test, weight 크기). batch 64일 때도 같다.
+   - **(2) 크기:** smoke checkpoint(ETTm1 H720 입력 720, 특징 11520 = 180 × 64, train 231,847행)에서 학습 head가 기록된 test를 재현했다. 최대 23.87 GB, 287 s.
+   - **내 실수:** 처음에는 `head_refit.loader`의 batch 512를 그대로 썼다. 그래서 token 180개의 attention에서 GPU memory가 부족해 멈췄다(14 GB 추가 할당 실패). batch를 64로 바꾼 뒤 (1)과 (2)를 다시 돌렸다.
+   - 입력 96 config에 `token_pad`가 없어 처음 한 번 멈춘 것도 고쳤다(getattr).
+
+### 한계
+- **비대칭 비교:** head 처리가 비대칭이다(결정 1 (나)). wd3은 다른 대화에서 test를 보고 고른 값이다(사용자 승인). SF-de에도 재적합을 주면 격차가 줄어든다(ETTh2 / ETTm2 P8 / S4: +0.0006 / +0.0002).
+- **입력 96 기준 run:** 다른 batch(12-02)에서 돌았다. 재현 점검으로 확인한다.
+- **hyperparameter:** 길이별로 다시 고르지 않는다. 긴 입력에서 과적합이 이를 수 있다.
+- **범위:** seed는 3개다. LIF / f-LIF는 없다.
+- **동시 사용:** 재적합 단계(최대 24 GB)에서 다른 대화가 GPU를 쓰면 memory가 부족할 수 있다. 그때는 driver가 멈추고, 다시 돌리면 끝난 것은 건너뛴다.
+
+### 실행
+- NSMT/에서 `tmux new-session -d -s flif_lenp8 "bash nsmt_flif_v1/forecasting/scripts/lenp8_driver.sh 0,1,2,3,0,1,2,3 0,1,2,3"`로 띄운다.
+- pool 로그는 `forecasting/results/flif-v1-ett-lenp8-pool.log`(+ `.refit0–3`)에 쌓이고, local에만 둔다.
+- 도는 동안에는 commit하지 않고, runner와 import되는 `.py`도 고치지 않는다.
+- **commit:** 이 항목과 code, 점검 결과를 한 commit에 넣는다. 결과 tag는 끝난 뒤 `exp/nsmt-flif-neo-<YYYYMMDD>-lenp8`이다.
