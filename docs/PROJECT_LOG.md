@@ -21822,3 +21822,154 @@ Sources: refs16.json (SpikF Table 12 = NSMT Table 14), hreg_adopt.json, hreg_ref
 - 감시: `results/flif-v1-fc-rest-nsmt/driver.log`의 "driver end" / "STOP".
 
 **commit:** 이 기록과 위 code · 점검 파일을 `exp/f-lif-pop-v3`에 commit · push한 뒤 driver를 시작한다. 이 commit이 학습 sha다. tag는 결과 기록에서 붙인다.
+
+## 2026-12-04 11:24 KST — 결과: 남은 NSMT 예측 데이터셋(Weather · Electricity · Traffic 새 학습 36 run + Exchange 12 run, 모두 head weight decay 3 재학습). **K1(SpikF와 비교, 주 결과): Weather · Exchange는 SpikF가 낫고, Electricity는 엇갈리며(MSE는 SpikF, MAE는 우리), Traffic만 우리가 낫다.** K2(DNN 5행): Weather · Electricity는 5 / 5행을 넘고, Traffic · Exchange는 4 / 5행을 넘는다(PatchTST는 못 넘음). 실패 0, 독립 재계산 일치
+
+**앞 기록의 commit:** 12-02 23:37 사전등록과 구현은 `b99853cbf`다. 학습 36 run이 모두 이 sha로 돌았다.
+
+### 1. 실행 경과
+- driver 시작 12-02 23:37:57.
+  - 학습 pool 끝 12-04 09:48:50: RESULT 36 / 36, SKIP 0.
+  - head 재학습 pool 09:48:50 → 11:19:53: REFIT_OK 48 / 48, JSON 48 / 48.
+  - driver end 11:19:53.
+- 걸린 시간: 학습 34시간 11분, head 재학습 1시간 31분.
+- GPU 공유: 12-03 저녁까지는 다른 세션이 GPU 4장을 모두 함께 썼다. 12-03 16:04에 GPU 2번은 45.6 / 49 GB였다. 12-03 22:22에는 GPU 위 프로세스 8개가 모두 이 pool의 것이었다.
+- run마다 걸린 시간과 epoch(seed 3개의 범위):
+
+  | 데이터셋 | run 시간 | best epoch(0부터 셈) | 돈 epoch 수 |
+  |---|---|---|---|
+  | Weather | 0.3–0.7시간 | 2–4 | 5–7 |
+  | Electricity | 6.1–12.4시간 | 4–14 | 7–17 |
+  | Traffic | 7.7–17.2시간 | 6–14 | 9–17 |
+
+  - 50 epoch 상한에 닿은 run은 없다.
+  - Weather는 NSMT 설정(patience 2) 때문에 매우 일찍 멈췄다.
+- **브리핑 중 내 실수(사용자에게 이미 밝힘):**
+  - 12-03 02:12: stdout의 epoch 줄이 0부터 세고 시간이 누적값이라는 것을 놓쳤다. 그래서 epoch가 시험보다 2.4–2.7배 느리다고 잘못 보고했다. 실제는 1.2–1.4배였고, 02:55에 정정했다.
+  - 12:16: process 목록을 `head -30`으로 잘라 보는 바람에, 살아 있는 Traffic H720 seed 2026 run이 죽은 것으로 잠시 착각했다.
+  - 끝나는 시간 예상: 10:55에는 "12-04", 14:25에는 "12-04 밤–12-05"라고 했다. 실제 학습 끝은 12-04 09:48로 14:25 예상보다 빨랐다. 다른 세션이 GPU를 비운 효과다.
+
+### 2. 점검
+- **`summarize_fcrest.py --sha b99853cbf`가 exit 0으로 끝났다.** 사전등록한 fail-closed 점검을 모두 통과했다.
+  - 학습 · 재학습 개수: (데이터셋, horizon, seed) JSON이 정확히 48개다.
+  - 값 일치: keep test MSE가 RESULT 기록값과 상대 1e-5 안에서 같다. arm 3의 model 전체 forward test가 cached-feature test와 상대 1e-5 안에서 같다.
+  - 기록 상태: 새 suite run마다 RESULT가 한 줄이고 sha는 모두 `b99853cbf`다. 기준 칸이 빠진 곳은 없다.
+- **독립 재계산(`recheck_fcrest.py`, 결과를 본 뒤 작성, 요약기와 code를 공유하지 않음):**
+  - K1 · K2 · K4 · energy가 요약기와 표시 자리까지 모두 같다.
+  - keep test MSE / MAE와 syn_energy_uJ도 raw.txt RESULT와 비교했다. 48 / 48 일치, 불일치 0.
+- 요약기 dry test(`dry_fcrest.txt`, pool 중 가짜 값으로 시험): 19 / 19 PASS.
+
+### 3. 결과(주 결과는 head weight decay 3, seed 42 / 7 / 2026 평균, 데이터셋 값은 4 horizon 평균)
+**K1(SNN, 주): 우리 vs SpikF(SpikF Table 11). margin = SpikF − 우리이고, +이면 우리가 낮다.**
+
+| 데이터셋 | 우리(wd 3) MSE / MAE | 우리(학습된 head) | SpikF | margin MSE / MAE | 판정 | 4칸 중 우리가 낮은 칸(MSE / MAE) |
+|---|---|---|---|---|---|---|
+| **Weather** | 0.2565 / 0.2738 | 0.2572 / 0.2744 | 0.245 / 0.265 | −0.0115 / −0.0088 | **SpikF가 낫다** | 0 / 0 |
+| **Exchange** | 0.3673 / 0.4035 | 0.3861 / 0.4110 | 0.360 / 0.402 | −0.0073 / −0.0015 | **SpikF가 낫다** | 2 / 2 |
+| **Electricity** | 0.1918 / 0.2727 | 0.1939 / 0.2751 | 0.183 / 0.275 | −0.0088 / +0.0023 | **엇갈림**(MSE는 SpikF, MAE는 우리) | 0 / 3 |
+| Traffic | 0.4914 / 0.2861 | 0.4936 / 0.2910 | 0.497 / 0.296 | +0.0056 / +0.0099 | **우리가 낫다** | 4 / 4 |
+
+- Weather는 4 horizon 모두 MSE와 MAE가 SpikF보다 높다.
+- Electricity MSE도 4 horizon 모두 SpikF보다 높다.
+
+**K2(DNN): 데이터셋 평균에서 같은 margin 규칙(MSE와 MAE 모두 0.001 이상 낮음)으로 넘은 행 수**
+
+| 데이터셋 | Informer | FEDformer | PatchTST | ETSformer | Autoformer | 넘은 행 |
+|---|---|---|---|---|---|---|
+| Weather | ✓ | ✓ | ✓(+0.0025 / +0.0072) | ✓ | ✓ | 5 / 5 |
+| Electricity | ✓ | ✓ | ✓(+0.0132 / +0.0173) | ✓ | ✓ | 5 / 5 |
+| Traffic | ✓ | ✓ | **✗(−0.0104 / +0.0179)** | ✓ | ✓ | 4 / 5 |
+| Exchange | ✓ | ✓ | **✗(−0.0003 / +0.0005)** | ✓ | ✓ | 4 / 5 |
+
+- Traffic에서는 PatchTST가 MSE로 우리보다 낮다(0.481 vs 0.4914).
+- Exchange에서는 PatchTST와 0.001 안에서 같다.
+
+**K4(보고): head weight decay 3 vs 학습된 head.** R %는 칸별 seed 평균 r = 100(A − B)/B의 4칸 평균이고, −이면 wd 3이 낮다.
+
+| 데이터셋 | MSE R % | MSE 12쌍 중 낮은 쌍 | MAE R % | MAE 낮은 쌍 | 평균 차이 MSE / MAE |
+|---|--:|--:|--:|--:|---|
+| Weather | −0.338 | 9 | −0.249 | 8 | −0.00079 / −0.00064 |
+| Electricity | −1.062 | 12 | −0.860 | 12 | −0.00210 / −0.00237 |
+| Traffic | −0.441 | 11 | −1.701 | 12 | −0.00217 / −0.00493 |
+| Exchange | −1.871 | 8 | −1.040 | 8 | −0.01885 / −0.00745 |
+
+- 네 데이터셋 모두 wd 3이 평균을 낮췄다.
+- Exchange의 큰 평균 차이는 12-01부터 알려진 H720 seed 7 run 하나에서 나온다(학습된 head test MSE 1.1220 → wd 3 0.9184).
+- 반대 방향인 run도 있다. Traffic H720 seed 42는 wd 3에서 MSE가 올랐고(0.5271 → 0.5286) MAE는 내렸다(0.3080 → 0.3035).
+
+**energy(우리 syops 기록값, µJ, seed 평균).** SpikF는 이 네 데이터셋의 energy를 보고하지 않아 비교할 수 없다.
+
+| 데이터셋 | 채널 | H720 | 4 horizon 평균 | H720 ÷ 채널 수 |
+|---|--:|--:|--:|--:|
+| Weather | 21 | 283.29 | 170.93 | 13.5 |
+| Electricity | 321 | 7,657.92 | 5,449.87 | 23.9 |
+| Traffic | 862 | 16,070.47 | 11,317.57 | 18.6 |
+| Exchange | 8 | 36.88 | 22.45 | 4.6 |
+
+- energy는 window 하나에서 모든 채널을 합친 값이다. 그래서 채널 수에 비례해 커진다.
+- 채널당 값이 데이터셋마다 다른 이유는 patch · emb · time_layers가 NSMT 설정상 데이터셋마다 다르기 때문이다.
+
+**K3(논문 표):** `paper_tables_fcrest.md` · `.tex`에 있다.
+- Table D(네 데이터셋 × horizon + Avg)의 1위 횟수: 우리 13, SpikF 19, PatchTST 7, ETSformer 1, 나머지 0.
+- Table E(8 데이터셋 평균, ETT는 12-02 21:41 결과)의 1위 횟수: 우리 9, SpikF 7, FEDformer 1, PatchTST 1.
+- LaTeX는 이 서버에 없어 compile하지 않았다.
+
+### 4. 사전 예상과 비교
+| # | 예상 | 결과 | 맞음? |
+|---|---|---|---|
+| P1 | Exchange: wd 3도 SpikF보다 나쁘다 | SpikF가 낫다(−0.0073 / −0.0015) | 맞음 |
+| P2 | Electricity: SpikF보다 나쁘다. Informer · FEDformer · Autoformer보다는 낫다 | MSE는 나쁘지만 MAE는 우리가 낮아 판정은 "엇갈림"이다. DNN은 5행을 모두 넘었다 | **앞 절반 틀림**, 뒤 절반 맞음 |
+| P3 | Traffic: MSE는 SpikF보다 나쁘다 | 우리가 4칸 모두 낮다(+0.0056) | **틀림** |
+| P4 | Weather: SpikF보다 나쁘다 | SpikF가 낫다(0 / 4칸) | 맞음 |
+| P5 | wd 3 vs 학습된 head: MSE R ±1 % 안 | Weather −0.34, Traffic −0.44는 안이다. Electricity −1.06, Exchange −1.87은 밖이다 | **틀림**(2 / 4 밖) |
+| P6 | DNN: 네 데이터셋 모두 Informer · Autoformer는 넘는다 | 넘었다 | 맞음 |
+| P7 | 시간: 학습 1.5–3일, head 재학습 3–6시간 | 학습 1.42일, 재학습 1.5시간 | **틀림**(더 빠름) |
+
+### 5. 발견: 원 출처 표의 오타로 보이는 칸(보고만, 규칙대로 출판값을 씀)
+- TimesNet Table 13의 ETSformer Weather H720은 0.352 / **0.288**로 찍혀 있다. 원문 text(md5 142f9b38…)에서 다시 확인했다.
+- 그런데 같은 표의 Avg 행은 0.271 / 0.334다. 여기서 거꾸로 계산하면 H720 MAE는 4 × 0.334 − (0.281 + 0.312 + 0.353) = 0.390이어야 한다. 그래서 0.288은 0.388의 오타로 보인다.
+- 영향은 Table D의 Weather H720 MAE 표시 하나다. ETSformer의 유일한 1위가 이 칸이고, 우리 0.340은 3위로 표시된다(SpikF 0.334가 2위).
+- K1 · K2는 Avg 행을 쓰므로 영향이 없다.
+- 논문 표에는 출판값 그대로 두고 각주를 다는 것이 맞아 보인다. 사용자 결정을 기다린다.
+
+### 6. 사후 분석(사전등록 밖, `posthoc_mean8.py` · `.txt`)
+- **8 데이터셋 단순 평균(데이터셋 Avg 행의 평균):**
+  - 우리 0.3475 / 0.3446, SpikF 0.3458 / 0.3456이다. margin은 **MSE −0.0018(SpikF가 낮음), MAE +0.0010(우리가 낮음)**이다.
+  - DNN 5행은 8 데이터셋 평균에서 모두 우리보다 높다. PatchTST가 +0.0070 / +0.0137로 가장 가깝다.
+- **새 네 데이터셋만 평균:** 우리 0.3267 / 0.3090, SpikF 0.3213 / 0.3095다. margin −0.0055 / +0.0005다.
+- **K1 규칙을 ETT 네 데이터셋 Avg 행에도 적용(사후):**
+  - ETTh2만 "우리가 낫다"(+0.0046 / +0.0035)다.
+  - ETTh1(−0.0017 / +0.0016), ETTm1(+0.0030 / +0.0008), ETTm2(+0.0019 / +0.0005)는 "엇갈림 / 0.001 안"이다.
+  - 12-02 21:41의 ETT PASS는 16칸 평균 규칙(11-24 규칙)으로 본 것이다. 데이터셋마다 보면 이보다 약하다.
+- **8 데이터셋을 이 규칙으로 세면:** 우리가 낫다 2(ETTh2, Traffic), SpikF가 낫다 2(Weather, Exchange), 엇갈림 / 0.001 안 4(ETTh1, ETTm1, ETTm2, Electricity)다.
+- Exchange H720 seed 7 run을 빼도(사후) wd 3 H720 평균은 0.8526으로 SpikF 0.841보다 높다.
+
+### 7. 한계
+- weight decay 3은 ETT test를 보고 고른 값이다(12-02 사용자 승인). 이 네 데이터셋에는 미리 고정해 썼다.
+- 학습 설정은 NSMT 원문 스크립트 값 그대로이고, 우리 model에 맞게 고르지 않았다. 특히 Weather는 patience 2로 best epoch 2–4에서 멈췄다.
+- SpikF · DNN 값은 각 논문의 출판값이다. 우리 run과 같은 seed나 실행 조건이 아니다.
+- seed는 3개다.
+- 우리 model은 채널을 따로 처리한다. Electricity · Traffic처럼 채널이 많은 데이터셋에서 채널을 섞는 model과의 차이는 따로 보지 않았다.
+- energy는 이 데이터셋들에서 SNN 기준값이 없어 비교하지 못한다.
+
+### 8. 결론
+- 미리 고정한 K1으로 보면 새 네 데이터셋 중 **우리가 SpikF보다 나은 것은 Traffic 하나다.** Weather · Exchange는 SpikF가 낫고, Electricity는 엇갈린다.
+- **"평균에서 SpikF보다 낫다"는 목표는 이 네 데이터셋에서 이루지 못했다.** 8 데이터셋 사후 평균도 MSE에서 SpikF가 0.0018 낮다.
+- DNN 5행과 비교하면 네 데이터셋 중 둘에서 5행 모두를, 둘에서 4행을 넘는다. 넘지 못한 행은 PatchTST다.
+- 다음 방향(Weather의 이른 멈춤, Electricity MSE 차이, ETSformer 각주)은 사용자 결정을 기다린다.
+
+### 9. 파일과 artifact
+- Git에 넣는 것(`NSMT/cinc_mixer_v1/results/`):
+  - `check-fcrest-20261202/`:
+    - 요약: `summarize_fcrest.py`, `summary_fcrest.md` · `.json`, `paper_tables_fcrest.md` · `.tex`.
+    - 점검: `dry_fcrest.py` · `.txt`, `recheck_fcrest.py` · `.txt`.
+    - 사후 분석: `posthoc_mean8.py` · `.txt`.
+    - 재학습 결과: `refit/`(JSON 48, 요약 txt 48, `refit_log.txt`).
+  - `flif-v1-fc-rest-nsmt/raw.txt`.
+- 로컬에만 두는 것:
+  - checkpoint와 run 폴더: `log/flif-v1-fc-rest-nsmt/`(stdout 포함, `.gitignore`의 log/).
+  - pool · driver 기록: `results/flif-v1-fc-rest-nsmt/{driver.log, pool_log.txt, refit_pool_log.txt}`.
+  - queue: `scripts/queues/flif-v1-fc-rest-nsmt*-20261202.txt`.
+- 디스크 여유는 21 GB(98 % 사용)다.
+
+**commit:** 이 기록과 위 파일을 `exp/f-lif-pop-v3`에 commit · push하고 annotated tag `exp/f-lif-pop-v3-fcrest-20261204`를 붙인다. 이 기록이 들어간 commit은 이 tag로 가리킨다.
