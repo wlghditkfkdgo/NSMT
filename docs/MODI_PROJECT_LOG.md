@@ -16616,3 +16616,101 @@ PA-F1 (이상 구간에서 한 점만 맞혀도 구간 전체를 맞힌 것으�
 - pool 로그는 `forecasting/results/flif-v1-ett-lenp8-pool.log`(+ `.refit0–3`)에 쌓이고, local에만 둔다.
 - 도는 동안에는 commit하지 않고, runner와 import되는 `.py`도 고치지 않는다.
 - **commit:** 이 항목과 code, 점검 결과를 한 commit에 넣는다. 결과 tag는 끝난 뒤 `exp/nsmt-flif-neo-<YYYYMMDD>-lenp8`이다.
+
+## 2026-12-05 06:55 KST — 결과: NSMT patch 설정(patch 8 / stride 4)에서 입력 길이 시험, ETTh1 / ETTm1 (사전 고정 `89bd3e61a`, suite `flif-v1-ett-lenp8-336` / `-720` 48 run + 재현 점검 2 run PASS + wd3 재적합 36개, SKIP 0) — 종합 "not supported"
+
+### 한 줄 요약
+- 사전 규칙의 종합 판정은 **"not supported"**이다. 입력을 늘려 token을 24 → 84 → 180개로 늘려도, 우리 model(pop LIF (나) + wd3)이 뚜렷하게 좋아지지 않았다(G1 두 길이 모두 "no clear difference").
+- 다만 입력 720(token 180개)에서는 SF-de가 우리보다 훨씬 많이 나빠진다. 그래서 격차가 우리 쪽으로 벌어졌다(G2 "grows", −3.27 %p, 10 / 12).
+- 학습 head끼리 비교해도 입력 720에서는 우리가 "better"이고 채택 기준을 통과한다(R −4.28 %, 9 / 3, 차이 +0.0213 / +0.0061).
+
+### 실행 기록
+- **branch / 기준 commit:** `exp/nsmt-flif-neo`, 사전 고정 `89bd3e61a`. 모든 새 run과 재적합은 이 sha에서 돌았다.
+- **명령:** NSMT/에서 `tmux new-session -d -s flif_lenp8 "bash nsmt_flif_v1/forecasting/scripts/lenp8_driver.sh 0,1,2,3,0,1,2,3 0,1,2,3"`.
+- **시간:**
+  - 12-04 23:24 시작, 23:31 재현 점검 PASS.
+  - 학습 48 run은 12-05 06:38에 끝났다(RESULT 24 / 24 × 2, SKIP 0).
+  - 재적합 36 / 36이 06:54에 끝났고, 06:54에 ALL DONE.
+- **환경:** conda env `snn_recall`, GPU 4장 × slot 2개. 이 시간에 다른 대화의 작업은 없었다(시작 전 GPU 비어 있음).
+- **재현 점검:** pop LIF (나)와 SF-de의 ETTh1 H96 seed 42, 입력 96 run이 nswap 행과 32개 field에서 같았다(time_s / sha / dir 제외).
+- **run 시간 (중앙값 / 최대):**
+  - pop LIF (나): 입력 336은 4289 / 8310 s, 입력 720은 9095 / 21006 s.
+  - SF-de: 입력 336은 814 / 1714 s, 입력 720은 1345 / 2408 s.
+- **best epoch:** 긴 입력에서는 거의 처음 epoch다. 입력 720에서 pop은 0–1, SF-de는 0–1이고, 입력 336에서 pop은 0–5다. 11-18 분석처럼 긴 입력일수록 과적합이 이르다.
+- **commit할 결과:**
+  - `forecasting/results/flif-v1-ett-lenp8-{336,720,repro}/raw.txt`
+  - `forecasting/results/flif-v1-ett-lenp8-refit/`(JSON 36개, 148 KB)
+  - `flif-v1-ett-lenp8-summary.md`, `-decision.json`
+- **local에만 둔 것:** pool 로그(`flif-v1-ett-lenp8-pool.log` + `.refit0–3`), run 폴더, checkpoint, TensorBoard event, stdout, smoke suite.
+
+### 결과 — 사전 고정 판정 (A = pop LIF (나) wd3, B = SF-de 학습 head; 12쌍; + = A가 좋음)
+
+| 항목 | A | B | R | 낮음 / 높음 | 판정 | 차이 MSE / MAE | energy | 기준 |
+|---|---|---|---|---|---|---|---|---|
+| G1 A(336) − A(96) | 0.39535 / 0.40718 | 0.40324 / 0.40480 | −2.04 % | 6 / 6 | no clear difference | +0.0079 / −0.0024 | 3.49x | 미달 |
+| G1 A(720) − A(96) | 0.40754 / 0.41525 | 0.40324 / 0.40480 | +0.77 % | 6 / 6 | no clear difference | −0.0043 / −0.0105 | 7.49x | 미달 |
+| G3 A − B, 입력 96 | 0.40324 / 0.40480 | 0.41199 / 0.40879 | −2.03 % | 11 / 1 | better | +0.0088 / +0.0040 | 1.01x | 통과 |
+| G3 A − B, 입력 336 | 0.39535 / 0.40718 | 0.40354 / 0.40945 | −1.90 % | 9 / 3 | better | +0.0082 / +0.0023 | 1.01x | 통과 |
+| G3 A − B, 입력 720 | 0.40754 / 0.41525 | 0.43219 / 0.42630 | −5.30 % | 12 / 0 | better | +0.0247 / +0.0111 | 1.01x | 통과 |
+| G4 B(336) − B(96) | | | −2.15 % | 7 / 5 | no clear difference | | | |
+| G4 B(720) − B(96) | | | +4.40 % | 6 / 6 | no clear difference | | | |
+
+- **G2 격차 변화 (A − B, 입력 L − 입력 96):**
+  - 336: +0.13 %p(7 / 5), "no change".
+  - 720: **−3.27 %p(10 / 12 음수), "grows"**.
+- **종합:** "not supported". 같은 L에서 G1 "better"와 G2 "grows"가 함께 나온 길이가 없다. G2에 "shrinks"도 없다.
+
+### 결과 — 보고만 (사전 고정 판정 아님)
+- **학습 head로 본 A − B:**
+  - 입력 96: −0.01 %(6 / 6).
+  - 입력 336: +0.17 %(5 / 7). 둘 다 "no clear difference"이고 미달이다.
+  - 입력 720: −4.28 %(9 / 3), "better", 차이 +0.0213 / +0.0061 → 통과.
+  - 학습 head 격차 변화는 336에서 +0.18 %p(no change), 720에서 −4.27 %p(10 / 12, grows).
+  - 즉 입력 96 / 336에서 G3의 "better"는 **우리 쪽에만 준 wd3 재적합에서 온다**. 입력 720의 우위는 재적합 없이도 있다.
+- **wd3 − 학습 head (pop):** 96에서 −2.02 %(better), 336에서 −2.05 %(better), 720에서 −0.97 %(no clear difference, 기준 통과).
+- **긴 입력끼리:** A(720) − A(336)는 +2.83 %(0 / 12, worse), B(720) − B(336)는 +6.60 %(2 / 10, worse).
+- **데이터셋별 (사후, 6쌍씩; 사전 고정하지 않은 분할):**
+
+| | 우리 wd3 L336 / L720 − L96 | 우리 학습 head | SF-de |
+|---|---|---|---|
+| ETTh1 | +3.20 % (0 / 6) / +7.27 % (0 / 6) | +2.29 / +5.54 % | +2.39 % (1 / 5) / +12.22 % (0 / 6) |
+| ETTm1 | −7.28 % (6 / 0) / −5.72 % (6 / 0) | −6.36 / −6.09 % | −6.70 % (6 / 0) / −3.42 % (6 / 0) |
+
+  - 긴 입력은 ETTm1에서는 모든 model에 도움이 되고, ETTh1에서는 모든 model에 손해다.
+  - 그래서 12쌍을 합친 G1이 6 / 6으로 갈렸다.
+  - 입력 720에서 SF-de는 ETTh1에서 더 많이 나빠지고(+12.22 % vs +7.27 %), ETTm1에서 덜 좋아진다(−3.42 % vs −5.72 %). 이것이 G2 "grows"의 출처다.
+  - ETTh1 train 구간은 8640 시점으로 ETTm1의 1/4이다. 긴 입력의 과적합과 관련 있을 수 있다(확인하지 않음).
+- **SpikF 논문 값(ETTh1 / ETTm1 4칸 0.40775 / 0.40625, 입력 96) 대비:**
+  - 입력 96에서 pop wd3은 +0.0045 / +0.0015로 낮다.
+  - pop 학습 head는 0.41156 / 0.40895로 −0.0038 / −0.0027, 즉 높다.
+  - SF-de 학습 head는 −0.0042 / −0.0025다.
+  - 입력 336 / 720 값은 입력 길이가 달라 SpikF 논문 값과 비교하지 않는다.
+- **energy (4칸 평균 µJ, 입력 96 / 336 / 720):** pop 19.68 / 68.71 / 147.35, SF-de 19.52 / 68.12 / 145.89. token 수에 비례한다.
+- **wd3 재적합 epoch:** 긴 입력에서는 대부분 0–1이다(입력 96은 1–12).
+
+### 사전 예상과 비교
+- **P1 (G1 336 better):** 틀렸다. 데이터셋에 따라 방향이 갈려 6 / 6이 됐다. 720의 "no clear difference"는 맞았다.
+- **P2 (G2 둘 다 no change):** 336은 맞았고, 720은 틀렸다("grows").
+- **P3 (G3 우리 쪽 낮음, 입력 96 통과):** 맞았다. 세 길이 모두 better + 통과다.
+- **P4 (G4 SF-de 336 better):** 틀렸다(no clear difference).
+- **P5 (종합 "longer input helps, not specific"):** 틀렸다("not supported").
+- **P6 (energy가 token 수에 비례):** 맞았다(3.49x, 7.49x).
+
+### 점검
+- driver의 fail-closed 검사를 모두 통과했다: RESULT 24 / 24 × 2, SKIP 0, 재적합 36 / 36, 재적합 trained head가 RESULT와 2e-6 이내, 새 suite sha 하나(`89bd3e61a`), 입력 96 sha 하나(`e39f0d32d`).
+- 데이터셋별 분할은 사후 계산이다. script로 남기지 않고 이 항목에 숫자만 적는다. 계산은 `summarize_lenp8` 함수를 그대로 쓴 일회성 python이다.
+
+### 한계
+- head 처리가 비대칭이다(결정 1 (나)). 입력 96 / 336에서 G3의 우위는 이 비대칭에서 온다. SF-de wd3 재적합은 하지 않았다: "not run".
+- 길이마다 hyperparameter를 다시 고르지 않았다. 긴 입력에서는 best epoch가 0–1이라 과적합이 이르다.
+- seed는 3개다. LIF / f-LIF는 없다. 데이터셋별 결론은 사후 분할이다.
+
+### 결론
+- **사용자의 설명("token이 많아질수록 성능이 올라가야 시간 축적의 이점을 설명할 수 있다")은 ETTh1 / ETTm1을 합친 사전 규칙으로는 지지되지 않는다.**
+  - 긴 입력은 ETTm1에서는 모든 model을 좋게 하고, ETTh1에서는 모든 model을 나쁘게 한다(사후).
+  - 그래서 "우리 model만의 이득"으로 볼 수 없다.
+- **지지하는 쪽의 결과도 있다.** token이 180개로 많아지면 우리 model이 SF-de보다 덜 나빠진다(G2 720 "grows", 학습 head로도 −4.28 %, better, 통과). 사전 고정 판정이다.
+  - 논문에 쓴다면 "token 수가 많을 때 attention 기반 SF-de보다 강하다"(robustness)로 쓸 수 있다.
+  - "token이 많을수록 좋아진다"로 쓸 수는 없다.
+- 기준 model과 설정은 바꾸지 않는다. 다음 단계는 사용자가 정한다.
+- **commit / tag:** 이 항목이 들어간 commit은 tag `exp/nsmt-flif-neo-20261205-lenp8`로 식별한다(완료된 학습 run의 결과).
