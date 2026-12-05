@@ -16938,3 +16938,92 @@ cd ../forecasting && /home/yschoi/.conda/envs/snn_recall/bin/python -B summarize
   - (가) input 336 / 720에서 둘 다 wd3인 ablation(refit만, 학습 없음).
   - (나) 학습 head 기준 ablation.
 - **commit / tag:** 이 항목이 들어간 commit은 tag `exp/nsmt-flif-neo-20261205-ablneo`로 식별한다. 학습 없는 분석 결과다.
+
+## 2026-12-05 16:03 KST — 사전 등록 (학습 없음, head refit 30개): 긴 입력(336 / 720)에서 Neocortex 제거 ablation
+
+### 사용자 결정 원문 (12-05)
+"(가) 진행해보자. 그리고 이 실험으로 주장할 수 있는 내용이 무엇인지도 이야기해주."
+
+### 목적
+- 15:54 결과에서 input 96(24 token)일 때는 둘 다 wd3면 Neocortex를 빼도 같았다.
+- Neocortex는 token 축의 memory다. 그러므로 token이 많을 때(84 / 180) 기여가 생기는지 본다.
+
+### 자료 (모두 patch 8 / stride 4, ETTh1 / ETTm1, seed 42 / 7 / 2026)
+- **full = pop LIF (나):**
+  - run: `flif-v1-ett-nswap`(input 96), `flif-v1-ett-lenp8-336`, `-720`.
+  - wd3 refit: `flif-v1-ett-lenp8-refit`(36개, 12-05).
+- **w/o Neocortex = `spkall_lif`:**
+  - 같은 suite의 저장 run을 쓴다.
+  - wd3 refit 30개를 새로 돌린다(`classification/head_refit_abllen.py`): input 336 / 720 × H96 / H720 각 12개, input 96 H96 6개.
+  - input 96 H720은 15:54의 `flif-v1-ett-ablneo-refit`을 쓴다.
+- refit 방법은 이전과 같다(`head_refit_len.fit`). seq_len, patch 8, 학습 head 재현(2e-6)을 점검한다.
+
+### 판정 (사전 고정)
+- **주 판정은 H720만이다(사용자 범위 "720 예측 길이만").** input 길이마다 6쌍(dataset 2 × seed 3)이다.
+- **A(L) = full − w/o, input L에서:**
+  - R = 쌍별 (MSE_full / MSE_w/o − 1)의 평균이다.
+  - "better"는 R ≤ −1 %이고 6쌍 중 4쌍 이상이 낮을 때다. 늘 쓰던 8 / 12와 같은 2 / 3 비율이다. "worse"는 그 반대, 그 밖은 "no clear difference"다.
+  - 채택 기준: 2 dataset 평균 MSE와 MAE가 모두 0.001 이상 낮고, energy가 1.5배 이하다.
+- **G(L) = Neocortex 효과의 변화:**
+  - 쌍마다 g = r(L) − r(96)(%p)이고, L은 336 / 720이다.
+  - 평균 ≤ −1이고 4 / 6 이상이 음수면 "grows", 반대면 "shrinks", 그 밖은 "no change"다.
+- **주장 판정:**
+  - supported: L = 336 또는 720에서 A(L) better이고, 채택 기준을 통과하고, G(L) grows인 경우.
+  - opposite: A(L) worse 또는 G(L) shrinks인 경우.
+  - mixed: supported와 opposite가 둘 다인 경우.
+  - partial: 그 밖에 A better나 G grows가 있는 경우.
+  - not supported: 아무것도 없는 경우.
+- **보고만:**
+  - H96 + H720(12쌍, 8 / 12), H96만.
+  - 학습 head끼리, full wd3 − w/o 학습 head.
+  - 각 model의 input L − input 96.
+  - dataset별, seed별 값.
+
+### 결과에 따라 주장할 수 있는 것 (결과를 보기 전에 고정)
+- **supported:**
+  - "Neocortex(token 축 memory)는 token이 적을 때(24)는 정확도를 바꾸지 않고, token이 많을 때(84 / 180) 기여한다. 그 기여는 입력이 길수록 커진다."
+  - 이때 각 model의 input L − input 96도 함께 본다.
+    - full이 input 96보다 좋아졌으면 "Neocortex가 있어야 긴 입력의 정보를 쓴다"까지 쓸 수 있다.
+    - full도 나빠졌으면 "긴 입력에서 덜 나빠진다(robustness)"까지만 쓸 수 있다.
+  - 범위: ETTh1 / ETTm1, P8 / S4, H720, seed 3개다.
+- **partial:** 효과가 커지는 방향은 보이지만 사전 기준에 못 미친다. 본문 주장이 아니라 보조 관찰로만 쓴다.
+- **not supported / opposite:** ETT에서는 어느 입력 길이에서도 Neocortex의 정확도 기여를 주장하지 않는다.
+- **어느 경우든 쓸 수 없는 것:**
+  - "입력이 길수록 우리 model이 좋아진다". 12-05 06:55 G1에서 지지되지 않았다.
+  - "input 96에서 Neocortex가 정확도를 높인다". 15:54 M1 no clear difference였다.
+  - ablation에서 query 출처도 함께 바뀐다는 점은 늘 함께 적는다.
+
+### 이미 본 숫자 (눈가림 아님)
+- full의 wd3 값과 두 model의 학습 head 값은 12-05 06:55 lenp8 요약에서 모두 보았다. input 720 H720 MSE 기준이다.
+  - ETTh1: full wd3 0.5103, w/o 학습 head 0.5599.
+  - ETTm1: full wd3 0.4230, w/o 학습 head 0.4411.
+- 새로 생기는 것은 w/o의 wd3 값뿐이다.
+
+### 사전 예상
+- **P1:** A(720) better, 채택 기준 통과. 주로 ETTh1에서 온다.
+- **P2:** G(720) grows.
+- **P3:** A(336) no clear difference.
+- **P4:** 주장 판정 supported. 다만 full도 input 96보다 나빠지므로(ETTh1), 쓸 수 있는 것은 robustness 쪽이다.
+- **P5:** energy 배율 1.02배 이하.
+
+### 점검 (refit 전)
+- `test_summarize_abllen.py`: ALL PASS(`results/checks-abllen/summarize_test.txt`).
+  - 심어 둔 답 3가지: supported, opposite, not supported.
+  - 멈춤 8가지: 파일 없음, β ≠ 3, NaN, 학습 head 불일치, run 중복, w/o 파일이 full run을 가리킴, seq_len 불일치, token 수 불일치.
+- 실제 data 시험 실행: full model 36개 source가 모든 점검을 통과했다. 첫 번째 새 refit 파일이 없는 곳에서 예상대로 멈췄다.
+- `head_refit_abllen.py --list`: 30개, 맞는 run 폴더다.
+- GPU 4개는 16:0x에 모두 비어 있다. input 720 refit의 최대 memory는 12-04 점검에서 23.87 GB였다(pop, 같은 token 수).
+
+### 명령
+```bash
+cd NSMT/nsmt_flif_v1/classification
+for i in 0 1 2 3; do CUDA_VISIBLE_DEVICES=$i LD_LIBRARY_PATH=/home/yschoi/.conda/envs/snn_recall/lib \
+  /home/yschoi/.conda/envs/snn_recall/bin/python -B head_refit_abllen.py --shard $i/4 --out ../forecasting/results/flif-v1-ett-abllen-refit & done; wait
+cd ../forecasting && /home/yschoi/.conda/envs/snn_recall/bin/python -B summarize_abllen.py
+```
+
+### 한계
+- ETTh1 / ETTm1뿐이다. ETTh2 / ETTm2의 긴 입력 run은 없어서 새 학습 48개가 필요하다. "not run".
+- seed 3개다. 주 판정은 6쌍이라 12쌍보다 약하다.
+- 길이마다 hyperparameter를 다시 고르지 않았다.
+- query 출처가 함께 바뀐다(15:51 항목).
