@@ -17123,3 +17123,96 @@ cd ../forecasting && /home/yschoi/.conda/envs/snn_recall/bin/python -B summarize
   - 1.1 % / 4.6 %는 쌍별 (MSE_full / MSE_w/o − 1)의 평균이다. 바른 표현은 "Neocortex가 있는 model의 MSE가 1.1 % / 4.6 % 낮다"다.
   - "빼면 나빠지는 정도"(seed 평균끼리 w/o / full − 1)는 표 1의 Δ이며, ETTh1 +1.1 % / +9.1 %, ETTm1 +1.1 % / +1.1 %다.
 - commit 전에 고쳤다.
+
+## 2026-12-05 16:54 KST — ★ 논문 contribution 기록 (사용자 지정 "매우 중요"): Neocortex 제거 ablation — Neocortex의 기여는 token 수와 함께 커진다
+
+### 사용자 요청 원문 (12-05)
+- 16:4x: "해당 실험 결과는 매우 중요해. 반드시 문서에 기록해두고 추후에 논문 작성 시에 활용할 수 있도록 해줘."
+- 16:5x: "내 말은 해당 실험 결과와 뒷받침할 수 있는 contribution 내용에 대해서 @docs/MODI_PROJECT_LOG.md 에 기록하라는 말이었어."
+
+### 정정 (내 실수)
+- 16:46에 요청을 잘못 이해해서 별도 문서 `docs/MODI_PAPER_EVIDENCE.md`를 만들었다.
+- 사용자가 원한 것은 이 log에 기록하는 것이다. **이 항목이 이 결과와 contribution의 정본 기록이다.**
+- 별도 문서를 둘지 지울지는 사용자에게 묻는다.
+
+### 뒷받침하는 contribution
+- **(C1) T = N token 축 memory의 기여 (주 contribution 근거):**
+  - Neocortex는 token을 1번부터 N번까지 순서대로 한 time step씩 받아 쌓는 token 축 memory다.
+  - 이것을 뺀 model(같은 recipe로 다시 학습)과 비교하면 Neocortex의 정확도 기여는 다음과 같다.
+    - token 24개(input 96): 0.
+    - token 84 / 180개(input 336 / 720): H720 MSE를 쌍별 비율 평균 1.1 % / 4.6 % 낮춘다.
+  - 그 기여는 token 수와 함께 커진다(효과 변화 G: −1.24 %p → −4.71 %p, 둘 다 grows). 사전 고정한 주장 판정은 **supported**다.
+- **(C2) 긴 입력에 대한 강건성 (robustness):**
+  - 긴 입력이 모든 model을 나쁘게 하는 ETTh1에서, 나빠지는 폭이 Neocortex가 있으면 +8.9 %, 없으면 +19.0 %다(input 720 − 96, H720).
+  - 긴 입력이 도움이 되는 ETTm1에서는, 그 이득 위에 Neocortex가 약 1.1 %를 더한다(input 96에서는 0).
+- **(C3) 비용이 거의 없다:** 두 model의 energy(syops) 차이는 1 % 안이다.
+
+### 근거 표
+(`nsmt_flif_v1/forecasting/paper_ablation_neocortex.py`가 commit된 refit JSON에서 만든 값 그대로다. 평균 ± 표본 표준편차, seed 42 / 7 / 2026. Δ = Neocortex를 뺐을 때의 MSE 변화(w/o / Full − 1, seed 평균끼리)이고 + 이면 빼면 나빠진다. 두 model 모두 wd3 head다.)
+
+**표 1 (주). ETTh1 / ETTm1, horizon 720, patch 8 / stride 4**
+
+| input (tokens) | model | ETTh1 MSE (Δ) / MAE | ETTm1 MSE (Δ) / MAE | energy (µJ) |
+|---|---|---|---|---|
+| 96 (24) | Full (pop LIF (나)) | 0.4687 ± 0.0016 / 0.4583 ± 0.0006 | 0.4541 ± 0.0006 / 0.4288 ± 0.0005 | 31.2 |
+| 96 (24) | w/o Neocortex | 0.4680 ± 0.0041 (-0.2 %) / 0.4578 ± 0.0023 | 0.4535 ± 0.0021 (-0.1 %) / 0.4280 ± 0.0007 | 31.1 |
+| 336 (84) | Full (pop LIF (나)) | 0.4774 ± 0.0056 / 0.4732 ± 0.0030 | 0.4168 ± 0.0054 / 0.4143 ± 0.0012 | 109.0 |
+| 336 (84) | w/o Neocortex | 0.4828 ± 0.0103 (+1.1 %) / 0.4754 ± 0.0032 | 0.4215 ± 0.0032 (+1.1 %) / 0.4154 ± 0.0022 | 108.4 |
+| 720 (180) | Full (pop LIF (나)) | 0.5103 ± 0.0059 / 0.4833 ± 0.0019 | 0.4230 ± 0.0054 / 0.4182 ± 0.0041 | 233.9 |
+| 720 (180) | w/o Neocortex | 0.5569 ± 0.0424 (+9.1 %) / 0.4942 ± 0.0162 | 0.4278 ± 0.0019 (+1.1 %) / 0.4193 ± 0.0030 | 232.1 |
+
+- **사전 판정 (H720, 6쌍, R = 쌍별 MSE_full / MSE_w/o − 1의 평균):**
+
+| input | R | 낮음 / 높음 | 판정 | 채택 기준 |
+|---|---|---|---|---|
+| 96 | +0.15 % | 2 / 4 | no clear difference | 미달 |
+| 336 | −1.09 % | 4 / 2 | better | 통과 |
+| 720 | −4.55 % | 6 / 0 | better | 통과 |
+
+- **효과 변화:** 336 −1.24 %p(4 / 2), 720 −4.71 %p(6 / 0), 둘 다 grows.
+
+**표 2. ETT 4개, horizon 720, input 96 (token이 적을 때는 기여가 없음)**
+
+| setting | model | ETTh1 MSE (Δ) / MAE | ETTh2 MSE (Δ) / MAE | ETTm1 MSE (Δ) / MAE | ETTm2 MSE (Δ) / MAE | energy (µJ) |
+|---|---|---|---|---|---|---|
+| P8/S4 (24 tokens) | Full (pop LIF (나)) | 0.4687 ± 0.0016 / 0.4583 ± 0.0006 | 0.4178 ± 0.0019 / 0.4347 ± 0.0008 | 0.4541 ± 0.0006 / 0.4288 ± 0.0005 | 0.4024 ± 0.0003 / 0.3946 ± 0.0001 | 36.2 |
+| P8/S4 (24 tokens) | w/o Neocortex | 0.4680 ± 0.0041 (-0.2 %) / 0.4578 ± 0.0023 | 0.4182 ± 0.0006 (+0.1 %) / 0.4344 ± 0.0004 | 0.4535 ± 0.0021 (-0.1 %) / 0.4280 ± 0.0007 | 0.4031 ± 0.0005 (+0.2 %) / 0.3945 ± 0.0002 | 36.1 |
+| P32/S16 (6 tokens) | Full (pop LIF (나)) | 0.4838 ± 0.0043 / 0.4674 ± 0.0019 | 0.4165 ± 0.0007 / 0.4325 ± 0.0003 | 0.4636 ± 0.0025 / 0.4300 ± 0.0010 | 0.3994 ± 0.0010 / 0.3925 ± 0.0004 | 10.4 |
+| P32/S16 (6 tokens) | w/o Neocortex | 0.4738 ± 0.0019 (-2.1 %) / 0.4633 ± 0.0009 | 0.4143 ± 0.0021 (-0.5 %) / 0.4315 ± 0.0011 | 0.4643 ± 0.0022 (+0.1 %) / 0.4297 ± 0.0008 | 0.3993 ± 0.0006 (-0.0 %) / 0.3927 ± 0.0006 | 10.1 |
+
+- **사전 판정 (12쌍):**
+  - P8 / S4: R +0.01 %(6 / 6), no clear difference.
+  - P32 / S16: R +0.62 %(4 / 8), no clear difference. w/o가 0.001 넘게 낮다.
+
+### contribution을 쓸 때 반드시 붙일 조건
+- **H720에서만 성립한다.** H96에서는 input 336에서 반대다(R +1.03 %, 1 / 5).
+- **ETTh1 / ETTm1, seed 3개다.** ETTh2 / ETTm2의 긴 입력은 학습 run이 없다(not run).
+- **input 336은 경계값이다** (R −1.085 %, 4 / 6).
+- **input 720의 크기는 ETTh1 seed 42 한 쌍(−16.7 %)이 키운다.**
+  - 이 run은 w/o refit이 학습 head보다 test를 나쁘게 만들었다.
+  - 나머지 5쌍도 모두 full이 낮고, 평균은 −2.1 %다.
+  - 학습 head끼리 비교해도 −5.8 %다.
+- **w/o Neocortex model은 구조상 Spikformer식 SSA model과 같다.** Neocortex를 빼면 attention의 query 출처도 hippocampus 자신으로 바뀐다.
+- **본표 설정(input 96)의 성능에는 Neocortex가 기여하지 않는다.**
+
+### 쓸 수 없는 것
+- "Neocortex 덕분에 입력이 길수록 정확도가 오른다." full도 H720에서 평균으로는 오르지 않는다(input 720 − 96: +1.0 %, no clear difference).
+- "input 96 본표의 성능 향상은 Neocortex 덕분이다."
+- "모든 예측 길이·dataset에서 기여한다."
+
+### 논문 문장 초안 (영어, 위 조건 안에서)
+> **Ablation: the Neocortex and the number of tokens.** We remove the Neocortex and retrain the model from scratch with the same recipe; without the Neocortex, the hippocampal attention takes its queries from its own tokens, which yields a Spikformer-style self-attention model with identical hyperparameters, head and energy budget (within 1 %). With the standard input length (96 steps, 24 tokens), removing the Neocortex leaves the 720-step forecasting accuracy unchanged on all four ETT datasets. With longer inputs on ETTh1 and ETTm1 (336 and 720 steps, i.e. 84 and 180 tokens), the full model's MSE is 1.1 % and 4.6 % lower than without the Neocortex (mean ratio over seed-dataset pairs; lower in all 6 pairs at 180 tokens), and the gap grows with the number of tokens. The Neocortex, which integrates the token sequence over time (T = N), therefore matters when the token sequence is long: it keeps the model from degrading on long inputs (ETTh1) and adds to the gain from longer context where such a gain exists (ETTm1).
+
+### 설정과 출처
+- **설정:** 12-05 15:51(w/o Neocortex = `spkall_lif`인 근거), 16:03(판정 규칙과 주장 지도) 항목에 있다.
+  - full: `rd_pop_lif_memd`, patch 8 / stride 4.
+  - dataset별 HP는 runner 기본값이다.
+  - 두 model 모두 wd3 head refit을 준다.
+- **결과:**
+  - 15:54: commit `a58e19073`, tag `exp/nsmt-flif-neo-20261205-ablneo`.
+  - 16:08: commit `ea2e7f87f`, tag `exp/nsmt-flif-neo-20261205-abllen`.
+  - 긴 입력 학습 run: tag `exp/nsmt-flif-neo-20261205-lenp8`.
+- **표 다시 만들기:** `cd NSMT/nsmt_flif_v1/forecasting && python paper_ablation_neocortex.py` → `results/paper-ablation-neocortex-20261205.{md,tex}`.
+- **강화 방안 (not run):**
+  - ETTh2 / ETTm2 input 336 / 720(두 model 48 run + refit)
+  - seed 추가
