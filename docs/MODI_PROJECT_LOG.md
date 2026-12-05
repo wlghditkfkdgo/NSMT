@@ -17096,3 +17096,30 @@ cd ../forecasting && /home/yschoi/.conda/envs/snn_recall/bin/python -B summarize
 - 본표 설정(input 96)에서는 Neocortex의 정확도 기여가 없다. 논문에서는 본표와 ablation의 설정이 다르다는 점을 밝혀야 한다.
 - 다음 단계는 사용자가 정한다.
 - **commit / tag:** 이 항목이 들어간 commit은 tag `exp/nsmt-flif-neo-20261205-abllen`로 식별한다. 학습 없는 분석 결과다.
+
+## 2026-12-05 16:46 KST — 문서화 (학습 없음): Neocortex 제거 ablation을 논문 근거 문서에 기록
+
+### 사용자 요청 원문 (12-05)
+"해당 실험 결과는 매우 중요해. 반드시 문서에 기록해두고 추후에 논문 작성 시에 활용할 수 있도록 해줘."
+
+### 한 일
+- **새 문서 `docs/MODI_PAPER_EVIDENCE.md`:** 이 작업 흐름의 논문용 근거를 모은다. 첫 항목은 E1(Neocortex 제거 ablation, 입력 길이별)이다. 담은 내용:
+  - 요약
+  - 주장할 수 있는 것 / 조건 / 쓸 수 없는 것(16:03 사전 주장 지도 적용)
+  - 재현 설정(model flags, data 분할과 정규화, 학습 recipe, dataset별 HP, wd3 refit, 지표, energy, 판정 규칙)
+  - 표 1 / 2와 보충 표
+  - 영어 문장 초안
+  - 예상 리뷰 질문
+  - 강화 방안
+  - 출처(commit / tag / 파일)
+- **새 script `nsmt_flif_v1/forecasting/paper_ablation_neocortex.py`:**
+  - commit된 refit JSON을 `summarize_abllen.load` / `summarize_ablneo.load`로 다시 읽는다. 같은 점검(학습 head 재현, β 3, run 폴더, token 수, 중복, NaN)을 모두 다시 돈다.
+  - 평균 ± 표본 표준편차(seed 3개) 표를 만든다: `results/paper-ablation-neocortex-20261205.{md,tex}`.
+  - 사전 판정 값이 15:54 / 16:08 요약과 같음을 출력에서 확인했다(input 336 −1.09 %, 720 −4.55 %, P8 / S4 +0.01 %, P32 / S16 +0.62 %).
+- **`nsmt_flif_v1/README.md`에 이 문서를 가리키는 줄 하나를 더했다.**
+
+### 내가 바로잡은 표현
+- 문서 초안에 "Neocortex를 빼면 MSE가 1.1 % / 4.6 % 나빠진다"라고 썼다가 고쳤다.
+  - 1.1 % / 4.6 %는 쌍별 (MSE_full / MSE_w/o − 1)의 평균이다. 바른 표현은 "Neocortex가 있는 model의 MSE가 1.1 % / 4.6 % 낮다"다.
+  - "빼면 나빠지는 정도"(seed 평균끼리 w/o / full − 1)는 표 1의 Δ이며, ETTh1 +1.1 % / +9.1 %, ETTm1 +1.1 % / +1.1 %다.
+- commit 전에 고쳤다.
