@@ -4,6 +4,8 @@ with a fake python that records its arguments (no training).
   c2  HWD=v (0.3 / 1 / 3): arguments = the HWD-unset arguments + '--head_wd v', the --tag (run folder) gains _hwd<v>, stdout name gains
       _hwd<v>; the RESULT line gains hwd=v (checked by the smoke, not here)
   c3  refusals before python: HWD -1 / x / empty-looking, HWD with WDX=0, HWD with HEAD=mean or HEAD=lowrank
+  2026-12-06 (audit NF-006-HWD-FINITE; --old = the runners of fe3f6f103): c2 also for HWD 5 / 10, and for HWD 0.3 / 1 / 3 the new runner
+      gives the old runner's arguments and stdout name (stage-1 commands unchanged); c3 also refuses 1e999, 1e-3, 1E2, inf, nan, 1., 01e1
   c4  the driver queue (QONLY): every line distinct in stdout name and run folder tag
 usage (forecasting folder of the new tree): python check_hwd_cmd.py --old <tree with the old runners> --tmp <dir> [--queue <file>]
 """
@@ -66,8 +68,11 @@ def main():
         rn, an, sn, _ = run(new, runner, cond, ds, pl, env, a.tmp, fake, rec)
         ok(f'c1 {runner} {cond} {ds} H{pl} {env}: same arguments and stdout name', ao is not None and ao == an and so == sn and ro == rn)
         if 'HEAD' not in env:
-            for v in ('0.3', '1', '3'):
+            for v in ('0.3', '1', '3', '5', '10'):
                 rh, ah, sh, _ = run(new, runner, cond, ds, pl, dict(env, HWD=v), a.tmp, fake, rec)
+                if v in ('0.3', '1', '3'):
+                    rq, aq, sq, _ = run(a.old, runner, cond, ds, pl, dict(env, HWD=v), a.tmp, fake, rec)
+                    ok(f'c1b {runner} {cond} {ds} H{pl} {env} HWD={v}: old = new arguments and stdout name', aq is not None and aq == ah and sq == sh)
                 i = ah.index('--head_wd') if ah and '--head_wd' in ah else -1
                 rest = ah[:i] + ah[i + 2:] if i >= 0 else None
                 an2 = list(an)
@@ -76,6 +81,8 @@ def main():
                    i >= 0 and ah[i:i + 2] == ['--head_wd', v] and rest == an2 and bool(sh) and f'_hwd{v}_' in sh
                    and sh.replace(f'_hwd{v}', '', 1) == sn)
     for env, name in (({'HWD': '-1'}, 'HWD -1'), ({'HWD': 'x'}, 'HWD x'), ({'HWD': '1e'}, 'HWD 1e'), ({'HWD': '1', 'WDX': '0'}, 'HWD with WDX=0'),
+                      ({'HWD': '1e999'}, 'HWD 1e999'), ({'HWD': '1e-3'}, 'HWD 1e-3'), ({'HWD': '1E2'}, 'HWD 1E2'), ({'HWD': 'inf'}, 'HWD inf'),
+                      ({'HWD': 'nan'}, 'HWD nan'), ({'HWD': '1.'}, 'HWD 1.'), ({'HWD': '01e1'}, 'HWD 01e1'),
                       ({'HWD': '1', 'HEAD': 'mean'}, 'HWD with HEAD=mean'), ({'HWD': '1', 'HEAD': 'lowrank', 'HRANK': '16'}, 'HWD with HEAD=lowrank')):
         for runner, cond in (('run_ett_dual.sh', 'rd_pop_lif_memd'), ('run_ett_mixer.sh', 'spkall_lif')):
             r_, a_, s_, out = run(new, runner, cond, 'ETTh2', 96, env, a.tmp, fake, rec)

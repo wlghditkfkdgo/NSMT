@@ -17423,3 +17423,77 @@ cd ../forecasting && /home/yschoi/.conda/envs/snn_recall/bin/python -B summarize
 
 ### commit / tag
 - 결과 commit: 이 항목을 담은 commit. tag `exp/nsmt-flif-neo-20261205-hwd`(완료된 학습 batch)로 식별한다.
+
+## 2026-12-06 01:21 KST — 사전 등록 (학습 50 run): head wd 범위 확장 1b단계 (5 / 10) + 감사 NF-006-HWD-FINITE 수정
+
+### 사용자 결정 원문 (12-06)
+"(나)" — 12-05 21:23에 물은 선택지 중 (나) "더 큰 값 {5, 10}을 같은 방식으로 먼저 돌린 뒤(48 run), 5개 값 전체에서 고른다". 값은 여전히 사용자가 test를 보고 고르고, validation 선택은 보고만 한다.
+
+### 목적
+- 1단계에서 test MSE, test MAE, validation이 모두 0.3 → 1 → 3으로 좋아졌고, 3이 후보 범위의 끝이었다. 그래서 더 큰 값에서 최적이 있는지 본다.
+
+### code 수정 (감사 NF-006-HWD-FINITE, 12-05 감사 207에서 지적되었고 내가 확인함)
+- **`classification/utils.py` `make_adamw`:** head_wd는 유한한 0 이상의 수만 받는다(`math.isfinite`). 무한대(1e999)와 NaN은 거절한다.
+- **두 runner:** `HWD`는 지수 없는 소수(`^([0-9]+(\.[0-9]+)?|\.[0-9]+)$`)만 받는다. 그러므로 늘 유한하다.
+- **바뀌지 않는 것:** 0.3 / 1 / 3의 명령줄과 optimizer 묶음, 그리고 HWD를 주지 않은 경로. 아래 점검으로 확인했다.
+
+### 단계 (`forecasting/scripts/hwd5_driver.sh`)
+- **0. 재현 점검 (2 run):**
+  - 고친 code로 pop LIF (나) HWD=3, ETTh1 / ETTh2, H96 seed 42를 다시 학습한다(suite `flif-v1-ett-hwd5-repro`).
+  - 1단계 행(`flif-v1-ett-hwd`, fe3f6f103)과 time_s / sha / dir 말고 모두 같아야 한다(`check_hwd5_repro.py`). 아니면 아무것도 돌리지 않는다.
+  - head wd 경로를 재현하므로, 두 suite의 sha가 달라도 같은 code 경로임을 보인다.
+- **1. 학습 48 run:**
+  - pop LIF (나), HWD 5 / 10 × ETTh1 / ETTh2 / ETTm1 / ETTm2 × H96 / H720 × seed 42 / 7 / 2026.
+  - suite `flif-v1-ett-hwd5`. 1단계와 같은 순서이고 slot은 8개다.
+  - RESULT 48, SKIP 0이 아니면 멈춘다.
+- **2. 요약:** `summarize_hwd.py --five` → `results/flif-v1-ett-hwd5-summary.md` / `-decision.json`. 다섯 값을 함께 요약하고, suite마다 sha 하나와 전체 격자를 확인한다.
+- 설정표, recipe, 비교 행(hwd06, refit wd3, SpikF)은 12-05 17:57 항목과 같다.
+
+### 판정 (사전 고정; 12-05 17:57의 규칙을 그대로 씀)
+- **값마다 hwd06 대비 24쌍:**
+  - R과 16 / 24로 뚜렷한 차이를 본다.
+  - margin MSE / MAE ≥ 0.001이고 energy ≤ 1.5배이면 채택 기준을 통과한다.
+  - SpikF − v도 함께 본다.
+- **보고만:**
+  - 5와 10 각각의 head wd 3 대비(24쌍, 같은 규칙).
+  - test MSE 최저가 다시 범위 끝(10)인지.
+  - validation 선택, 칸별 값과 seed별 값, 학습 길이.
+- **값 고르기:** 사용자가 다섯 값의 test로 고른다. 그 뒤 2단계(H192 / H336, 24 run)와 ablation(36 run)을 진행한다.
+- **10이 다시 최저일 때:** 범위를 더 넓힐지는 사용자에게 묻는다. 내가 자동으로 넓히지 않는다.
+
+### 점검 (모두 실행; 결과 파일은 `forecasting/results/checks-hwd5/`)
+- **`check_head_wd.py` ALL PASS (69):**
+  - head_wd None이면 group이 fe3f6f103의 `utils.py`와 같다.
+  - v = 0.3 / 1 / 3 / 5 / 10이면 group이 셋이고, head만 weight decay v를 받는다. gradient 0으로 한 step 밟았을 때 decay가 head ×(1 − lr·v), body ×(1 − lr·0.06)이다.
+  - plateau에서 lr이 줄 때 모든 group이 같은 배율로 준다.
+  - 거절: exclude_1d 0, 음수, **1e999(무한대), NaN**, head 없는 model.
+- **`check_hwd_cmd.py` ALL PASS (3773; old = fe3f6f103의 runner):**
+  - c1: HWD를 주지 않은 명령이 같다(560).
+  - **c1b: HWD 0.3 / 1 / 3의 인자와 stdout 이름이 고치기 전과 같다(1176).**
+  - c2: HWD 0.3–10이면 `--head_wd v`만 더해진다(1960).
+  - c3: 1e999, 1e-3, 1E2, inf, nan, `1.`, 01e1, −1, x, WDX=0, HEAD가 설정된 경우를 모두 거절한다(26).
+  - c4: 대기열 50줄의 stdout과 run folder가 모두 다르다.
+- **`test_summarize_hwd.py` ALL PASS:**
+  - 1단계 심은 답과 멈춤 경우 14개.
+  - 1b 심은 답: 다섯 값, 3 대비 비교, 범위 끝 표시, 1단계 숫자가 변하지 않음.
+  - 1b 멈춤 경우 4개.
+- **요약 code를 고친 뒤에도 1단계 출력이 같다:** `summarize_hwd.py`(옵션 없음)를 snn_recall python으로 다시 돌렸을 때 commit된 `flif-v1-ett-hwd-summary.md` / `-decision.json`과 글자 그대로 같다.
+  - 함께 발견한 것: 시스템 python 3.8로 돌리면 `statistics.stdev`의 마지막 자리(1e-18 수준)가 4곳 달라진다. 판정과 표에는 영향이 없다. 파일은 commit본으로 되돌렸고, 앞으로 요약은 driver와 같은 snn_recall python으로 돌린다.
+- **smoke는 돌리지 않았다.** 이유: model과 runner 경로가 1단계와 같고(c1b), 바뀐 것은 입력 거절뿐이다. 그 대신 재현 점검 2 run이 학습 경로 전체를 확인한다. memory 크기도 1단계와 같은 model이다(GPU당 3.8 GB, slot 8).
+
+### 이미 본 숫자 (눈가림 아님)
+- 1단계 다섯 행(12-05 21:23)을 모두 보았다. 예: head wd 3은 0.3648 / 0.3792, hwd06은 0.3673 / 0.3821, SpikF는 0.3646 / 0.3806.
+
+### 사전 예상
+- **P1:** 5의 8칸 평균 test MSE는 3보다 낮다(추세가 이어진다). 10은 5보다 나쁘거나 비슷하다(최적은 5 근처).
+- **P2:** 5와 10 중 하나 이상이 SpikF보다 8칸 MSE와 MAE가 모두 낮다. 단 margin 0.001에는 못 미친다.
+- **P3:** 어느 값도 hwd06 대비 "better"(R ≤ −1 %)에 이르지 않는다.
+- **P4:** energy는 hwd06의 1.0–1.05배다.
+- **P5:** validation 선택과 test MSE 최저가 같은 값이다.
+
+### 한계
+- 값은 test로 고른다(사용자 결정). 후보가 3개에서 5개로 늘어서 test에 맞춰지는 정도도 커진다. 논문에는 후보 5개와 validation 선택 결과를 함께 적는다.
+- 두 suite는 sha가 다르다(fe3f6f103, 이 commit). 같은 경로임은 재현 점검으로 보인다.
+
+### commit
+- 이 항목, code 수정, 점검 결과는 같은 commit에 있다. 학습은 그 commit에서 시작한다.

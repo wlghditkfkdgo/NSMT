@@ -263,8 +263,8 @@ def make_adamw(model, lr, weight_decay, exclude_1d=False, tau_lr=0., dh_lr=0., h
     if head_wd is not None:
         if not exclude_1d:
             raise ValueError('--head_wd needs --wd_exclude_1d 1')
-        if not float(head_wd) >= 0:
-            raise ValueError(f'--head_wd: a number >= 0 (got {head_wd})')
+        if not (math.isfinite(float(head_wd)) and float(head_wd) >= 0):          # MODI 2026-12-06: + finite (audit NF-006-HWD-FINITE)
+            raise ValueError(f'--head_wd: a finite number >= 0 (got {head_wd})')
         if not any(n.startswith('head.') and p.ndim >= 2 and p.requires_grad for n, p in model.named_parameters()):
             raise ValueError('--head_wd: the model has no trainable head.* weight')
     is_head = (lambda n: n.startswith('head.')) if head_wd is not None else (lambda n: False)

@@ -1,0 +1,21 @@
+PASS plant: 0.3 better -3 % (24 / 0) bar pass, 1 ncd -0.5 % bar pass, 3 worse +2 % bar fail; lowest test 0.3, val 3; refit / SpikF rows
+PASS stop: missing run: STOP: flif-v1-ett-hwd: 71 / 72 runs; missing [('3', 'ETTm2', '720', '2026')]
+PASS stop: duplicate run: STOP: flif-v1-ett-hwd rd_pop_lif_memd ETTm2 720 2026 hwd 3: duplicate row
+PASS stop: SKIP line: STOP: flif-v1-ett-hwd: SKIP line: SKIP(rc=1, no result) ds=ETTh1
+PASS stop: two shas: STOP: flif-v1-ett-hwd: 2 code versions ['new', 'other']
+PASS stop: NaN mse: STOP: flif-v1-ett-hwd rd_pop_lif_memd ETTh1 96 42 hwd 0.3: non-finite value {'mse': nan, 'mae': 0.388, 'val_lo
+PASS stop: override field: STOP: flif-v1-ett-hwd rd_pop_lif_memd ETTh1 96 42 hwd 0.3: unexpected row (cond / hwd / override / seq_len / w
+PASS stop: unexpected hwd value: STOP: flif-v1-ett-hwd rd_pop_lif_memd ETTh1 96 42 hwd 10: unexpected row (cond / hwd / override / seq_len / wd
+PASS stop: run folder reused by another run: STOP: flif-v1-ett-hwd rd_pop_lif_memd ETTh1 96 42 hwd 1: run folder reused or without the _hwd tag / suffix: /
+PASS stop: folder without _hwd suffix: STOP: flif-v1-ett-hwd rd_pop_lif_memd ETTh1 96 42 hwd 0.3: run folder reused or without the _hwd tag / suffix:
+PASS stop: missing reference row: STOP: reference rows: 23 / 24; missing [('ETTh2', '96', '42')]
+PASS stop: duplicate reference row: STOP: flif-v1-ett-nswap: two reference rows for ('ETTh1', '96', '42')
+PASS stop: missing refit file: STOP: /tmp/tmp6x7d0ipb/flif-v1-ett-hwd3grid/run_pop_p8_s4_ETTm2_720_7.json missing
+PASS stop: refit of another run: STOP: /tmp/tmpygqjcpvz/flif-v1-ett-lenp8-refit/run_L96_ETTh1_96_42.json: refit of /other, not of the reference
+PASS stop: refit beta != 3: STOP: /tmp/tmp2llugy8d/flif-v1-ett-hwd3grid/run_pop_p8_s4_ETTh2_96_42.json: beta 1.0 / test [0.4, 0.4]
+PASS plant 1b: five values, lowest 5 (not edge), 5 / 10 better vs 3, stage-1 numbers unchanged
+PASS stop (1b): missing 1b run: STOP: flif-v1-ett-hwd5: 47 / 48 runs; missing [('10', 'ETTm2', '720', '2026')]
+PASS stop (1b): two shas in the 1b suite: STOP: flif-v1-ett-hwd5: 2 code versions ['new5', 'x']
+PASS stop (1b): stage-1 value in the 1b suite: STOP: flif-v1-ett-hwd5 rd_pop_lif_memd ETTh1 96 42 hwd 3: unexpected row (cond / hwd / override / seq_len / wd
+PASS stop (1b): unexpected value in the 1b suite: STOP: flif-v1-ett-hwd5 rd_pop_lif_memd ETTh1 96 42 hwd 20: unexpected row (cond / hwd / override / seq_len / w
+ALL PASS

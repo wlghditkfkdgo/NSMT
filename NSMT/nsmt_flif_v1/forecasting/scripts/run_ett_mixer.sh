@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # MODI 2026-12-05 (head weight decay, user decision 12-05 "body와 head의 weight decay를 따로 설정하고 전체 end-to-end 학습", head wd
 #   candidates 0.3 / 1 / 3): env HWD = --head_wd <v> (weight decay of the flat head's weights only; body keeps WD). Checked before
-#   python: a number >= 0, WDX=1, flat head (HEAD unset). Set: stdout name, --tag and the run folder lookup gain _hwd<HWD> (after every
+#   python: a plain decimal >= 0 (no exponent, so always finite; 12-06), WDX=1, flat head (HEAD unset). Set: stdout name, --tag and the run folder lookup gain _hwd<HWD> (after every
 #   other env component), RESULT gains hwd=. Unset: unchanged.
 # MODI 2026-12-02 (S3 low-rank head, user request 12-02 "S3 low-rank head로 patch 8 실험해줘"): HEAD=lowrank with HRANK=<r> = --fc_head
 #   lowrank --fc_head_dim r (forecast_wrap: Linear(N*D -> r) then Linear(r -> H), no nonlinearity, no bias). Checked before python:
@@ -124,7 +124,7 @@ if [ -n "$HEAD" ]; then case $HEAD in mean) ;; lowrank) [[ $HRANK =~ ^[1-9][0-9]
 if [ -n "$HRANK" ] && [ "$HEAD" != lowrank ]; then echo "HRANK: with HEAD=lowrank only"; exit 1; fi
 TX="$TX${PATCH:+_p$PATCH}${STRIDE:+_s$STRIDE}${HEAD:+_h$HEAD}${HRANK}"; AF="${PATCH:+--patch_size $PATCH}${STRIDE:+ --token_step $STRIDE --token_pad 1}${HEAD:+ --fc_head $HEAD}${HRANK:+ --fc_head_dim $HRANK}"
 HWD=${HWD:-}                            # MODI 2026-12-05 (head weight decay): unset = unchanged
-if [ -n "$HWD" ]; then [[ $HWD =~ ^[0-9]*\.?[0-9]+([eE]-?[0-9]+)?$ ]] || { echo "HWD: a number >= 0"; exit 1; }
+if [ -n "$HWD" ]; then [[ $HWD =~ ^([0-9]+(\.[0-9]+)?|\.[0-9]+)$ ]] || { echo "HWD: a plain decimal number >= 0 (no exponent)"; exit 1; }   # MODI 2026-12-06: no exponent (audit NF-006-HWD-FINITE: 1e999 passed)
   [ "$WDX" = 1 ] || { echo "HWD needs WDX=1"; exit 1; }
   [ -z "$HEAD" ] || { echo "HWD: flat head only (leave HEAD unset)"; exit 1; }; fi
 TX="$TX${HWD:+_hwd$HWD}"; AF="$AF${HWD:+ --head_wd $HWD}"

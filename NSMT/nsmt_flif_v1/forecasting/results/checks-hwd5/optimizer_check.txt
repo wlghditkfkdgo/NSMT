@@ -1,0 +1,70 @@
+PASS pop LIF (나) ETTh1: config wd 0.06, wdx 1, head [(96, 768)] no bias, only head.* = head.weight
+PASS h1 pop LIF (나) ETTh1 exclude_1d True: head_wd None = old grouping (2 groups)
+PASS h1 pop LIF (나) ETTh1 exclude_1d False: head_wd None = old grouping (1 groups)
+PASS h2 pop LIF (나) ETTh1 head_wd 0.3: groups = [old decay - head.weight (wd 0.06), old no-decay (wd 0), [head.weight] (wd 0.3)], lr 0.0005  13 / 20 / 1 tensors
+PASS h3 pop LIF (나) ETTh1 head_wd 0.3: zero-gradient step = decay only (head x(1 - lr 0.3), body x(1 - lr 0.06), no-decay unchanged)
+PASS h4 pop LIF (나) ETTh1 head_wd 0.3: plateau reductions scale every group alike (lr 5e-05)  [5e-05, 5e-05, 5e-05]
+PASS h2 pop LIF (나) ETTh1 head_wd 1: groups = [old decay - head.weight (wd 0.06), old no-decay (wd 0), [head.weight] (wd 1)], lr 0.0005  13 / 20 / 1 tensors
+PASS h3 pop LIF (나) ETTh1 head_wd 1: zero-gradient step = decay only (head x(1 - lr 1), body x(1 - lr 0.06), no-decay unchanged)
+PASS h4 pop LIF (나) ETTh1 head_wd 1: plateau reductions scale every group alike (lr 5e-05)  [5e-05, 5e-05, 5e-05]
+PASS h2 pop LIF (나) ETTh1 head_wd 3: groups = [old decay - head.weight (wd 0.06), old no-decay (wd 0), [head.weight] (wd 3)], lr 0.0005  13 / 20 / 1 tensors
+PASS h3 pop LIF (나) ETTh1 head_wd 3: zero-gradient step = decay only (head x(1 - lr 3), body x(1 - lr 0.06), no-decay unchanged)
+PASS h4 pop LIF (나) ETTh1 head_wd 3: plateau reductions scale every group alike (lr 5e-05)  [5e-05, 5e-05, 5e-05]
+PASS h2 pop LIF (나) ETTh1 head_wd 5: groups = [old decay - head.weight (wd 0.06), old no-decay (wd 0), [head.weight] (wd 5)], lr 0.0005  13 / 20 / 1 tensors
+PASS h3 pop LIF (나) ETTh1 head_wd 5: zero-gradient step = decay only (head x(1 - lr 5), body x(1 - lr 0.06), no-decay unchanged)
+PASS h4 pop LIF (나) ETTh1 head_wd 5: plateau reductions scale every group alike (lr 5e-05)  [5e-05, 5e-05, 5e-05]
+PASS h2 pop LIF (나) ETTh1 head_wd 10: groups = [old decay - head.weight (wd 0.06), old no-decay (wd 0), [head.weight] (wd 10)], lr 0.0005  13 / 20 / 1 tensors
+PASS h3 pop LIF (나) ETTh1 head_wd 10: zero-gradient step = decay only (head x(1 - lr 10), body x(1 - lr 0.06), no-decay unchanged)
+PASS h4 pop LIF (나) ETTh1 head_wd 10: plateau reductions scale every group alike (lr 5e-05)  [5e-05, 5e-05, 5e-05]
+PASS h5 pop LIF (나) ETTh1: refused (exclude_1d False)
+PASS h5 pop LIF (나) ETTh1: refused (head_wd -1)
+PASS h5 pop LIF (나) ETTh1: refused (head_wd 1e999 = inf)
+PASS h5 pop LIF (나) ETTh1: refused (head_wd nan)
+PASS h5 pop LIF (나) ETTh1: refused (model without head.* weights)
+PASS pop LIF (나) ETTh2: config wd 0.06, wdx 1, head [(96, 1536)] no bias, only head.* = head.weight
+PASS h1 pop LIF (나) ETTh2 exclude_1d True: head_wd None = old grouping (2 groups)
+PASS h1 pop LIF (나) ETTh2 exclude_1d False: head_wd None = old grouping (1 groups)
+PASS h2 pop LIF (나) ETTh2 head_wd 0.3: groups = [old decay - head.weight (wd 0.06), old no-decay (wd 0), [head.weight] (wd 0.3)], lr 0.0005  11 / 18 / 1 tensors
+PASS h3 pop LIF (나) ETTh2 head_wd 0.3: zero-gradient step = decay only (head x(1 - lr 0.3), body x(1 - lr 0.06), no-decay unchanged)
+PASS h4 pop LIF (나) ETTh2 head_wd 0.3: plateau reductions scale every group alike (lr 5e-05)  [5e-05, 5e-05, 5e-05]
+PASS h2 pop LIF (나) ETTh2 head_wd 1: groups = [old decay - head.weight (wd 0.06), old no-decay (wd 0), [head.weight] (wd 1)], lr 0.0005  11 / 18 / 1 tensors
+PASS h3 pop LIF (나) ETTh2 head_wd 1: zero-gradient step = decay only (head x(1 - lr 1), body x(1 - lr 0.06), no-decay unchanged)
+PASS h4 pop LIF (나) ETTh2 head_wd 1: plateau reductions scale every group alike (lr 5e-05)  [5e-05, 5e-05, 5e-05]
+PASS h2 pop LIF (나) ETTh2 head_wd 3: groups = [old decay - head.weight (wd 0.06), old no-decay (wd 0), [head.weight] (wd 3)], lr 0.0005  11 / 18 / 1 tensors
+PASS h3 pop LIF (나) ETTh2 head_wd 3: zero-gradient step = decay only (head x(1 - lr 3), body x(1 - lr 0.06), no-decay unchanged)
+PASS h4 pop LIF (나) ETTh2 head_wd 3: plateau reductions scale every group alike (lr 5e-05)  [5e-05, 5e-05, 5e-05]
+PASS h2 pop LIF (나) ETTh2 head_wd 5: groups = [old decay - head.weight (wd 0.06), old no-decay (wd 0), [head.weight] (wd 5)], lr 0.0005  11 / 18 / 1 tensors
+PASS h3 pop LIF (나) ETTh2 head_wd 5: zero-gradient step = decay only (head x(1 - lr 5), body x(1 - lr 0.06), no-decay unchanged)
+PASS h4 pop LIF (나) ETTh2 head_wd 5: plateau reductions scale every group alike (lr 5e-05)  [5e-05, 5e-05, 5e-05]
+PASS h2 pop LIF (나) ETTh2 head_wd 10: groups = [old decay - head.weight (wd 0.06), old no-decay (wd 0), [head.weight] (wd 10)], lr 0.0005  11 / 18 / 1 tensors
+PASS h3 pop LIF (나) ETTh2 head_wd 10: zero-gradient step = decay only (head x(1 - lr 10), body x(1 - lr 0.06), no-decay unchanged)
+PASS h4 pop LIF (나) ETTh2 head_wd 10: plateau reductions scale every group alike (lr 5e-05)  [5e-05, 5e-05, 5e-05]
+PASS h5 pop LIF (나) ETTh2: refused (exclude_1d False)
+PASS h5 pop LIF (나) ETTh2: refused (head_wd -1)
+PASS h5 pop LIF (나) ETTh2: refused (head_wd 1e999 = inf)
+PASS h5 pop LIF (나) ETTh2: refused (head_wd nan)
+PASS h5 pop LIF (나) ETTh2: refused (model without head.* weights)
+PASS Spikformer(DE) ETTh1: config wd 0.06, wdx 1, head [(96, 768)] no bias, only head.* = head.weight
+PASS h1 Spikformer(DE) ETTh1 exclude_1d True: head_wd None = old grouping (2 groups)
+PASS h1 Spikformer(DE) ETTh1 exclude_1d False: head_wd None = old grouping (1 groups)
+PASS h2 Spikformer(DE) ETTh1 head_wd 0.3: groups = [old decay - head.weight (wd 0.06), old no-decay (wd 0), [head.weight] (wd 0.3)], lr 0.0005  7 / 14 / 1 tensors
+PASS h3 Spikformer(DE) ETTh1 head_wd 0.3: zero-gradient step = decay only (head x(1 - lr 0.3), body x(1 - lr 0.06), no-decay unchanged)
+PASS h4 Spikformer(DE) ETTh1 head_wd 0.3: plateau reductions scale every group alike (lr 5e-05)  [5e-05, 5e-05, 5e-05]
+PASS h2 Spikformer(DE) ETTh1 head_wd 1: groups = [old decay - head.weight (wd 0.06), old no-decay (wd 0), [head.weight] (wd 1)], lr 0.0005  7 / 14 / 1 tensors
+PASS h3 Spikformer(DE) ETTh1 head_wd 1: zero-gradient step = decay only (head x(1 - lr 1), body x(1 - lr 0.06), no-decay unchanged)
+PASS h4 Spikformer(DE) ETTh1 head_wd 1: plateau reductions scale every group alike (lr 5e-05)  [5e-05, 5e-05, 5e-05]
+PASS h2 Spikformer(DE) ETTh1 head_wd 3: groups = [old decay - head.weight (wd 0.06), old no-decay (wd 0), [head.weight] (wd 3)], lr 0.0005  7 / 14 / 1 tensors
+PASS h3 Spikformer(DE) ETTh1 head_wd 3: zero-gradient step = decay only (head x(1 - lr 3), body x(1 - lr 0.06), no-decay unchanged)
+PASS h4 Spikformer(DE) ETTh1 head_wd 3: plateau reductions scale every group alike (lr 5e-05)  [5e-05, 5e-05, 5e-05]
+PASS h2 Spikformer(DE) ETTh1 head_wd 5: groups = [old decay - head.weight (wd 0.06), old no-decay (wd 0), [head.weight] (wd 5)], lr 0.0005  7 / 14 / 1 tensors
+PASS h3 Spikformer(DE) ETTh1 head_wd 5: zero-gradient step = decay only (head x(1 - lr 5), body x(1 - lr 0.06), no-decay unchanged)
+PASS h4 Spikformer(DE) ETTh1 head_wd 5: plateau reductions scale every group alike (lr 5e-05)  [5e-05, 5e-05, 5e-05]
+PASS h2 Spikformer(DE) ETTh1 head_wd 10: groups = [old decay - head.weight (wd 0.06), old no-decay (wd 0), [head.weight] (wd 10)], lr 0.0005  7 / 14 / 1 tensors
+PASS h3 Spikformer(DE) ETTh1 head_wd 10: zero-gradient step = decay only (head x(1 - lr 10), body x(1 - lr 0.06), no-decay unchanged)
+PASS h4 Spikformer(DE) ETTh1 head_wd 10: plateau reductions scale every group alike (lr 5e-05)  [5e-05, 5e-05, 5e-05]
+PASS h5 Spikformer(DE) ETTh1: refused (exclude_1d False)
+PASS h5 Spikformer(DE) ETTh1: refused (head_wd -1)
+PASS h5 Spikformer(DE) ETTh1: refused (head_wd 1e999 = inf)
+PASS h5 Spikformer(DE) ETTh1: refused (head_wd nan)
+PASS h5 Spikformer(DE) ETTh1: refused (model without head.* weights)
+ALL PASS

@@ -7,7 +7,8 @@ ETTh2 (2 / 1 Neocortex layers), Spikformer(DE) spkall_lif ETTh1). Run from nsmt_
       group without head.weight (order kept), group 2 = the old no-decay group; disjoint, covering every trainable parameter
   h3  one AdamW step with zero gradients: head.weight = p (1 - lr v), other decayed weights = p (1 - lr 0.06), no-decay ones unchanged
   h4  ReduceLROnPlateau (utils.get_scheduler 'reduce', as train_forecast.py): a reduction scales the head group's lr like the others
-  h5  refusals: exclude_1d False, head_wd < 0, a model without head.* weights
+  h5  refusals: exclude_1d False, head_wd < 0, a model without head.* weights; 2026-12-06 (audit NF-006-HWD-FINITE): +inf (1e999), nan
+  2026-12-06: h2 / h3 / h4 also for v = 5 / 10 (stage 1b)
 usage: python check_head_wd.py --old <copy of the old utils.py>
 """
 import argparse
@@ -79,7 +80,7 @@ def main():
                len(go) == len(gn) and all(ids(p) == ids(q) and hp(p) == hp(q) for p, q in zip(go, gn)))
         go = old.make_adamw(m, lr, WD, True).param_groups
         trainable = [id(p) for p in m.parameters() if p.requires_grad]
-        for v in (0.3, 1.0, 3.0):
+        for v in (0.3, 1.0, 3.0, 5.0, 10.0):
             gn = make_adamw(m, lr, WD, True, head_wd=v).param_groups
             # h2
             ok(f'h2 {name} head_wd {v:g}: groups = [old decay - head.weight (wd {WD}), old no-decay (wd 0), [head.weight] (wd {v:g})], lr {lr:g}',
@@ -111,7 +112,9 @@ def main():
             m.zero_grad(set_to_none=True)
         del names
         # h5
-        for kw, why in ((dict(exclude_1d=False, head_wd=1.0), 'exclude_1d False'), (dict(exclude_1d=True, head_wd=-1.0), 'head_wd -1')):
+        for kw, why in ((dict(exclude_1d=False, head_wd=1.0), 'exclude_1d False'), (dict(exclude_1d=True, head_wd=-1.0), 'head_wd -1'),
+                        (dict(exclude_1d=True, head_wd=float('1e999')), 'head_wd 1e999 = inf'),
+                        (dict(exclude_1d=True, head_wd=float('nan')), 'head_wd nan')):
             try:
                 make_adamw(m, lr, WD, **kw)
                 refused = False
