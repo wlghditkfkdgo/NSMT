@@ -16852,3 +16852,89 @@ cd ../forecasting && /home/yschoi/.conda/envs/snn_recall/bin/python -B summarize
 - seed 3개, H720만(사용자 지정), input 96 하나다.
 - ETTh2 / ETTm2 P8 / S4의 w/o run(`r1`)은 11-21 code이고, full run(`rd`)은 11-29 code다. 이전 비교들도 이 둘을 한 쌍으로 썼다.
 - w/o의 초기값은 난수 소비 차이로 full과 다르다(위).
+
+## 2026-12-05 15:54 KST — 결과 (학습 없음, refit 12개): Neocortex 제거 ablation, ETT 4개 × H720 — Neocortex를 빼도 나빠지지 않는다
+
+### 실행
+- 15:51 사전 등록 commit `dcea605cf` 뒤에 refit 12개를 GPU 0–3에서 돌렸다. 모두 끝났고 STOP은 없다.
+  - 최대 9.4 GB, run당 3–32 s.
+  - log: `results/flif-v1-ett-ablneo-refit.log.shard*` (local).
+- 12개 모두 학습 head가 기록된 test 값을 2e-6 안에서 재현했다(fit 안의 점검).
+- token 수: P8 / S4는 24, P32 / S16은 6 (feat_dim 768 / 1536, 192 / 384).
+- 요약: `summarize_ablneo.py` → `results/flif-v1-ett-ablneo-summary.md`, `-decision.json`. 새 refit의 code sha는 `dcea605cf` 하나다.
+
+### 나쁜 결과 먼저
+- **둘 다 wd3 head일 때 Neocortex를 빼도 성능이 나빠지지 않는다.**
+  - P8 / S4에서는 차이가 없다.
+  - P32 / S16에서는 뺀 쪽이 평균으로 더 낮다(MSE −0.00287, MAE −0.00132). 이 차이는 채택 기준 0.001을 넘는다. 뚜렷한 차이 규칙으로는 "no clear difference"다(R +0.62 %, 4 / 8).
+- **비대칭 비교(full wd3 vs w/o 학습 head)의 P8 / S4 이득(−1.85 %, 12 / 0)은 모두 head refit의 몫이다.** w/o model에 같은 refit을 주면 같은 크기로 좋아진다(w/o wd3 − w/o 학습 head −1.86 %, 12 / 0).
+- **SpikF 논문 값보다 낮은 것도 Neocortex 때문이 아니다.** H720 4 dataset 평균에서 w/o Neocortex + wd3도 SpikF보다 낮다(P8 / S4 +0.00330 / +0.00181, P32 / S16 +0.00105 / +0.00120).
+
+### 주 판정 (사전 고정, 둘 다 wd3; 12쌍 = 4 dataset × seed 3, H720)
+
+| 비교 | full MSE / MAE | w/o MSE / MAE | R | 낮음 / 높음 | 뚜렷한 차이 | 차이 MSE / MAE (+ = full 쪽이 낮음) | energy | 채택 기준 |
+|---|---|---|---|---|---|---|---|---|
+| M1 P8 / S4 | 0.43577 / 0.42910 | 0.43570 / 0.42869 | +0.009 % | 6 / 6 | no clear difference | −0.00007 / −0.00041 | 1.00x | 미달 |
+| M2 P32 / S16 | 0.44082 / 0.43062 | 0.43795 / 0.42930 | +0.623 % | 4 / 8 | no clear difference | −0.00287 / −0.00132 | 1.03x | 미달 (반대 방향으로 0.001 넘음) |
+
+- **M3 (Neocortex 효과의 설정 간 변화):** −0.614 %p(8 / 4), no change.
+
+### 데이터셋별 (seed 3개 평균, w/o − full; − = 빼면 더 낮음)
+
+| 설정 | head | ETTh1 | ETTh2 | ETTm1 | ETTm2 | 평균 |
+|---|---|---|---|---|---|---|
+| P8 / S4 | wd3 | −0.0007 / −0.0005 | +0.0005 / −0.0002 | −0.0007 / −0.0008 | +0.0007 / −0.0001 | −0.00007 / −0.00041 |
+| P8 / S4 | 학습 head | +0.0085 / +0.0045 | +0.0041 / +0.0032 | −0.0059 / −0.0025 | +0.0011 / +0.0009 | +0.00197 / +0.00152 |
+| P32 / S16 | wd3 | −0.0099 / −0.0042 | −0.0021 / −0.0010 | +0.0006 / −0.0003 | −0.0001 / +0.0002 | −0.00287 / −0.00132 |
+| P32 / S16 | 학습 head | −0.0140 / −0.0053 | −0.0017 / −0.0005 | +0.0031 / +0.0016 | +0.0001 / +0.0001 | −0.00313 / −0.00104 |
+
+### 보고만 하는 비교
+- **full wd3 − w/o 학습 head:**
+  - P8 / S4: −1.850 %(12 / 0), better, 통과.
+  - P32 / S16: −0.540 %(8 / 4), no clear difference, 미달.
+- **학습 head끼리:**
+  - P8 / S4: −0.416 %(7 / 5), no clear difference. 다만 +0.00197 / +0.00152로 채택 기준은 통과한다. ETTh1 / ETTh2 / ETTm2는 full이 낮고 ETTm1은 높다.
+  - P32 / S16: +0.657 %(5 / 7), no clear difference, −0.00313 / −0.00104.
+- **wd3 − 학습 head:**
+  - full: P8 / S4 −1.437 %(11 / 1), P32 / S16 −1.177 %(10 / 2).
+  - w/o: P8 / S4 −1.857 %(12 / 0), P32 / S16 −1.152 %(11 / 1).
+  - 모두 better, 통과다. refit의 이득은 두 model에 비슷하다.
+- **P8 / S4 − P32 / S16:**
+  - full wd3: −1.019 %(7 / 5), no clear difference. 정확도 차이는 +0.00505 / +0.00152지만 energy가 3.49배(36.24 / 10.39 µJ)라 미달이다.
+    - 데이터셋별로 ETTh1 −0.0150, ETTm1 −0.0095는 좋아지고, ETTh2 +0.0013, ETTm2 +0.0030은 나빠진다(MSE).
+  - w/o wd3: −0.419 %(6 / 6), no clear difference.
+- **SpikF 논문 H720 평균(0.43900 / 0.43050) 대비 (+ = 우리 쪽이 낮음):**
+
+| model | P8 / S4 | P32 / S16 |
+|---|---|---|
+| full wd3 | +0.00323 / +0.00140 | −0.00182 / −0.00012 |
+| w/o wd3 | +0.00330 / +0.00181 | +0.00105 / +0.00120 |
+| full 학습 head | −0.00343 / −0.00162 | −0.00751 / −0.00178 |
+| w/o 학습 head | −0.00540 / −0.00315 | −0.00439 / −0.00074 |
+
+- **energy (syops, 4 dataset 평균):** full 36.24 / 10.39 µJ, w/o 36.13 / 10.11 µJ (P8 / S4 / P32 / S16).
+
+### 사전 예상과 비교
+- **P1 맞음:** M1 no clear difference, 미달.
+- **P2 맞음 (방향은 예상 밖):** M2 no clear difference. 다만 Neocortex를 뺀 쪽이 0.001 넘게 낮다.
+- **P3 맞음:** no change.
+- **P4 맞음:** 비대칭 비교 P8 / S4는 better, 통과.
+- **P5 맞음:** energy 1.00x / 1.03x.
+
+### 한계
+- 사전 등록 항목의 한계와 같다: seed 3개, H720만, input 96 하나, 두 model의 run 날짜(code)가 다른 쌍이 있다.
+- 이 ablation은 Neocortex만 뺀 것이 아니다. query의 출처도 Neocortex에서 hippocampus 자신으로 바뀐다(구조상 피할 수 없음).
+- input 336 / 720(token 84 / 180)에서 둘 다 wd3인 ablation은 하지 않았다. "not run".
+  - 12-05 06:55 lenp8 결과에서 input 720의 학습 head끼리는 full이 −4.28 %(9 / 3)로 better였다.
+  - w/o의 wd3 refit은 그때도 하지 않았다.
+
+### 결론
+- **ETT H720에서 사전 고정한 ablation(둘 다 wd3)으로는 Neocortex의 기여가 보이지 않는다.**
+  - P8 / S4에서는 같고, P32 / S16에서는 빼는 쪽이 평균으로 약간 낫다.
+  - "Neocortex를 빼면 성능이 떨어진다"는 이 자료로 쓸 수 없다.
+- **비대칭 비교(우리만 wd3)를 ablation 표로 쓰면 refit의 효과를 Neocortex의 효과로 보고하게 된다.** w/o도 refit으로 같은 만큼 좋아지기 때문이다.
+- **학습 head끼리라면 P8 / S4에서 채택 기준을 넘는 차이(+0.00197 / +0.00152)가 있다.** 뚜렷한 차이 규칙으로는 no clear difference다.
+- 사용자에게 보고하고 다음 방향을 묻는다. 안은 두 가지다.
+  - (가) input 336 / 720에서 둘 다 wd3인 ablation(refit만, 학습 없음).
+  - (나) 학습 head 기준 ablation.
+- **commit / tag:** 이 항목이 들어간 commit은 tag `exp/nsmt-flif-neo-20261205-ablneo`로 식별한다. 학습 없는 분석 결과다.
