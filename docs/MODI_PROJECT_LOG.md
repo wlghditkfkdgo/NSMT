@@ -17349,3 +17349,77 @@ cd ../forecasting && /home/yschoi/.conda/envs/snn_recall/bin/python -B summarize
 
 ### commit
 - 17:59부터 1단계 pool(`flif-v1-ett-hwd`)이 돈다. run마다 HEAD sha를 기록하므로 **pool이 끝난 뒤에** 이 항목, 삭제, README를 commit한다(중간 commit은 sha를 둘로 가른다).
+
+## 2026-12-05 21:23 KST — 결과 (학습 75 run, 사전 등록 17:57 / fe3f6f103): end-to-end + head 전용 weight decay 1단계 (head wd 0.3 / 1 / 3)
+
+### 실행
+- driver `hwd_driver.sh`, tmux `flif_hwd`, sha fe3f6f103. 17:59에 시작해 21:22에 ALL DONE.
+- **재현 점검 PASS (18:06):** HWD 없이 다시 학습한 3 run(pop LIF (나) ETTh1 / ETTh2, Spikformer(DE) ETTh1, H96 seed 42)이 저장 run(`flif-v1-ett-nswap`, `flif-v1-ett-rd`)과 time_s / sha / dir 말고 32 field 모두 같았다.
+- **1단계:** `flif-v1-ett-hwd` RESULT 72 / 72, SKIP 0. `summarize_hwd.py`의 모든 멈춤 점검을 통과했다(sha 하나, 중복·누락 없음, refit JSON 24개가 hwd06 run과 같은 folder).
+- 요약: `forecasting/results/flif-v1-ett-hwd-summary.md`, `-decision.json`.
+
+### 나쁜 것 먼저
+- **어느 값도 hwd06(head도 0.06, 지금까지의 recipe) 대비 "뚜렷한 차이"(|R| ≥ 1 %, 16 / 24)에 이르지 못했다.** 가장 좋은 3도 R −0.70 %(24쌍 중 18쌍 낮음)로 "no clear difference"다.
+- **3이 후보 범위의 끝이다.** 8칸 평균 test MSE, MAE, validation L1이 모두 0.3 → 1 → 3으로 갈수록 좋아진다. 그래서 최적값이 3보다 클 수 있다. 12-05 15:24의 refit 사후 분석에서도 validation이 격자 끝(10)을 골랐다.
+- **SpikF 논문 대비 MSE가 아직 높다.** head wd 3의 8칸 평균 MSE가 SpikF보다 0.00020 높다. MAE는 0.00143 낮다. 칸별로 SpikF보다 낮은 칸은 MSE 3 / 8, MAE 5 / 8이다.
+- **end-to-end는 refit wd3보다 MSE가 0.0030 높다(0.3648 vs 0.3618).** 차이는 대부분 H720에서 나온다(0.4404 vs 0.4358). 한 단계 recipe로 바꾸면서 정확도를 일부 잃었다.
+
+### 8칸 평균 (test; 칸 = seed 3개 평균; energy = syops)
+
+| 행 | MSE | MAE | val L1 (보고만) | energy (µJ) |
+|---|---|---|---|---|
+| head wd 0.3 | 0.3677 | 0.3818 | 0.4864 | 22.80 |
+| head wd 1 | 0.3660 | 0.3809 | 0.4859 | 22.85 |
+| **head wd 3** | **0.3648** | **0.3792** | **0.4849** | 22.98 |
+| hwd06 (저장 run) | 0.3673 | 0.3821 | 0.4865 | 22.79 |
+| refit wd3 (저장, 2단계 recipe) | 0.3618 | 0.3790 | - | 22.79 |
+| SpikF 논문 | 0.3646 | 0.3806 | - | - |
+
+- test MSE 최저, test MAE 최저, validation 최저가 모두 head wd 3이다.
+
+### 사전 등록 판정 (hwd06 대비 24쌍)
+
+| head wd | R (MSE) | 낮음 / 높음 | 뚜렷한 차이 | margin MSE / MAE (hwd06 − v) | energy 배율 | 채택 기준 | SpikF − v (MSE / MAE) |
+|---|---|---|---|---|---|---|---|
+| 0.3 | +0.05 % | 10 / 14 | no clear difference | −0.00041 / +0.00026 | 1.000 | fail | −0.00308 / −0.00119 |
+| 1 | −0.41 % | 14 / 10 | no clear difference | +0.00134 / +0.00121 | 1.003 | pass | −0.00133 / −0.00024 |
+| 3 | −0.70 % | 18 / 6 | no clear difference | +0.00246 / +0.00288 | 1.008 | pass | −0.00020 / +0.00143 |
+
+- 두 판정을 함께 적는다. 1과 3은 채택 기준(margin 0.001 이상, energy 1.5배 이하)을 통과하지만, 뚜렷한 차이는 아니다.
+
+### 예측 길이별 평균 (MSE / MAE, 4 dataset)
+
+| 행 | H96 | H720 |
+|---|---|---|
+| head wd 0.3 | 0.2913 / 0.3314 | 0.4441 / 0.4322 |
+| head wd 1 | 0.2896 / 0.3300 | 0.4423 / 0.4318 |
+| head wd 3 | 0.2892 / 0.3281 | 0.4404 / 0.4303 |
+| hwd06 | 0.2921 / 0.3320 | 0.4424 / 0.4321 |
+| refit wd3 | 0.2878 / 0.3289 | 0.4358 / 0.4291 |
+| SpikF 논문 | 0.2903 / 0.3307 | 0.4390 / 0.4305 |
+
+- head wd 3은 H96에서 SpikF보다 낮다(MSE −0.0011, MAE −0.0026). H720에서는 MSE가 0.0014 높고 MAE는 0.0002 낮다.
+- 칸별 값, seed별 값(42, 7, 2026)은 요약 파일에 있다.
+
+### 학습 길이 (보고만)
+- head wd가 클수록 가장 좋은 epoch가 늦어진다. ETTm1 기준 0.3: 1.3, 1: 3.0, 3: 5.3이다(H96 / H720과 seed 평균).
+- 해석: 강한 head 규제가 head의 빠른 과적합을 늦추고, 그동안 body가 더 학습된다. 사후 해석이고 검증하지 않았다.
+
+### 사전 예상과 비교
+- **P1 틀림.** "3은 ETTm에서 가장 나쁘고 최저는 0.3 또는 1"이라고 예상했지만, 3이 전체 최저다. ETTm1 H96에서도 3이 가장 좋다. ETTm1 H720에서만 1(0.4607)이 3(0.4628)보다 낮다. 12-05 답변의 "epoch당 ×0.2"라는 계산이 과장이었다. lr 감소와 gradient가 함께 작용해서 실제 head 축소는 그만큼 크지 않은 것으로 보인다(사후 추정, 확인 안 함).
+- **P2 절반.** 채택 기준은 통과했지만 "better"(R ≤ −1 %)는 아니다(−0.70 %).
+- **P3 맞음:** 0.3618 ≤ 0.3648 < 0.3673.
+- **P4 맞음:** energy 1.000–1.008배.
+- **P5 맞음:** validation도 3을 고른다.
+
+### 결론
+- 이번 범위({0.3, 1, 3})에서는 head wd 3이 test와 validation 모두 가장 좋다.
+- 그러나 범위의 끝이고, SpikF 대비 MSE가 0.0002 부족하며, refit wd3보다 MSE가 0.0030 높다.
+- **값 결정은 사용자에게 묻는다.** 선택지는 (가) 3으로 정하고 2단계와 ablation을 진행, (나) 더 큰 값 {5, 10}을 같은 방식으로 먼저 돌림(48 run)이다. 내 추천은 (나)다. 이유는 세 지표가 모두 한 방향으로 좋아지고 있어서다.
+
+### 그 밖
+- 감사 NF-006-HWD-FINITE(HWD=1e999가 무한대로 통과)는 내가 확인했고 사실이다. 다음 학습 전에 고친다(유한한 값만 허용하고 점검을 다시 돌린다).
+- 생성 파일 `flif-v1-ett-hwd/raw.txt`, `flif-v1-ett-hwd-repro/raw.txt`, 요약 2개는 commit한다. pool 로그, run folder, checkpoint, stdout은 local에 둔다.
+
+### commit / tag
+- 결과 commit: 이 항목을 담은 commit. tag `exp/nsmt-flif-neo-20261205-hwd`(완료된 학습 batch)로 식별한다.
