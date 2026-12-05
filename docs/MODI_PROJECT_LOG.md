@@ -17328,3 +17328,24 @@ cd ../forecasting && /home/yschoi/.conda/envs/snn_recall/bin/python -B summarize
 
 ### commit
 - 이 항목과 code, 점검 파일은 같은 commit에 있다(hash는 다음 항목에 적는다). 학습은 그 commit에서 시작한다.
+
+## 2026-12-05 18:03 KST — 사용자 결정: main 표 비교 행 (가), MODI_PAPER_EVIDENCE.md 삭제 (학습 없음)
+
+### 사용자 결정 원문 (12-05)
+"1. (가) 2. 지우자."
+
+### 1. main 표(ETT, 입력 96, 16칸) 비교 행 = (가)
+- **SNN 3개:** SpikF, SpikeRNN, iSpikformer. 값은 SpikF 논문 Table 12다.
+- **DNN 5개:** Informer, FEDformer, PatchTST, ETSformer, Autoformer. 값은 TimesNet 논문 Table 13이다.
+- 값은 `origin/exp/f-lif-pop-v3`의 `NSMT/cinc_mixer_v1/results/ett-full16-20261124/refs16.json`에서 읽기만 한다. 11-24에 160개 전사를 대조했다.
+- **NSMT 행은 넣지 않는다.** 이번 질문에 따로 답이 없어서 11-24 사용자 결정("NSMT(게재 거절)는 표에서 뺀다")을 그대로 따른다. 다르게 원하면 바꾼다.
+- 우리 행은 head wd를 사용자가 고른 뒤 만든다. H96 / H720은 1단계 run, H192 / H336은 2단계 run이다.
+
+### 2. `docs/MODI_PAPER_EVIDENCE.md` 삭제
+- 16:46에 내가 요청을 잘못 읽고 만든 별도 문서다(commit face0c62e). 같은 결과와 contribution은 16:54 ★ 항목에 있다.
+- `git rm`으로 지우고, `NSMT/nsmt_flif_v1/README.md`의 안내 줄은 이 log의 ★ 항목(첫 항목 12-05 16:54)을 가리키게 바꾼다.
+- 내용은 git 이력(face0c62e)에 남는다. 표 생성기 `forecasting/paper_ablation_neocortex.py`와 그 출력(`results/paper-ablation-neocortex-20261205.{md,tex}`)은 그대로 둔다.
+- 다른 기록(`NSMT/docs/ASSESMENT.md`, `DOCS_REVIEW_MEMORY.md`, `docs/PROJECT_LOG.md`)에 있는 이 문서 언급은 내 파일이 아니고 지난 기록이라 고치지 않는다.
+
+### commit
+- 17:59부터 1단계 pool(`flif-v1-ett-hwd`)이 돈다. run마다 HEAD sha를 기록하므로 **pool이 끝난 뒤에** 이 항목, 삭제, README를 commit한다(중간 commit은 sha를 둘로 가른다).

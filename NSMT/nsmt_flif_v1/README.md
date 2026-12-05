@@ -5,7 +5,7 @@ with the neocortex-path spiking neuron made replaceable and a hippocampus-only c
 bit-identical to nsmt_base** (`check_flif.py` c1: same init, outputs, gradients, checkpoint outputs; c5: the
 nsmt_base ETTh1 H96 checkpoint gives the same `final+result.csv` first 13 columns). Design, decisions and all
 logs: repo-root `docs/MODI_PROJECT_LOG.md`.
-Results selected for the paper (claims, conditions, settings, tables, provenance): repo-root `docs/MODI_PAPER_EVIDENCE.md`.
+Results selected for the paper and the contributions they support: ★ entries of repo-root `docs/MODI_PROJECT_LOG.md` (first: 2026-12-05 16:54).
 
 ## What changed (relative to nsmt_base/forecasting)
 | file | change |
