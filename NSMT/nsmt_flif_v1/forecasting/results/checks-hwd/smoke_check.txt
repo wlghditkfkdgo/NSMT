@@ -1,0 +1,36 @@
+PASS s1 no SKIP
+PASS s1 4 rows (4)
+PASS s1 spkall_lif ETTh1 H96 hwd 1: RESULT hwd 1, tag spkall_lif_hwd1, folder ...pe_nalif_wdx_hwd1_vpe4
+PASS s1 spkall_lif ETTh1 H96 hwd 1: one stdout file
+PASS s2 spkall_lif ETTh1 H96 hwd 1: logargs head_wd 1.0 weight_decay 0.06 wdx 1 vpe 4 patch 8
+PASS s2 spkall_lif ETTh1 H96 hwd 1: 24 tokens
+PASS stored flif-v1-ett-nswap spkall_lif ETTh1 H96 seed 42: one row (1)
+PASS s3 spkall_lif ETTh1 H96 hwd 1: params 80576 = stored 80576
+PASS s5 spkall_lif ETTh1 H96 hwd 1: mse 0.396138 mae 0.401865 syn_energy_uJ 5.008406 finite
+PASS s5 spkall_lif ETTh1 H96 hwd 1: peak GPU memory 0.20 GB
+PASS s1 rd_pop_lif_memd ETTh2 H96 hwd 0.3: RESULT hwd 0.3, tag rd_pop_lif_memd_hwd0.3, folder ...romemd_wdx_hwd0.3_vpe4
+PASS s1 rd_pop_lif_memd ETTh2 H96 hwd 0.3: one stdout file
+PASS s2 rd_pop_lif_memd ETTh2 H96 hwd 0.3: logargs head_wd 0.3 weight_decay 0.06 wdx 1 vpe 4 patch 8
+PASS s2 rd_pop_lif_memd ETTh2 H96 hwd 0.3: 24 tokens
+PASS stored flif-v1-ett-rd rd_pop_lif_memd ETTh2 H96 seed 42: one row (1)
+PASS s3 rd_pop_lif_memd ETTh2 H96 hwd 0.3: params 171072 = stored 171072
+PASS s5 rd_pop_lif_memd ETTh2 H96 hwd 0.3: mse 0.288457 mae 0.335240 syn_energy_uJ 10.140263 finite
+PASS s5 rd_pop_lif_memd ETTh2 H96 hwd 0.3: peak GPU memory 0.50 GB
+PASS s1 rd_pop_lif_memd ETTh1 H96 hwd None: RESULT hwd None, tag rd_pop_lif_memd, folder ...si0.5_nromemd_wdx_vpe4
+PASS s1 rd_pop_lif_memd ETTh1 H96 hwd None: one stdout file
+PASS s2 rd_pop_lif_memd ETTh1 H96 hwd None: logargs head_wd None weight_decay 0.06 wdx 1 vpe 4 patch 8
+PASS s2 rd_pop_lif_memd ETTh1 H96 hwd None: 24 tokens
+PASS stored flif-v1-ett-nswap rd_pop_lif_memd ETTh1 H96 seed 42: one row (1)
+PASS s3 rd_pop_lif_memd ETTh1 H96 hwd None: params 82688 = stored 82688
+PASS s4 rd_pop_lif_memd ETTh1 H96 hwd None: epoch-0 row identical to the stored flif-v1-ett-nswap run (['0', '0.439559', '0.566086', '0.737119', '0.565847'])
+PASS s5 rd_pop_lif_memd ETTh1 H96 hwd None: mse 0.394947 mae 0.401604 syn_energy_uJ 5.107757 finite
+PASS s5 rd_pop_lif_memd ETTh1 H96 hwd None: peak GPU memory 0.29 GB
+PASS s1 rd_pop_lif_memd ETTm1 H720 hwd 3: RESULT hwd 3, tag rd_pop_lif_memd_hwd3, folder ..._nromemd_wdx_hwd3_vpe4
+PASS s1 rd_pop_lif_memd ETTm1 H720 hwd 3: one stdout file
+PASS s2 rd_pop_lif_memd ETTm1 H720 hwd 3: logargs head_wd 3.0 weight_decay 0.06 wdx 1 vpe 4 patch 8
+PASS s2 rd_pop_lif_memd ETTm1 H720 hwd 3: 24 tokens
+PASS stored flif-v1-ett-nswap rd_pop_lif_memd ETTm1 H720 seed 42: one row (1)
+PASS s3 rd_pop_lif_memd ETTm1 H720 hwd 3: params 1138176 = stored 1138176
+PASS s5 rd_pop_lif_memd ETTm1 H720 hwd 3: mse 0.464966 mae 0.433635 syn_energy_uJ 41.901092 finite
+PASS s5 rd_pop_lif_memd ETTm1 H720 hwd 3: peak GPU memory 0.60 GB
+ALL PASS (35 checks)

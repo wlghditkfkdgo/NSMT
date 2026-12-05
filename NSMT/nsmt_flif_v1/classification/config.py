@@ -82,6 +82,10 @@ def parse_arguments():
     # optimizer steps (0 < value <= 1 only). The run folder gains _wu<value>.
     train_arg.add_argument('--lr_warmup', type=float, default=-1.0)
     train_arg.add_argument('--weight_decay', dest='weight_decay', nargs='?', type=float, default=1e-4)   # stage 9: was type=int (a CLI value could not be parsed); default unchanged
+    # MODI 2026-12-05 (head weight decay, user decision 12-05): weight decay of the forecasting head's weights only (Forecaster.head,
+    # train_forecast.py; utils.make_adamw), end-to-end; needs --wd_exclude_1d 1. Unset (None): the head decays with --weight_decay,
+    # as before. Set: the run folder gains _hwd<value>.
+    train_arg.add_argument('--head_wd', type=float, default=None)
     train_arg.add_argument('--num_workers', dest='num_workers', nargs='?', type=int, default=8)
 
     model_arg = parser.add_argument_group("Transformer parameters")
@@ -410,6 +414,8 @@ class Config():
             _iso += "_noattn"
         if int(getattr(args, 'wd_exclude_1d', 0)):                         # MODI 2026-11-20 (hyperparameter range 1)
             _iso += "_wdx"
+        if getattr(args, 'head_wd', None) is not None:                     # MODI 2026-12-05 (head weight decay)
+            _iso += f"_hwd{float(args.head_wd):g}"
         if int(getattr(args, 'val_per_epoch', 1)) != 1:
             _iso += f"_vpe{int(args.val_per_epoch)}"
         if float(getattr(args, 'lr_warmup', -1.0)) >= 0:                  # MODI 2026-11-23 (hyperparameter range 2)

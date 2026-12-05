@@ -17216,3 +17216,115 @@ cd ../forecasting && /home/yschoi/.conda/envs/snn_recall/bin/python -B summarize
 - **강화 방안 (not run):**
   - ETTh2 / ETTm2 input 336 / 720(두 model 48 run + refit)
   - seed 추가
+
+## 2026-12-05 17:57 KST — 사전 등록 (학습 75 run): 한 단계 end-to-end + head 전용 weight decay, 1단계 (head wd 0.3 / 1 / 3)
+
+### 사용자 결정 원문 (12-05)
+- "현재 patch 8/slide 4 + wd 3을 기준으로 ETT 전체 데이터셋과 전체 예측 길이(입력길이는 96 고정)로 전체 논문 용 MAIN 결과 표를 완성해줘. - 실험 시작 전에 각 데이터셋별로 lr 등 의 하이퍼파라미터 설정표를 보여줘."
+- "body와 head의 weight decay를 따로 설정하고 전체 end-to-end 학습으로 하면 안돼?"
+- "1. 변경 2. (가) 3. {0.3, 1, 3} 으로 우선 하자. 단, optimal value는 test 값을 보고 결정할거야. (이 부분은 문제 없어.) 4. ablation 도 새 recipe로 진행해야지."
+  - 1 = recipe를 end-to-end + head 별도 weight decay로 바꾼다(학습 후 head refit 없음).
+  - 2 (가) = 모든 dataset에 head wd 값 하나만 쓴다.
+  - 3 = 후보는 {0.3, 1, 3}이다. **값은 사용자가 test 값을 보고 고른다**(내가 제안했던 validation 선택을 사용자가 바꿈). validation 선택은 보고만 한다.
+  - 4 = Neocortex 제거 ablation(12-05 16:54 ★ C1)도 새 recipe와 고른 값으로 다시 한다.
+
+### 목적
+- 논문 main 표의 recipe를 한 단계 학습으로 만든다. 지금까지는 body를 학습한 뒤 body를 얼려 두고 linear head만 weight decay 3으로 다시 맞췄다(12-02 wd3 refit).
+- 1단계에서는 head wd 값 3개를 H96 / H720에서 비교하고, 사용자가 test로 하나를 고른다.
+
+### recipe (새 code: `--head_wd`, runner env `HWD`)
+- AdamW group은 셋이다.
+  - body weight: weight decay 0.06.
+  - BN / bias: 0. 지금까지와 같다(`--wd_exclude_1d 1`).
+  - **flat head의 weight(`Forecaster.head.weight`, bias 없음): weight decay v.**
+- lr, scheduler(ReduceLROnPlateau, 모든 group에 같은 배율), early stopping은 그대로다. head refit은 하지 않는다. 보고하는 값은 학습한 head의 test 값이다.
+- `HWD`를 주지 않으면 지금과 같다. 아래 점검으로 확인했다.
+- AdamW의 decay는 update마다 (1 − lr·v)를 곱한다. 그래서 refit의 3과 end-to-end의 3은 강도가 다르다(12-05 답변의 표). 같은 숫자라고 같은 규제가 아니다.
+
+### 설정표 (입력 96, patch 8 / stride 4 = token 24, 모든 예측 길이에 같음)
+
+| Dataset | emb | heads | mlp ratio | Neocortex layers | lr | max epochs | body wd | head wd |
+|---|---|---|---|---|---|---|---|---|
+| ETTh1 | 32 | 2 | 1 | 2 | 5e-4 | 50 | 0.06 | v |
+| ETTh2 | 64 | 8 | 0.5 | 1 | 5e-4 | 100 | 0.06 | v |
+| ETTm1 | 64 | 8 | 1 | 2 | 1e-3 | 50 | 0.06 | v |
+| ETTm2 | 64 | 16 | 1 | 2 | 5e-4 | 50 | 0.06 | v |
+
+- **공통 설정:**
+  - batch 64, hippocampus 1 block, dropout 0.1, LIF τ 2, pop τ 4 / 8 / 16 / 32, position bias 없음.
+  - ReduceLROnPlateau(patience 2, ×0.1, cooldown 1). validation은 epoch당 4번이고, val L1 기준 early stop patience는 10이다. L1 loss이고 aux loss는 없다.
+- **model:** pop LIF (나) = `rd_pop_lif_memd`(`run_ett_dual.sh`). ablation의 w/o Neocortex = `spkall_lif`(`run_ett_mixer.sh`)이고 같은 표를 쓴다.
+
+### 단계
+- **0. 재현 점검 (3 run, HWD 없음):**
+  - `rd_pop_lif_memd` ETTh1과 `spkall_lif` ETTh1(저장: `flif-v1-ett-nswap`), `rd_pop_lif_memd` ETTh2(저장: `flif-v1-ett-rd`). 모두 H96 seed 42다.
+  - suite `flif-v1-ett-hwd-repro`. `check_hwd_repro.py`에서 time_s / sha / dir 말고 모든 field가 글자 그대로 같아야 한다. 아니면 아무것도 돌리지 않는다.
+- **1. 학습 72 run:**
+  - pop LIF (나), HWD 0.3 / 1 / 3 × ETTh1 / ETTh2 / ETTm1 / ETTm2 × H96 / H720 × seed 42 / 7 / 2026.
+  - suite `flif-v1-ett-hwd`. 긴 칸부터 돌리고, slot은 8개(GPU당 2)다.
+  - RESULT 72, SKIP 0이 아니면 멈춘다.
+- **2. 요약:** `summarize_hwd.py` → `results/flif-v1-ett-hwd-summary.md` / `-decision.json`. driver는 `forecasting/scripts/hwd_driver.sh`다.
+- **(사용자가 값을 고른 뒤) 2단계:**
+  - 고른 v로 H192 / H336 × 4 dataset × seed 3 = 24 run을 돌린다. H96 / H720은 1단계 run을 쓴다. 그러면 16칸 main 표가 모두 같은 recipe에서 나온다.
+  - 비교 행은 사용자 결정(12-05에 물은 (가) / (나), NSMT 행)을 따른다.
+- **(사용자가 값을 고른 뒤) ablation:**
+  - 고른 v로 H720, seed 3개다.
+  - full: input 336 / 720 × ETTh1 / ETTm1, 12 run. input 96은 1단계 run을 쓴다.
+  - w/o(`spkall_lif`): input 96 × 4 dataset 12 run, input 336 / 720 × ETTh1 / ETTm1 12 run.
+  - 합계 36 run이다. 판정 규칙은 12-05 15:51 / 16:03의 규칙을 그대로 쓰고, 시작 전에 다시 기록한다.
+
+### 판정 (사전 고정, 두 판정을 늘 함께 보고)
+- **비교 기준 hwd06:**
+  - 같은 model에서 head도 body와 같은 0.06인 경우다. 지금까지의 recipe이고 학습한 head다.
+  - 저장 run은 `flif-v1-ett-nswap`(ETTh1 / ETTm1)과 `flif-v1-ett-rd`(ETTh2 / ETTm2), 24 run이다.
+- **값 v마다:**
+  - 8칸 평균 test MSE / MAE. 칸은 seed 3개의 평균이다.
+  - hwd06 대비 24쌍에서 R = 쌍별 (MSE_v / MSE_hwd06 − 1)의 평균. |R| ≥ 1 %이고 같은 방향이 16 / 24 이상이면 "better" / "worse", 그 밖은 "no clear difference"다.
+  - margin = hwd06 − v(8칸 평균, MSE / MAE). 채택 기준은 둘 다 0.001 이상이고 energy가 1.5배 이하인 것이다.
+- **보고만:**
+  - refit wd3 행(12-02 recipe; `flif-v1-ett-lenp8-refit` / `flif-v1-ett-hwd3grid`. JSON마다 hwd06 run과 같은 run folder인지 확인한다).
+  - SpikF 논문 행(Table 12)과의 margin.
+  - validation(가장 좋은 checkpoint의 val L1)과 "validation이었으면 고를 값".
+  - 칸별 mean ± std, seed별 값(42, 7, 2026 순서), 가장 좋은 epoch / 돈 epoch 수.
+- **값 고르기:** 사용자가 test 값을 보고 고른다. 요약은 test MSE 최저와 MAE 최저 값을 표시만 한다.
+- **멈추는 경우:** SKIP, 빠진 / 중복 / 남는 줄, override field, sha 둘, NaN, 다른 run을 refit한 JSON, `_hwd`가 없는 run folder. 이때 요약을 내지 않는다(`test_summarize_hwd.py`에서 심은 답 1개와 멈춤 경우 14개 ALL PASS).
+
+### 이미 본 숫자 (눈가림 아님; 오늘 `summarize_hwd` 함수로 저장 run에서 계산)
+
+| 행 | 8칸 평균 MSE | MAE | energy (µJ) |
+|---|---|---|---|
+| hwd06 (head도 0.06, 학습 head) | 0.3673 | 0.3821 | 22.79 |
+| refit wd3 (12-02 recipe) | 0.3618 | 0.3790 | 22.79 |
+| SpikF 논문 (H96 / H720 8칸) | 0.3646 | 0.3806 | - |
+
+### 점검 (모두 실행, 결과 파일은 `forecasting/results/checks-hwd/`)
+- **`classification/check_head_wd.py` ALL PASS** (model 3개: pop LIF (나) ETTh1 / ETTh2, Spikformer(DE) ETTh1; 고치기 전 `utils.py` 사본과 비교):
+  - h1: `head_wd` None이면 group이 고치기 전과 같다(parameter 객체, 순서, hyperparameter; exclude_1d True / False).
+  - h2: v = 0.3 / 1 / 3이면 group 셋이고, 셋째 group은 `[head.weight]`만, weight decay v다.
+  - h3: gradient 0으로 한 step을 밟으면 head는 ×(1 − lr·v), body weight는 ×(1 − lr·0.06), BN / bias는 그대로다.
+  - h4: plateau 감소가 head group에도 같은 배율로 걸린다.
+  - h5: exclude_1d 0, 음수, head 없는 model은 거절한다.
+- **`forecasting/check_hwd_cmd.py` ALL PASS (1824):** 가짜 python으로 확인했다.
+  - c1: 고치기 전 runner와 인자, stdout 이름이 같다. 조건 7개 × dataset 4 × H 2 × env 10 = 560.
+  - c2: HWD를 주면 `--head_wd v`만 더해지고 tag와 stdout에 `_hwd<v>`가 붙는다(1176).
+  - c3: 잘못된 값, WDX=0, HEAD=mean / lowrank는 거절한다.
+  - c4: 대기열 75줄의 stdout과 run folder가 모두 다르다.
+- **smoke (1 epoch, `scripts/hwd_smoke.sh`, suite `smoke-hwd-20261205`, sha 110fe0d14 + 이 commit의 미commit 변경) — `check_hwd_smoke.py` ALL PASS (35):**
+  - RESULT의 `hwd=`, tag `<cond>_hwd<v>`, folder `_wdx_hwd<v>_vpe4`, logargs `head_wd`, token 24, parameter 수가 저장 run과 같다.
+  - **기본 경로(HWD 없음) ETTh1 H96 seed 42의 epoch-0 행이 저장 `flif-v1-ett-nswap` run과 글자 그대로 같다.**
+  - GPU 최대 memory(nvidia-smi)는 GPU당 1.4–1.9 GB이고, train_forecast 기준 0.2–0.6 GB다. 그래서 slot 8개(GPU당 2)로 정했다.
+
+### 사전 예상
+- **P1:** v = 3은 ETTm1 / ETTm2에서 가장 나쁘다(epoch당 update가 많아 head가 너무 줄어든다). 8칸 평균 MSE 최저는 0.3 또는 1이다.
+- **P2:** 가장 좋은 v는 hwd06보다 R ≤ −1 %("better")이고 채택 기준을 통과한다.
+- **P3:** 가장 좋은 v의 8칸 평균 MSE는 refit wd3(0.3618)보다 낮지 않다. 즉 0.3618 이상, 0.3673 미만이다.
+- **P4:** energy는 hwd06의 0.9–1.1배다(head 규제는 spike 수를 거의 바꾸지 않는다).
+- **P5:** validation으로 골랐어도 test MSE 최저와 같은 값이다.
+
+### 한계 (보고에 적음)
+- **값은 test로 고른다(사용자 결정).** 논문에는 "head wd는 {0.3, 1, 3}에서 하나를 모든 dataset에 공통으로 골랐다"고 쓰고, validation 선택 결과를 함께 둔다.
+- hwd06 비교 행은 이전 sha(e39f0d32d, ebcf18399)의 저장 run이다. 같은 code 경로임은 재현 점검으로 확인한다.
+- seed는 3개다. H96 / H720만으로 고르고, H192 / H336은 고른 뒤에 돌린다.
+
+### commit
+- 이 항목과 code, 점검 파일은 같은 commit에 있다(hash는 다음 항목에 적는다). 학습은 그 commit에서 시작한다.

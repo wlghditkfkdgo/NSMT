@@ -249,13 +249,26 @@ def get_scheduler(scheduler:str, optimizer, **kargs):
     
     return scheduler
 
-def make_adamw(model, lr, weight_decay, exclude_1d=False, tau_lr=0., dh_lr=0.):
+def make_adamw(model, lr, weight_decay, exclude_1d=False, tau_lr=0., dh_lr=0., head_wd=None):
     """MODI 2026-11-20 (hyperparameter range 1): AdamW over model.parameters(). exclude_1d = True puts every parameter with fewer
     than 2 dimensions or a name ending in '.bias' (here: the BatchNorm weights and biases) in a group without weight decay (timm's
     rule); False = torch.optim.AdamW(model.parameters(), lr, weight_decay) exactly as before."""
     # MODI 2026-11-30 (learnable tau): the time-constant parameters (names ending in 'tau_rho' / 'tau_s_rho') never get weight decay
     # (decay would pull every tau toward 2); they need exclude_1d. No model before 11-30 has them: grouping unchanged.
     has_rho = any(n.endswith(('tau_rho', 'tau_s_rho')) for n, _ in model.named_parameters())
+    # MODI 2026-12-05 (head weight decay, user decision 12-05 "body와 head의 weight decay를 따로 설정하고 전체 end-to-end 학습"):
+    # head_wd not None moves the forecasting head's weights (names 'head.*' with >= 2 dimensions = Forecaster.head.weight) out of the
+    # weight-decay group into their own last group with weight decay head_wd (same lr, same schedule); a head bias stays without decay.
+    # Needs exclude_1d. head_wd None: grouping unchanged (every path below).
+    if head_wd is not None:
+        if not exclude_1d:
+            raise ValueError('--head_wd needs --wd_exclude_1d 1')
+        if not float(head_wd) >= 0:
+            raise ValueError(f'--head_wd: a number >= 0 (got {head_wd})')
+        if not any(n.startswith('head.') and p.ndim >= 2 and p.requires_grad for n, p in model.named_parameters()):
+            raise ValueError('--head_wd: the model has no trainable head.* weight')
+    is_head = (lambda n: n.startswith('head.')) if head_wd is not None else (lambda n: False)
+    heads = []
     # MODI 2026-12-02 (neuron swap): tau_lr > 0 puts every time-constant parameter (learnable rho; the DH-SNN layers' tau_n / tau_m,
     # names ending in '.dh.tau_n' / '.dh.tau_m') in its own last group, lr = tau_lr, no weight decay (official DH script: tau lr 2e-2,
     # Adam without decay). DH layers require it. tau_lr 0 and no DH layer: grouping unchanged (the code below).
@@ -283,12 +296,14 @@ def make_adamw(model, lr, weight_decay, exclude_1d=False, tau_lr=0., dh_lr=0.):
             elif is_dhw(n):
                 (dh_no_decay if nd else dh_decay).append(p)
             else:
-                (no_decay if nd else decay).append(p)
+                (no_decay if nd else (heads if is_head(n) else decay)).append(p)
         groups = [{'params': decay, 'weight_decay': weight_decay}, {'params': no_decay, 'weight_decay': 0.},
                   {'params': taus, 'weight_decay': 0., 'lr': float(tau_lr)}]
         if dh_lr > 0:
             groups += [{'params': dh_decay, 'weight_decay': weight_decay, 'lr': float(dh_lr)},
                        {'params': dh_no_decay, 'weight_decay': 0., 'lr': float(dh_lr)}]
+        if head_wd is not None:
+            groups += [{'params': heads, 'weight_decay': float(head_wd)}]
         return torch.optim.AdamW(groups, lr=lr, weight_decay=weight_decay)
     if dh_lr > 0:
         raise ValueError('--dh_lr needs the DH layers (and --tau_lr)')
@@ -300,8 +315,9 @@ def make_adamw(model, lr, weight_decay, exclude_1d=False, tau_lr=0., dh_lr=0.):
     for n, p in model.named_parameters():
         if not p.requires_grad:
             continue
-        (no_decay if (p.ndim <= 1 or n.endswith('.bias') or n.endswith(('tau_rho', 'tau_s_rho'))) else decay).append(p)
-    return torch.optim.AdamW([{'params': decay, 'weight_decay': weight_decay}, {'params': no_decay, 'weight_decay': 0.}],
+        (no_decay if (p.ndim <= 1 or n.endswith('.bias') or n.endswith(('tau_rho', 'tau_s_rho'))) else (heads if is_head(n) else decay)).append(p)
+    return torch.optim.AdamW([{'params': decay, 'weight_decay': weight_decay}, {'params': no_decay, 'weight_decay': 0.}]
+                             + ([{'params': heads, 'weight_decay': float(head_wd)}] if head_wd is not None else []),
                              lr=lr, weight_decay=weight_decay)
 
 

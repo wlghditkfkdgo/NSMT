@@ -1,4 +1,8 @@
 #!/usr/bin/env bash
+# MODI 2026-12-05 (head weight decay, user decision 12-05 "body와 head의 weight decay를 따로 설정하고 전체 end-to-end 학습", head wd
+#   candidates 0.3 / 1 / 3): env HWD = --head_wd <v> (weight decay of the flat head's weights only; body keeps WD). Checked before
+#   python: a number >= 0, WDX=1, flat head (HEAD unset). Set: stdout name, --tag and the run folder lookup gain _hwd<HWD> (after every
+#   other env component), RESULT gains hwd=. Unset: unchanged.
 # MODI 2026-12-02 (S3 low-rank head, user request 12-02 "S3 low-rank head로 patch 8 실험해줘"): HEAD=lowrank with HRANK=<r> = --fc_head
 #   lowrank --fc_head_dim r (forecast_wrap: Linear(N*D -> r) then Linear(r -> H), no nonlinearity, no bias). Checked before python:
 #   HEAD mean | lowrank, HEAD=lowrank needs HRANK (a positive integer), HRANK only with HEAD=lowrank, no DROP. Set: stdout name, --tag
@@ -251,6 +255,11 @@ if [ -n "$DHLR" ]; then [[ $DHLR =~ ^[0-9]*\.?[0-9]+([eE]-?[0-9]+)?$ ]] && awk -
   [[ $CF == *"--neo_dh 1"* ]] || { echo "DHLR: rd_dh conditions only"; exit 1; }; fi
 TX="$TX${DHTAU:+_dti$DHTAU}${DHLR:+_dlr$DHLR}"; AF="$AF${DHTAU:+ --dh_tau_init $DHTAU}${DHLR:+ --dh_lr $DHLR}"
 if [[ "$CF $AF" == *"--tau_lr"* ]] && [ "$WDX" != 1 ]; then echo "--tau_lr needs WDX=1 (no weight decay on the time constants)"; exit 1; fi
+HWD=${HWD:-}                            # MODI 2026-12-05 (head weight decay): unset = unchanged
+if [ -n "$HWD" ]; then [[ $HWD =~ ^[0-9]*\.?[0-9]+([eE]-?[0-9]+)?$ ]] || { echo "HWD: a number >= 0"; exit 1; }
+  [ "$WDX" = 1 ] || { echo "HWD needs WDX=1"; exit 1; }
+  [ -z "$HEAD" ] || { echo "HWD: flat head only (leave HEAD unset)"; exit 1; }; fi
+TX="$TX${HWD:+_hwd$HWD}"; AF="$AF${HWD:+ --head_wd $HWD}"
 LRF=${LR:-$(sed -nE 's/.* -lr ([^ ]+) .*/\1/p' <<<"$HP")}   # MODI 2026-11-24: the lr of the folder lookup (LR, else the dataset's -lr in HP)
 [ -n "$LRF" ] || { echo "no lr for the run folder lookup"; exit 1; }
 AUXS=${AUXS:-}                          # MODI 2026-11-20 (aux-target memory check): unset = unchanged
@@ -282,4 +291,4 @@ EOF
 [ -z "$VALS" ] && { echo "SKIP(result parse failed) ds=$DS pl=$PL cond=$COND seed=$S out=$OUT" | tee -a "$RES/raw.txt"; exit 1; }
 BE=$(cat "$D/log/best_epoch.txt" 2>/dev/null | tr ' ' ':')
 PAR=$(grep -a 'number of parameters' "$OUT" | grep -oE 'parameters : [0-9]+' | grep -oE '[0-9]+'); t1=$(date +%s)
-echo "RESULT exp=nsmt_flif_v1_ett_dual ds=$DS pl=$PL cond=$COND seed=$S $VALS best_epoch_val_epochs=$BE params=$PAR time_s=$((t1-t0)) seq_len=$SEQ${LR:+ lr=$LR}${WD:+ wd=$WD}${DROP:+ drop=$DROP} wdx=$WDX vpe=$VPE${BS:+ bs=$BS}${WU:+ wu=$WU}${EMB:+ emb=$EMB}${PATCH:+ patch=$PATCH}${STRIDE:+ stride=$STRIDE}${TL:+ tl=$TL}${PT:+ pt=$PT}${HEAD:+ head=$HEAD}${HRANK:+ hrank=$HRANK}${TAULR:+ taulr=$TAULR}${DHTAU:+ dhtau=$DHTAU}${DHLR:+ dhlr=$DHLR}${AUXS:+ auxs=$AUXS} pe=$PE sha=$SHA dir=$D" | tee -a "$RES/raw.txt"
+echo "RESULT exp=nsmt_flif_v1_ett_dual ds=$DS pl=$PL cond=$COND seed=$S $VALS best_epoch_val_epochs=$BE params=$PAR time_s=$((t1-t0)) seq_len=$SEQ${LR:+ lr=$LR}${WD:+ wd=$WD}${DROP:+ drop=$DROP} wdx=$WDX vpe=$VPE${BS:+ bs=$BS}${WU:+ wu=$WU}${EMB:+ emb=$EMB}${PATCH:+ patch=$PATCH}${STRIDE:+ stride=$STRIDE}${TL:+ tl=$TL}${PT:+ pt=$PT}${HEAD:+ head=$HEAD}${HRANK:+ hrank=$HRANK}${TAULR:+ taulr=$TAULR}${DHTAU:+ dhtau=$DHTAU}${DHLR:+ dhlr=$DHLR}${HWD:+ hwd=$HWD}${AUXS:+ auxs=$AUXS} pe=$PE sha=$SHA dir=$D" | tee -a "$RES/raw.txt"
