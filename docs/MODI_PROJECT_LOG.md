@@ -17027,3 +17027,72 @@ cd ../forecasting && /home/yschoi/.conda/envs/snn_recall/bin/python -B summarize
 - seed 3개다. 주 판정은 6쌍이라 12쌍보다 약하다.
 - 길이마다 hyperparameter를 다시 고르지 않았다.
 - query 출처가 함께 바뀐다(15:51 항목).
+
+## 2026-12-05 16:08 KST — 결과 (학습 없음, refit 30개): 긴 입력에서 Neocortex 제거 ablation — 주장 판정 "supported"(H720), 조건 있음
+
+### 실행과 내 실수
+- **실수:** 첫 실행(16:0x)은 내 명령이 shard 4개를 동시에 띄우지 않고 차례로 돌렸다(`for … done &`).
+  - 첫 refit 파일이 생기기 전에 PID 2457396 / 2457397 / 2457398을 멈췄다.
+  - 남은 파일과 process가 없음을 확인한 뒤, shard마다 따로 background로 다시 띄웠다.
+  - 결과에는 영향이 없다.
+- 30개가 모두 끝났다(rc 0, STOP 없음).
+  - 최대 23.7 GB(input 720 ETTm1), run당 3–62 s.
+  - 학습 head 재현과 token 수 점검을 모두 통과했다.
+  - log: `results/flif-v1-ett-abllen-refit.log.shard*` (local).
+- 요약: `summarize_abllen.py` → `results/flif-v1-ett-abllen-summary.md`, `-decision.json`.
+  - w/o refit의 code sha는 `0967e960f`(새 30개)와 `dcea605cf`(input 96 H720 6개, 15:54)다.
+
+### 주 판정 (H720, 6쌍, 둘 다 wd3)
+
+| input (token) | full MSE / MAE | w/o MSE / MAE | R | full 낮음 / 높음 | 뚜렷한 차이 | 차이 (+ = full 낮음) | energy | 채택 기준 | R ETTh1 / ETTm1 |
+|---|---|---|---|---|---|---|---|---|---|
+| 96 (24) | 0.46143 / 0.44355 | 0.46074 / 0.44289 | +0.153 % | 2 / 4 | no clear difference | −0.00069 / −0.00066 | 1.00x | 미달 | +0.16 / +0.15 |
+| 336 (84) | 0.44711 / 0.44373 | 0.45210 / 0.44538 | −1.085 % | 4 / 2 | better | +0.00499 / +0.00165 | 1.01x | 통과 | −1.07 / −1.10 |
+| 720 (180) | 0.46664 / 0.45076 | 0.49236 / 0.45679 | −4.553 % | 6 / 0 | better | +0.02573 / +0.00602 | 1.01x | 통과 | −7.98 / −1.13 |
+
+- **G (Neocortex 효과의 변화):**
+  - 336: −1.239 %p(4 / 2), grows.
+  - 720: −4.707 %p(6 / 0), grows.
+- **주장 판정: supported.**
+
+### 조건 (나쁜 쪽 먼저)
+- **H96에서는 지지되지 않는다(보고만).**
+  - input 336 H96에서는 full이 더 나쁘다: R +1.026 %(1 / 5), worse, G shrinks. H96만으로 판정하면 "opposite"다.
+  - H96 + H720 12쌍으로는 input 336이 no clear difference(−0.03 %)이고, input 720만 better(−2.75 %, 8 / 4, 통과)다.
+- **input 336의 better는 경계값이다.** R −1.085 %이고 낮은 쌍이 정확히 4 / 6이다. 가장 큰 쌍(ETTh1 seed 2026, −3.77 %)을 빼면 −0.55 %다.
+- **input 720의 크기는 ETTh1 쌍 하나가 키운다.**
+  - ETTh1 seed 42가 −16.72 %다. 이 run의 w/o refit이 학습 head보다 test를 나쁘게 만들었다(0.5698 → 0.6050; validation으로 고른 epoch 1).
+  - 나머지 5쌍도 모두 full이 낮고, 평균은 −2.12 %다.
+  - 학습 head끼리도 input 720 H720은 −5.83 %(5 / 1), better, 통과다. head 선택에 따라 결론이 뒤집히지는 않는다.
+- **full model도 긴 입력에서 평균으로 좋아지지 않는다(H720).**
+  - input 720 − 96: full wd3 +1.005 %(3 / 3), w/o +6.674 %(3 / 3). 둘 다 no clear difference다.
+  - dataset별로 보면 ETTh1은 둘 다 나빠지고(full +8.86 %, w/o +19.00 %), ETTm1은 둘 다 좋아진다(full −6.85 %, w/o −5.65 %).
+  - 그래서 주장은 "긴 입력에서 덜 나빠진다 / 조금 더 쓴다"이지, "길수록 좋아진다"가 아니다(사전 고정한 주장 지도대로).
+
+### 보고만 하는 비교
+- **학습 head끼리, H720:** 96 −0.219 %(3 / 3), 336 +0.044 %(3 / 3), 720 −5.828 %(5 / 1) better 통과. G720 grows(−5.609 %p). 주장 판정은 supported다.
+- **full wd3 − w/o 학습 head, H720:** 96 −2.575 %, 336 −2.922 %, 720 −6.450 %로 모두 better다. input 96부터 차이가 나는 것은 refit의 몫이다(15:54 항목).
+- **energy:** full / w/o = 19.68 / 19.52, 68.71 / 68.12, 147.35 / 145.89 µJ(4칸 평균). 1.01배다.
+
+### 사전 예상과 비교
+- **P1 맞음:** A(720) better, 통과, 주로 ETTh1(−7.98 %).
+- **P2 맞음:** G(720) grows.
+- **P3 틀림:** A(336)은 no clear difference가 아니라 better였다. 다만 경계값이다.
+- **P4 맞음:** supported이고, full도 ETTh1에서 나빠지므로 robustness 쪽이다.
+- **P5 맞음:** energy 1.01배.
+
+### 이 실험으로 주장할 수 있는 것 (사전 주장 지도 적용)
+- **쓸 수 있다:**
+  - "Neocortex를 뺀 ablation에서, token이 24개(input 96)일 때는 H720 정확도가 같다. token이 84 / 180개(input 336 / 720)일 때는 Neocortex를 빼면 H720 MSE가 1.1 % / 4.6 % 나빠진다. 그 차이는 token 수와 함께 커진다(ETTh1 / ETTm1, seed 3개, energy 차이 1 %)."
+  - "Neocortex(token 축 memory)는 긴 token 열에서 model이 덜 나빠지게 한다(robustness)." ETTm1에서는 긴 입력이 도움이 되는데, 그 위에 Neocortex가 약 1.1 %를 더한다(입력 96에서는 0).
+- **조건을 붙여야 한다:** H720에서만이다(H96에서는 없거나 반대다). ETTh1 / ETTm1에서만이다(ETTh2 / ETTm2 긴 입력은 "not run"). query 출처도 함께 바뀐다.
+- **쓸 수 없다:**
+  - "Neocortex 덕분에 입력이 길수록 정확도가 오른다"(full도 평균으로는 오르지 않음).
+  - "본표의 input 96 결과에 Neocortex가 기여한다"(15:54 M1).
+  - "모든 예측 길이에서 기여한다".
+
+### 결론
+- 사전 고정 판정은 supported다. Neocortex의 기여는 token이 많을 때(input 720, H720) 나타난다.
+- 본표 설정(input 96)에서는 Neocortex의 정확도 기여가 없다. 논문에서는 본표와 ablation의 설정이 다르다는 점을 밝혀야 한다.
+- 다음 단계는 사용자가 정한다.
+- **commit / tag:** 이 항목이 들어간 commit은 tag `exp/nsmt-flif-neo-20261205-abllen`로 식별한다. 학습 없는 분석 결과다.
