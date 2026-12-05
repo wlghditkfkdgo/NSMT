@@ -16754,3 +16754,101 @@ PA-F1 (이상 구간에서 한 점만 맞혀도 구간 전체를 맞힌 것으�
   - (1) weight decay 값을 test가 아니라 validation으로 고르는 규칙. 이렇게 고르면 결과가 오히려 더 좋다.
   - (2) SF-de와 비교할 때 같은 head 단계를 SF-de에도 준 결과를 함께 싣는 것. 그 경우 차이는 채택 기준 아래다.
 - 사용자에게 (1)의 규칙과 (2)의 표기 방법을 묻는다.
+
+## 2026-12-05 15:51 KST — 사전 등록 (학습 없음, head refit 12개): Neocortex 제거 ablation, ETT 4개 × H720, P8 / S4와 P32 / S16
+
+### 사용자 요청 원문 (12-05)
+"1. 궁극적으로 SF-DE는 논문에 넣지 않을 예정이야. - 대신 Neocortex를 제거했을 때 어떻게 변하는지 ablatin study를 넣을거야. - 그러니 wd3을 우리 모델에만 적용하는 것은 문제가 없어. 2. 이때, p8/s4와 p32/16의 성능 변화를 표로 작성해줘. - 보통 ablation study는 모듈을 제거한 채로 학습한 것을 의미하는 거야? 혹은 학습 후 제거한 뒤 test 성능의 변화를 보는 거야? - pop LIF (나) + wd3 & ETT 데이터셋 전부(720 예측 길이만) 시행한 뒤 성능 변화 표를 제시해줘."
+
+### 사용자 결정 기록
+- SF-de(Spikformer(DE))는 논문에 넣지 않는다. 대신 Neocortex 제거 ablation을 넣는다.
+- head weight decay 3(wd3)은 우리 model에 적용한다.
+
+### Neocortex를 뺀 model = 저장된 `spkall_lif` run (code로 확인)
+- pop LIF (나)(`rd_pop_lif_memd`)의 hippocampus attention은 query를 Neocortex membrane(memd readout)에서 받는다. 근거는 `--hippo_xattn_mode query`와 `layers.py` `SSA_rel_scl`의 `q_from_kv`다. key와 value는 hippocampus 자신의 것이다.
+- Neocortex를 빼면 query를 줄 곳이 hippocampus 자신뿐이다. 그것이 `q_from_kv False`인 같은 `SSA_rel_scl`, 곧 `--hippo_ssa`(`spkall_lif`)다.
+- `--no_neo`는 이 경우에 쓸 수 없다.
+  - `model.py` 760행이 `hippo_xattn`과 `no_neo`를 같이 쓰지 못하게 막는다.
+  - `no_neo`로 가는 기본 hippocampus(MCA 경로)는 Neocortex가 없으면 attention 없이 MLP만 남긴다(421행). attention까지 없어지므로 "Neocortex만 제거"가 아니다.
+- **같은 것:**
+  - runner의 dataset별 HP 표(`run_ett_dual.sh`와 `run_ett_mixer.sh`가 글자 그대로 같다)
+  - `--hippo_T 4`, `--neuron_all lif`, pe 0, hippocampus `res_mode` iand
+  - flat head, aux loss 꺼짐(두 runner 모두 aux_alpha 0), wdx, vpe 4
+  - 확인 방법: 저장된 run 폴더 이름의 설정 부분이 같다.
+- **다른 것:**
+  - Neocortex 경로(encoding_neo, time_block, memd readout)와 query의 출처뿐이다.
+  - pop 쪽에는 쓰이지 않는 `weak_decoder`가 만들어진다(loss에 들어가지 않음). 그만큼 난수를 더 써서 뒤 module의 초기값이 다르다. 구조 차이는 아니다.
+- 따라서 새 학습은 필요 없다. 저장된 `spkall_lif` run을 "w/o Neocortex" 행으로 쓴다.
+
+### 방법 질문에 대한 답 (ablation의 관행)
+- **보통의 ablation:** module을 뺀 model을 같은 recipe로 처음부터 다시 학습해서 비교한다. "그 module이 있어야 이 성능을 배울 수 있는가"를 묻는다.
+- **학습 후 제거:** 학습이 끝난 model에서 module을 꺼 보고 test만 다시 재는 방법이다. lesion 또는 inference-time ablation이라 부른다. "학습된 model이 그 module에 얼마나 기대는가"를 묻는 다른 질문이다.
+- 우리 model에서는 학습 후 제거가 성립하기 어렵다. query가 Neocortex에서 오므로, 빼면 query 자체가 없어진다. 0이나 hippocampus 자신으로 바꿔 넣으면 model이 학습 중 본 적 없는 입력이 된다.
+- 그래서 주 ablation은 다시 학습한 model(= 저장된 `spkall_lif`)로 한다.
+
+### 자료 (H720, input 96, seed 42 / 7 / 2026)
+
+| model | 설정 | ETTh2 / ETTm2 | ETTh1 / ETTm1 |
+|---|---|---|---|
+| full (pop LIF (나)) | P8 / S4 (24 token) | `flif-v1-ett-rd` run + `flif-v1-ett-hwd3grid` `pop_p8_s4` refit | `flif-v1-ett-nswap` run + `flif-v1-ett-lenp8-refit` `L96` refit |
+| full | P32 / S16 (6 token) | `flif-v1-ett-memdtune` run + `hwd3grid` `pop_p32_s16` refit | `flif-v1-ett-m1` run + `flif-v1-ett-headrefit` `m1` refit |
+| w/o Neocortex (`spkall_lif`) | P8 / S4 | `flif-v1-ett-r1` run + `hwd3grid` `sf_p8_s4` refit | `flif-v1-ett-nswap` run + **새 refit** |
+| w/o Neocortex | P32 / S16 | `flif-v1-ett-p32` run + `hwd3grid` `sf_p32_s16` refit | `flif-v1-ett-m1` run + **새 refit** |
+
+- **새 refit 12개:** w/o Neocortex의 ETTh1 / ETTm1 × 두 설정 × seed 3, `classification/head_refit_abl.py`.
+  - `head_refit_len.fit`을 그대로 부르고, b = 3 하나만 계산한다.
+  - token 수(feat_dim = token × emb)와 run 폴더의 patch를 확인한다.
+  - 학습 head가 기록된 test MSE / MAE를 2e-6 안에서 재현하지 않으면 멈춘다.
+
+### 비교와 판정 (12개 refit 전에 고정)
+- **주 비교 (둘 다 wd3 head):**
+  - M1: full − w/o Neocortex, P8 / S4.
+  - M2: 같은 비교를 P32 / S16에서.
+  - M3: Neocortex 효과의 설정 간 변화. 쌍마다 g = r(P8 / S4) − r(P32 / S16)(%p)이다. 평균 ≤ −1이고 12쌍 중 8쌍 이상이 음수면 "larger at P8/S4", 반대 방향이면 "smaller", 그 밖은 "no change"다.
+- **w/o 행에도 wd3를 주는 이유:**
+  - ablation에서는 뺀 module 하나만 달라야 한다. wd3는 학습 뒤에 붙는 우리 recipe의 일부이고, Neocortex와 무관하게 어느 body에도 줄 수 있다.
+  - w/o 행에 학습 head를 두면 refit의 이득이 Neocortex의 몫으로 잡힌다.
+- **보고만 하는 비교:**
+  - full wd3 − w/o 학습 head: 비대칭이며, 사용자의 "wd3 우리 모델에만" 그대로다.
+  - 학습 head끼리.
+  - 각 model의 wd3 − 학습 head.
+  - 각 model의 P8 / S4 − P32 / S16.
+  - SpikF 논문의 H720 값.
+- **판정 규칙 (11-27부터의 ETT 규칙 그대로):**
+  - R = 12쌍(4 dataset × seed 3)의 (MSE_A / MSE_B − 1) 평균이다.
+  - "better"는 R ≤ −1 %이고 8 / 12 이상이 낮을 때, "worse"는 그 반대, 그 밖은 "no clear difference"다.
+  - 채택 기준: 4 dataset 평균 MSE와 MAE가 모두 0.001 이상 낮고, energy(syops)가 1.5배 이하다.
+
+### 이미 본 숫자 (눈가림이 아님)
+- ETTh2 / ETTm2: 두 model의 학습 head와 wd3 값이 모두 commit된 JSON에 있다. 나는 H96 + H720 4칸 평균은 보았지만, H720만 따로 본 적은 없다.
+- ETTh1 / ETTm1: full wd3와 w/o 학습 head의 P8 / S4 H720 값은 lenp8 요약에서 보았다. full P32는 12-02 refit에서, w/o 학습 head P32는 m1 결과에서 보았다.
+- 새로 생기는 것은 w/o wd3의 ETTh1 / ETTm1 값뿐이다. 규칙은 표를 계산하기 전에 고정한다.
+
+### 사전 예상
+- **P1 (M1):** no clear difference, 채택 기준 미달. 근거는 ETTh2 / ETTm2 4칸에서 둘 다 wd3일 때 +0.00058 / +0.00021이었던 것이다.
+- **P2 (M2):** no clear difference.
+- **P3 (M3):** no change.
+- **P4 (보고):** P8 / S4에서 full wd3 − w/o 학습 head는 better, 통과(12-04 비대칭 비교와 같음).
+- **P5:** energy 배율(full / w/o)이 두 설정 모두 1.05배 이하다.
+
+### 점검 (refit 전)
+- `forecasting/test_summarize_ablneo.py`: 심어 둔 답(M1 better −2 %, M2 no clear difference, M3 larger at P8/S4)과 멈춤 7가지(파일 없음, β ≠ 3, run 중복, NaN, 학습 head 불일치, run 폴더 불일치, m1 energy 없음)를 확인했다. ALL PASS(`results/checks-ablneo/summarize_test.txt`).
+- 실제 data로 시험 실행했다. full model 24개 source가 모든 점검을 통과했고, 첫 번째 새 refit 파일이 없는 곳에서 예상대로 멈췄다.
+- `head_refit_abl.py --list`: 12개, 맞는 run 폴더다(nswap 261202, m1 261201 / 261202).
+- refit 동일성:
+  - `head_refit_len.fit`은 12-04에 hwd3grid 행과 정확히 같음을 확인했다.
+  - 오늘 12-02 `headrefit`과 `hwd3grid`의 wd3 행이 겹치는 48개 run에서 모두 정확히 같음을 확인했다.
+- GPU 4개는 15:4x에 모두 비어 있다.
+
+### 명령
+```bash
+cd NSMT/nsmt_flif_v1/classification
+for i in 0 1 2 3; do CUDA_VISIBLE_DEVICES=$i LD_LIBRARY_PATH=/home/yschoi/.conda/envs/snn_recall/lib \
+  /home/yschoi/.conda/envs/snn_recall/bin/python -B head_refit_abl.py --shard $i/4 --out ../forecasting/results/flif-v1-ett-ablneo-refit & done; wait
+cd ../forecasting && /home/yschoi/.conda/envs/snn_recall/bin/python -B summarize_ablneo.py
+```
+
+### 한계
+- seed 3개, H720만(사용자 지정), input 96 하나다.
+- ETTh2 / ETTm2 P8 / S4의 w/o run(`r1`)은 11-21 code이고, full run(`rd`)은 11-29 code다. 이전 비교들도 이 둘을 한 쌍으로 썼다.
+- w/o의 초기값은 난수 소비 차이로 full과 다르다(위).
