@@ -17561,3 +17561,16 @@ cd ../forecasting && /home/yschoi/.conda/envs/snn_recall/bin/python -B summarize
 
 ### commit / tag
 - 결과 commit: 이 항목을 담은 commit. tag `exp/nsmt-flif-neo-20261206-hwd5`(완료된 학습 batch). raw.txt 2개와 요약 2개를 commit한다. pool 로그, run folder, checkpoint, stdout은 local에 둔다.
+
+## 2026-12-06 04:00 KST — 정정 (학습 없음): 03:58 항목의 사전 예상 판정
+
+03:58 항목과 그 commit(cafff53fc) 메시지에 "P1–P5 맞음"이라고 썼다. 01:21 사전 등록 원문과 다시 맞춰 보니 두 곳이 너무 후했다.
+- **P1은 절반만 맞았다.** 원문은 "5는 3보다 낮다. 10은 5보다 나쁘거나 비슷하다(최적은 5 근처)"였다.
+  - 5 < 3은 맞았다(0.3643 < 0.3648).
+  - 10은 5보다 0.0003 낮아 "비슷하다"에 들 수는 있다. 하지만 test MSE 최저가 10(범위 끝)이므로 "최적은 5 근처"는 틀렸다.
+- **P2는 조건부로 맞았다.** 원문은 "5와 10 중 하나 이상이 SpikF보다 8칸 MSE와 MAE가 모두 낮다. 단 margin 0.001에는 못 미친다"였다.
+  - 둘 다 SpikF보다 MSE와 MAE가 낮다.
+  - MSE margin(0.00029 / 0.00061)은 0.001에 못 미친다. 하지만 MAE margin(0.00103 / 0.00142)은 0.001을 넘는다.
+  - 채택 기준(MSE와 MAE 모두 0.001)으로 보면 "못 미친다"가 맞다. 지표마다 따로 보면 MAE는 틀렸다.
+- P3, P4, P5는 03:58에 적은 대로 맞았다.
+- tag `exp/nsmt-flif-neo-20261206-hwd5`는 결과 commit(cafff53fc)을 그대로 가리킨다. 이 정정은 그 다음 commit이다.
