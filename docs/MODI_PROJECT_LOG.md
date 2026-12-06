@@ -17776,3 +17776,69 @@ cd ../forecasting && /home/yschoi/.conda/envs/snn_recall/bin/python -B summarize
 
 ### commit
 - 사전 등록 commit: 이 항목과 새 파일 4개.
+
+## 2026-12-06 20:52 KST — 결과 (학습 14 run, 사전 등록 20:07 / 8b386324b): head dropout 0.1, 8칸 판정 — 채택하지 않음
+
+### 실행
+- tmux `flif_hdrop8`, 20:08:19 시작, 20:52:01 ALL DONE. START / DONE(rc=0) 14쌍, RESULT 14, SKIP 0, 모두 sha 8b386324b.
+- **재현 점검 PASS (둘 다):**
+  - G1(H96, dropout 없음)은 1b단계 행과 33 field가 같았다(MSE 0.373884).
+  - G2(H720, dropout 0.1)는 19:46 행과 34 field가 같았다(MSE 0.462993). dropout이 들어간 학습도 seed로 그대로 재현된다.
+- `summarize_hdrop8.py`의 모든 멈춤 점검을 통과했다. 요약은 `forecasting/results/flif-v1-ett-hdrop8-summary.md`, `-decision.json`에 있다.
+
+### 나쁜 것 먼저
+- **H96에서 dropout 0.1은 오히려 조금 나쁘다.** 12쌍 R +0.37 %, 3 / 9, margin MSE −0.00101 / MAE −0.00070이다. H720의 이득(MSE +0.00216 / MAE +0.00099)을 H96이 대부분 지운다.
+- **8칸 판정 (사전 고정): "no clear difference", 채택 기준 미달 → dropout을 채택하지 않는다.**
+  - R −0.06 %, 12 / 12, margin +0.00058 / +0.00014, energy 0.999배.
+  - 사전 규칙대로 main recipe는 **head wd 10, dropout 없음**이다.
+- **validation도 dropout 0을 고른다**(8칸 val L1 0.4846 vs 0.4848).
+- **주의할 점 (사후, 판정 규칙 아님):** 8칸 평균에서 SpikF와의 차이를 보면 dropout 0.1은 MSE +0.00118 / MAE +0.00156으로 둘 다 0.001을 넘는다. dropout 0은 +0.00061 / +0.00142로 MSE가 0.001에 못 미친다.
+  - 즉 "SpikF보다 0.001 이상 낮다"는 선을 dropout 0.1만 넘는다.
+  - 그러나 0.1과 0의 차이는 seed 변동 안이다(24쌍 12 / 12, R −0.06 %).
+  - 이 선을 넘기려고 0.1을 고르면 noise 수준의 차이를 test로 고르는 것이다. 사전 규칙과 validation 모두 이를 지지하지 않는다.
+
+### 8칸 평균 (test)
+
+| 행 | MSE | MAE | val L1 (보고만) | energy (µJ) | SpikF − 행 (MSE / MAE) |
+|---|---|---|---|---|---|
+| **dropout 0 (head wd 10, 저장)** | 0.3640 | 0.3792 | **0.4846** | 23.26 | +0.00061 / +0.00142 |
+| dropout 0.1 | 0.3634 | 0.3791 | 0.4848 | 23.23 | +0.00118 / +0.00156 |
+| hwd06 (저장) | 0.3673 | 0.3821 | - | - | - |
+| refit wd3 (저장) | 0.3618 | 0.3790 | - | - | - |
+| SpikF 논문 | 0.3646 | 0.3806 | - | - | - |
+
+### 판정 (dropout 0.1 − dropout 0)
+
+| 범위 | R (MSE) | 낮음 / 높음 | 뚜렷한 차이 | margin MSE / MAE | energy 배율 | 채택 기준 |
+|---|---|---|---|---|---|---|
+| **8칸 24쌍 (판정)** | **−0.06 %** | **12 / 12** | **no clear difference** | **+0.00058 / +0.00014** | 0.999 | **미달** |
+| H96 12쌍 (보고만) | +0.37 % | 3 / 9 | no clear difference | −0.00101 / −0.00070 | 1.002 | 미달 |
+| H720 12쌍 (보고만, 19:46과 같음) | −0.50 % | 9 / 3 | no clear difference | +0.00216 / +0.00099 | 0.998 | 미달 |
+
+### H96 칸 (MSE ± std / MAE; seed별 MSE 42, 7, 2026)
+
+| 칸 | dropout 0 | dropout 0.1 |
+|---|---|---|
+| ETTh1 96 | 0.3793 ± 0.0064 / 0.3874 (0.3739, 0.3776, 0.3863) | 0.3792 ± 0.0007 / 0.3881 (0.3790, 0.3800, 0.3785) |
+| ETTh2 96 | 0.2870 ± 0.0029 / 0.3328 (0.2845, 0.2902, 0.2862) | 0.2895 ± 0.0020 / 0.3335 (0.2908, 0.2905, 0.2872) |
+| ETTm1 96 | 0.3155 ± 0.0029 / 0.3412 (0.3148, 0.3187, 0.3130) | 0.3168 ± 0.0029 / 0.3428 (0.3201, 0.3145, 0.3159) |
+| ETTm2 96 | 0.1762 ± 0.0014 / 0.2519 (0.1751, 0.1778, 0.1756) | 0.1764 ± 0.0002 / 0.2517 (0.1767, 0.1764, 0.1762) |
+
+- H720 칸은 19:46 항목과 같다. 전체 8칸 표와 best epoch는 요약 파일에 있다.
+- 보고만: dropout 0.1은 seed 간 흩어짐을 줄이는 칸이 있다(ETTh1 96 std 0.0064 → 0.0007, ETTm2 96 0.0014 → 0.0002). 하지만 평균은 좋아지지 않는다.
+
+### 사전 예상과 비교
+- **P1 맞음:** H96 12쌍 "no clear difference".
+- **P2 맞음:** 8칸 기준 미달. H96 MAE margin은 +0.00101이 아니라 −0.00070이었다.
+- **P3 맞음:** 8칸 "no clear difference".
+- **P4 맞음:** energy 0.999배.
+- **P5 맞음:** validation은 dropout 0을 고른다.
+
+### 결론과 다음
+- 사전 규칙대로 **main recipe = pop LIF (나), P8/S4, 입력 96, end-to-end, body wd 0.06, head wd 10, dropout 없음**이다.
+- head 규제 쪽 시험(head wd 0.3–10, dropout 0.1 / 0.3)은 여기서 닫는다. 남은 개선은 모두 seed 변동 안이다.
+- 다음은 이 recipe로 2단계(H192 / H336 24 run, 16칸 main 표)와 Neocortex 제거 ablation(36 run)이다. 사전 등록하고 시작하기 전에 사용자에게 확인한다. SpikF 선(위 "주의할 점")에 대한 판단도 함께 묻는다.
+
+### commit / tag
+- 결과 commit: 이 항목을 담은 commit. tag `exp/nsmt-flif-neo-20261206-hdrop8`(완료된 학습 batch).
+- raw.txt 2개와 요약 2개를 commit한다. pool 로그, run folder, checkpoint, stdout은 local에 둔다.
