@@ -17574,3 +17574,74 @@ cd ../forecasting && /home/yschoi/.conda/envs/snn_recall/bin/python -B summarize
   - 채택 기준(MSE와 MAE 모두 0.001)으로 보면 "못 미친다"가 맞다. 지표마다 따로 보면 MAE는 틀렸다.
 - P3, P4, P5는 03:58에 적은 대로 맞았다.
 - tag `exp/nsmt-flif-neo-20261206-hwd5`는 결과 commit(cafff53fc)을 그대로 가리킨다. 이 정정은 그 다음 commit이다.
+
+## 2026-12-06 18:30 KST — 사용자 결정 기록 + 사전 등록 (학습 25 run): head dropout 가벼운 시험, H720만 (head wd 10 end-to-end 위에)
+
+### 사용자 메시지 (12-06)
+- 04:0x 질문: "다른 더 강력한 regularization을 head에 두어야 할까?"
+  - 내 답: 같은 weight decay를 더 세게 하는 것은 권하지 않았다(3 이후 평평, 같은 wd 3에서 refit과 end-to-end가 다름, 칸마다 엇갈림).
+  - 선택지는 (가) refit 진단 먼저(추천), (나) v 확정, (다) dropout 등 다른 규제 시험이었다.
+- 답: "1. 우리의 목표는 end-to-end 학습이야. 2. dropout을 가볍게 시험해보자. 4개의 ETT 데이터셋에서 H=720만 end-to-end로 학습 후 "test 성능을 비교"해줘."
+  - 1 → post-training refit이나 head만 더 맞추는 단계는 recipe 후보에서 뺀다(진단 (가)도 하지 않는다).
+  - 2 → 아래 시험. 비교와 판정은 test로 한다.
+
+### 설계
+- **기준 recipe:** head wd 10 end-to-end(1b단계, `flif-v1-ett-hwd5`)다. body weight decay 0.06, head weight 10, refit 없음.
+  - 사용자가 v를 아직 정하지 않았다. 10은 test MSE와 validation이 모두 최저인 값이라 이것으로 둔다. 다른 v를 고르면 dropout 효과가 다를 수 있다(한계).
+- **바꾸는 것:** 학습 때 flat head 입력에 dropout p를 건다. 기존 option(11-19 `--head_dropout`, runner env `DROP`)이고 python 변경은 없다.
+  - `nn.Dropout`이라 평가(validation, test, energy)에서는 꺼진다(`evaluate`가 `model.eval()`).
+- **격자:** p ∈ {0.1, 0.3}(11-19 격자의 0이 아닌 두 값) × ETTh1 / ETTh2 / ETTm1 / ETTm2 × H720 × seed 42 / 7 / 2026 = 24 run.
+  - p = 0은 저장된 1b단계 head wd 10 H720 12 run을 쓴다(sha 5e6bfe3da, 그 뒤 code 변경 없음 — `git diff --stat 5e6bfe3da HEAD`로 classification / forecasting script 변경 0 확인).
+- **suite:** `DROP`이 stdout 이름과 run folder tag에 들어가지 않으므로 값마다 suite를 따로 둔다(`flif-v1-ett-hdrop0.1`, `flif-v1-ett-hdrop0.3`; 각자의 log / results folder).
+- **재현 점검 (같은 pool의 첫 줄):** HWD=10 ETTh1 H720 seed 42, dropout 없음(suite `flif-v1-ett-hdrop-repro`).
+  - 저장된 1b단계 행과 time_s / sha / dir 말고 모두 같아야 한다.
+  - 다르면 `summarize_hdrop.py`가 멈추고 아무것도 판정하지 않는다.
+- **실행:** `hdrop_driver.sh`, tmux `flif_hdrop`, 슬롯 0,1,2,3,0,1,2,3(GPU 4장 비어 있음 확인), 긴 칸부터(ETTm1 → ETTm2 → ETTh1 → ETTh2). 끝나면 `summarize_hdrop.py`가 `results/flif-v1-ett-hdrop-summary.md` / `-decision.json`을 쓴다.
+
+### 새 파일 (학습 code 변경 없음)
+- `forecasting/scripts/hdrop_driver.sh`: 대기열 25줄, QONLY 지원.
+- `forecasting/summarize_hdrop.py`: 재현 점검 → 기준 12 run(`summarize_hwd.load_new`) → dropout suite별 12 run → 판정. 멈추는 경우는 SKIP, 빠짐, 중복, 다른 override, 다른 drop / hwd, suite 안 sha 둘, 재현 점검 sha 불일치, NaN, suite 밖 run folder, run folder 재사용.
+- `forecasting/test_summarize_hdrop.py`: 심어 둔 답 시험.
+- `forecasting/check_hdrop_cmd.py`: 가짜 python 명령줄 점검.
+
+### 점검 (학습 전, 모두 통과)
+- `test_summarize_hdrop.py` **ALL PASS (26 checks)**
+  - 심은 답 A: 0.1 = ×0.98 → better, 12 / 12, R −2.00 %, 채택 기준 통과. 0.3 = 같음 → no clear difference, 기준 미달.
+  - 심은 답 B: ×1.02 → worse. 심은 답 C: ×0.97 → 최저가 범위 끝.
+  - 기준 / SpikF / hwd06 / refit 4칸 평균 값이 맞는지 확인했다.
+  - 멈춤 14종(위 목록 + 재현 점검 없음, 재현 점검에 dropout)을 확인했다.
+  - **내 실수:** 처음 실행에서 t1 하나가 FAIL이었다. 심은 MSE를 소수 6자리로 반올림해 R이 −2 %에서 1e-6 넘게 벗어난 탓이다. 시험의 허용 오차만 5e-3(%)로 고쳤고, 요약 script는 그대로다.
+- `check_hdrop_cmd.py` **ALL PASS (78 checks)**
+  - runner의 기본 folder가 `$W/results/$SUITE`, `$W/log/$SUITE`다.
+  - 대기열 25줄이 의도한 집합과 같다.
+  - dropout 줄의 인자는 같은 줄에서 DROP을 뺀 인자(= 1b단계 명령: `--head_wd 10`, tag `rd_pop_lif_memd_hwd10`)에 `--head_dropout p`만 더한 것이다.
+  - (log folder, stdout 이름)과 (log folder, tag, dataset, horizon, seed)가 25줄 모두 다르다.
+  - 실제 repo에 folder가 생기지 않았음을 확인했다.
+- **smoke** (1 epoch, HWD=10 DROP=0.3 ETTh1 H720 seed 42, scratchpad 출력)
+  - RESULT에 drop=0.3, hwd=10, wdx=1, vpe=4, pe=0이 있다. run folder 접미사는 `_wdx_hwd10_vpe4`다.
+  - parameter 수 561,920이 저장 run과 같다. stdout에 `head_dropout 0.3`, token 24개가 찍혔다.
+  - **dropout이 실제로 들어간다:** epoch 0의 train L1이 0.568485로, 저장 run(dropout 0)의 0.565693과 다르다. 12-05 smoke에서 EPOCHS=1이 epoch 0 행을 바꾸지 않음을 확인했으므로, 차이는 dropout에서 온다.
+  - 최대 GPU memory는 0.30 GB다.
+
+### 판정 (사전 고정; 항상 두 판정을 함께 낸다)
+- p마다 dropout 0과 12쌍(4 dataset × 3 seed, H720)으로 비교한다.
+  - R = 쌍별 (MSE_p / MSE_0 − 1)의 평균이다.
+  - 뚜렷한 차이: R ≤ −1 %이고 8 / 12쌍 이상 낮으면 "better", R ≥ +1 %이고 8쌍 이상 높으면 "worse", 그 밖은 "no clear difference"다.
+  - 채택 기준: 4칸 평균 test MSE와 MAE가 모두 0.001 이상 낮고, energy(syops)가 1.5배 이하다.
+- **비교는 test로 한다(사용자 지시).** validation(val L1)은 보고만 한다.
+- 보고만: 칸별 MSE ± std / MAE, seed별 MSE(42, 7, 2026), best epoch, energy, SpikF H720(Table 12), hwd06 / refit wd3 H720(저장), 최저가 범위 끝(0.3)인지.
+
+### 사전 예상
+- **P1:** 두 값 모두 dropout 0 대비 "no clear difference"다.
+- **P2:** 두 값 모두 채택 기준에 못 미친다.
+- **P3:** energy는 dropout 0의 0.95–1.05배다.
+- **P4:** dropout 0.3은 4 dataset 중 3개 이상에서 dropout 0보다 best epoch가 늦다.
+- **P5:** 어느 값도 H720 4칸 평균 MSE에서 SpikF(0.4390)보다 0.001 이상 낮지 않다(dropout 0은 0.4386).
+
+### 한계
+- H720만 본다. 채택하려면 H96(과 2단계 H192 / H336)을 같은 설정으로 돌려야 한다.
+- 값 2개, seed 3개뿐이다. 기준 v(10)는 아직 확정되지 않았다.
+- test로 비교하므로 고른 값은 "선택 값"이다.
+
+### commit
+- 사전 등록 commit: 이 항목과 새 파일 4개.
