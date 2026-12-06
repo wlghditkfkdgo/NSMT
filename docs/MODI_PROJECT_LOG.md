@@ -17716,3 +17716,63 @@ cd ../forecasting && /home/yschoi/.conda/envs/snn_recall/bin/python -B summarize
 ### commit / tag
 - 결과 commit: 이 항목을 담은 commit. tag `exp/nsmt-flif-neo-20261206-hdrop`(완료된 학습 batch).
 - raw.txt 3개, 요약 2개를 commit한다. pool 로그, run folder, checkpoint, stdout은 local에 둔다.
+
+## 2026-12-06 20:07 KST — 사용자 결정 기록 + 사전 등록 (학습 14 run): head dropout 0.1을 H96에서도 돌려 8칸으로 판정
+
+### 사용자 메시지 (12-06)
+- 19:5x 질문: "지금 dropout을 적용한 것이 wd10 설정 위에서 적용한거야?"
+  - 답: 그렇다. dropout run 24개 모두 RESULT에 hwd=10, wdx=1이 있고, logargs에 weight_decay 0.06 / head_wd 10.0 / wd_exclude_1d 1이 있다. 명령은 1b단계 head wd 10 명령에 `--head_dropout p`만 더한 것이다.
+- 답: "(가)"
+  - 19:46 항목의 (가)를 고른 것이다. dropout 0.1의 H96 12 run을 돌려, 저장된 H720과 합친 8칸으로 같은 규칙을 다시 본다.
+  - 질문에서 두 선택지 모두 head wd 10을 기준으로 둔다고 적었으므로 기준은 head wd 10이다.
+
+### 설계
+- **새 run:** head wd 10 + dropout 0.1 × ETTh1 / ETTh2 / ETTm1 / ETTm2 × H96 × seed 42 / 7 / 2026 = 12 run(suite `flif-v1-ett-hdrop0.1h96`).
+- **8칸 dropout 0.1:** 위 H96 12 run과 저장된 H720 12 run(`flif-v1-ett-hdrop0.1`, sha 1bc86ed99)을 합친다.
+- **dropout 0 (기준):** 저장된 1b단계 head wd 10 H96 + H720 24 run(`flif-v1-ett-hwd5`, sha 5e6bfe3da).
+- **재현 점검 2개 (같은 pool, suite `flif-v1-ett-hdrop8-repro`):** 둘 중 하나라도 다르면 `summarize_hdrop8.py`가 멈추고 아무것도 판정하지 않는다.
+  - G1: HWD=10 ETTh1 H96 seed 42, dropout 없음 → 저장된 1b단계 행과 같아야 한다.
+  - G2: HWD=10 DROP=0.1 ETTh1 H720 seed 42 → 저장된 dropout 0.1 행과 같아야 한다. dropout이 들어간 경로도 seed로 재현되는지 본다.
+- **학습 code 변경 없음:** `git diff --stat 1bc86ed99 HEAD -- classification run_ett_dual.sh`가 비어 있다. smoke는 돌리지 않았다. H720 dropout run과 같은 code이고, G2가 그 경로를 다시 확인한다.
+- **실행:** `hdrop8_driver.sh`, tmux `flif_hdrop8`, 슬롯 0,1,2,3,0,1,2,3, 14 job(G2 → G1 → ETTm1 → ETTm2 → ETTh1 → ETTh2). 끝나면 `summarize_hdrop8.py`가 `results/flif-v1-ett-hdrop8-summary.md` / `-decision.json`을 쓴다.
+
+### 새 파일
+- `forecasting/scripts/hdrop8_driver.sh`
+- `forecasting/summarize_hdrop8.py`: `summarize_hwd.compare`(24쌍 규칙)와 `summarize_hdrop.load_drop` / `compare`(지평별 12쌍, 보고만)를 쓴다.
+- `forecasting/test_summarize_hdrop8.py`
+- `forecasting/check_hdrop8_cmd.py`: `check_hdrop_cmd.run`을 쓴다.
+
+### 점검 (학습 전, 모두 통과)
+- `test_summarize_hdrop8.py` **ALL PASS (25 checks)**
+  - 심은 답 ×1.00(H96 = dropout 0과 같음): 8칸 R = H720 R / 2 = −0.248 %, 9 / 3, no clear difference, margin = H720 margin / 2, 기준 미달. H720 절반은 19:46 결과와 같다. G1 33 field, G2 34 field.
+  - 심은 답 ×0.98: R −1.248 %, 21쌍 낮음 → better, 기준 통과.
+  - dropout 0 8칸 0.3640, refit 0.3618, SpikF 0.3646이 1b단계 값과 같다.
+  - 멈춤 16종: G1 / G2 다름, 재현 점검 행 3개, G2 없음, 재현 점검 sha 둘, H96 sha ≠ 재현 점검 sha, SKIP, 빠짐, 중복, H96 suite에 H720 행, dropout 없는 H96 행, hwd 5, 다른 override, NaN, suite 밖 run folder, run folder 재사용.
+- `check_hdrop8_cmd.py` **ALL PASS (44 checks)**
+  - 대기열 14줄이 순서까지 의도와 같다.
+  - DROP 줄의 인자는 1b단계 head wd 10 명령(`--head_wd 10`, tag `rd_pop_lif_memd_hwd10`)에 `--head_dropout 0.1`만 더한 것이다. G1은 1b단계 명령 그대로다.
+  - (log folder, stdout 이름)과 (log folder, tag, dataset, horizon, seed)가 14줄 모두 다르다. 실제 repo에 folder가 생기지 않았다.
+  - **내 실수(작음):** 처음 점검 script에 항상 참인 조건 하나(`not in bargs[:0]`)가 남아 있었다. 지우고 다시 돌려 44 / 44를 확인했다.
+
+### 판정 (사전 고정; 두 판정을 함께 낸다)
+- **채택 판정:** dropout 0.1 대 dropout 0, 8칸 × seed 3 = 24쌍.
+  - 뚜렷한 차이: R ≤ −1 %이고 16 / 24쌍 이상 낮으면 "better", 반대면 "worse", 그 밖은 "no clear difference"다.
+  - 채택 기준: 8칸 평균 test MSE와 MAE margin이 모두 0.001 이상이고, energy가 1.5배 이하다.
+  - **기준을 통과하면 dropout 0.1을 main recipe에 넣는다**(head wd 10 + dropout 0.1). 통과하지 못하면 dropout 없이 head wd 10으로 간다.
+  - 산수: H720 절반의 margin이 +0.00216 / +0.00099이므로, 기준을 통과하려면 H96 4칸 margin이 MSE ≥ −0.00016이고 **MAE ≥ +0.00101**이어야 한다.
+- **보고만:** 지평별 12쌍(H96, H720), validation 8칸, 칸별 / seed별(42, 7, 2026), best epoch, SpikF 8칸, hwd06 / refit wd3 8칸.
+
+### 사전 예상
+- **P1:** H96 12쌍은 "no clear difference"다.
+- **P2:** 8칸 채택 기준에 못 미친다. H96 MAE margin이 +0.00101에 못 미친다.
+- **P3:** 8칸 뚜렷한 차이 판정은 "no clear difference"다.
+- **P4:** energy는 0.95–1.05배다.
+- **P5:** validation은 8칸에서 dropout 0을 고른다.
+
+### 한계
+- 0.1은 H720 test에서 0.3보다 좋아서 골랐다. 그래서 8칸 판정의 절반은 고를 때 본 칸이다.
+- validation은 H720에서 dropout 0을 골랐다.
+- seed는 3개다.
+
+### commit
+- 사전 등록 commit: 이 항목과 새 파일 4개.
