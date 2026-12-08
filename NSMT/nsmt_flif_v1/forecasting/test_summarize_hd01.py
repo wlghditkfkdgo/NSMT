@@ -10,7 +10,10 @@ from stored rows with known factors on test MSE / MAE.
   t5  w/o96 x 1.02: B better (R -1.96 %, 12 / 0), bar pass; G(336) / G(720) shrink -> opposite
   t6  stops: G1 differs, G2 differs, third gate row, gate rows from two shas, a new suite at another sha, SKIP, missing row, duplicate
       row, hwd 5, no dropout, wrong seq_len, extra override, nan, run folder outside its suite, reused run folder, w/o row with the
-      pop cond, H96 row in the mid suite, ETTh2 / ETTm2 row in a long-input suite
+      pop cond, H96 row in the mid suite, ETTh2 / ETTm2 row in a long-input suite;
+      gate run folders (added 12-08 23:2x, audit NF-006-HDROP-GATE-DIR): G1 / G2 share one folder, G1 / G2 folders swapped, G2 folder
+      missing on disk, G1 folder not normalised, G1 folder = the stored H96 folder (each must stop with its own message). The planted
+      gate folders are created under --tmp so that the on-disk check sees them.
 usage (forecasting folder, snn_recall python): python test_summarize_hd01.py --tmp <dir>
 """
 import argparse
@@ -29,6 +32,7 @@ SPIKF16 = {'ETTh1': [(0.379, 0.391), (0.432, 0.421), (0.473, 0.441), (0.474, 0.4
            'ETTm1': [(0.317, 0.345), (0.372, 0.372), (0.401, 0.394), (0.461, 0.430)],
            'ETTm2': [(0.175, 0.251), (0.242, 0.296), (0.302, 0.336), (0.405, 0.397)]}
 N_OK = [0]
+GATE_ROOT = [None]          # <tmp>/log: planted gate run folders live (and exist) here
 
 
 def ok(name, cond):
@@ -57,15 +61,19 @@ def scaled(d, f, **kw):
     return e
 
 
+def gdir(stored_dir):
+    return os.path.join(GATE_ROOT[0], S.GATE, 'ETTh1', 'p96', '261208', *stored_dir.split('/')[-2:])
+
+
 def plant(f=None):
     """{suite: [row dicts]}; f = {suite: factor}"""
     f = f or {}
     h96, h720 = stored(S.H96), stored(S.H720)
     su = {}
     g1 = dict(next(d for d in h96 if d['ds'] == 'ETTh1' and d['seed'] == '42'))
-    g1.update(sha=SHA, time_s='1', dir=g1['dir'].replace(f'/{S.H96}/', f'/{S.GATE}/'))
+    g1.update(sha=SHA, time_s='1', dir=gdir(g1['dir']))
     g2 = dict(next(d for d in stored(S.G2REF) if d['cond'] == S.WO))
-    g2.update(sha=SHA, time_s='1', dir=g2['dir'].replace(f'/{S.G2REF}/', f'/{S.GATE}/'))
+    g2.update(sha=SHA, time_s='1', dir=gdir(g2['dir']))
     su[S.GATE] = [g1, g2]
     su[S.MID] = [scaled(d, f.get(S.MID, 1.0), pl=pl, dir=d['dir'].replace(f'/{S.H96}/{d["ds"]}/p96/', f'/{S.MID}/{d["ds"]}/p{pl}/'))
                  for pl in ('192', '336') for d in h96]
@@ -91,7 +99,7 @@ def write(res, su, extra=None):
                 fo.write(x + '\n')
 
 
-def stops(res, name, mut):
+def stops(res, name, mut, want=''):
     su, ex = plant(), {}
     mut(su, ex)
     write(res, su, ex)
@@ -99,7 +107,7 @@ def stops(res, name, mut):
         S.build(res)
         ok(f't6 stop: {name}', False)
     except SystemExit as e:
-        ok(f't6 stop: {name} ({str(e)[:110]})', str(e).startswith('STOP'))
+        ok(f't6 stop: {name} ({str(e)[:110]})', str(e).startswith('STOP') and want in str(e))
 
 
 def main():
@@ -107,6 +115,9 @@ def main():
     ap.add_argument('--tmp', required=True)
     a = ap.parse_args()
     res = os.path.join(a.tmp, 'res')
+    GATE_ROOT[0] = os.path.join(os.path.abspath(a.tmp), 'log')
+    for d in plant()[S.GATE]:
+        os.makedirs(d['dir'], exist_ok=True)
     write(res, plant())
     o = S.build(res)
     m = o['main']
@@ -194,6 +205,25 @@ def main():
              ('w/o row with the pop cond', popcond), ('H96 row in the mid suite', mid96), ('ETTh2 / ETTm2 row in a long-input suite', h2long)]
     for name, mut in cases:
         stops(res, name, mut)
+
+    def gswap(su, ex):
+        g = su[S.GATE]; g[0]['dir'], g[1]['dir'] = g[1]['dir'], g[0]['dir']
+
+    def gshare(su, ex):
+        su[S.GATE][1]['dir'] = su[S.GATE][0]['dir']
+
+    def gstored(su, ex):
+        su[S.GATE][0]['dir'] = next(d for d in stored(S.H96) if d['ds'] == 'ETTh1' and d['seed'] == '42')['dir']
+
+    gcases = [('G1 / G2 share one folder', gshare, 'share one run folder'),
+              ('G1 / G2 folders swapped', gswap, f'G1: run folder is not a {S.POP}_hwd10 seed 42 folder'),
+              ('G2 folder missing on disk', setf(S.GATE, 1, 'dir', plant()[S.GATE][1]['dir'].replace('/261208/', '/261209/')),
+               'G2: run folder missing on disk'),
+              ('G1 folder not normalised', setf(S.GATE, 0, 'dir', plant()[S.GATE][0]['dir'].replace('/p96/261208/', '/p96/x/../261208/')),
+               'G1: run folder is not an absolute normalised path'),
+              ('G1 folder = the stored H96 folder', gstored, f'G1: run folder outside {S.GATE}')]
+    for name, mut, want in gcases:
+        stops(res, name, mut, want)
     shutil.rmtree(a.tmp, ignore_errors=True)
     print(f'ALL PASS ({N_OK[0]} checks)')
 

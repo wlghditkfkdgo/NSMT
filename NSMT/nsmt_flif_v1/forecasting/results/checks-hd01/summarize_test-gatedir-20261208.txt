@@ -1,0 +1,37 @@
+PASS t1 16-cell mean MSE 0.326958 = hand 0.326958
+PASS t1 SpikF 16-cell 0.37000 / 0.38188 = hand-typed paper values 0.37000 / 0.38188
+PASS t1 SpikF margin = SpikF - ours
+PASS t1 rank ETTh1 720 MSE 1 = hand 1; SNN rank 1
+PASS t1 energy rule pass (0.0182 x SpikF)
+PASS t1 gates G1 34 / G2 32 fields
+PASS t1 markdown has the main table and the claim
+PASS t2 B R +0.0000 no clear difference, bar fail
+PASS t2 A(336) R -3.000 = -3 % (+-5e-3), 6 / 0, better, bar pass
+PASS t2 G(336) -3.000 grows, A(720) / G(720) unchanged, claim supported
+PASS t3 A(336) worse, G(336) shrinks, claim opposite
+PASS t4 all x 1.00: claim not supported
+PASS t5 B R -1.961 = -1.96 %, 12 / 12, better, bar pass; claim opposite
+PASS t6 stop: G1 differs (STOP: gate G1: differs from the stored run in ['mae']: mae 0.387210 -> 0.111111)
+PASS t6 stop: G2 differs (STOP: gate G2: differs from the stored run in ['mse']: mse 0.376658 -> 0.222222)
+PASS t6 stop: third gate row (STOP: flif-v1-ett-hd01-repro: 3 rows, want 2)
+PASS t6 stop: gate rows from two shas (STOP: flif-v1-ett-hd01-repro: two code versions abc1234 / def5678)
+PASS t6 stop: a new suite at another sha (STOP: new suites: not all at the gate sha abc1234: {'flif-v1-ett-hd01-mid': 'abc1234', 'flif-v1-ett-hd01-full3)
+PASS t6 stop: SKIP line (STOP: flif-v1-ett-hd01-mid: SKIP line: SKIP(rc=1, no result) ds=ETTh1 pl=192 cond=x seed=42 out=x)
+PASS t6 stop: missing row (STOP: flif-v1-ett-hd01-wo336: 5 / 6 runs; missing [('ETTm1', '720', '2026')])
+PASS t6 stop: duplicate row (STOP: flif-v1-ett-hd01-mid rd_pop_lif_memd ETTm1 192 7 seq 96: duplicate row)
+PASS t6 stop: hwd 5 (STOP: flif-v1-ett-hd01-full336 rd_pop_lif_memd ETTm1 720 7 seq 336: unexpected row (cond / hwd / drop / seq_le)
+PASS t6 stop: no dropout (STOP: flif-v1-ett-hd01-wo96 spkall_lif ETTm1 720 2026 seq 96: unexpected row (cond / hwd / drop / seq_len / ov)
+PASS t6 stop: wrong seq_len (STOP: flif-v1-ett-hd01-full720 rd_pop_lif_memd ETTm1 720 2026 seq 336: unexpected row (cond / hwd / drop / seq)
+PASS t6 stop: extra override (STOP: flif-v1-ett-hd01-mid rd_pop_lif_memd ETTh2 192 42 seq 96: unexpected row (cond / hwd / drop / seq_len / )
+PASS t6 stop: nan (STOP: flif-v1-ett-hd01-wo720 spkall_lif ETTm1 720 7 seq 720: non-finite value {'mse': nan, 'mae': 0.431835, 'v)
+PASS t6 stop: run folder outside its suite (STOP: flif-v1-ett-hd01-wo720 spkall_lif ETTm1 720 42 seq 720: run folder reused or outside the suite / without)
+PASS t6 stop: run folder reused (STOP: flif-v1-ett-hd01-mid rd_pop_lif_memd ETTh1 192 42 seq 96: run folder reused or outside the suite / witho)
+PASS t6 stop: w/o row with the pop cond (STOP: flif-v1-ett-hd01-wo96 rd_pop_lif_memd ETTm1 720 7 seq 96: unexpected row (cond / hwd / drop / seq_len / )
+PASS t6 stop: H96 row in the mid suite (STOP: flif-v1-ett-hd01-mid rd_pop_lif_memd ETTm1 96 42 seq 96: cell outside the grid)
+PASS t6 stop: ETTh2 / ETTm2 row in a long-input suite (STOP: flif-v1-ett-hd01-wo720 spkall_lif ETTm2 720 7 seq 720: cell outside the grid)
+PASS t6 stop: G1 / G2 share one folder (STOP: gate: G1 and G2 share one run folder: /tmp/claude-1001/-home-yschoi-CLS-spiking-transformer-Bio-inspired)
+PASS t6 stop: G1 / G2 folders swapped (STOP: gate G1: run folder is not a rd_pop_lif_memd_hwd10 seed 42 folder ending _wdx_hwd10_vpe4: /tmp/claude-10)
+PASS t6 stop: G2 folder missing on disk (STOP: gate G2: run folder missing on disk: /tmp/claude-1001/-home-yschoi-CLS-spiking-transformer-Bio-inspired-)
+PASS t6 stop: G1 folder not normalised (STOP: gate G1: run folder is not an absolute normalised path: /tmp/claude-1001/-home-yschoi-CLS-spiking-transf)
+PASS t6 stop: G1 folder = the stored H96 folder (STOP: gate G1: run folder outside flif-v1-ett-hd01-repro: /home/yschoi/CLS_spiking_transformer/Bio-inspired-Sp)
+ALL PASS (36 checks)

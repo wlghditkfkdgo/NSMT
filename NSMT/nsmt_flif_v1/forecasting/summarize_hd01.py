@@ -26,7 +26,8 @@ stride 4, seeds 42 / 7 / 2026.
                  (the 12-05 16:03 rule).
            Report only: per dataset R, each model's input L - input 96 (6 pairs), per-seed values, energy, validation.
 Any SKIP, missing / duplicate / extra row, override field, second sha in a suite, non-finite value, run folder outside its suite or
-reused, or a failed gate stops.
+reused, or a failed gate stops. Gate run folders (added 12-08 23:2x after the pool, audit NF-006-HDROP-GATE-DIR): G1 and G2 must use
+different folders, each an absolute normalised path carrying its own model tag, present on disk (so this needs the local log folder).
 usage (forecasting folder, snn_recall python): python summarize_hd01.py [--res results] [--gate-only]
   -> <res>/flif-v1-ett-hd01-summary.md, <res>/flif-v1-ett-hd01-decision.json
 """
@@ -117,6 +118,18 @@ def same(g, r, name):
     return dict(fields=len(set(g) - {'time_s', 'sha', 'dir'}), mse=g['mse'], mae=g['mae'], sha_stored=r['sha'], sha=g['sha'], dir=g['dir'])
 
 
+def gate_dir(g, tag, end, name):
+    # MODI 2026-12-08 23:2x (audit NF-006-HDROP-GATE-DIR): the gate run folder must be an absolute normalised path, carry its own
+    # model tag (so G1 / G2 cannot be swapped) and exist on disk. Added after the pool; the gate rows themselves are unchanged.
+    p = g['dir']
+    if not (os.path.isabs(p) and os.path.normpath(p) == p):
+        stop(f'gate {name}: run folder is not an absolute normalised path: {p}')
+    if f'+{tag}+seed42+' not in p or not p.endswith(end):
+        stop(f'gate {name}: run folder is not a {tag} seed 42 folder ending {end}: {p}')
+    if not os.path.isdir(p):
+        stop(f'gate {name}: run folder missing on disk: {p}')
+
+
 def gate(res):
     got = rows(res, GATE)
     if len(got) != 2:
@@ -126,6 +139,10 @@ def gate(res):
         stop(f'{GATE}: two code versions {g1["sha"]} / {g2["sha"]}')
     o = dict(G1=same(g1, pick(rows(res, H96), is_g1, f'{H96} stored G1 row'), 'G1'),
              G2=same(g2, pick(rows(res, G2REF), is_g2, f'{G2REF} stored G2 row'), 'G2'), sha=g1['sha'])
+    if g1['dir'] == g2['dir']:
+        stop(f'gate: G1 and G2 share one run folder: {g1["dir"]}')
+    gate_dir(g1, f'{POP}_hwd{HWD}', f'_wdx_hwd{HWD}_vpe4', 'G1')
+    gate_dir(g2, WO, '_wdx_vpe4', 'G2')
     return o
 
 

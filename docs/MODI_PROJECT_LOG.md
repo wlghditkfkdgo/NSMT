@@ -17943,3 +17943,90 @@ cd NSMT && tmux new-session -d -s flif_hd01 "bash nsmt_flif_v1/forecasting/scrip
 
 ### commit
 - 이 항목, `summarize_hd01.py`, `test_summarize_hd01.py`, `check_hd01_cmd.py`, `scripts/hd01_driver.sh`, `results/checks-hd01/`, smoke `results/smoke-hd01-20261208/raw.txt`를 한 commit에 넣는다(hash는 결과 항목에 적는다). 학습은 그 commit에서 시작한다.
+
+## 2026-12-08 23:15 KST — 결과 (학습 60 run + 재현 2, 사전 등록 024e4ef91): main recipe(head wd 10 + dropout 0.1)의 16칸 ETT 표와 Neocortex 제거 ablation; 판정 script의 gate 경로 검사 보완(감사 NF-006); 정정 2건
+
+### 나쁜 결과와 내 실수 먼저
+- **긴 입력 720은 두 model 모두 입력 96보다 나쁘다(보고만).** full 720 − full 96: R +5.01 %(6쌍 중 2 / 4, worse), margin −0.02331 / −0.01530. w/o 720 − w/o 96: +4.32 %(3 / 3, no clear difference). ETTh1 full 입력 720 seed 42는 0.5798(입력 96: 0.4630, +25 %)이고 validation loss도 나빠졌다(0.8483 → 0.9063).
+- **A(720)는 no clear difference다(+0.089 %, 3 / 3).** 12-05(wd3 refit)의 A(720) better(ETTh1 −7.98 %)가 end-to-end recipe에서는 재현되지 않았다. dataset별로 ETTh1 −4.35 %(Neocortex 쪽이 낮음), ETTm1 +4.53 %(w/o 쪽이 낮음)로 갈린다.
+- **긴 입력 run은 validation이 가장 좋은 시점이 매우 이르다.** best epoch(seed 평균) / run 길이: full 336 ETTm1 0.0 / 11.0, full 336 ETTh1 1.0 / 12.0, w/o 720 ETTh1 0.3 / 11.3, full 720 ETTm1 1.7 / 12.7. 입력 96의 ETTh1 / ETTm1은 5.3–8.7. 긴 입력에서는 flat head가 커진다(parameter: ETTh1 입력 720 7.4배, ETTm1 입력 336 3.4배). 빨리 과적합하는 것으로 보이지만 원인은 확인하지 않았다. 입력 길이마다 hyperparameter를 다시 고르지 않았다(사전 등록 한계).
+- **본표에서 SpikF보다 MSE가 낮지 않은 칸이 6개다:** ETTh1 96(−0.0002), ETTh1 192(−0.0021), ETTh2 720(−0.0019), ETTm1 720(−0.0013), ETTm2 96(−0.0014), ETTm2 192(−0.0003)(괄호 = SpikF − 우리). MAE는 4칸(ETTh1 336, ETTm1 720, ETTm2 96, ETTm2 192). ETTm1 720은 9행 중 MSE 4위(PatchTST 0.454, SpikeRNN 0.459, SpikF 0.461이 더 낮음).
+- **사전 예상 P3, P4, P5가 틀렸다**(아래 채점).
+- **내 결함 (감사 NF-006-HDROP-GATE-DIR, 확인함):** `summarize_hd01.py`의 gate 검사는 값이 저장 run과 같은지와 folder가 gate suite 안에 있는지만 봤다. G1 / G2가 같은 folder를 가리키거나, 서로 뒤바뀌었거나, 디스크에 없는 folder, 정규화되지 않은 경로여도 통과시켰다. dropout 시험 판정 script 때부터 열려 있던 지적인데 고치지 않고 이 batch에도 같은 검사를 썼다. 아래 "보완"에서 고쳤고, 이번 결과에는 영향이 없음을 확인했다.
+
+### 실행
+- tmux `flif_hd01`, driver `forecasting/scripts/hd01_driver.sh 0,1,2,3,0,1,2,3`, sha 024e4ef91(사전 등록 commit), 17:37:01 시작 → 23:13:05 ALL DONE.
+- 1단계 gate: `GATE PASS: G1 34 fields (mse 0.379023), G2 32 fields (mse 0.376658), sha 024e4ef91`. 2단계 시작 17:48:52.
+- suite별 RESULT: mid 24 / 24, full336 6 / 6, full720 6 / 6, wo96 12 / 12, wo336 6 / 6, wo720 6 / 6; SKIP 0. pool 로그 `forecasting/results/flif-v1-ett-hd01-pool.log`(local).
+- 판정: driver가 돌린 `summarize_hd01.py` → `results/flif-v1-ett-hd01-summary.md`, `-decision.json`. gate 검사 보완 뒤 다시 돌린 출력이 두 파일 모두 바이트 단위로 같다(`cmp`).
+
+### main 16칸 표 (입력 96, pop LIF (나), P8 / S4, head wd 10 + dropout 0.1; 칸 = seed 42 / 7 / 2026 평균; 보고, 11-24 표 규칙)
+| 행 | 16칸 MSE / MAE | margin (행 − 우리) | line | 우리가 낮은 칸 MSE / MAE |
+|---|---|---|---|---|
+| **우리** | **0.3682 / 0.3804** | | | |
+| SpikF | 0.3700 / 0.3819 | +0.00183 / +0.00149 | pass | 10 / 12 |
+| SpikeRNN | 0.3761 / 0.3845 | +0.00789 / +0.00412 | pass | 13 / 14 |
+| iSpikformer | 0.3875 / 0.3927 | +0.01933 / +0.01237 | pass | 16 / 16 |
+| PatchTST | 0.3809 / 0.3969 | +0.01271 / +0.01649 | pass | 12 / 16 |
+| FEDformer | 0.4074 / 0.4276 | +0.03921 / +0.04718 | pass | 13 / 16 |
+| ETSformer | 0.4256 / 0.4320 | +0.05746 / +0.05162 | pass | 16 / 16 |
+| Autoformer | 0.4651 / 0.4586 | +0.09689 / +0.07824 | pass | 16 / 16 |
+| Informer | 1.9607 / 1.0169 | +1.59252 / +0.63649 | pass | 16 / 16 |
+
+- energy 규칙(16칸 모두 SpikF syops energy보다 낮음): pass. 우리 16칸 평균 20.13 µJ = SpikF의 0.0222배. "all rows + energy": **pass**.
+- 9행 중 1위: MSE 7 / 16칸, MAE 12 / 16칸. SNN 4행 중 1위: MSE 9 / 16, MAE 12 / 16.
+- dataset Avg(우리 / SpikF): ETTh1 0.4373 / 0.4263 vs 0.440 / 0.428; ETTh2 0.3693 / 0.3917 vs 0.372 / 0.394; ETTm1 0.3854 / 0.3844 vs 0.388 / 0.385; ETTm2 0.2806 / 0.3191 vs 0.281 / 0.320.
+- 칸별 mean ± std, seed 값, 순위, energy는 summary.md에 있다. H96 / H720은 저장 run(`flif-v1-ett-hdrop0.1h96` sha 8b386324b, `flif-v1-ett-hdrop0.1` sha 1bc86ed99), H192 / H336은 이 batch(sha 024e4ef91).
+- 비교 행은 논문 표의 소수 셋째 자리 값이다(SpikF Table 12, TimesNet Table 13). SpikF 행은 3 seed 평균으로 본다(12-08 17:35 항목).
+
+### Neocortex 제거 ablation (H720; full = pop LIF (나), w/o = spkall_lif; 둘 다 head wd 10 + dropout 0.1, end-to-end)
+| 비교 | full MSE / MAE | w/o MSE / MAE | R | full 낮음 / 높음 | 판정 | margin (w/o − full) | energy 배율 | 채택 기준 | dataset별 R (%) |
+|---|---|---|---|---|---|---|---|---|---|
+| B 입력 96, 4 dataset (12쌍) | 0.43641 / 0.42910 | 0.43964 / 0.43014 | −0.708 % | 10 / 2 (8 필요) | no clear difference | +0.00323 / +0.00104 | 0.999 | **pass** | ETTh1 −1.97, ETTh2 −0.54, ETTm1 +0.01, ETTm2 −0.34 |
+| A(96) ETTh1 / ETTm1 (6쌍) | 0.46269 / 0.44379 | 0.46735 / 0.44514 | −0.979 % | 5 / 1 | no clear difference | +0.00466 / +0.00135 | 0.997 | pass | ETTh1 −1.97, ETTm1 +0.01 |
+| A(336) | 0.44609 / 0.44302 | 0.46639 / 0.45096 | −4.386 % | 5 / 1 | **better** | +0.02030 / +0.00793 | 0.997 | **pass** | ETTh1 −3.87, ETTm1 −4.90 |
+| A(720) | 0.48600 / 0.45909 | 0.48795 / 0.46024 | +0.089 % | 3 / 3 | no clear difference | +0.00196 / +0.00115 | 1.010 | pass | ETTh1 −4.35, ETTm1 +4.53 |
+
+| G(L) | 평균 g (%p) | 음수 / 양수 | 판정 | dataset별 |
+|---|---|---|---|---|
+| G(336) | −3.407 | 5 / 1 | **grows** | ETTh1 −1.90, ETTm1 −4.91 |
+| G(720) | +1.069 | 3 / 3 | no change | ETTh1 −2.38, ETTm1 +4.52 |
+
+- **주장 판정(12-05 16:03 규칙): supported.** 근거는 L = 336 하나다(A(336) better + 채택 기준 통과 + G(336) grows). L = 720은 A no clear difference, G no change.
+- **B는 두 판정이 갈린다:** 1 % 규칙으로는 no clear difference(R −0.71 %)이지만 12쌍 중 10쌍에서 full이 낮고, 채택 기준(0.001)은 MSE +0.00323, MAE +0.00104로 통과한다(MAE는 기준을 0.00004 넘음). 12-05 15:54(wd3 refit)의 "Neocortex를 빼도 나빠지지 않는다"와 달리 end-to-end recipe에서는 입력 96에서도 기준선은 넘는다.
+- 보고만(각 model의 입력 L − 입력 96, 6쌍): full 336 −3.58 %(5 / 1, better), full 720 +5.01 %(2 / 4, worse), w/o 336 −0.22 %(3 / 3), w/o 720 +4.32 %(3 / 3).
+- 칸별(MSE, seed 42 / 7 / 2026): full 336 ETTh1 0.4594 / 0.4841 / 0.4598, ETTm1 0.4091 / 0.4128 / 0.4513; full 720 ETTh1 0.5798 / 0.4795 / 0.4810, ETTm1 0.4962 / 0.4324 / 0.4471; w/o 336 ETTh1 0.4903 / 0.4878 / 0.4818, ETTm1 0.4413 / 0.4463 / 0.4508; w/o 720 ETTh1 0.5367 / 0.5198 / 0.5549, ETTm1 0.4368 / 0.4374 / 0.4422. energy(µJ): 입력 336 약 72(ETTh1) / 146–147(ETTm1), 입력 720 약 153–155 / 312–315.
+
+### 사전 예상 채점 (17:35 고정)
+- **P1 맞음:** SpikF − 우리 = +0.00183 / +0.00149, MAE ≥ 0.001, MSE < 0.002.
+- **P2 맞음:** 나머지 7행 모두 line 통과, energy 규칙 통과(0.0222배 < 5 %).
+- **P3 틀림(절반):** B는 no clear difference가 맞지만 채택 기준은 통과했다(미달 예상).
+- **P4 틀림:** A(336)은 no clear difference가 아니라 better(−4.39 %)였다.
+- **P5 틀림:** A(720)은 no clear difference, G(720)은 no change. 주장 판정 "supported"라는 이름은 맞았지만 근거가 720이 아니라 336이다.
+- **P6 맞음:** energy 배율 0.997–1.010.
+
+### 판정 script 보완 (감사 NF-006-HDROP-GATE-DIR; pool이 끝난 뒤, 학습 결과 불변)
+- `summarize_hd01.py`: `gate()`에 G1 / G2 folder가 서로 다를 것, 새 `gate_dir()`에 절대·정규화 경로, 자기 model tag(G1 `+rd_pop_lif_memd_hwd10+seed42+` … `_wdx_hwd10_vpe4`, G2 `+spkall_lif+seed42+` … `_wdx_vpe4`), 디스크에 존재를 요구한다. 그래서 이제 판정 script는 local log folder가 있어야 돈다.
+- `test_summarize_hd01.py`: 심은 gate folder를 `--tmp` 아래에 실제로 만들고, 멈춤 5가지를 추가했다(같은 folder, 뒤바뀐 folder, G2 folder 없음, G1 경로 비정규화, G1 = 저장 H96 folder). 각 경우 기대한 메시지로 멈추는지까지 본다. **ALL PASS (36)**(`results/checks-hd01/summarize_test-gatedir-20261208.txt`).
+- 고치기 전 / 뒤 비교(`results/checks-hd01/gatedir_old_vs_new.txt`): 정상 fixture는 둘 다 통과, 나머지 4가지(같은 folder, 뒤바뀜, 없음, 비정규화)는 고치기 전 판정 script가 모두 **통과시켰고** 고친 뒤에는 모두 멈춘다. 감사 지적이 그대로 재현됐다.
+- 실제 gate folder 2개는 서로 다르고, 존재하고, 각자 맞는 tag를 달고 있다(손으로도 확인). 보완 뒤 실제 결과로 다시 돌린 summary / decision이 driver 출력과 바이트 단위로 같다.
+- 이전 판정 script(`summarize_hdrop.py`, `summarize_hdrop8.py`)는 고치지 않았다. 그 gate들의 실제 folder는 다시 확인하지 않았다(not run).
+
+### 정정 2건 (원문은 고치지 않음)
+- **(정정 1, 감사 NF-003-HDROP-NOISE):** 12-06 20:52 항목("0.1과 0의 차이는 seed 변동 안이다", "남은 개선은 모두 seed 변동 안이다")과 12-08 17:35 항목("차이(평균 0.00058, 표준편차 0.0054)는 seed 변동 안이며", "논문에는 … 차이는 seed 변동 안을 함께 적는다")의 "seed 변동 안"은 과장이다. seed 3개와 1 % 규칙의 "no clear difference"만으로는 두 설정이 같다거나 noise 수준이라고 말할 수 없다. 맞는 표현은 **"사전 규칙상 뚜렷한 차이 없음(seed 3개)"**이다. 논문에도 이 표현을 쓴다.
+- **(정정 2, 표현 한정, 감사 NF004-ABLNEO-QUERY):** w/o model(spkall_lif)은 Neocortex가 빠질 뿐 아니라 attention query 경로도 바뀐다(full: Neocortex membrane 실수값 → BN; w/o: Linear → BN → LIF). 이 ablation의 차이는 "Neocortex 제거 + query 경로 변경"을 함께 잰 것이다(12-05 15:51에 적은 한계). 논문에서 "Neocortex만의 효과"라고 쓰지 않는다.
+
+### 결론
+- **main 표:** 최종 recipe로 16칸 평균이 SpikF(0.3700 / 0.3819)보다 낮다(0.3682 / 0.3804; margin +0.00183 / +0.00149, 둘 다 0.001 이상). SNN 2행, DNN 5행도 모두 line을 넘고, energy는 SpikF의 2.2 %다. 다만 6칸은 SpikF보다 MSE가 높고, 비교 행은 소수 셋째 자리 논문 값이다. recipe(dropout 0.1)는 test로 고른 값이다.
+- **ablation:** 사전 규칙의 주장 판정은 supported이지만 근거는 입력 336 하나다. 입력 720에서는 dataset마다 방향이 반대다(ETTh1 Neocortex 이득, ETTm1 손해). 입력 720은 두 model 모두 입력 96보다 나쁘다. 논문 문장 후보: "입력 336(token 84)에서 Neocortex를 빼면 MSE가 4.4 % 커지고(6쌍 중 5쌍), 그 차이는 입력 96(−1.0 %)보다 크다. 입력 720에서는 일관되지 않다." 12-05 ★ C1의 "token 수와 함께 커진다"는 336까지만 지지된다.
+- 다음: AD recipe 시험(사용자 결정 12-08 19:10, 이 pool 뒤). ETTh2 / ETTm2 긴 입력은 not run(사용자 결정 필요).
+
+### 한계
+- seed 3개. 긴 입력 판정은 6쌍(ETTh1 / ETTm1)이다. ETTh2 / ETTm2 긴 입력: not run.
+- dropout 0.1은 test로 고른 값이고 validation은 dropout 0을 고른다(12-06 20:52).
+- H96 / H720(저장)과 H192 / H336(새)은 다른 commit에서 돌았다. gate G1이 같은 code 경로를 확인한다.
+- 입력 길이마다 hyperparameter(lr, head 크기, epoch)를 다시 고르지 않았다. 긴 입력의 이른 과적합 관찰은 이 한계와 겹친다.
+- energy는 syops 수로 계산한 값이고 실측 전력이 아니다.
+
+### commit
+- 이 항목, raw.txt 7개(`flif-v1-ett-hd01-{repro,mid,full336,full720,wo96,wo336,wo720}`), `flif-v1-ett-hd01-summary.md` / `-decision.json`, `summarize_hd01.py` / `test_summarize_hd01.py` 보완, `results/checks-hd01/{summarize_test-gatedir-20261208.txt,gatedir_old_vs_new.txt}`. tag `exp/nsmt-flif-neo-20261208-hd01`(이 commit). checkpoint, TensorBoard event, stdout, pool 로그는 local.
