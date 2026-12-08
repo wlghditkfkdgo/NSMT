@@ -1,0 +1,38 @@
+PASS t1 runs
+PASS t1 H1 AUC-PR better, mean +0.02, 12 / 0, bar pass, energy 1.000x  {'metric': 'aucpr', 'mean_d': 0.01999999999999999, 'pos': 12, 'neg': 0, 'verdict': 'better', 'energy_x': 1.0, 'bar': 'pass', 'per_dataset': {'SMD': 0.01999999999999999, 'MSL': 0.02, 'SMAP': 0.01999999
+PASS t1 H1 PA-F1 no clear difference, mean 0, bar below
+PASS t1 H2 / H3 aucpr mean = hand calculation (+0.004831 / +0.024831)
+PASS t1 H2 / H3 pa_f1 mean = hand calculation (-0.003817 / -0.003817)
+PASS early-stop counts = hand count (12 / 12 both)
+PASS t1 summary written with the verdict table and the SMD 42 cell of the recipe row
+PASS t2 -0.02 x 8, +0.001 x 4: worse
+PASS t3 +0.02 x 7, -0.001 x 5: no clear difference, bar pass
+PASS t4 +0.002 with energy x 1.6: no clear difference, bar below
+PASS t5 gate-only PASS
+PASS t6 stop: SKIP line in the recipe suite  STOP: flif-v1-ad-hd01: SKIP line: SKIP(rc=1, no result) ds=SMD cond=rd_pop_lif_memd seed=42 out=x
+PASS t6 stop: recipe row missing  STOP: flif-v1-ad-hd01: 11 rows, missing [('PSM', '2026')]
+PASS t6 stop: duplicate no-recipe row  STOP: flif-v1-ad-nsmtcap: duplicate row ('MSL', '42')
+PASS t6 stop: SMAP no-recipe row at epochs 100  STOP: flif-v1-ad-nsmtcap ('SMAP', '42'): {'epochs': '100'}
+PASS t6 stop: recipe row without hdrop  STOP: flif-v1-ad-hd01 ('SMD', '42'): recipe row without hwd=10 / hdrop=0.1 (10, None)
+PASS t6 stop: no-recipe row with hwd  STOP: flif-v1-ad-nsmtcap ('MSL', '42'): row without the recipe carries hwd / hdrop
+PASS t6 stop: two shas in the recipe suite  STOP: flif-v1-ad-hd01: code shas ['abc1234', 'fff0000']
+PASS t6 stop: NaN AUC-PR  STOP: flif-v1-ad-hd01 ('SMD', '2026'): aucpr not finite
+PASS t6 stop: gate field differs  STOP: reproduction gate: 1 fields differ from the stored run, e.g. {'aucpr': ('0.148918', '0.123456')}
+PASS t6 stop: gate sha differs from the new suites  STOP: code shas differ: flif-v1-ad-hd01 abc1234, flif-v1-ad-nsmtcap abc1234, flif-v1-ad-hd01-repro fff0000
+PASS t6 stop: gate row with hwd  STOP: flif-v1-ad-hd01-repro: not the 12-02 protocol (epochs 10, hwd 10, hdrop None)
+PASS t6 stop: unexpected cond  STOP: flif-v1-ad-hd01 ('SMD', '7'): {'cond': 'spkall_lif'}
+PASS t6 stop: check=fail  STOP: flif-v1-ad-nsmtcap ('MSL', '7'): {'check': 'fail'}
+PASS t6 stop: reliance 0 row  STOP: flif-v1-ad-hd01 ('MSL', '7'): {'reliance': '0'}
+PASS t6 stop: SMD row in the no-recipe suite  STOP: flif-v1-ad-nsmtcap: unexpected row ('SMD', 'rd_pop_lif_memd', '42')
+PASS t6 stop: recipe folder in the no-recipe suite  tection/log/flif-v1-ad-nsmtcap/SMD/261209/261209+rd_pop_lif_memd_ep100_pt3_hwd10_hdrop0.1+seed42+model+myModel+epoch+100/seed42_rec0_nromemd_wdx_hwd10
+PASS t6 stop: recipe folder without the recipe tag  oot/anomaly_detection/log/flif-v1-ad-hd01/SMD/261209/261209+rd_pop_lif_memd_ep100_pt3+seed2026+model+myModel+epoch+100/seed2026_rec0_nromemd_wdx_hwd10
+PASS t6 stop: recipe folder without the _hwd10 config suffix  nomaly_detection/log/flif-v1-ad-hd01/MSL/261209/261209+rd_pop_lif_memd_ep100_pt3_hwd10_hdrop0.1+seed42+model+myModel+epoch+100/seed42_rec0_nromemd_wdx
+PASS t6 stop: no-recipe folder with the _hwd10 config suffix  o/root/anomaly_detection/log/flif-v1-ad-nsmtcap/MSL/261209/261209+rd_pop_lif_memd_ep100_pt3+seed7+model+myModel+epoch+100/seed7_rec0_nromemd_wdx_hwd10
+PASS t6 stop: no-recipe folder at another epoch cap  sum_repo/root/anomaly_detection/log/flif-v1-ad-nsmtcap/SMAP/261209/261209+rd_pop_lif_memd_ep10_pt3+seed7+model+myModel+epoch+50/seed7_rec0_nromemd_wdx
+PASS t6 stop: recipe folder missing on disk  ection/log/flif-v1-ad-hd01/MSL/261210/261209+rd_pop_lif_memd_ep100_pt3_hwd10_hdrop0.1+seed2026+model+myModel+epoch+100/seed2026_rec0_nromemd_wdx_hwd10
+PASS t6 stop: gate folder = the stored cap-10 folder  0.1+mlp_ratios+4.0+epoch+10+lr+0.0005+gating+attn/seed42_rec0_tau2.0_wmfull_neopop_lif-both-a0.5_xaT4_nope_xaquery_ng1_nresms_nalif_psi0.5_nromemd_wdx
+PASS t6 stop: gate folder not normalised  root/anomaly_detection/log/flif-v1-ad-hd01-repro/SMD/x/../261209/261209+rd_pop_lif_memd_ep10_pt3+seed42+model+myModel+epoch+10/seed42_rec0_nromemd_wdx
+PASS t6 stop: gate folder missing on disk  repo/root/anomaly_detection/log/flif-v1-ad-hd01-repro/SMD/261210/261209+rd_pop_lif_memd_ep10_pt3+seed42+model+myModel+epoch+10/seed42_rec0_nromemd_wdx
+PASS t6 gate-only passes again on the unchanged fixture
+PASS t6 stop: reused SMD no-recipe row missing
+ALL PASS (37 checks)

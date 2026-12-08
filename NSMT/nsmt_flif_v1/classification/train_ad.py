@@ -26,6 +26,10 @@ model_state/{config.pt, best+model.pt}.
 MODI 2026-12-03 (user request 12-03 "SF-DE 모델(PE없음)과 비교하면 성능 차이가 어떻게 되는지 popLIF(나)와 그것의 +aux 모델 기준으로
 비교해줘"): Spikformer(DE) (myModel --hippo_ssa, Forecaster kind 'ssa'; no Neocortex) is accepted as well, with --reliance 0 and no aux
 (both need the Neocortex; refused before training). The dual-path models are unchanged (same code path, same RNG use).
+MODI 2026-12-08 (AD recipe test, user 12-08 "2. ETT에서 정한 recipe을 적용하고 성능 변화를 지켜보자"): --head_wd v (config.py; head weight
+decay group of make_adamw, as train_forecast.py) and --head_dropout p (this file; Forecaster head_dropout) now reach the optimizer and the
+model. Before this change --head_wd was accepted (and named in the run folder, _hwd<v>) but not passed to make_adamw, and --head_dropout
+was refused. Neither given: model, parameter groups and RNG use unchanged.
 usage: python train_ad.py --data MSL --root_path <dataset/MSL> --seq_len 100 --anomaly_ratio 1 --model myModel ... (scripts/run_ad_dual.sh)
 """
 import argparse
@@ -64,6 +68,9 @@ def split_args():
     ap.add_argument('--num_workers', type=int, default=2)
     ap.add_argument('--past_aux_w', type=float, default=0.0)        # accumulation aux weight (rd _acc: 0.1); 0 = none
     ap.add_argument('--reliance', type=int, choices=[0, 1], default=0)
+    # MODI 2026-12-08 (AD recipe test, user 12-08 "ETT에서 정한 recipe을 적용"): dropout p on the flat head's input during training, as
+    # train_forecast.py --head_dropout (Forecaster head_dropout); 0 = unchanged (no dropout module).
+    ap.add_argument('--head_dropout', type=float, default=0.0)
     fc, rest = ap.parse_known_args()
     sys.argv = sys.argv[:1] + rest
     return fc
@@ -223,7 +230,7 @@ def main():
     C = int(train_set.train.shape[1])
     args.print_info()
     model = Forecaster(LOAD_MODEL[args.model](args, True), args.embed_dim, args.seq_len, bias=args.bias,
-                       seq_len=args.seq_len).to(args.device)
+                       seq_len=args.seq_len, head_dropout=fc.head_dropout).to(args.device)   # MODI 2026-12-08 head_dropout
     if model.kind not in ('dual', 'ssa'):                             # MODI 2026-12-03: + 'ssa' (Spikformer(DE))
         raise SystemExit(f'train_ad.py: dual-path models or Spikformer(DE) only (got {model.kind})')
     if model.kind != 'dual' and (fc.reliance or fc.past_aux_w != 0 or getattr(args, 'aux_past', 'none') != 'none'):
@@ -240,7 +247,8 @@ def main():
         model.aux_past = True
         print(f'accumulation aux on: w = {fc.past_aux_w}', flush=True)
     opt = make_adamw(model, args.lr, args.weight_decay, bool(int(getattr(args, 'wd_exclude_1d', 0))),
-                     tau_lr=float(getattr(args, 'tau_lr', 0.) or 0.))
+                     tau_lr=float(getattr(args, 'tau_lr', 0.) or 0.),
+                     head_wd=getattr(args, 'head_wd', None))                     # MODI 2026-12-08 (head wd, as train_forecast.py)
     sched = get_scheduler(args.scheduler, opt, max_lr=args.lr, min_lr=min(1e-6, args.lr * 1e-2), max_epochs=args.epoch)
     if args.scheduler == 'cosine':
         sched.step(0)

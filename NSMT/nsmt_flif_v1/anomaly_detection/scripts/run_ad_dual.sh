@@ -15,6 +15,10 @@
 #   batch, anomaly ratio; window 100. Epochs: at most EPOCHS (10, the TSLib AD default) with early stopping (PATIENCE 3, NSMT's
 #   EarlyStopping default) -- NSMT's scripts set 100 / 50 epochs; see the pre-registration for why 10.
 #   env: SUITE RES LOG PY THREADS DATA_ROOT EPOCHS (10) PATIENCE (3) RELIANCE (1: test-time memoff / neoshuf, report only; 0 = off)
+#   MODI 2026-12-08 (AD recipe test, user 12-08 "2. ETT에서 정한 recipe을 적용하고 성능 변화를 지켜보자"; ETT main recipe = head wd 10 +
+#   head dropout 0.1): HWD (head weight decay v >= 0, plain decimal: --head_wd v) and DROP (head dropout 0 < p < 1: --head_dropout p),
+#   each optional and independent. Given: the option is added, the tag / stdout name / run folder get _hwd<v> / _hdrop<p>, the RESULT
+#   line gets hwd=<v> / hdrop=<p>. Unset: command line, stdout name, folders and RESULT line unchanged.
 set -u
 DS=${1:?}; S=${2:?}; GPU=${3:?}
 W="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"   # task root (nsmt_flif_v1/anomaly_detection)
@@ -41,6 +45,16 @@ esac
 [[ $S =~ ^[0-9]+$ ]] || { echo "bad seed $S"; exit 1; }
 RLD=1; [ "$COND" = spkall_lif ] && RLD=0   # MODI 2026-12-03: no Neocortex in Spikformer(DE), so no test-time Neocortex variants
 E=${EPOCHS:-10}; P=${PATIENCE:-3}; RL=${RELIANCE:-$RLD}
+HWD=${HWD:-}; DROP=${DROP:-}; RX=""; HX=""; RF=""                 # MODI 2026-12-08 head recipe options (unset = unchanged)
+if [ -n "$HWD" ]; then
+  [[ $HWD =~ ^[0-9]+(\.[0-9]+)?$ ]] || { echo "HWD: a plain decimal >= 0"; exit 1; }
+  RX="${RX}_hwd${HWD}"; HX="$HX --head_wd $HWD"; RF="$RF hwd=$HWD"
+fi
+if [ -n "$DROP" ]; then
+  [[ $DROP =~ ^0\.[0-9]*[1-9][0-9]*$ ]] || { echo "DROP: a plain decimal with 0 < p < 1"; exit 1; }
+  RX="${RX}_hdrop${DROP}"; HX="$HX --head_dropout $DROP"; RF="$RF hdrop=$DROP"
+fi
+TAG=${COND}_ep${E}_pt${P}${RX}
 [[ $E =~ ^[1-9][0-9]*$ ]] || { echo "EPOCHS: a positive integer"; exit 1; }
 [[ $P =~ ^[1-9][0-9]*$ ]] || { echo "PATIENCE: a positive integer"; exit 1; }
 [ "$RL" = 0 ] || [ "$RL" = 1 ] || { echo "RELIANCE: 0 or 1"; exit 1; }
@@ -51,14 +65,14 @@ SUITE=${SUITE:-flif-v1-ad-$(date +%Y%m%d)}
 RES=${RES:-$W/results/$SUITE}; LOG=${LOG:-$W/log/$SUITE}
 mkdir -p "$RES" "$LOG"; RES="$(cd "$RES" && pwd)"; LOG="$(cd "$LOG" && pwd)"
 SHA=$(cd "$R" && git rev-parse --short HEAD); TS=$(date +%Y%m%d)
-OUT=$LOG/ad_${DS}_${COND}_ep${E}_pt${P}_seed${S}_${TS}_${SHA}.stdout; t0=$(date +%s)
+OUT=$LOG/ad_${DS}_${TAG}_seed${S}_${TS}_${SHA}.stdout; t0=$(date +%s)
 (cd "$C" && CUDA_VISIBLE_DEVICES=$GPU OMP_NUM_THREADS=${THREADS:-4} $PY ./train_ad.py \
   --log_dir "$LOG/$DS" --seed $S -s -nd 0 --gating attn --no-bias --scheduler reduce -e $E --warm_up_epoch 0 \
   --layers 1 --tau 2.0 --weight_decay 0.06 --patience $P --anomaly_ratio $AR --reliance $RL \
   --data $DS --root_path "$DATA_ROOT/$DS" --seq_len 100 \
-  $HP $CF --ssa_pe 0 --wd_exclude_1d 1 --tag ${COND}_ep${E}_pt${P} seed$S > "$OUT" 2>&1)
+  $HP $CF --ssa_pe 0 --wd_exclude_1d 1$HX --tag $TAG seed$S > "$OUT" 2>&1)
 RC=$?
-D=$(ls -td "$LOG/$DS"/*/*"+${COND}_ep${E}_pt${P}+seed${S}+"*"+epoch+${E}+lr+${LRF}+"*/seed${S}_* 2>/dev/null | head -1)
+D=$(ls -td "$LOG/$DS"/*/*"+${TAG}+seed${S}+"*"+epoch+${E}+lr+${LRF}+"*/seed${S}_* 2>/dev/null | head -1)
 CSV="$D/log/final+result.csv"
 if [ $RC -ne 0 ] || [ ! -s "$CSV" ]; then echo "SKIP(rc=$RC, no result) ds=$DS cond=$COND seed=$S out=$OUT" | tee -a "$RES/raw.txt"; exit 1; fi
 VALS=$($PY - "$CSV" <<'PYEOF'
@@ -70,4 +84,4 @@ PYEOF
 [ -z "$VALS" ] && { echo "SKIP(result parse failed) ds=$DS cond=$COND seed=$S out=$OUT" | tee -a "$RES/raw.txt"; exit 1; }
 PAR=$(grep -a 'number of parameters' "$OUT" | grep -oE 'parameters : [0-9]+' | grep -oE '[0-9]+')
 TOK=$(grep -a 'number of parameters' "$OUT" | grep -oE 'tokens [0-9]+' | grep -oE '[0-9]+'); t1=$(date +%s)
-echo "RESULT exp=nsmt_flif_v1_ad ds=$DS cond=$COND seed=$S ar=$AR epochs=$E patience=$P reliance=$RL tokens=$TOK $VALS params=$PAR time_s=$((t1-t0)) pe=0 wdx=1 sha=$SHA dir=$D" | tee -a "$RES/raw.txt"
+echo "RESULT exp=nsmt_flif_v1_ad ds=$DS cond=$COND seed=$S ar=$AR epochs=$E patience=$P reliance=$RL tokens=$TOK $VALS params=$PAR time_s=$((t1-t0)) pe=0 wdx=1$RF sha=$SHA dir=$D" | tee -a "$RES/raw.txt"

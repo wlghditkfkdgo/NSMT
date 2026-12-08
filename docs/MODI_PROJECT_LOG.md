@@ -18030,3 +18030,101 @@ cd NSMT && tmux new-session -d -s flif_hd01 "bash nsmt_flif_v1/forecasting/scrip
 
 ### commit
 - 이 항목, raw.txt 7개(`flif-v1-ett-hd01-{repro,mid,full336,full720,wo96,wo336,wo720}`), `flif-v1-ett-hd01-summary.md` / `-decision.json`, `summarize_hd01.py` / `test_summarize_hd01.py` 보완, `results/checks-hd01/{summarize_test-gatedir-20261208.txt,gatedir_old_vs_new.txt}`. tag `exp/nsmt-flif-neo-20261208-hd01`(이 commit). checkpoint, TensorBoard event, stdout, pool 로그는 local.
+
+## 2026-12-08 23:23 KST — 사전 등록 (학습 21 run + 재현 1): AD에 ETT main recipe(head wd 10 + head dropout 0.1) 적용, NSMT epoch 상한 + validation early stopping
+
+### 사용자 결정 원문
+- 12-08 17:0x: "2. ETT에서 정한 recipe을 적용하고 성능 변화를 지켜보자."
+- 12-08 19:10: "1. (나) : 'head weight decay와 head dropout'을 model에 넘기지 않는 다는 것이 무슨 말이야? 2. (A)"
+  - (나) = epoch 상한을 NSMT script 값으로 둔다(SMD / MSL / PSM 100, SMAP 50). validation MSE early stopping(patience 3)은 지금과 같고, test는 validation이 가장 좋은 weight로 한다(NSMT `train.py`는 마지막 epoch weight로 test; 다른 점으로 기록).
+  - (A) = ETT hd01 pool이 끝난 뒤 이 worktree에서 돌린다.
+  - 질문 "model에 넘기지 않는다는 것이 무슨 말이야?"에 대한 답(19:10 대화): `train_ad.py`는 `Forecaster`와 `make_adamw`에 head 옵션 둘을 넘기지 않았다. `--head_dropout 0.1`은 바로 거절된다("unrecognized arguments", 확인함). `--head_wd 10`은 `config.py`가 받아 folder 이름에 `_hwd10`을 붙이지만 optimizer에 가지 않아 head가 body와 같은 wd 0.06으로 학습된다(이름만 recipe인 run). `run_ad_dual.sh`에는 HWD / DROP env가 없었다. 그래서 아래 code 변경이 필요하다.
+
+### 목적
+- ETT에서 정한 main recipe가 AD(재구성 기반 이상 탐지)에서도 성능을 바꾸는지 본다. 질문은 H1(recipe − no recipe, 둘 다 NSMT 상한)이다.
+- 12-02 AD run은 epoch 상한 10에서 36 run 중 30 run이 상한에서 best였다(아직 좋아지는 중). 그래서 상한을 NSMT 값으로 올린 no-recipe 행을 함께 돌려 recipe의 효과와 상한의 효과를 나눈다.
+
+### code 변경 (opt-in; 값을 주지 않으면 지금과 같음)
+- `classification/train_ad.py`:
+  - `split_args`에 `--head_dropout`(기본 0.0) 추가 → `Forecaster(..., head_dropout=fc.head_dropout)`.
+  - `make_adamw(..., head_wd=getattr(args, 'head_wd', None))` — `train_forecast.py`와 같은 방식. `head.weight`만 마지막 group에서 wd v.
+  - 부작용: 기본 run의 logargs에 `head_dropout 0.0` 줄이 하나 늘어난다(값과 결과는 같음).
+- `anomaly_detection/scripts/run_ad_dual.sh`: env `HWD`(0 이상 소수), `DROP`(0 < p < 1). 주면 `--head_wd` / `--head_dropout`을 `--tag` 앞에 넣고 tag에 `_hwd<v>` / `_hdrop<p>`, RESULT에 `hwd=` / `hdrop=`. 주지 않으면 명령, folder, stdout 이름이 그대로다.
+- 새 파일: `anomaly_detection/{check_adhd01_cmd.py, summarize_adhd01.py, test_summarize_adhd01.py, scripts/adhd01_driver.sh}`, `classification/check_adhd01_build.py`.
+- **판정 script의 run folder 검사(오늘 ETT에서 고친 감사 NF-006과 같은 종류):** scratchpad 판정 script에는 folder 검사가 없었다(시험용 심은 folder `/x`, `/y`, `/z`도 통과). 합치기 전에 넣었다: 모든 행(gate, 새 suite, 재사용 ep100 행)의 folder가 절대·정규화 경로, `<suite>/<ds>/` 안, runner tag `rd_pop_lif_memd_ep<E>_pt3[_hwd10_hdrop0.1]+seed<s>+`, config 접미사 `_wdx[_hwd10]`(head wd가 config까지 갔다는 표시), 디스크에 존재.
+
+### 설정
+- model: pop LIF (나) `rd_pop_lif_memd`만. dataset별 HP, patch, 입력 100 등은 12-02 AD protocol(runner 기본값) 그대로. seed 42 / 7 / 2026.
+- recipe 행: `HWD=10 DROP=0.1`. ETT 값을 그대로 가져왔고 AD에서 다시 고르지 않았다(한계).
+
+| suite | 내용 | EPOCHS | run |
+|---|---|---|---|
+| `flif-v1-ad-hd01-repro` | 재현 gate: SMD seed 42, 12-02 protocol(상한 10, recipe 없음) vs 저장 `flif-v1-ad` | 10 | 1 |
+| `flif-v1-ad-hd01` | recipe, SMD / MSL / SMAP / PSM × 3 seed | 100 / 100 / 50 / 100 | 12 |
+| `flif-v1-ad-nsmtcap` | recipe 없음, MSL / SMAP / PSM × 3 seed | 100 / 50 / 100 | 9 |
+| `flif-v1-ad-ep100`(저장, 재사용) | recipe 없음 SMD × 3 seed, 12-03 상한 100 pilot(sha 4d01ade9e) | 100 | 0 |
+
+- 모두 `PATIENCE=3`, `RELIANCE=1`(시험 때 memory 끔 / Neocortex 순서 섞기 보고; 판정에 안 씀).
+- SMD no-recipe를 다시 돌리지 않는 이유: 12-03 pilot이 지금과 같은 code 경로(기본값 = 변경 전과 같음, 아래 점검)와 같은 상한 100, patience 3이다. 다른 commit에서 돌았다는 점은 한계로 적는다.
+
+### 판정 (사전 고정; `summarize_adhd01.py` docstring과 같음; 두 판정을 늘 함께 보고)
+- 쌍 = 4 dataset × 3 seed = 12, d = A − B.
+- **H1 (질문): recipe − no recipe, 둘 다 NSMT 상한.** 지표 AUC-PR(주, threshold 없음)과 PA-F1(point-adjusted F1, NSMT Table 9 지표).
+  - "better": 평균 d ≥ +0.01이고 12쌍 중 8쌍 이상 d > 0. "worse": 평균 d ≤ −0.01이고 8쌍 이상 d < 0. 그 밖은 "no clear difference"(12-02 A1 규칙).
+  - 채택 기준: 평균 d ≥ 0.001이고 energy(syn_energy_uJ, 12 run 평균) ≤ 1.5배.
+  - AUC-ROC, raw F1은 같은 계산을 보고만 한다. dataset별 평균 d도 보고만.
+- **H2 (보고만):** no recipe, NSMT 상한 − 상한 10(12-02 저장 행). 상한의 효과.
+- **H3 (보고만):** recipe(NSMT 상한) − no recipe(상한 10). 전체 변화.
+- 보고만: 상한 전에 멈춘 run 수, best epoch, energy, 시간, Spikformer(DE) 상한 10, 무작위 점수, DNN 논문 PA-F1(상한 / pipeline이 달라 규칙으로 비교하지 않음).
+- **멈추는 경우:** SKIP, 빠진 / 중복 / 예상 밖 행, suite 안 sha 둘, 새 suite와 gate의 sha 다름, epochs ≠ 상한, patience / reliance / pe / wdx / ar / token 수 다름, check ≠ ok, 숫자 아님 / NaN, recipe 행에 hwd=10 / hdrop=0.1이 없거나 다른 행에 있음, gate 불일치, 위 run folder 검사 실패.
+
+### 이미 본 숫자 (눈가림 아님)
+- 12-02 pop LIF (나) 상한 10(`flif-v1-ad`, dataset별 seed 평균 AUC-PR / PA-F1): SMD 0.1488 / 0.8582, MSL 0.1507 / 0.7534, SMAP 0.1188 / 0.7492, PSM 0.3902 / 0.9593; 4 dataset 평균 0.2021 / 0.8300.
+- 12-03 SMD 상한 100 pilot(`flif-v1-ad-ep100`): 0.1681 / 0.8430, best epoch 62 / 72 / 68, run 길이 66 / 76 / 72 epoch(seed 42 / 7 / 2026).
+- recipe를 AD에 쓴 결과는 1 epoch smoke 하나뿐이다(아래; 비교에 쓰지 않음).
+
+### 점검 (모두 repo에서 다시 실행, 결과 `anomaly_detection/results/checks-adhd01/`)
+- **`check_adhd01_cmd.py` ALL PASS (755)**(`cmd_check.txt`; 가짜 python, 변경 전 runner 사본과 비교):
+  - c1 값을 주지 않으면 명령, folder, stdout 이름이 변경 전과 같다(3 cond × 4 dataset × 3 seed × env 5가지).
+  - c2 HWD + DROP, HWD만, DROP만: 해당 flag가 `--tag` 앞에 들어가고 tag 접미사와 stdout 이름이 바뀐다.
+  - c3 잘못된 값 12가지 거절.
+  - c4 대기열(`QONLY`, 22줄): runner, dataset / seed, `-e` = 상한(gate 10), patience 3, reliance 1, recipe flag는 `flif-v1-ad-hd01` 줄에만, folder / stdout 22 / 22 서로 다름.
+- **`check_adhd01_build.py` ALL PASS (25 PASS 줄)**(`build_check.txt`; CPU, runner가 넘기는 argv 그대로 `train_ad.main()` 실행, optimizer 직전까지):
+  - b1 값을 주지 않으면 변경 전 `train_ad.py` 사본과 state_dict, module, optimizer group, 난수 상태가 같다.
+  - b2 recipe: 같은 초기값과 난수, `Dropout(0.1)`, `head.weight`만 마지막 group에서 wd 10(lr 같음). 예: SMD group `[(13, 0.0005, 0.06), (20, 0.0005, 0.0), (1, 0.0005, 10.0)]`.
+  - b3 옵션 하나씩, b4 eval 출력은 dropout과 무관, b5 train 출력은 달라짐(dropout 작동).
+  - SMD / MSL / SMAP / PSM pop LIF (나) + SMD spkall_lif.
+- **`test_summarize_adhd01.py` ALL PASS (37)**(`summarize_test.txt`): 심은 답으로 better / worse / no clear difference / 기준 통과 / energy 1.6배 기준 미달, H2 / H3 손 계산, early-stop 수, gate-only, 멈춤 16가지 + run folder 멈춤 9가지(각자 기대한 메시지로 멈추는지 확인; recipe folder가 no-recipe suite에 있음, recipe tag 없음, `_hwd10` 접미사 없음 / 있으면 안 되는 곳에 있음, 다른 상한, 디스크에 없음, gate folder = 저장 상한 10 folder, gate 경로 비정규화, gate folder 없음).
+- **smoke (1 epoch, SMD seed 42, scratchpad 사본 code = 이 commit의 `train_ad.py` / `run_ad_dual.sh`와 바이트 단위로 같음; `results/smoke-adhd01-20261208/raw.txt`):**
+  - 기본: 저장 `smoke-ad-20261202b`와 54개 field가 글자 그대로 같다.
+  - recipe: logargs `head_wd 10.0`, `head_dropout 0.1`, run folder 접미사 `_wdx_hwd10`, tag `…_ep1_pt3_hwd10_hdrop0.1`, RESULT `hwd=10 hdrop=0.1`, parameter 수 같음(95,296). 값은 달라졌다(1 epoch, 비교에 쓰지 않음).
+  - 최대 GPU memory 4.45 GB(SMD). 저장 run 최대: MSL 8.4 GB, PSM 5.5 GB. slot 8개(GPU당 2)면 GPU당 최대 약 17 GB. 시작 직전 GPU 4개 모두 비어 있음(12 MiB).
+
+### 비용 (저장 run 측정값)
+- 12-02 상한 10 run 시간(time_s): SMD 1.4–1.6 k, MSL 6.2–6.6 k, PSM 10.8–11.4 k, SMAP 39–48 k. 상한이 5–10배라서 early stopping이 일찍 걸리지 않으면 run당 시간도 그만큼 늘 수 있다. 12-03 SMD 상한 100 pilot은 8.2–10.4 k였다.
+- 대기열은 긴 것부터(SMAP, PSM, MSL, SMD) 넣는다. 끝나는 시각은 어림하지 않는다.
+
+### 명령
+```bash
+cd NSMT && tmux new-session -d -s flif_adhd01 "bash nsmt_flif_v1/anomaly_detection/scripts/adhd01_driver.sh 0,1,2,3,0,1,2,3"
+```
+- driver: 1단계 gate 1 run(GPU 0) → `summarize_adhd01.py --gate-only` → 2단계 21 run(slot 8) → suite별 RESULT 12 / 9, SKIP 0 확인 → `summarize_adhd01.py` → ALL DONE.
+- pool 로그 `anomaly_detection/results/flif-v1-ad-hd01-pool.log`(local). 도는 동안 commit하지 않고, runner와 import되는 `.py`를 고치지 않는다.
+
+### 한계
+- head wd 10, dropout 0.1은 ETT(test로 고른 값)에서 가져왔고 AD에서 다시 고르지 않았다. AD의 head는 재구성 head(N·D → 100)라 ETT의 예측 head와 역할이 다르다.
+- test는 validation이 가장 좋은 weight로 한다. NSMT `train.py`는 마지막 epoch weight로 test한다.
+- Spikformer(DE)는 상한 10 행만 있다(보고만).
+- SMD no-recipe는 다른 commit(4d01ade9e)의 run이다.
+- 기본 run의 logargs에 `head_dropout 0.0` 줄이 늘어난다.
+- seed 3개.
+
+### 사전 예상
+- **P1:** H1은 AUC-PR과 PA-F1 모두 "no clear difference"다.
+- **P2:** recipe가 validation MSE를 높인다(12쌍 중 10쌍 이상). head 규제가 재구성 오차를 키운다.
+- **P3:** H2(no recipe, NSMT 상한 − 상한 10) AUC-PR 평균 d > 0. 12-03 SMD pilot(+0.019) 방향.
+- **P4:** recipe suite와 no-recipe 행 각각 12 run 중 9 run 이상이 상한 전에 멈춘다.
+- **P5:** energy 배율(recipe / no recipe)은 0.95–1.05배다.
+
+### commit
+- 이 항목, code 변경 2개, 새 파일 5개, `results/checks-adhd01/`, `results/smoke-adhd01-20261208/raw.txt`를 한 commit에 넣는다(hash는 결과 항목에 적는다). 학습은 그 commit에서 시작한다.
