@@ -17842,3 +17842,104 @@ cd ../forecasting && /home/yschoi/.conda/envs/snn_recall/bin/python -B summarize
 ### commit / tag
 - 결과 commit: 이 항목을 담은 commit. tag `exp/nsmt-flif-neo-20261206-hdrop8`(완료된 학습 batch).
 - raw.txt 2개와 요약 2개를 commit한다. pool 로그, run folder, checkpoint, stdout은 local에 둔다.
+
+## 2026-12-08 17:35 KST — 사용자 결정 기록 + 사전 등록 (학습 62 run): main recipe = head wd 10 + head dropout 0.1, 2단계(H192 / H336)와 Neocortex 제거 ablation
+
+### 사용자 결정과 질문 원문 (12-07 ~ 12-08)
+- "'head wd 10+ dropout0.1'이 더 'head wd10' 보다 성능이 좋은 거 아니야?" → 답: 8칸 평균은 둘 다 낮다(0.3634 / 0.3791 vs 0.3640 / 0.3792). 그러나 차이는 0.001 기준 아래이고, 24쌍의 차이(평균 0.00058, 표준편차 0.0054)는 seed 변동 안이며, 칸은 4 / 4로 갈리고, validation은 dropout 0을 고른다.
+- "지금 'head wd 10 + dropout 0.1' 결과에 대해서 각 H 길이와 데이터셋 별로 결과값 표를 제시해줘." → 칸별 표를 보였다(20:52 항목의 값과 같음). ETTh2 H720 seed 2026 한 run(0.4063)이 그 칸의 이득 대부분을 만든다.
+- "SpikF 원문은 seed 몇 개로 실험한 거라고 나와잇어?" → 확인한 사실:
+  - ICML 2025 PMLR 판(wu25m) 부록 C.4 "Error Bars": "three independent experimental trials with distinct random seeds", 95 % 신뢰구간(Table 9 / 10). seed 값은 적혀 있지 않다.
+  - Table 9 / 10의 평균이 우리가 쓰는 Table 12 SpikF 값과 8칸 모두 같다. 그래서 SpikF 행은 3 seed 평균으로 본다(숫자가 같다는 데서 나온 추론).
+  - SpikeRNN / iSpikformer의 seed 수는 적혀 있지 않다.
+  - 공개 code(`/home/yschoi/SpikF`, release 041e398)의 script는 `for seed in 0 42 79`로 돌지만 `--random_seed`를 넘기지 않는다. 기본값 0이므로 공개 script 그대로면 세 run이 모두 seed 0이다.
+- **결정 (12-08): "1. 그렇다면 (나) dropout 0.1로 진행하자."**
+  - main recipe = pop LIF (나), P8 / S4, 입력 96, end-to-end, body wd 0.06, **head wd 10, head dropout 0.1**.
+  - 이 값은 test로 고른 것이다(사용자 결정 "optimal value는 test 값을 보고 결정"). 20:52 사전 규칙(0.001)으로는 채택되지 않았고, validation은 dropout 0을 고른다. 논문에는 "test로 고른 값; validation은 dropout 0; 차이는 seed 변동 안"을 함께 적는다.
+  - 20:52에 물은 2단계와 ablation 진행 확인도 이 답으로 받았다("진행하자").
+- "2. Anomaly Detection 결과 표를 다시 보여줘." → 12-03 19:02 항목의 표를 다시 보였다(학습 없음).
+- 12-08 17:0x 추가 질문(이 batch와 별개, 답은 대화에 함):
+  - "1. AD에서도 NSMT script/code 처럼 epoch은 최대로 두고 validation loss를 기준으로 하는 early stopping을 적용하고 있어?" → 아니다. early stopping(validation MSE, patience 3)은 같지만 최대 epoch을 10으로 묶었다(NSMT script: SMD / MSL / PSM 100, SMAP 50). 36 run 중 30 run이 상한에서 best였다. 또 NSMT `train.py`는 멈춘 뒤 마지막 epoch weight를 `best+model.pt`로 저장하고 test가 그것을 읽는다(early stopping의 `checkpoint.pth`는 쓰지 않음). 우리는 가장 좋은 validation weight로 test한다.
+  - "2. ETT에서 정한 recipe을 적용하고 성능 변화를 지켜보자." → AD에 head wd 10 + dropout 0.1을 적용하는 시험. `train_ad.py`는 지금 `head_wd` / `head_dropout`을 model에 넘기지 않는다(opt-in code 변경 필요). epoch 상한과 비교 행을 사용자에게 묻는다. **아직 시작하지 않음.**
+  - "3. MIT-BIH 분류 표에서 주장할 수 있는 것이 좋은 분류 성능 / N=T의 contribution / 저전력 이 3개야?" → 후보는 맞다. 근거 강도: N = T(11-30 10:58: 순서 섞은 대조 +0.67 %p 3 / 3 better, 기억 끈 대조 +0.35 %p 3 / 3)가 가장 강하다. 성능은 Spikformer(DE)보다 +0.51 %p(better)이지만 문헌 SNN 분류기 표는 MODI에 없고 분할(beat 단위 70 / 30)이 환자 단위 문헌과 다르다. 저전력은 Spikformer(DE)의 1.04배까지만 말할 수 있다(DNN 대비 not run).
+  - "4. ETT에서도 N=T의 contribution을 주장할 수 있을까?" → 입력 96 본표에서는 아니다(제거 ablation R +0.01 %). 긴 입력 H720에서는 12-05 ★ C1(supported, 조건 있음). 이 batch의 ablation이 C1을 최종 recipe로 다시 판정한다.
+
+### 목적
+- (1) **2단계:** 같은 recipe로 H192 / H336을 돌려 16칸 main 표를 완성한다. H96 / H720은 저장 run(`flif-v1-ett-hdrop0.1h96`, `flif-v1-ett-hdrop0.1`)을 쓴다.
+- (2) **Neocortex 제거 ablation:** 12-05 ★ C1을 최종 recipe(end-to-end, head refit 없음)로 다시 한다. full과 w/o 모두 같은 recipe로 학습한다(ablation에서는 뺀 module 하나만 달라야 한다).
+
+### 설정 (코드 변경 없음; runner env만)
+- 모든 학습 줄: `HWD=10 DROP=0.1`, runner 기본 patch 8 / stride 4(token = 입력 96 → 24, 336 → 84, 720 → 180), dataset별 HP는 12-05 17:57 설정표 그대로.
+- full = `rd_pop_lif_memd`(`run_ett_dual.sh`), w/o Neocortex = `spkall_lif`(`run_ett_mixer.sh`; 근거 12-05 15:51).
+- seed 42 / 7 / 2026.
+
+| suite | model | 입력 | H | dataset | run |
+|---|---|---|---|---|---|
+| `flif-v1-ett-hd01-repro` | G1 pop LIF (나) HWD 10 DROP 0.1 / G2 spkall_lif (HWD / DROP 없음) | 96 | 96 | ETTh1, seed 42 | 2 |
+| `flif-v1-ett-hd01-mid` | pop LIF (나) | 96 | 192, 336 | 4개 | 24 |
+| `flif-v1-ett-hd01-full336` / `-full720` | pop LIF (나) | 336 / 720 | 720 | ETTh1, ETTm1 | 6 + 6 |
+| `flif-v1-ett-hd01-wo96` | spkall_lif | 96 | 720 | 4개 | 12 |
+| `flif-v1-ett-hd01-wo336` / `-wo720` | spkall_lif | 336 / 720 | 720 | ETTh1, ETTm1 | 6 + 6 |
+
+- DROP과 SEQ는 runner의 stdout 이름과 run folder에 들어가지 않으므로 model × 입력 길이마다 suite를 따로 둔다.
+- 재현 gate: G1은 저장 `flif-v1-ett-hdrop0.1h96` 행, G2는 저장 `flif-v1-ett-hwd-repro` 행과 time_s / sha / dir 말고 모든 field가 글자 그대로 같아야 한다. 아니면 아무것도 학습하지 않는다(driver 1단계). 새 suite는 모두 gate의 sha여야 한다.
+
+### 판정 (사전 고정; `summarize_hd01.py` docstring과 같음; 두 판정을 늘 함께 보고)
+- **main 표 (보고, 채택 결정 없음; 11-24 표 규칙):**
+  - 우리 16칸 = H96(저장) + H192 / H336(새) + H720(저장), 칸 = seed 3개 평균.
+  - 행: SNN 3(SpikF, SpikeRNN, iSpikformer; SpikF Table 12) + DNN 5(Informer, FEDformer, PatchTST, ETSformer, Autoformer; TimesNet Table 13). `refs16.json`(origin/exp/f-lif-pop-v3, 읽기만).
+  - 행마다: 16칸 평균 margin(행 − 우리, MSE / MAE), "line" = 둘 다 ≥ 0.001, 우리가 낮은 칸 수.
+  - energy 규칙: 우리 syn_energy_uJ(seed 평균)가 16칸 모두 SpikF syops energy(`spikf16/spikf_syops_<ds>.csv`)보다 낮다.
+  - "all rows" = 8행 모두 line 통과 + energy 규칙.
+  - 칸마다 9행 중 순위(MSE / MAE), SNN 4행 중 순위, mean ± std, seed별 값, dataset Avg.
+- **ablation (H720):**
+  - **B (입력 96, 4 dataset × 3 seed = 12쌍):** R = 쌍별 (MSE_full / MSE_w/o − 1) 평균. "better" R ≤ −1 %이고 8 / 12 이상 낮음, "worse" 반대, 그 밖 "no clear difference". 채택 기준: 4 dataset 평균 MSE / MAE 둘 다 0.001 이상 낮고 energy ≤ 1.5배.
+  - **A(L) (ETTh1 / ETTm1, 6쌍, L = 96 / 336 / 720):** 같은 규칙, 4 / 6.
+  - **G(L) (L = 336 / 720):** 쌍별 g = r(L) − r(96)(%p). 평균 ≤ −1이고 4 / 6 이상 음수면 "grows", 반대 "shrinks", 그 밖 "no change".
+  - **주장 판정 (12-05 16:03 규칙 그대로):** supported = L = 336 또는 720에서 A(L) better + 채택 기준 통과 + G(L) grows; opposite = A(L) worse 또는 G(L) shrinks(supported 없음); mixed = 둘 다; partial = 그 밖에 A better나 G grows가 있음; not supported = 없음.
+  - 보고만: dataset별 R, 각 model의 입력 L − 입력 96(6쌍), seed별 값, energy, validation.
+- **멈추는 경우:** SKIP, 빠진 / 중복 / 남는 줄, override field, suite 안 sha 둘, 새 suite sha ≠ gate sha, NaN, run folder가 suite 밖이거나 재사용, gate 불일치.
+
+### 이미 본 숫자 (눈가림 아님)
+- 우리 H96 / H720 8칸(0.3634 / 0.3791)과 SpikF 8칸(0.3646 / 0.3806)은 보았다. 기준 행 16칸 평균(읽기만): SpikF 0.3700 / 0.3819, SpikeRNN 0.3761 / 0.3845, iSpikformer 0.3875 / 0.3927, PatchTST 0.3809 / 0.3969, FEDformer 0.4074 / 0.4276, ETSformer 0.4256 / 0.4320, Autoformer 0.4651 / 0.4586, Informer 1.9607 / 1.0169. SpikF syops energy 818.7–1050.6 µJ.
+- full 입력 96 H720(저장 hdrop0.1)은 보았다. 새 recipe의 w/o 값과 긴 입력 값은 아직 없다. 12-05 ★ 표(wd3 refit 기준)는 보았다.
+
+### 사전 예상
+- **P1 (main):** 16칸 평균에서 SpikF − 우리가 MSE / MAE 모두 양수다. MAE margin ≥ 0.001이고, MSE margin은 0.002보다 작다(MSE line은 경계).
+- **P2 (main):** SpikeRNN, iSpikformer, DNN 5행 모두 line 통과(둘 다 ≥ 0.001). energy 규칙 통과(우리 16칸 평균이 SpikF의 5 % 미만).
+- **P3 (B):** no clear difference, 채택 기준 미달(12-05 15:54 M1과 같은 방향).
+- **P4 (A(336)):** no clear difference(12-05에는 −1.085 %로 경계였다).
+- **P5 (A(720) / G(720) / 주장):** A(720) better + 기준 통과, G(720) grows → 주장 판정 supported.
+- **P6:** ablation의 energy 배율(full / w/o)은 모든 비교에서 0.95–1.05배다.
+
+### 점검 (모두 실행, 결과 파일 `forecasting/results/checks-hd01/`)
+- **`test_summarize_hd01.py` ALL PASS (31)** (`summarize_test.txt`):
+  - t1 main: 16칸 평균 = 손 계산, SpikF 16칸 = 논문에서 직접 옮겨 적은 값(Table 9 / 10 = Table 12; 0.37000 / 0.38188), margin, 한 칸의 순위 손 계산, energy 규칙, gate.
+  - t2–t5 ablation 심은 답: full336 × 0.97 → supported; w/o336 × 0.97 → opposite; 모두 × 1 → not supported; w/o96 × 1.02 → B better + 기준 통과, opposite.
+  - t6 멈춤 18가지(gate 불일치 2, gate 3줄, gate sha 둘, 새 suite sha 다름, SKIP, 빠진 줄, 중복, hwd 5, dropout 없음, seq_len 틀림, override, NaN, suite 밖 folder, folder 재사용, w/o suite의 pop 줄, mid suite의 H96 줄, 긴 입력 suite의 ETTh2 / ETTm2 줄).
+- **`check_hd01_cmd.py` ALL PASS (189)** (`cmd_check.txt`, 가짜 python, `QONLY` 대기열 62줄):
+  - k1 대기열 = gate 2줄 + 계획 60줄, env는 COND / SUITE / HWD / DROP / SEQ만.
+  - k2 pop 줄 = 1b단계 head wd 10 명령 + `--head_dropout 0.1`, `--seq_len`만 바뀜; spkall_lif 줄 = Spikformer(DE) 명령 + `--head_wd 10` + `--head_dropout 0.1`, tag `spkall_lif_hwd10`, `--seq_len`만 바뀜; G2 = 저장 명령 그대로; 모두 patch 8, `--token_step` 없음.
+  - k3 stdout 이름과 run folder 62 / 62 서로 다름.
+- **smoke (1 epoch, suite `smoke-hd01-20261208`, sha e449a8f02 + 이 commit의 미commit 새 파일; GPU는 시작 전 모두 비어 있음):**
+  - spkall_lif HWD 10 DROP 0.1 ETTh1 H720 입력 96 / 336, pop LIF (나) 같은 설정 입력 336: 3 / 3 RESULT, SKIP 0.
+  - logargs: `head_wd 10.0`, `head_dropout 0.1`, `seq_len` 96 / 336, `patch_size 8`, `token_step 0`; RESULT `drop=0.1 hwd=10 seq_len=…`.
+  - run folder 끝이 `_wdx_hwd10_vpe4`(Spikformer(DE)는 `_ssaT4_nope_nalif_wdx_hwd10_vpe4`) — 판정 script의 folder 점검과 맞는다.
+  - 최대 GPU memory(nvidia-smi, 진행 중): 1.5–3.0 GB. 12-04 lenp8 점검에서 pop LIF (나) 입력 720은 run당 최대 14.7 GB였으므로 slot 8개(GPU당 2)로 한다.
+
+### 명령
+```bash
+cd NSMT && tmux new-session -d -s flif_hd01 "bash nsmt_flif_v1/forecasting/scripts/hd01_driver.sh 0,1,2,3,0,1,2,3"
+```
+- driver: 1단계 gate 2 run(GPU 0, 1) → `summarize_hd01.py --gate-only` → 2단계 60 run(긴 것부터, slot 8) → suite별 RESULT 수와 SKIP 0 확인 → `summarize_hd01.py`.
+- pool 로그 `forecasting/results/flif-v1-ett-hd01-pool.log`(local). pool이 도는 동안 commit하지 않고, runner와 import되는 `.py`를 고치지 않는다.
+
+### 한계
+- dropout 0.1은 test로 고른 값이다(위). 
+- H96 / H720(저장)과 H192 / H336(새)은 다른 commit에서 돌았다. gate G1이 같은 code 경로를 확인한다.
+- ablation은 ETTh1 / ETTm1만 긴 입력이 있다(ETTh2 / ETTm2 긴 입력: not run). seed 3개, 긴 입력 판정은 6쌍이다.
+- w/o Neocortex model은 query 출처도 함께 바뀐다(12-05 15:51).
+- 입력 길이마다 hyperparameter를 다시 고르지 않았다.
+
+### commit
+- 이 항목, `summarize_hd01.py`, `test_summarize_hd01.py`, `check_hd01_cmd.py`, `scripts/hd01_driver.sh`, `results/checks-hd01/`, smoke `results/smoke-hd01-20261208/raw.txt`를 한 commit에 넣는다(hash는 결과 항목에 적는다). 학습은 그 commit에서 시작한다.
