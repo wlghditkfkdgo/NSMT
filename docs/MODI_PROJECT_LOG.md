@@ -18278,3 +18278,110 @@ cd NSMT && tmux new-session -d -s flif_adhd01 "bash nsmt_flif_v1/anomaly_detecti
 ### commit
 - 이 항목, `summarize_adhd01.py`, `test_summarize_adhd01.py`, `summarize_hd01.py`, `test_summarize_hd01.py`, raw.txt 3개(flif-v1-ad-hd01, flif-v1-ad-nsmtcap, flif-v1-ad-hd01-repro), AD summary / decision, 점검 출력 4개를 한 commit에 넣는다. tag는 `exp/nsmt-flif-neo-20261209-adhd01`이다(이 항목은 자기 commit을 tag로 가리킨다).
 - pool log, stdout, checkpoint, TensorBoard event는 local에 둔다.
+
+## 2026-12-09 16:16 KST — 사용자 요청 기록 + 답 + 사전 등록 (학습 21 run + 재현 3): (A) AD에서 pop LIF (나) + aux에 ETT main recipe(head wd 10 + head dropout 0.1), SMD / PSM, NSMT 상한 100; (B) ETTh2 / ETTm2 입력 336 Neocortex 제거 ablation
+
+### 사용자 요청 (원문, 11:35 결과 보고 뒤)
+"1. [pop LIF (나) + aux] 모델에서 aux loss는 어떤 손실함수를 의미해? 2. head wd 10 + head dropout 0.1 을 [pop LIF (나) + aux]에 적용하고 NSMT 상한으로 AD를 측정해줘. 주요 데이터셋 두 개만 골라서 실험을 진행하고 결과를 비교해줘. 3. (가)를 선택하되, learning rate를 크게 하는 것은 어때? 4. ETTh2/m2 입력 336 ablation을 진행해보자. 5. Neocortex 효과의 근거에 대한 결과표를 보여줘."
+
+### 답 1: aux loss (code에서 확인; `forecast_wrap.Forecaster.aux_past_loss`, `model.myModel.past_pair`)
+- 이름은 "accumulation aux"다(runner `rd_pop_lif_memd_acc` = `--aux_past rand --past_aux_w 0.1`). 과거 token 복원 손실이다.
+- token t = 1 … N−1마다 lag d를 {1, …, t}에서 균등하게 뽑는다.
+- 작은 decoder(학습 때만 씀)가 [t번째 Neocortex 출력(memd: reset 전 soma membrane, D차원), d의 one-hot(N−1차원)]을 받아 Linear(D + N − 1 → D) → GELU → Linear(D → patch 길이)로 t − d번째 입력 token(window 정규화된 patch, target은 gradient 없음)을 복원한다.
+- aux = 복원과 target의 MSE. 전체 손실 = 0.9 × 과제 손실 + 0.1 × aux. AD의 과제 손실은 window 복원 MSE다.
+- 목적: t번째 Neocortex state가 앞선 token의 정보를 담도록 강제한다(memory).
+- decoder는 추론에 쓰지 않는다. 그래서 추론 구조는 같고, energy 차이는 학습된 weight가 달라 발화율이 바뀐 만큼이다(12-03: AD aux / 기준 1.008배, rho_neo SMD 3.88 → 9.52 %, PSM 6.25 → 23.70 %).
+- NSMT 원래의 aux(`aux_rec_loss`: weak_decoder가 지금 token의 DCT 저주파 성분을 복원)와는 다른 손실이다. 이 workstream의 "+ aux" model은 모두 accumulation aux다.
+- 지금까지 AD 결과(12-03, 상한 10): aux − 기준 AUC-PR +0.02 %p, PA-F1 +0.07 %p, 둘 다 no clear difference.
+
+### 답 3: (가)(NSMT 상한) + 더 큰 learning rate — 내 의견 (아직 실행하지 않음, 사용자 결정 대기)
+- 지금 lr은 NSMT AD script 값이다: SMD / MSL / SMAP 5e-4, PSM 1e-4.
+- NSMT 상한에서 recipe 없는 run이 멈춘 곳(best epoch): SMD 62–72, PSM 61–67, MSL 13–29, SMAP 5–9. 상한에 닿은 run은 없다.
+- 그래서 lr을 키우면 줄어드는 것은 주로 SMD / PSM의 run 시간이다(이번 batch에서 PSM 19,711–23,293 s). MSL / SMAP은 이미 일찍 멈춘다.
+- 정확도가 좋아질지는 모른다. 근거가 엇갈린다: 더 오래 학습해 복원 오차를 낮추면(상한 10 → 100) SMD / PSM AUC-PR은 올랐고(+1.93 / +1.49 %p) PA-F1은 내려갔다(−1.53 / −0.73 %p).
+- lr을 바꾸면 "NSMT protocol 그대로"라는 (가)의 근거가 약해지고, 같은 lr로 Spikformer(DE)도 다시 돌려야 한다.
+- 제안: (a) NSMT lr 그대로 두고 Spikformer(DE)를 NSMT 상한으로 12 run 돌려 표를 채운다(추천), 또는 (b) 먼저 SMD / PSM에서 pop LIF (나) lr ×3 시험(6 run)을 사전 등록하고 결과를 본 뒤 정한다.
+
+### 답 5: Neocortex 효과 근거 표 → `forecasting/results/flif-v1-ett-hd01-summary.md`의 ablation 절(12-08 23:15 항목)을 그대로 보여 줬다. 새 숫자는 없다.
+
+## 실험 A: AD, pop LIF (나) + aux에 ETT main recipe (NSMT 상한 100)
+
+### dataset 선택: SMD와 PSM (사용자 "주요 데이터셋 두 개만 골라서")
+- 이 두 dataset에서만 model의 AUC-PR이 무작위 점수보다 확실히 높다(NSMT 상한 평균: SMD 16.81 vs 무작위 4.16, PSM 40.51 vs 27.73). SMAP은 AUC-PR이 무작위보다 낮고(11.88 vs 12.79), MSL은 PA-F1이 무작위보다 낮다(74.50 vs 84.57). 다만 PSM의 PA-F1(95.20)은 무작위(95.91)와 비슷한 수준이다.
+- 12-09 결과에서 recipe가 AUC-PR을 가장 크게 바꾼 두 dataset이다(SMD −2.25, PSM −3.98 %p).
+- 비용이 적다(SMAP은 run당 6–8시간).
+
+### 설계
+- model: `rd_pop_lif_memd_acc` (pop LIF (나) + accumulation aux, w 0.1). NSMT AD script의 dataset 설정, 상한 100, patience 3, best-validation weight로 test.
+- 새 suite
+  - `flif-v1-ad-auxhd01`: HWD=10 DROP=0.1 × SMD / PSM × seed 42 / 7 / 2026 = 6 run.
+  - `flif-v1-ad-auxcap`: recipe 없음 × PSM × 3 = 3 run. SMD recipe 없음 상한 100은 저장된 `flif-v1-ad-ep100` aux 3 run(sha 4d01ade9e)을 쓴다.
+  - 재현 gate `flif-v1-ad-aux-repro`: aux SMD 42 상한 10(12-02 protocol)을 다시 돌려 저장된 `flif-v1-ad` 행과 time_s / sha / dir 말고 모든 칸이 같아야 한다.
+- 비교 대상(저장, 새로 돌리지 않음): pop LIF (나) + recipe = `flif-v1-ad-hd01`, pop LIF (나) = `flif-v1-ad-ep100`(SMD) + `flif-v1-ad-nsmtcap`(PSM).
+- `adaux_driver.sh`: gate → 9 run(PSM 먼저) → `summarize_adaux.py`.
+
+### 판정 (사전 고정; 6쌍 = 2 dataset × 3 seed, d = A − B; 두 판정을 늘 함께 낸다)
+- **K1 (질문)**: aux + recipe − aux, 둘 다 상한 100. AUC-PR(주)과 PA-F1.
+  - 뚜렷한 차이: 평균 d ≥ +1 %p이고 d > 0이 4 / 6쌍 이상이면 "better", 반대면 "worse", 그 밖은 "no clear difference"(12-02 A1 규칙의 8 / 12를 4 / 6으로).
+  - 채택 기준: 평균 d ≥ 0.1 %p이고 energy(syn_energy_uJ 6 run 평균) ≤ 1.5배.
+- 보고만: K2 aux + recipe − pop LIF (나) + recipe, K3 aux − pop LIF (나)(둘 다 recipe 없음), K4 aux + recipe − pop LIF (나)(지금 AD 행), K0 pop LIF (나) + recipe − pop LIF (나)(12-09 H1을 SMD / PSM만), AUC-ROC / raw F1, test 때 Neocortex 변형(neozero / memoff / neoshuf), 일찍 멈춘 run 수, best epoch, energy, 발화율, 시간.
+- 멈춤: SKIP, 빠진 / 중복 행, sha 둘, 다른 상한 / model / 설정, recipe 표시 불일치, NaN, gate 불일치, run 폴더가 suite 밖 / tag 없음 / 디스크에 없음 / symbolic link / 같은 폴더 중복.
+
+### 사전 예상
+- **P1 (K1 AUC-PR):** worse. pop LIF (나)에서 recipe가 SMD / PSM AUC-PR을 6 / 6쌍 낮췄다(−2.25 / −3.98 %p).
+- **P2 (K1 PA-F1):** better(평균 ≥ +1 %p, 4 / 6 이상). pop LIF (나)에서 SMD / PSM PA-F1은 6 / 6쌍 올랐다(+1.30 / +1.23 %p).
+- **P3 (K1 energy):** 1.00–1.20배(pop LIF (나): SMD 1.03배, PSM 1.17배).
+- **P4 (K2):** AUC-PR, PA-F1 모두 no clear difference(aux는 지금까지 기준과 같은 수준).
+- **P5:** 9 run 모두 상한 100 전에 멈춘다.
+
+## 실험 B: ETT, 입력 336에서 Neocortex 제거 ablation을 ETTh2 / ETTm2로 넓힘
+
+### 설계
+- 12-08 ablation과 같은 조건: H720, end-to-end, body wd 0.06, head wd 10, head dropout 0.1, patch 8 / stride 4, seed 42 / 7 / 2026.
+- full = `rd_pop_lif_memd`, w/o = `spkall_lif`(Spikformer(DE), position bias 없음). 입력 336(token 84).
+- 새 suite: `flif-v1-ett-abl336b-full`(6 run), `flif-v1-ett-abl336b-wo`(6 run), ETTh2 / ETTm2 × 3 seed.
+- 재현 gate `flif-v1-ett-abl336b-repro`: G1 full SEQ 336 ETTh1 H720 seed 42(저장 `flif-v1-ett-hd01-full336`), G2 w/o 같은 칸(저장 `flif-v1-ett-hd01-wo336`). time_s / sha / dir 말고 모든 칸이 같아야 한다.
+- 입력 96 행(저장): full `flif-v1-ett-hdrop0.1`, w/o `flif-v1-ett-hd01-wo96`. ETTh1 / ETTm1 입력 336 행(저장): `flif-v1-ett-hd01-full336` / `-wo336`.
+- `abl336b_driver.sh`: gate → 12 run(ETTm2 먼저) → `summarize_abl336b.py`.
+
+### 판정 (사전 고정; 12-05 16:03 규칙과 같음)
+- R = 쌍별 (MSE_full / MSE_w/o − 1)의 평균. "better" R ≤ −1 %이고 n쌍 중 ⌈2n/3⌉쌍 이상 full이 낮음, "worse" 반대, 그 밖은 "no clear difference". 채택 기준: 평균 MSE와 MAE가 모두 0.001 이상 낮고 energy ≤ 1.5배.
+- g = r(336) − r(96)(쌍별, %p). "grows" 평균 ≤ −1이고 ⌈2n/3⌉쌍 이상 음수, "shrinks" 반대, 그 밖은 "no change".
+- **E1 (질문)**: ETTh2 / ETTm2 6쌍(4쌍 필요)의 A(336), G(336). 주장 판정: supported = A better이고 기준 통과이고 G grows, opposite = A worse 또는 G shrinks, partial = 그 밖에 A better 또는 G grows, 아니면 not supported.
+- **E2**: 4 dataset 12쌍(8쌍 필요; ETTh1 / ETTm1 쌍은 12-08 저장 run)에 같은 규칙.
+- 보고만: dataset별 R, ETTh2 / ETTm2 A(96)(저장), 각 model의 입력 336 − 입력 96, 칸과 seed.
+- 멈춤: SKIP, 빠진 / 중복 행, sha 둘, gate 불일치, 설정(cond / hwd / drop / seq_len / override) 불일치, NaN, run 폴더가 suite 밖 / tag 없음 / 디스크에 없음 / symbolic link / 같은 폴더 중복.
+
+### 사전 예상
+- **P6 (E1 A(336)):** no clear difference(|R| < 1 % 또는 4쌍 미만). 근거: 입력 96에서 ETTh2 / ETTm2의 R은 −0.54 / −0.34 %였고, 이 두 dataset은 token 순서를 적게 쓴다.
+- **P7 (E1 G(336)):** no change → E1 주장 판정 not supported.
+- **P8 (E2):** A(336) better이고 기준 통과, G grows → supported. ETTh1 / ETTm1(−4.39 %, 5 / 1)이 평균을 끈다. 개수 조건(8 / 12)은 아슬아슬하다.
+- **P9 (보고):** full은 입력 336이 입력 96보다 ETTh2 / ETTm2에서도 낮다(R ≤ −1 %).
+
+## 점검 (ALL PASS)
+- 명령줄 (`nsmt_flif_v1/forecasting/scripts/check_1209_cmd.sh`, 출력 `forecasting/results/checks-abl336b/cmd.txt` = `anomaly_detection/results/checks-adaux/cmd.txt`):
+  - 두 driver의 대기열 24줄(AD 1 + 9, ETT 2 + 12)을 가짜 python으로 runner에 통과시켜, 저장된 설정의 기준 명령과 옵션을 비교했다.
+  - gate 3줄은 기준 명령과 완전히 같다.
+  - 새 줄은 dataset 설정(runner의 dataset별 값), seed, tag, 의도한 옵션(aux, recipe)만 다르다. recipe 줄에만 `--head_wd 10 --head_dropout 0.1`이 있다.
+  - 24줄의 (stdout 이름, suite)가 모두 다르다.
+- `test_summarize_adaux.py` ALL PASS (28) (`checks-adaux/summarize_test.txt`): 심은 답 K1 better / worse / no clear difference / 기준 미달(energy), K3 / K0 손계산, gate-only, 멈춤 17가지(symbolic link 2가지, 디스크에 없음, suite 밖, tag 없음 포함).
+- `test_summarize_abl336b.py` ALL PASS (24) (`checks-abl336b/summarize_test.txt`): E1 R / G 손계산, supported / opposite / not supported, E2 12쌍 손계산, gate-only, 멈춤 15가지.
+- 두 요약 script는 기존 `summarize_adhd01.py` / `summarize_hd01.py`의 loader와 폴더 점검(12-09 NF-008 수정 포함)을 그대로 불러 쓴다.
+- smoke (1 epoch, seed 42, code 536a24472; 4개 동시, GPU마다 1개; SKIP 0):
+  - AD (`anomaly_detection/results/smoke-adaux-20261209/raw.txt`): aux + recipe SMD / PSM. RESULT에 hwd=10 hdrop=0.1, token 25 / 12, check ok. stdout에 "accumulation aux on: w = 0.1", logargs에 head_wd 10, head_dropout 0.1, aux_past rand, past_aux_w 0.1. torch 최대 memory SMD 4.45 GB, PSM 5.53 GB. run 시간 82 / 571 s.
+  - ETT (`forecasting/results/smoke-abl336b-20261209/raw.txt`): ETTm2 입력 336 H720 full / w/o. RESULT에 seq_len=336 hwd=10 drop=0.1, full token 84. torch 최대 memory full 3.66 GB, w/o 2.29 GB. run 시간 366 / 122 s.
+  - nvidia-smi 최대(context 포함) 4.8–8.0 GB. 그래서 GPU 1장에 3 run을 올린다(최대 약 24 GB / 48 GB).
+
+## 실행
+- 학습 code와 runner는 고치지 않았다(마지막 학습 code 변경은 27c9afc97의 `train_ad.py`; ETT 경로는 024e4ef91 이후 그대로). 새 파일은 driver 2개, 요약 script 2개, test 2개, 명령줄 점검 1개다.
+- GPU 4장이 비어 있음을 확인했다(16:0x, 각 12 MiB).
+- NSMT 폴더에서
+  - `tmux new-session -d -s flif_adaux "bash nsmt_flif_v1/anomaly_detection/scripts/adaux_driver.sh 2,3,2,3,2,3"` (gate는 GPU 2)
+  - `tmux new-session -d -s flif_abl336b "bash nsmt_flif_v1/forecasting/scripts/abl336b_driver.sh 0,1,0,1,0,1"` (gate는 GPU 0, 1)
+- pool 로그(local): `anomaly_detection/results/flif-v1-ad-aux-pool.log`, `forecasting/results/flif-v1-ett-abl336b-pool.log`.
+- 도는 동안 commit하지 않고, runner와 import되는 `.py`를 고치지 않는다. checkpoint, TensorBoard event, stdout은 local에 둔다.
+
+## 한계
+- AD: dataset 2개 × seed 3개 = 6쌍뿐이다. AD validation은 training의 마지막 20 %를 복사한 것이라 early stopping이 독립 검증이 아니다. recipe는 ETT에서 test를 보고 고른 값이다.
+- ETT: w/o는 Neocortex와 attention query 경로가 함께 바뀐 비교다(NF004-ABLNEO-QUERY). recipe는 ETT test를 보고 골랐다.
+- SMD aux 상한 100 행은 다른 code sha(4d01ade9e)와 다른 worktree에서 돌았다. 그 뒤 학습 code의 변경은 head wd / dropout 옵션뿐이고, 기본 경로는 재현 gate로 확인한다(이번 gate는 상한 10 SMD aux).

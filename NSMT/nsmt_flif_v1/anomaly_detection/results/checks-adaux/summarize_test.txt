@@ -1,0 +1,50 @@
+PASS t1 runs  | 42 | 9 / 10, 0.005536 | 9 / 10, 0.005536 | 31.29 / 31.29 / 37.26 / 31.87 | 0.2362 / 0.0769 | 0.2362 / 0.0769 | 10922 / 10922 |
+| PSM | 7 | 9 / 10, 0.005570 | 9 / 10, 0.005570 | 31.25 / 31.25 / 37.22 / 31.57 | 0.2334 / 0.0770 | 0.2334 / 0.0770 | 11181 / 11181 |
+| PSM | 2026 | 9 / 10, 0.005722 | 9 / 10, 0.005722 | 31.31 / 31.31 / 37.21 / 32.12 | 0.2414 / 0.0773 | 0.2414 / 0.0773 | 10794 / 10794 |
+
+PASS t1 K1 AUC-PR better, mean +0.02, 6 / 0, bar pass, energy 1.000x  {'metric': 'aucpr', 'mean_d': 0.019999999999999993, 'pos': 6, 'neg': 0, 'verdict': 'better', 'energy_x': 1.0, 'bar': 'pass', 'per_dataset': {'SMD': 0.01999999999999999, 'PSM': 0.02}}
+PASS t1 K1 PA-F1 no clear difference, mean 0, bar below
+PASS t1 K3 / K0 aucpr mean = hand calculation (-0.006359 / -0.031136)
+PASS t1 K3 / K0 pa_f1 mean = hand calculation (+0.005331 / +0.012651)
+PASS t1 summary written with the verdict table and the SMD 42 cell of the recipe row
+PASS t2 -0.02 x 4, +0.001 x 2: worse
+PASS t3 +0.02 x 3, -0.001 x 3: no clear difference, bar pass
+PASS t4 +0.002, energy 1.6x: no clear difference, bar below
+PASS t5 gate-only passes  GATE PASS: SMD rd_pop_lif_memd_acc seed 42 (cap 10), 54 fields identical (stored sha 416a42457, new sha abc1234)
+
+PASS t6 stop: SKIP line  STOP: flif-v1-ad-auxhd01: SKIP line: SKIP(rc=1, no result) ds=PSM cond=rd_pop_lif_memd_acc seed=42
+
+PASS t6 stop: missing row  STOP: flif-v1-ad-auxhd01: 5 rows, missing [('PSM', '2026')]
+
+PASS t6 stop: duplicate row  STOP: flif-v1-ad-auxcap: duplicate row ('PSM', '42')
+
+PASS t6 stop: second sha in a suite  STOP: flif-v1-ad-auxcap: code shas ['abc1234', 'fff0000']
+
+PASS t6 stop: gate sha differs from the new suites  STOP: code shas differ: flif-v1-ad-auxhd01 abc1234, flif-v1-ad-auxcap abc1234, flif-v1-ad-aux-repro fff0000
+
+PASS t6 stop: recipe row without hwd  STOP: flif-v1-ad-auxhd01 ('SMD', '42'): recipe row without hwd=10 / hdrop=0.1 (None, 0.1)
+
+PASS t6 stop: no-recipe row with hwd  STOP: flif-v1-ad-auxcap ('PSM', '42'): row without the recipe carries hwd / hdrop
+
+PASS t6 stop: NaN metric  STOP: flif-v1-ad-auxhd01 ('SMD', '2026'): aucpr not finite
+
+PASS t6 stop: wrong epoch cap  STOP: flif-v1-ad-auxhd01 ('PSM', '42'): {'epochs': '10'}
+
+PASS t6 stop: wrong model  STOP: flif-v1-ad-auxcap: unexpected row ('PSM', 'rd_pop_lif_memd', '42')
+
+PASS t6 stop: gate value differs  STOP: reproduction gate: 1 fields differ from the stored run, e.g. {'aucpr': ('0.149352', '0.111111')}
+
+PASS t6 stop: gate not at cap 10  STOP: flif-v1-ad-aux-repro: not the 12-02 protocol (epochs 100, hwd None, hdrop None)
+
+PASS t6 stop: gate folder = symbolic link to the stored folder  261203/261203+rd_pop_lif_memd_acc_ep10_pt3+seed42+model+myModel+keep_ratio+0.15+patch_size+8+time_num_layers+2+embed_dim+32+num_heads+8+alpha+0.1+mlp_ratios+4.0+epoch+10+lr+0.0005+gating+attn/seed42_rec0_tau2.0_wmfull_neopop_lif-both-a0.5_xaT4_nope_xaquery_ng1_nresms_nalif_psi0.5_nromemd_aprand_wdx
+
+PASS t6 stop: recipe folder = symbolic link to an aux folder  io-inspired-Spiking-Memory-Transformer-for-time-series-representation-learning-NSMT/29521dc8-0b33-46a4-a392-cfde9e653c36/scratchpad/q1209/tadaux/root/anomaly_detection/log/flif-v1-ad-auxcap/PSM/261209/261209+rd_pop_lif_memd_acc_ep100_pt3+seed42+model+myModel+epoch+100/seed42_rec0_nromemd_aprand_wdx
+
+PASS t6 stop: run folder missing on disk  Memory-Transformer-for-time-series-representation-learning-NSMT/29521dc8-0b33-46a4-a392-cfde9e653c36/scratchpad/q1209/tadaux/root/anomaly_detection/log/flif-v1-ad-auxhd01/PSM/261209/261209+rd_pop_lif_memd_acc_ep100_pt3_hwd10_hdrop0.1+seed7+model+myModel+epoch+100/seed7_rec0_nromemd_aprand_wdx_hwd10
+
+PASS t6 stop: run folder in another suite  emory-Transformer-for-time-series-representation-learning-NSMT/29521dc8-0b33-46a4-a392-cfde9e653c36/scratchpad/q1209/tadaux/root/anomaly_detection/log/flif-v1-ad-auxcap/SMD/261209/261209+rd_pop_lif_memd_acc_ep100_pt3_hwd10_hdrop0.1+seed42+model+myModel+epoch+100/seed42_rec0_nromemd_aprand_wdx_hwd10
+
+PASS t6 stop: run folder without the recipe tag  ired-Spiking-Memory-Transformer-for-time-series-representation-learning-NSMT/29521dc8-0b33-46a4-a392-cfde9e653c36/scratchpad/q1209/tadaux/root/anomaly_detection/log/flif-v1-ad-auxhd01/SMD/261209/261209+rd_pop_lif_memd_acc_ep100_pt3+seed42+model+myModel+epoch+100/seed42_rec0_nromemd_aprand_wdx_hwd10
+
+PASS t6 stop: distinct() on one folder twice
+ALL PASS (28)

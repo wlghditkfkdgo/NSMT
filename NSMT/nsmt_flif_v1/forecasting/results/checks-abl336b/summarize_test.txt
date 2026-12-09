@@ -1,0 +1,47 @@
+PASS t1 runs  41.90 | 0.3603 | 1.7 / 12.7 |
+| w/o 336 ETTh1 | 0.4866 | 0.4736 | 0.4903, 0.4878, 0.4818 | 71.82 | 0.8293 | 5.3 / 16.3 |
+| w/o 336 ETTh2 * | 0.4202 | 0.4356 | 0.4192, 0.4255, 0.4158 | 41.04 | 0.5332 | 2.7 / 13.7 |
+| w/o 336 ETTm1 | 0.4462 | 0.4284 | 0.4413, 0.4463, 0.4508 | 147.11 | 0.6401 | 3.7 / 14.7 |
+| w/o 336 ETTm2 * | 0.4037 | 0.3947 | 0.4038, 0.4035, 0.4038 | 41.89 | 0.3594 | 2.3 / 13.3 |
+
+
+PASS E1 A(336) R = hand (-3.4243 %)  {'n': 6, 'need': 4, 'R': -3.4243441967172195, 'lower': 6, 'higher': 0, 'verdict': 'better', 'A': [0.397829495, 0.401971395], 'B': [0.41193033333333334, 0.41514283333333335], 'margin': [0.0141008383333
+PASS E1 A(336) better 6 / 0, bar pass  {'n': 6, 'need': 4, 'R': -3.4243441967172195, 'lower': 6, 'higher': 0, 'verdict': 'better', 'A': [0.397829495, 0.401971395], 'B': [0.41193033333333334, 0.41514283333333335], 'margin': [0.0141008383333
+PASS E1 G(336) = hand (-2.9869 %p), grows, claim supported  {'n': 6, 'need': 4, 'g': -2.9868759526788526, 'negative': 6, 'positive': 0, 'verdict': 'grows', 'per_ds': {'ETTh2': -2.9838239015229937, 'ETTm2': -2.989928003834711}}
+PASS E2 A(336) R over 12 pairs = hand (-3.9053 %), need 8
+PASS t1 summary written with the claim line and new-cell marks
+PASS t2 w/o336 x 0.97: E1 worse, shrinks, opposite
+PASS t3 all x 1.00: E1 R = input-96 R, G 0, no change
+PASS t4 gate-only passes  GATE PASS: G1 34 fields (mse 0.459412), G2 34 fields (mse 0.490292), sha abc1234
+
+PASS t5 stop: SKIP line  STOP: flif-v1-ett-abl336b-full: SKIP line: SKIP(rc=1) ds=ETTh2 pl=720 cond=rd_pop_lif_memd seed=42
+
+PASS t5 stop: missing row  STOP: flif-v1-ett-abl336b-wo: 5 / 6 runs; missing [('ETTm2', '720', '2026')]
+
+PASS t5 stop: duplicate row  STOP: flif-v1-ett-abl336b-full rd_pop_lif_memd ETTh2 720 42 seq 336: duplicate row
+
+PASS t5 stop: second sha in a suite  STOP: flif-v1-ett-abl336b-wo: 2 code versions ['abc1234', 'fff0000']
+
+PASS t5 stop: gate sha differs from the new suites  STOP: new suites not at the gate sha fff0000: flif-v1-ett-abl336b-full abc1234, flif-v1-ett-abl336b-wo abc1234
+
+PASS t5 stop: gate value differs  STOP: gate G1: differs from the stored run in ['mse']: mse 0.459412 -> 0.111
+
+PASS t5 stop: third gate row  STOP: flif-v1-ett-abl336b-repro: 3 rows, want 2
+
+PASS t5 stop: wrong seq_len  STOP: flif-v1-ett-abl336b-full rd_pop_lif_memd ETTh2 720 7 seq 96: unexpected row (cond / hwd / drop / seq_len / override / wdx / vpe / pe)
+
+PASS t5 stop: no dropout  STOP: flif-v1-ett-abl336b-wo spkall_lif ETTh2 720 42 seq 336: unexpected row (cond / hwd / drop / seq_len / override / wdx / vpe / pe)
+
+PASS t5 stop: nan  STOP: flif-v1-ett-abl336b-full rd_pop_lif_memd ETTm2 720 7 seq 336: non-finite value {'mse': nan, 'mae': 0.38163777, 'val_loss_best': 0.360099, 'syn_energy_uJ': 41.864811}
+
+PASS t5 stop: run folder in another suite  LS-spiking-transformer-Bio-inspired-Spiking-Memory-Transformer-for-time-series-representation-learning-NSMT/29521dc8-0b33-46a4-a392-cfde9e653c36/scratchpad/q1209/tabl/log/flif-v1-ett-abl336b-wo/ETTh2/p720/261209/261209+rd_pop_lif_memd_hwd10+seed42+model+myModel+epoch+50/seed42_rec0_x_wdx_hwd10_vpe4
+
+PASS t5 stop: w/o row with the pop cond  STOP: flif-v1-ett-abl336b-wo rd_pop_lif_memd ETTh2 720 42 seq 336: unexpected row (cond / hwd / drop / seq_len / override / wdx / vpe / pe)
+
+PASS t5 stop: G1 folder = symbolic link to the stored folder  20/261208/261208+rd_pop_lif_memd_hwd10+seed42+model+myModel+keep_ratio+0.15+patch_size+8+time_num_layers+2+embed_dim+32+num_heads+2+alpha+0.1+mlp_ratios+1.0+epoch+50+lr+0.0005+gating+attn/seed42_rec0_tau2.0_wmfull_neopop_lif-both-a0.5_xaT4_nope_xaquery_ng1_nresms_nalif_psi0.5_nromemd_wdx_hwd10_vpe4
+
+PASS t5 stop: new folder = symbolic link to a stored folder  720/261208/261208+rd_pop_lif_memd_hwd10+seed42+model+myModel+keep_ratio+0.15+patch_size+8+time_num_layers+2+embed_dim+64+num_heads+8+alpha+0.1+mlp_ratios+1.0+epoch+50+lr+0.001+gating+attn/seed42_rec0_tau2.0_wmfull_neopop_lif-both-a0.5_xaT4_nope_xaquery_ng1_nresms_nalif_psi0.5_nromemd_wdx_hwd10_vpe4
+
+PASS t5 stop: run folder missing on disk  hoi-CLS-spiking-transformer-Bio-inspired-Spiking-Memory-Transformer-for-time-series-representation-learning-NSMT/29521dc8-0b33-46a4-a392-cfde9e653c36/scratchpad/q1209/tabl/log/flif-v1-ett-abl336b-wo/ETTm2/p720/261209/261209+spkall_lif_hwd10+seed42+model+myModel+epoch+50/seed42_rec0_x_wdx_hwd10_vpe4
+
+ALL PASS (24)
