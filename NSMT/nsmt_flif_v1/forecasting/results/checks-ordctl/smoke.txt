@@ -1,0 +1,29 @@
+# MODI 2026-12-09 ordctl smokes (copied verbatim from the console output; not re-run). Code at the working tree of wt-nsmt-ordctl
+# (base bb78ab9fe + the uncommitted ordctl files), GPU 1, env snn_recall.
+#
+# 1. Training smoke, 1 epoch, suite smoke-ordctl-20261209 (rows: forecasting/results/smoke-ordctl-20261209/raw.txt):
+#    spkall_lif mse 0.398140 (132 s); rd_pop_lif_memd_nml mse 0.395764, rho_neo 0 (140 s); rd_pop_lif_memd_nshuf mse 0.396199,
+#    rho_neo 0.009332 (380 s); logargs record neo_memoryless / neo_shuffle True, head_wd 10.0, head_dropout 0.1.
+#
+# 2. 2026-12-09 19:13 KST  (cd nsmt_flif_v1/classification)
+#    CUDA_VISIBLE_DEVICES=1 python -B order_eval_ordctl.py --smoke ; CUDA_VISIBLE_DEVICES=1 python -B probe_recall.py --smoke
+#    (order eval: F = stored flif-v1-ett-hdrop0.1h96 ETTh1 H96 seed 42; D / M = the smoke suite rows; probe --smoke covers M only,
+#    because F rows come from the stored suites, not from the smoke suite)
+smoke F ETTh1 96 42: checks passed, 154.3 s
+smoke D ETTh1 96 42: checks passed, 24.4 s
+smoke M ETTh1 96 42: checks passed, 26.0 s
+smoke: all checks passed
+smoke M ETTh1 96 42: 14336 / 14336 series, state 32; M d0:1.000 d1:0.674 d2:0.195 d4:0.080 d8:0.128 d16:0.131; input d0:1.000 d1:0.674 d2:0.195 d4:0.080 d8:0.127 d16:0.130; 28.2 s
+smoke: all checks passed
+#
+# 3. 2026-12-09 19:20 KST  probe of F (stored flif-v1-ett-hdrop0.1h96 ETTh1 H96 seed 42) through probe_recall.one_run:
+#    python -B -c "import probe_recall as PR, order_eval_ordctl as OC; OC.install();
+#                  x=[t for t in PR.todo('smoke-ordctl-20261209') if t[0]=='F'][0]; r=PR.one_run(*x); ..."
+F d0:0.482 d1:0.411 d2:0.338 d3:0.267 d4:0.177 d6:0.161 d8:0.156 d12:0.175 d16:0.154 d20:0.130
+input d0:1.000 d1:0.674 d2:0.195 d3:0.047 d4:0.080 d6:0.215 d8:0.127 d12:0.176 d16:0.130 d20:0.097
+Fmemoff d0:0.999 d1:0.674 d2:0.195 d3:0.047 d4:0.080 d6:0.215 d8:0.128 d12:0.176 d16:0.131 d20:0.097
+time 124.0 state 32
+#
+# 4. 2026-12-09 19:22 KST  after seeing (3), the horizon rule of probe_recall.py was changed BEFORE launch: the horizon starts at
+#    d = 2 (MINLAG = 2); d = 0 and d = 1 are report only (patch 8 / stride 4: token t shares half a patch with token t - 1, and the
+#    raw input alone gives R2 0.674 at d = 1, above F's 0.411). The smoke values above were seen before the rule was fixed.

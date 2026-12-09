@@ -1,0 +1,124 @@
+GATE PASS: G1 15 fields (mse 0.380000), G2 15 fields (mse 0.472350), sha bbb
+# Order / memory controls of the final forecasting recipe, ETTh1 / ETTm1 (pre-registered 2026-12-09)
+
+Recipe: input 96, patch 8 / stride 4 (24 tokens), end-to-end, head wd 10 + head dropout 0.1. Pool sha bbb; gate: G1 15 fields (mse 0.380000); G2 15 fields (mse 0.472350).
+
+## Main comparisons (12 pairs = ETTh1 / ETTm1 x H96 / H720 x seeds 42 / 7 / 2026)
+
+| id | A − B | R | A lower | clear difference | margin MSE / MAE (B − A) | energy A/B | adoption |
+|---|---|---|---|---|---|---|---|
+| O1 | F − S (order gain) | -1.96 % | 12/12 | better | +0.00801 / +0.01001 | 0.980 | **pass** |
+| O2 | F − M (memory gain) | +0.00 % | 0/12 | no clear difference | +0.00000 / +0.00000 | 1.020 | **below** |
+| O3 | F − D (vs Spikformer(DE)) | -0.50 % | 12/12 | no clear difference | +0.00200 / +0.00150 | 1.042 | **pass** |
+
+- order gain shown: **yes**; memory gain shown: **no**; Neocortex contribution shown (O3 pass and O1 or O2 pass): **yes**
+
+### per dataset (6 pairs, report)
+
+| id | dataset | R | A lower | clear difference | margin MSE / MAE | energy A/B | adoption |
+|---|---|---|---|---|---|---|---|
+| O1 | ETTh1 | -1.96 % | 6/6 | better | +0.00851 / +0.01051 | 0.980 | **pass** |
+| O1 | ETTm1 | -1.96 % | 6/6 | better | +0.00751 / +0.00951 | 0.980 | **pass** |
+| O2 | ETTh1 | +0.00 % | 0/6 | no clear difference | +0.00000 / +0.00000 | 1.020 | **below** |
+| O2 | ETTm1 | +0.00 % | 0/6 | no clear difference | +0.00000 / +0.00000 | 1.020 | **below** |
+| O3 | ETTh1 | -0.50 % | 6/6 | no clear difference | +0.00213 / +0.00150 | 1.042 | **pass** |
+| O3 | ETTm1 | -0.50 % | 6/6 | no clear difference | +0.00188 / +0.00150 | 1.042 | **pass** |
+
+### cell means (MSE / MAE, mean of seeds 42 / 7 / 2026; seed MSEs in brackets)
+
+| model | ETTh1 H96 | ETTh1 H720 | ETTm1 H96 | ETTm1 H720 | energy µJ (mean) | rho_neo (mean) |
+|---|---|---|---|---|---|---|
+| pop LIF (나), final recipe | 0.3803 / 0.3903 (0.3800 / 0.3830 / 0.3780) | 0.4703 / 0.4803 (0.4700 / 0.4730 / 0.4680) | 0.3103 / 0.3203 (0.3100 / 0.3130 / 0.3080) | 0.4403 / 0.4503 (0.4400 / 0.4430 / 0.4380) | 5.00 | 0.0500 |
+| order-shuffled Neocortex | 0.3879 / 0.3999 (0.3876 / 0.3907 / 0.3856) | 0.4797 / 0.4917 (0.4794 / 0.4825 / 0.4774) | 0.3165 / 0.3285 (0.3162 / 0.3193 / 0.3142) | 0.4491 / 0.4611 (0.4488 / 0.4519 / 0.4468) | 5.10 | 0.0500 |
+| memoryless Neocortex | 0.3803 / 0.3903 (0.3800 / 0.3830 / 0.3780) | 0.4703 / 0.4803 (0.4700 / 0.4730 / 0.4680) | 0.3103 / 0.3203 (0.3100 / 0.3130 / 0.3080) | 0.4403 / 0.4503 (0.4400 / 0.4430 / 0.4380) | 4.90 | 0.0500 |
+| Spikformer(DE) | 0.3822 / 0.3918 (0.3819 / 0.3849 / 0.3799) | 0.4727 / 0.4818 (0.4723 / 0.4754 / 0.4703) | 0.3119 / 0.3218 (0.3115 / 0.3146 / 0.3095) | 0.4425 / 0.4518 (0.4422 / 0.4452 / 0.4402) | 4.80 | — |
+
+## Report: the same comparisons in the 12-02 old configuration (flif-v1-ett-m1: patch 32, flat head, no head wd / dropout)
+
+| id | A − B | R | A lower | clear difference | margin MSE / MAE | energy A/B | adoption |
+|---|---|---|---|---|---|---|---|
+| O1 | F − S (order gain) | -0.40 % | 12/12 | no clear difference | +0.00164 / +0.00164 | 1.000 | **pass** |
+| O2 | F − M (memory gain) | +0.10 % | 0/12 | no clear difference | -0.00041 / -0.00041 | 1.000 | **below** |
+| O3 | F − D (vs Spikformer(DE)) | -0.30 % | 12/12 | no clear difference | +0.00123 / +0.00123 | 1.000 | **pass** |
+
+## Report: test-time reliance (order_eval_ordctl.py, no training; r = changed / normal test MSE − 1)
+
+| model | body r % (runs > 0) | order reading | memoff r % (runs > 0) | memory reading |
+|---|---|---|---|---|
+| pop LIF (나), final recipe | +1.00 (12/12) | relies | +2.00 (12/12) | relies |
+| Spikformer(DE) | +0.00 (0/12) | — (check) | — | — |
+| memoryless Neocortex | +0.00 (0/12) | — (check) | — | — |
+
+## Report: frozen-state recall probe (probe_recall.py; accumulation aux as a readout)
+
+| lag d | R2 input | R2 F | R2 Fmemoff | R2 M | K_mem | K_dyn |
+|---|---|---|---|---|---|---|
+| 0 | 0.2000 | 0.3000 | 0.2000 | 0.2000 | +0.1000 (report) | +0.1000 (report) |
+| 1 | 0.2000 | 0.3000 | 0.2000 | 0.2000 | +0.1000 (report) | +0.1000 (report) |
+| 2 | 0.2000 | 0.3000 | 0.2000 | 0.2000 | +0.1000 shown | +0.1000 shown |
+| 3 | 0.2000 | 0.3000 | 0.2000 | 0.2000 | +0.1000 shown | +0.1000 shown |
+| 4 | 0.2000 | 0.3000 | 0.2000 | 0.2000 | +0.1000 shown | +0.1000 shown |
+| 6 | 0.2000 | 0.3000 | 0.2000 | 0.2000 | +0.1000 shown | +0.1000 shown |
+| 8 | 0.2000 | 0.3000 | 0.2000 | 0.2000 | +0.1000 shown | +0.1000 shown |
+| 12 | 0.2000 | 0.3000 | 0.2000 | 0.2000 | +0.1000 shown | +0.1000 shown |
+| 16 | 0.2000 | 0.3000 | 0.2000 | 0.2000 | +0.1000 shown | +0.1000 shown |
+| 20 | 0.2000 | 0.3000 | 0.2000 | 0.2000 | +0.1000 shown | +0.1000 shown |
+
+memory horizon (lags >= 2): **4 tokens**
+PASS planted fixture runs
+PASS O1 better + pass
+PASS O2 no clear difference + below
+PASS O3 no clear difference + pass
+PASS O1 R = -2 %
+PASS decisions
+PASS per-dataset rows
+PASS old config computed
+PASS probe horizon carried
+GATE PASS: G1 15 fields (mse 0.380000), G2 15 fields (mse 0.472350), sha bbb
+PASS gate-only returns 0
+GATE PASS: G1 15 fields (mse 0.380000), G2 15 fields (mse 0.472350), sha bbb
+PASS stop: SKIP line
+GATE PASS: G1 15 fields (mse 0.380000), G2 15 fields (mse 0.472350), sha bbb
+PASS stop: missing row
+GATE PASS: G1 15 fields (mse 0.380000), G2 15 fields (mse 0.472350), sha bbb
+PASS stop: duplicate row
+GATE PASS: G1 15 fields (mse 0.380000), G2 15 fields (mse 0.472350), sha bbb
+PASS stop: NaN mse
+GATE PASS: G1 15 fields (mse 0.380000), G2 15 fields (mse 0.472350), sha bbb
+PASS stop: non-recipe row
+GATE PASS: G1 15 fields (mse 0.380000), G2 15 fields (mse 0.472350), sha bbb
+PASS stop: extra key
+GATE PASS: G1 15 fields (mse 0.380000), G2 15 fields (mse 0.472350), sha bbb
+PASS stop: two shas
+GATE PASS: G1 15 fields (mse 0.380000), G2 15 fields (mse 0.472350), sha bbb
+PASS stop: unexpected condition
+GATE PASS: G1 15 fields (mse 0.380000), G2 15 fields (mse 0.472350), sha bbb
+PASS stop: D H720 in new suite
+GATE PASS: G1 15 fields (mse 0.380000), G2 15 fields (mse 0.472350), sha bbb
+PASS stop: stored F row missing
+GATE PASS: G1 15 fields (mse 0.380000), G2 15 fields (mse 0.472350), sha bbb
+PASS stop: new run folder not on disk
+GATE PASS: G1 15 fields (mse 0.380000), G2 15 fields (mse 0.472350), sha bbb
+PASS stop: new run folder outside suite
+PASS stop: gate field differs
+PASS stop: gate folder missing
+PASS stop: gate folder wrong tag
+PASS stop: gate folder not normalised
+PASS stop: gate row missing
+GATE PASS: G1 15 fields (mse 0.380000), G2 15 fields (mse 0.472350), sha fff
+PASS stop: gate sha differs from pool
+GATE PASS: G1 15 fields (mse 0.380000), G2 15 fields (mse 0.472350), sha bbb
+PASS stop: order json missing
+GATE PASS: G1 15 fields (mse 0.380000), G2 15 fields (mse 0.472350), sha bbb
+PASS stop: probe json missing
+GATE PASS: G1 15 fields (mse 0.380000), G2 15 fields (mse 0.472350), sha bbb
+PASS stop: order json normal mismatch
+GATE PASS: G1 15 fields (mse 0.380000), G2 15 fields (mse 0.472350), sha bbb
+PASS stop: order json rows
+GATE PASS: G1 15 fields (mse 0.380000), G2 15 fields (mse 0.472350), sha bbb
+PASS stop: probe json rows
+GATE PASS: G1 15 fields (mse 0.380000), G2 15 fields (mse 0.472350), sha bbb
+PASS stop: probe json no minlag
+GATE PASS: G1 15 fields (mse 0.380000), G2 15 fields (mse 0.472350), sha bbb
+PASS stop: old config missing row
+ALL PASS

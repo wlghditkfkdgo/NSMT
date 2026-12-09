@@ -18538,3 +18538,222 @@ SKIP, 빠진 / 중복 행, sha 둘, 새 suite와 gate의 sha 불일치, 다른 �
 - 비교 대상 중 SMD 두 행(aux 없음, accumulation aux)은 12-03의 다른 code sha(4d01ade9e)와 다른 worktree에서 돌았다. 기본 경로가 같은지는 gate로 본다.
 - AD validation은 training의 마지막 20 %라 early stopping이 독립 검증이 아니다.
 - Spikformer(DE) SMAP은 run당 여러 시간이 걸린다(상한 10에서 6.3–6.6시간). 상한 50에서 일찍 멈추지 않으면 훨씬 길어진다.
+
+## 2026-12-09 19:40 KST — 사용자 요청 기록 + 분석 기록 (학습 없음) + 논문 초안 문서 생성 + 사전 등록 (학습 30 run + 재현 gate 2 run + 학습 없는 평가 2종): 최종 예측 설정의 ETTh1 / ETTm1 순서 / 기억 대조 (ordctl)와 Neocortex 기억 probe (accumulation aux를 진단 도구로)
+
+**한 줄:** 논문 주장 문서 `NSMT/docs/PAPER_DRAFT_FOR_NSMT_POP_LIF_MEM_QUERY.md`를 만들었다. 그 문서의 C1(token 시간 축 기억) 근거를 최종 예측 설정에서 다시 세우는 batch를 사전 등록했다. 이 항목에는 17:42 이후 학습 없이 한 분석 셋과 내 정정 하나도 함께 기록한다.
+
+### 사용자 요청 (원문, 이 항목 전 순서대로)
+
+1. "1. NSMT의 aux 손실함수는 DCT 기반 저주파 복원 손실함수 잖아. 그래도 여전히 같은 분석 내용이야? 2. 기존 NSMT의 contribution을 "직접 원문을 읽어서" 분석하고 현재 모델에서도 주장할 수 있는지 자세하게 서술해줘."
+2. "1. Neocortex는 어떤 residual connection을 취하고 있어? Memberane Shortcut은 ADD의 일종이야? 2. 이전에 T=N 동역학이 token 순서 정보를 쓴다는 것을 뒷받침하기 위해서 'Sleep' 데이터셋을 사용하지 않았어? - 지금 너가 C1-(1b)에서 제시한 표의 ETTh1/m1에 대한 순서이득실험의 결과는 최근에 추가한 'regularization'이 적용된 상태야? 3. 만약, accumulation aux loss를 추가하면, C2를 주장할 수 있을까? - 혹은 window 간의 long-term memory는 주장(C2)할 수 없더라도, C1-(1b)의 근거를 강하게 할까? 4. 그렇다면 방금 NSMT contribution을 기반으로 분석한 우리 모델에서 '주장할 수 있는 범위'를 바탕으로: - 탑티어 저널에서 매력적으로 느낄 수 있는 현재 모델의 contribution들을 정리해줘. - 꼭 실험적 사실에 집착하는 것이 아니라 폭 넓게 해석해서 contribution 문장을 만들어주면 돼."
+3. (이번 요청) "1. 너가 방금 정리해준 'contribution'을 문서로 정리하자. - 문서명: `./docs/PAPER_DRAFT_FOR_NSMT_POP_LIF_MEM_QUERY.md` 문서에 정리해줘. - 해당 문서는 이제 논문 작성을 위한 내용들을 정리할 예정이야. - 첫 시작으로 문서 전체를 관통하는 큰 '주장 들을' 정리하는 거지. - 하지만 실험 내용에 따라 "반드시 동적으로 수정되어야 해." 나중에 뒤늦게 수정하면서 내용이 꼬이는 일이 없도록 하자. - 기존에 하던 것처럼 모든 내용은 @docs/MODI_PROJECT_LOG.md 에 계속해서 추적 기록하는 것은 잊지마. 이것과 병렬로 이루어져야 해. - 참고로 NSMT는 pre-print로 아직 출판된적 없는 내 논문이야. NSMT를 수정해서 더 완벽한 논문을 작성하려고 하는 중이야. 2. 너가 제안한 것 처럼 accumulation aux를 "진단 도구로써" 사용해보자. 3. 우선, 현재 예측 과제에서 최종 모델로 선택한 것에 대해 ETTh1/m1의 순서/기억대조를 돌려보자. 정확한 실험 프로토콜과 실험 도입 의도를 먼저 밝히고 시작해."
+
+### 1. 학습 없이 한 분석 (17:42 이후, 기록이 늦었다)
+
+**1a. NSMT AD aux target을 현재 patch가 얼마나 설명하는가** (`anomaly_detection/diag_aux_target_r2.py`, 결과 `anomaly_detection/results/aux-target-r2-20261209.txt`; CPU, 학습 data 3000 window, ridge, 반은 적합 / 반은 평가)
+- 전처리는 AD model과 같다: window별 / channel별 정규화, ReplicationPad, padded window 전체에 DCT-II low-pass(공개 NSMT script의 dataset별 keep_ratio), patch로 자름.
+
+| dataset | target (keep_ratio) | 자기 raw patch만으로 R² | patch 끝까지의 과거를 더하면 | 과거가 더한 몫 | accumulation aux target: raw patch t − 1 / t − 3을 raw patch t만으로 R² |
+|---|---|---|---|---|---|
+| SMD | 원 patch (0) | 1.0000 | 1.0000 | +0.0000 | 0.6060 / 0.1150 |
+| MSL | low-pass (0.25) | 0.8916 | 0.9482 | +0.0566 | 0.5047 / 0.0016 |
+| SMAP | low-pass (0.1) | 0.8080 | 0.9150 | +0.1070 | 0.5295 / 0.0137 |
+| PSM | low-pass (0.25) | 0.9707 | 0.9861 | +0.0155 | 0.6024 / 0.0411 |
+
+- **내 정정 (17:42 사전 등록과 `bb78ab9fe` commit 설명):** "NSMT AD aux의 target = 현재 token"은 SMD(keep_ratio 0)에서만 정확하다. MSL / SMAP / PSM의 target은 window 전체의 low-pass를 patch로 자른 것이다. 자기 patch가 R² 0.81–0.97을 설명하고, 과거 sample이 +0.016 ~ +0.107을 더한다. 나머지는 뒤쪽(미래) sample에 달려 있다. 결론("기억을 학습시키는 목표가 아니다")은 대체로 유지되지만, 과거가 더하는 작은 몫(SMAP +0.107)이 있다. 17:42의 F / N 판정 규칙은 바뀌지 않는다.
+- accumulation aux target(raw patch t − 3)은 현재 patch가 거의 설명하지 못한다(0.002–0.115). 그래서 기억을 묻는 target으로는 이쪽이 맞다. 이것이 2b(probe)의 근거다.
+
+**1b. NSMT preprint의 contribution을 원문에서 읽고, 지금 model에서 주장할 수 있는지 분석** (원문: main checkout의 `NSMT/papers/NSMT.pdf`, local 파일이고 Git에 없다)
+- 가져오는 것: T = N 시간 축 정렬, CLS dual path(hippocampus + Neocortex), IAND hippocampus, 저전력.
+- 가져오지 않는 것 5개(X1–X5)와 이유는 논문 초안 4절에 적었다: window를 넘는 long-term memory(state가 window마다 0에서 시작), 저주파 성분 선택 저장, 저주파 aux의 long-range dependency 효과, AD normality, IAND를 우리 기여로 쓰는 것.
+- preprint 내부 불일치 하나: Table 8은 SMD에서 (A) 저주파 target이 (C) 원 window target보다 낫다고 보고한다(86.94 vs 86.69). 그런데 공개 SMD script는 keep_ratio 0(원 patch target)이다.
+
+**1c. 질문 2에 대한 답 (요지)**
+- **Neocortex residual:** membrane shortcut(`--neo_res ms`)이다. u ← u0(embedding neuron의 입력 전류), 층마다 u ← u + BN_i(W_i s), s = neuron_i(u). 덧셈이지만 neuron 입력 전류(실수값) 쪽에서 더한다. 그래서 layer 사이 신호는 0/1 spike로 남는다. NSMT Table 1의 SEW ADD(spike + spike)는 0/1/2 값을 만들어 다음 layer에 MAC이 필요하다. NSMT preprint의 Neocortex에는 residual이 없다.
+- **Sleep 누락 (내 실수):** 앞 답의 C1 근거 표에서 Sleep-EDF를 빠뜨렸다. Sleep은 test 때 순서를 섞으면 5 / 5 fold가 떨어진다(+5.28 %p). 하지만 다시 학습한 대조는 셋 다 no clear difference다(2026-11-30 10:58).
+- **ETTh1 / ETTm1 순서 대조의 설정:** 12-02 02:44 결과는 head 정규화(head wd, dropout)가 없는 구 설정(patch 32 / stride 16, token 6개, flat head)이다. 최종 설정에서는 돌린 적이 없다. 이것이 이번 batch(3절)를 돌리는 이유다.
+- **accumulation aux와 C2:** window를 넘는 기억(C2를 그렇게 읽을 경우)은 이 aux로 주장할 수 없다. state가 window마다 초기화되기 때문이다. 학습 손실로 넣은 결과도 이득이 없었다(11-29 04:18). 대신 학습된 state를 읽는 진단(probe)으로 쓰면 "Neocortex state가 과거 token을 담는다"를 직접 보여 C1의 근거를 보탤 수 있다. 다만 probe가 보여 주는 것은 담는 능력이지, model이 그것을 쓴다는 증거는 아니다.
+- **contribution 문장:** T0, C1–C7로 정리해 논문 초안 1–3절에 옮겼다.
+
+### 2. 논문 초안 문서 생성 (PAPER_DRAFT 갱신: v0.1 생성)
+
+- 파일: `NSMT/docs/PAPER_DRAFT_FOR_NSMT_POP_LIF_MEM_QUERY.md`.
+  - 이 commit은 worktree `wt-nsmt-ordctl`에 있다. `exp/nsmt-flif-neo`는 main worktree의 pool이 끝난 뒤 이 commit으로 fast-forward한다.
+- 구성:
+  - 0절 고치는 규칙
+  - 1절 전체 주장 T0
+  - 2절 기준 model 정의 (NSMT preprint vs 개정판 구성 표)
+  - 3절 주장 목록 C1–C7 (상태, 근거 등급, 근거 수치 ID, 한계, 남은 실험)
+  - 4절 가져오지 않는 주장 X1–X5
+  - 5절 실험 대기열 E1–E5
+  - 6절 수치 등록부 N01–N18 (출처: log 항목, 결과 파일, tag)
+  - 7절 용어
+  - 8절 변경 이력
+- "꼬이지 않게" 하는 규칙:
+  - 숫자는 6절에만 쓰고, 본문은 ID로만 가리킨다.
+  - 주장·수치·실험의 ID는 지우지 않는다(버릴 때는 `withdrawn` + 이유).
+  - 결과가 나오면 log → 수치 → 주장 상태 → 대기열 → 변경 이력 순서로 고친다.
+  - log 항목에 "PAPER_DRAFT 갱신"을 적고, 같은 commit에 넣는다.
+- 문서의 숫자는 모두 결과 파일과 다시 대조했다. 그 과정에서 초안의 틀린 곳 셋을 commit 전에 고쳤다:
+  - C5 문장의 "more accurate"를 "matches … at lower energy"로 바꿨다. MIT-BIH memd − spike는 +0.33 %p, 2 / 3, no clear difference다.
+  - 입력 720 문장: "두 model 모두 나쁨"을 "full worse, w/o no clear difference"로 바꿨다.
+  - N14 발화율 범위를 결과 값으로 고쳤다.
+- 현재 상태:
+  - T0 partial.
+  - C1–C5, C7 partial, 대부분 등급 C. 구 설정이거나 사후 분석이기 때문이다.
+  - C6은 예측만 등급 A다.
+
+### 3. 사전 등록: ordctl (순서 / 기억 대조) + probe (accumulation aux를 진단 도구로)
+
+**3.1 의도**
+- 논문의 중심 주장 C1(Neocortex의 membrane 동역학이 token 순서와 과거를 담고, model이 그것을 쓴다)의 ETT 근거는 12-02 02:44의 구 설정 결과뿐이다.
+  - 구 설정: patch 32, token 6개, head 정규화 없음.
+  - 최종 예측 model: patch 8 / stride 4, token 24개, head weight decay 10 + head dropout 0.1.
+  - 논문 표의 model과 주장의 근거 model이 다르다. 이 batch는 그 둘을 맞춘다.
+- ETTh1 / ETTm1을 쓰는 이유: 사용자 결정(12-01, "ETTm2/h2는 시간 순서 정보가 중요하지 않은 데이터셋이므로 m1/h1으로 검증")과 이번 요청이다.
+- 각 대조가 답하는 질문:
+
+| 비교 | 질문 |
+|---|---|
+| O1 F − S (Neocortex 입력 순서를 섞고 다시 학습) | model이 Neocortex 안의 token 순서를 **필요로** 하는가 |
+| O2 F − M (Neocortex가 token마다 state를 지우고 다시 학습) | token 사이에 이어지는 Neocortex state(기억)를 필요로 하는가 |
+| O3 F − D (Neocortex 없는 Spikformer(DE), 같은 recipe) | Neocortex 경로가 같은 조건의 기준선보다 낫나 |
+| test 때 섞기 / 기억 끄기 (학습 없음) | 학습된 F가 순서 / 기억을 **쓰는가** (reliance; 이득과 다름) |
+| probe (학습 없음) | 학습된 Neocortex state에서 과거 token을 선형으로 읽어 낼 수 있는가 (담는 능력), 그것이 동역학(Fmemoff 대비)과 학습(M 대비) 덕분인가 |
+
+**3.2 model과 run** (모두 입력 96, runner 기본 patch 8 / stride 4, HWD=10 DROP=0.1, wdx 1, vpe 4, pe 0; ETTh1 / ETTm1 × H96 / H720 × seed 42 / 7 / 2026 = 12쌍)
+
+| 기호 | model | run |
+|---|---|---|
+| F | pop LIF (나) `rd_pop_lif_memd` | 저장 run: H96 `flif-v1-ett-hdrop0.1h96` (sha 8b386324b), H720 `flif-v1-ett-hdrop0.1` (1bc86ed99) |
+| S | 순서 섞은 Neocortex `rd_pop_lif_memd_nshuf` | 새 12 (suite `flif-v1-ett-ordctl`) |
+| M | 기억 없는 Neocortex `rd_pop_lif_memd_nml` | 새 12 |
+| D | Spikformer(DE) `spkall_lif` | H96 새 6, H720 저장 `flif-v1-ett-hd01-wo96` (024e4ef91) |
+
+- **재현 gate** (suite `flif-v1-ett-ordctl-repro`):
+  - G1: F ETTh1 H96 42가 `hdrop0.1h96`과 같아야 한다.
+  - G2: D ETTh1 H720 42가 `hd01-wo96`과 같아야 한다.
+  - "같다" = time_s / sha / dir 말고 모든 RESULT 값이 같다.
+  - gate 폴더는 서로 다르고, 정규화된 절대 경로이고, gate suite 안에 있고, 자기 model tag를 달고, disk에 있어야 한다.
+  - 실패하면 나머지는 돌지 않는다.
+
+**3.3 판정 (12-02 part A 규칙, `summarize_m1.compare`; `forecasting/summarize_ordctl.py`)**
+- **R과 뚜렷한 차이:** R = 쌍별 (MSE_A / MSE_B − 1)의 평균이다.
+  - "better" = R ≤ −1 %이고 A가 8 / 12쌍 이상에서 낮다.
+  - "worse"는 반대 방향이다. 나머지는 "no clear difference"다.
+- **채택 기준:** 4칸 평균의 B − A margin이 MSE, MAE 모두 0.001 이상이고, energy(syops) 배율이 1.5 이하다.
+- **결정:** 모두 채택 기준으로 판단한다.
+  - 순서 이득 shown = O1 pass.
+  - 기억 이득 shown = O2 pass.
+  - Neocortex 기여 shown = O3 pass이고 (O1 또는 O2 pass).
+- **dataset별 (보고):** 6쌍, "better"는 4 / 6 이상.
+- **구 설정 (보고만):** 같은 비교를 `flif-v1-ett-m1`(patch 32)에서 다시 계산해 나란히 둔다.
+- **멈추는 경우 (판정 없음):** SKIP, 빠진 / 중복 / 남는 줄, NaN, recipe가 아닌 줄, 새 suite의 sha 둘 이상, suite 밖 run 폴더, order / probe json 불일치.
+
+**3.4 학습 없는 평가 1 — test 때 순서 섞기 / 기억 끄기** (`classification/order_eval_ordctl.py`; 평가 code는 11-29 `order_eval_p32.py` 그대로)
+- 변형: body / all / neo(행마다 무작위 token 순서, R = 5, generator seed 1000 + r)와 memoff(Neocortex가 token을 하나씩 따로 처리).
+- **읽는 법:** "relies" = 평균 r ≥ +0.5 %이고 12 run 중 10 이상에서 r > 0이다. 아니면 "barely relies"다.
+- **점검:**
+  - 다시 만든 model이 기록된 test MSE / MAE를 재현한다(2e-6).
+  - F의 body = neo다(Neocortex가 body의 유일한 순서 경로).
+  - D와 M의 body = normal이다.
+  - 변형 뒤 metric이 복원된다.
+  - recipe 줄만 받는다. head는 flat이고 head_dropout은 0.1이다.
+- S는 학습 때 섞는 hook으로 학습한 model이라 평가하지 않는다.
+
+**3.5 학습 없는 평가 2 — Neocortex 기억 probe** (`classification/probe_recall.py`; 사용자 요청 2)
+- **방법:** 학습 손실로 쓰던 accumulation aux(Neocortex 출력 t → 원 token t − d)를 학습 없이 readout으로 쓴다.
+  - 저장된 model에서 Neocortex 출력(memd = hippocampus가 받는 query)과 원 token(Neocortex에 들어가는 정규화된 patch)을 기록한다.
+  - state(t) → token(t − d) ridge를 train split 2048 window로 맞추고, test split 2048 window의 R²로 잰다.
+  - channel마다 별도 series로 다룬다.
+  - feature는 표준화하고, λ = 1e-2 × n_fit, 출력 8개를 묶어 R²를 낸다.
+  - d = 0, 1, 2, 3, 4, 6, 8, 12, 16, 20 token이다.
+- **변형:**
+  - F: F 정상.
+  - Fmemoff: 같은 weight, Neocortex가 token을 따로 처리.
+  - input: state 대신 현재 원 token을 넣은 같은 probe.
+  - M: M 정상 + input.
+- **읽는 법 (12쌍):**
+  - K_mem(d) = R²_F − R²_M, K_dyn(d) = R²_F − R²_Fmemoff.
+  - "shown" = 평균 ≥ 0.05이고 12쌍 중 10 이상에서 양수다.
+  - 기억 범위(horizon) = 2 이상의 lag d 중, 2..d의 모든 lag에서 K_mem이 shown인 가장 큰 d다. d = 2에서 안 보이면 0이다.
+  - d = 0, 1은 보고만 한다.
+- **공개 (규칙을 smoke를 본 뒤 정했다):**
+  - 처음 규칙은 d ≥ 1부터 horizon을 셌다.
+  - 19:20 smoke(F ETTh1 H96 seed 42 한 run)에서 d = 1의 R²가 F 0.411 < input 0.674로 나왔다. d = 2..4는 F 0.338 / 0.267 / 0.177 > input 0.195 / 0.047 / 0.080이었다.
+  - patch 8 / stride 4에서는 token t가 token t − 1의 뒤 절반을 그대로 담는다. 그래서 d = 1은 기억이 아니라 겹침을 잰다.
+  - 이것을 보고 19:22에 MINLAG = 2로 바꿨다(시작 전).
+  - 이 smoke 한 run이 아래 예상 P6에 영향을 주었다.
+- **주의:** 긴 lag에서는 주기성 때문에 현재 token만으로도 과거 token이 읽힌다. ETTh1에서 d = 6 token은 24 sample, 곧 하루다.
+- **점검:** 정상 MSE / MAE 재현, batch당 Neocortex 호출 1회, token 24개, memoff가 state를 실제로 바꿈, R² 유한, 평가 뒤 model 복원.
+
+**3.6 실행** (worktree `wt-nsmt-ordctl/NSMT`, 이 commit; `forecasting/scripts/ordctl_driver.sh`)
+- 명령: `tmux new-session -d -s flif_ordctl "bash nsmt_flif_v1/forecasting/scripts/ordctl_driver.sh 0,1,2,3"`.
+- 단계:
+  1. gate 2 run + `summarize_ordctl.py --gate-only`.
+  2. 30 run, 긴 것부터: ETTm1 H720 S / M, ETTm1 H96 S / M / D, ETTh1 H720 S / M, ETTh1 H96 S / M / D. RESULT 30 / SKIP 0이 아니면 멈춘다.
+  3. order eval 4 shard + 요약.
+  4. probe 4 shard + 요약.
+  5. `summarize_ordctl.py`.
+- pool log: `forecasting/results/flif-v1-ett-ordctl-pool.log` (local).
+- 도는 동안 이 worktree에서 commit하거나 code를 고치지 않는다.
+
+**3.7 점검 (ALL PASS; `forecasting/results/checks-ordctl/`)**
+- `cmd.txt` (`check_ordctl_cmd.sh`): ALL PASS.
+  - queue 32줄이다.
+  - gate 두 줄의 학습 명령은 저장된 설정과 같다.
+  - 나머지는 의도한 차이만 있다.
+  - stdout 이름과 tag가 모두 다르다.
+- `summarize_test.txt` (`test_summarize_ordctl.py`): ALL PASS 35 (심은 답 10 + 멈춤 25).
+- `probe_readings_test.txt` (`test_probe_readings.py`): ALL PASS 6. MINLAG 규칙과 부동소수 경계(0.25 − 0.2)를 포함한다.
+- `smoke.txt`:
+  - 1-epoch 학습 smoke 3 / 3 (`results/smoke-ordctl-20261209/raw.txt`, sha bb78ab9fe). spkall_lif mse 0.398140, nml 0.395764(rho_neo 0), nshuf 0.396199(rho_neo 0.009332).
+  - logargs에 neo_memoryless / neo_shuffle True, head_wd 10.0, head_dropout 0.1이 기록됐다.
+  - order eval smoke F / D / M 모두 점검 통과(154.3 / 24.4 / 26.0 s).
+  - probe smoke M(= input과 거의 같다)과 F(19:20, 위 3.5)를 남겼다.
+- GPU memory: 입력 96 run은 이전 측정으로 run당 약 1.5–3 GB다(이번에는 재지 않음). slot은 GPU당 1개다.
+
+**3.8 사전 예상**
+- P0: gate G1, G2 모두 PASS.
+- P1: O1(F − S)은 no clear difference(|R| < 1 %)이고 채택 기준은 pass다. 12-02 A1(−0.38 %, 기준 pass)과 같은 방향이고, token 24개라 순서 몫이 조금 더 크다.
+- P2: O2(F − M)는 no clear difference이고 기준에 못 미친다. 12-02 A2는 +0.08 %였다.
+- P3: O3(F − D)는 no clear difference이고 기준 pass다. 12-08 입력 96 H720은 ETTh1 −1.97 %, ETTm1 +0.01 %였다.
+- P4: 결정은 순서 이득 shown, 기억 이득 not shown, Neocortex 기여 shown이다(모두 채택 기준만).
+- P5: test 때 F의 순서 섞기(body = neo)는 "relies"다. 12-02 구 설정 +0.40 %(barely)보다 크다. 기억 끄기도 "relies"다.
+- P6: probe에서 K_dyn과 K_mem은 d = 2, 3, 4에서 shown이고 d ≥ 6에서는 not shown이다. horizon은 4(3–4)다. smoke 한 run을 본 뒤의 예상이다.
+- P7 (dataset별): 순서 몫은 ETTm1이 ETTh1보다 크다(12-02와 같음).
+
+**3.9 한계**
+- seed는 3개다.
+- 다른 pool 셋과 GPU를 나눠 쓴다. 그래서 run 시간은 비교하지 않는다.
+- F와 D(H720)는 다른 batch의 저장 run이다. 같은 code 경로인지는 gate로 확인한다.
+- S는 test 때 평가에서 빠진다.
+- probe는 담는 능력(선형으로 읽히는가)을 잴 뿐, model이 그것을 쓰는지는 재지 않는다. 쓰는지는 O1 / O2와 test 때 평가가 잰다.
+- 긴 lag는 주기성 때문에 입력만으로도 R²가 높다.
+- horizon 규칙의 MINLAG = 2는 smoke를 본 뒤 정했다.
+- ETTh2 / ETTm2는 포함하지 않는다(사용자 결정).
+
+### 4. 환경 사건: disk가 가득 찼다 (19:3x)
+- `/` volume(864 GB, `/home`과 `/tmp`가 같음)의 남은 공간이 0이 되었다. 그동안 명령 출력이 돌아오지 않았다.
+- 빠르게 커지는 단일 파일은 찾지 못했다. 1분 동안 사용량은 그대로였다.
+- 내 조치:
+  - 내 세션 scratchpad(임시 파일 230,451개, 약 3.8 GB)를 `/dev/shm`(RAM)으로 복사했다. `diff -rq` 차이 0을 확인했다.
+  - 원래 경로를 지우고 symlink로 바꿨다. 남은 공간은 4.3 GB가 되었다.
+  - 사용자 파일과 다른 세션의 파일은 건드리지 않았다.
+- 돌던 pool 셋의 log와 결과 폴더에 SKIP / "No space left" 줄은 없다. 그때 돌던 10개 run은 모두 살아 있다.
+- 용량 기록:
+  - `/home/yschoi` 298 GB (이 repo 163 GB, `.conda` 64 GB).
+  - `/home/mschae` 89 GB.
+  - 감사 watcher의 snapshot(`nsmt_flif_v1/forecasting/log/assessment/`)이 208개, 1.2 GB이고 10분마다 약 12 MB씩 는다.
+- **사용자가 공간을 비워야 한다.** 이 batch의 run 폴더는 기존 suite 기준 32 run에 150 MB 미만이다.
+
+### 5. 지금 도는 pool (19:29 기준)
+- `flif_abl336b` (main): 12 중 9 끝. ETTm2 H720 full 3 run이 돌고 있다.
+- `flif_adaux` (main): gate 끝, 학습 6 run이 돌고 있다.
+- `flif_adnsaux` (worktree `wt-nsmt-adnsaux`): 2 / 15.
+- 모두 SKIP 0.
+
+### commit / tag
+- 이 항목, 논문 초안, ordctl code / 점검 / smoke 결과, 1a 분석 script와 결과를 한 commit에 넣는다. worktree `wt-nsmt-ordctl`, 부모 bb78ab9fe.
+- annotated tag `exp/nsmt-flif-neo-20261209-ordctl-prereg`를 단다(사전 등록 snapshot이고 완료된 학습이 아니다). tag만 push한다.

@@ -1,0 +1,273 @@
+# 논문 초안 — NSMT 개정판 (population LIF Neocortex + membrane query)
+
+- 문서 버전: v0.1 (2026-12-09 생성)
+- 원 논문: NSMT preprint "Fast Spikes, Slow Trends: Neuro-Inspired Spiking Memory Transformer for Time-Series Analysis".
+  - 사용자 본인의 논문이고 아직 출판되지 않았다. 파일은 main checkout의 `NSMT/papers/NSMT.pdf`다(local 파일, Git에 없음).
+- 이 문서의 목적: NSMT를 고쳐 더 완성된 논문을 쓰기 위해, 논문 전체를 관통하는 **주장**과 그 **근거 상태**를 한곳에 모은다.
+- 실험 기록 원본: `docs/MODI_PROJECT_LOG.md` (branch `exp/nsmt-flif-neo`). 이 문서는 그 log를 따라간다. 둘은 항상 같은 commit에서 함께 바뀐다(0절).
+
+---
+
+## 0. 이 문서를 고치는 규칙 (뒤늦게 고치다 내용이 꼬이지 않도록)
+
+1. **숫자는 6절 수치 등록부에만 적는다.**
+   - 본문(1–5절)은 `[N07]`처럼 등록부 ID로만 숫자를 가리킨다.
+   - 수치가 바뀌면 등록부 한 행만 고친다. 그 ID를 쓰는 주장은 `grep N07`로 찾아 상태를 다시 본다.
+2. **ID는 바꾸거나 지우지 않는다.**
+   - 주장(T0, C1–C7, X1–X5), 수치(N01–), 실험(E1–)의 ID는 고정이다.
+   - 주장을 버릴 때는 지우지 않는다. 상태를 `withdrawn`으로 바꾸고 이유와 log 항목을 적는다.
+3. **주장 문장은 버전을 단다.**
+   - 문장을 고치면 `v2`로 올리고, 이전 문장은 8절 변경 이력에 그대로 옮긴다.
+4. **결과가 나오면 이 순서로 고친다.**
+   1. log에 결과 항목을 쓴다.
+   2. 6절 수치 등록부에 행을 더하거나 고친다.
+   3. 3절 주장의 상태와 근거 등급을 고친다.
+   4. 5절 실험 대기열의 상태를 고친다.
+   5. 8절 변경 이력에 한 줄을 남긴다.
+   6. log 항목에 "PAPER_DRAFT 갱신: …"을 적는다.
+   7. 이 모두를 같은 commit에 넣는다.
+5. **기준 model(2절)이 바뀌면 2절부터 고친다.**
+   - 그 이전 설정에서 얻은 근거는 등급을 C로 내린다(아래 등급 정의).
+6. **이 문서에는 실험 결과를 새로 만들지 않는다.** log와 결과 파일에 없는 숫자는 적지 않는다.
+   - 예외: NSMT preprint의 표 값. 출처를 `NSMT.pdf Table k`로 적는다.
+
+**주장 상태 (status)**
+
+| 값 | 뜻 |
+|---|---|
+| supported | 최종 설정에서 사전 등록한 판정을 통과했다 |
+| partial | 근거가 있으나 조건(과제, 입력 길이, 구 설정)이 붙는다 |
+| pending | 근거가 될 실험이 돌고 있거나 아직 없다 |
+| not supported | 사전 등록한 실험이 주장을 지지하지 않았다 |
+| withdrawn | 주장을 버렸다 (이유 기록) |
+
+**근거 등급**
+
+| 등급 | 뜻 |
+|---|---|
+| A | 최종 설정 + 사전 등록 + seed 3개 이상 + 두 판정(뚜렷한 차이 규칙, 채택 기준) 모두 통과 |
+| B | 최종 설정 + 사전 등록, 한 판정만 통과 |
+| C | 다른(구) 설정이거나 사후 분석 |
+| D | 근거 없음 |
+
+**판정 용어** (log와 같다)
+- **R:** 쌍마다 (MSE_A / MSE_B − 1)을 구해 평균한 값.
+- **뚜렷한 차이:** R ≤ −1 %이고 2/3 이상의 쌍에서 A가 낮으면 "better", 반대 방향이면 "worse".
+- **채택 기준:** 평균 이득이 MSE와 MAE 모두 0.001 이상이고 energy가 1.5배 이하.
+- **energy:** syops로 센 synapse 연산 energy다(실측 전력이 아니다).
+
+---
+
+## 1. 논문 전체의 주장 (T0)
+
+**T0 (v1, 2026-12-09)** — 상태 `partial`
+> Spiking neurons already carry a clock. Aligning the neuronal time axis with the token axis turns the intrinsic membrane dynamics of a spiking pathway into a positional-encoding-free sequence memory, which — paired with a fast spike-driven attention pathway in a complementary-learning-systems design — gives a single, task-general spiking model with Transformer-level accuracy at a small fraction of the energy.
+
+- 한국어 요지: SNN neuron에는 원래 시간이 있다. 그 시간 축을 token 축에 맞추면 membrane 동역학이 그대로 순서를 담는 기억이 된다. 이 기억 경로(Neocortex)가 빠른 spike attention 경로(hippocampus)를 이끄는 구조로, 세 과제를 낮은 energy로 처리한다.
+- NSMT preprint와 비교한 위치:
+  - 뼈대(T = N 정렬, CLS dual path, IAND, 저전력)는 같다.
+  - 다음 셋은 버린다(4절): window를 넘는 long-term memory, 저주파 성분 선택 저장, AD에서의 normality.
+  - 그 대신 "window 안의 token 축 기억이 실제로 쓰인다"는 근거를 새로 세운다.
+
+---
+
+## 2. 기준 model 정의 (paper model)
+
+**이름 (가칭):** NSMT-v2. 문서명의 "POP_LIF_MEM_QUERY"는 population LIF Neocortex + membrane query를 뜻한다. 이름은 미정이다.
+
+### 2.1 구조 (code에서 확인; log 2026-12-09 19:40 항목)
+
+| 부분 | NSMT preprint | 이 논문 (현재) |
+|---|---|---|
+| hippocampus | spiking attention, T_h = 4 반복, IAND residual | 같다 (IAND x·(1 − f(x))) |
+| Neocortex neuron | LIF | **population LIF**: reset 없는 LIF branch 4개(τ 4 / 8 / 16 / 32 token) + reset 있는 LIF soma(τ 2), 섞는 weight 학습(초기 0.5) |
+| Neocortex residual | 없음 (SpikingMLP 쌓기) | **membrane shortcut**: u ← u + BN(W s), s = neuron(u). 다음 layer는 0/1 spike만 받는다 |
+| Neocortex 시간 축 | T = N (token t = time step t) | 같다 |
+| Neocortex → hippocampus | X_neoᵀ ⊙ X^h를 key / value로 | **soma의 reset 전 membrane(memd)을 BN만 거쳐 cross-attention query로** (q_linear, query LIF 없음) |
+| positional encoding | 없음 | 없음 (`ssa_pe 0`) |
+| 보조 손실 | DCT 저주파 복원 (α, keep_ratio dataset마다) | **없음** (`aux_alpha 0`) |
+| 모든 spiking neuron | spikingjelly LIF | LIF (SpikeDE 구현, `--neuron_all lif`) |
+
+### 2.2 과제별 최종 설정
+
+| 과제 | 설정 | 상태 |
+|---|---|---|
+| 예측 (ETT) | 입력 96, patch 8 / stride 4 (token 24), end-to-end, head weight decay 10 + head dropout 0.1. dataset별 emb / head / lr은 runner 값 | **확정** (log 2026-12-08 17:35 사용자 결정; dropout 0.1은 test로 고른 값) |
+| 분류 (MIT-BIH, Sleep-EDF) | 지금 근거는 patch 32 / stride 16, MIT-BIH lr 0.01, 30 epoch cosine | **미확정** (최종 설정으로 다시 돌릴지 정해야 함) |
+| 이상 탐지 (SMD / MSL / SMAP / PSM) | 학습 상한(NSMT 값 vs 10) 미정. ETT recipe는 AD에 채택하지 않음 [N16] | **미확정** |
+
+---
+
+## 3. 주장 목록 (claim register)
+
+| ID | 짧은 이름 | 상태 | 등급 | 핵심 근거 | 남은 실험 |
+|---|---|---|---|---|---|
+| T0 | 전체 주장 | partial | C | C1–C6 | E1–E5 |
+| C1 | token 시간 축 spiking memory | partial | C | N06, N07, N08, N09 | **E1, E2 (진행 중)**, E4 |
+| C2 | CLS = spiking 시간의 두 쓰임 | partial | B | N03, N04, N06 | E1, E3 |
+| C3 | 문맥 길이에 따라 커지는 Neocortex 기여 | partial | B (ETTh1 / ETTm1, 입력 336만) | N04, N05 | **E3 (진행 중)** |
+| C4 | 다중 시간척도 population neuron | partial | C | N11, N12 | E4 |
+| C5 | sub-threshold membrane query | partial | C | N10 | E4 |
+| C6 | 저전력 + 과제 범용 | partial (예측 supported, AD 약함) | A (예측) / C (분류) / D (AD) | N01, N02, N06, N16, N18 | E4, E5 |
+| C7 | 기억 주장을 반증하는 절차 (분석 기여) | partial | C | N09, N15, N16 | **E2 (진행 중)** |
+
+### C1. Time-as-token spiking memory
+
+**문장 (v1, 2026-12-09)**
+> We show that the intrinsic dynamics of spiking neurons can act as the sequence memory of a spiking Transformer. By aligning the neuronal time axis with the token axis (T = N), a neocortical pathway integrates the patch sequence into its membrane potentials in a single pass, providing an order-aware context without positional encoding at a cost linear in the number of tokens.
+
+- **주장하는 것:** Neocortex가 token 순서와 과거 token을 실제로 담고, model이 그것을 쓴다.
+- **근거:**
+  - [N06] MIT-BIH: 순서를 섞어 다시 학습한 대조가 뚜렷하게 낮다(better). test 때 순서를 섞으면 크게 떨어진다.
+  - [N07] Sleep-EDF: test 때 순서를 섞으면 5 fold 모두 떨어진다. 다시 학습한 대조는 뚜렷한 차이가 없다.
+  - [N08] ETT(구 설정): 순서 이득은 채택 기준만 넘었다(ETTm1이 만든 이득).
+  - [N09] head가 순서를 볼 수 없게 막으면 Neocortex가 순서를 실어 나르는 몫이 뚜렷하다.
+- **한계:**
+  - 모두 구 설정(patch 32 / stride 16, head regularization 없음)의 근거다.
+  - "쓴다"(test 때 섞기)와 "필요하다"(다시 학습한 대조)가 갈리는 과제가 있다(Sleep).
+- **남은 실험:** E1(최종 설정 ETT 순서 / 기억 대조), E2(기억 probe), E4(분류 최종 설정).
+
+### C2. Complementary learning systems as two uses of spiking time
+
+**문장 (v1)**
+> We reinterpret complementary learning systems as two distinct uses of spiking time within one network: a fast hippocampal pathway that processes all tokens in parallel with a few repeated steps (T_h = 4) through spike-driven attention, and a slow neocortical pathway that integrates tokens sequentially and steers the fast pathway by supplying its attention queries.
+
+- **근거:**
+  - [N03] 최종 설정, 입력 96에서 Neocortex를 빼면 12쌍 중 10쌍이 나빠진다. 채택 기준은 통과, 뚜렷한 차이는 없다.
+  - [N04] 입력 336에서는 better.
+  - [N06] MIT-BIH에서 Spikformer(DE)보다 better.
+- **한계:** w/o model(Spikformer(DE))은 Neocortex와 함께 attention query 경로도 바뀐다. 그래서 "Neocortex만의 효과"라고 쓰지 않는다(log 2026-12-08 23:15 정정 2).
+- **남은 실험:** E1의 O3(최종 설정 vs Spikformer(DE), H96 포함), E3.
+
+### C3. Context-length scaling of neocortical memory
+
+**문장 (v1)**
+> The contribution of the neocortical pathway grows with the context length, suggesting a route to long-context benefit that does not rely on enlarging the attention window.
+
+- **근거:** [N04] 입력 336에서 Neocortex 기여가 입력 96보다 크다(G(336) grows).
+- **한계:** [N05] 입력 720에서는 dataset마다 방향이 반대다. 입력 720은 두 model 모두 입력 96보다 MSE가 높다(full은 worse, w/o는 no clear difference). 근거는 ETTh1 / ETTm1 6쌍뿐이다.
+- **남은 실험:** E3(ETTh2 / ETTm2 입력 336, 진행 중).
+
+### C4. Multi-timescale population neuron
+
+**문장 (v1)**
+> We introduce a population LIF neuron in which non-resetting dendritic branches with heterogeneous, fixed time constants (4–32 tokens) converge on a resetting soma, giving each unit a bank of short- to long-horizon traces. It performs on par with dendritic-heterogeneity SNNs (DH-SNN) and learnable-time-constant variants without their extra parameters, and remains active on short token sequences where DH-SNN with its official initialization fell silent.
+
+- **근거:**
+  - [N11] DH-SNN과 뚜렷한 차이가 없다. 공식 초기값의 DH는 ETT에서 대부분 발화하지 않았다.
+  - [N12] learnable τ는 이득이 없어 채택하지 않았다.
+- **한계:**
+  - "on par"는 "뚜렷한 차이 없음"을 뜻한다. 우월하다고 쓰지 않는다.
+  - 구 설정(patch 32)의 근거다.
+
+### C5. Sub-threshold membrane readout as the attention query
+
+**문장 (v1)**
+> We propose a sub-threshold readout that passes the soma's pre-reset membrane potential, a graded summary of the token history, directly as the attention query of the fast pathway, without a query projection or query neuron. Membrane shortcuts keep inter-layer signals binary. The graded readout matches a spike readout in accuracy at lower energy.
+
+- **근거:** [N10] MIT-BIH에서 memd는 spike readout보다 macro-F1 평균이 높고(뚜렷한 차이는 아님) energy가 낮다(7.86 vs 8.85 µJ).
+- **한계:** "더 정확하다"고 쓰지 않는다(MIT-BIH, ETT 모두 no clear difference; ETT는 spike 쪽이 낮은 쌍이 더 많다). 구 설정의 근거다.
+
+### C6. Efficiency with task generality
+
+**문장 (v1)**
+> A single spiking architecture handles forecasting, classification and anomaly detection. On 16 ETT settings it attains lower average error than the strongest published spiking forecaster (SpikF) and five DNN baselines while using about 2 % of SpikF's synaptic-operation energy.
+
+- **근거:**
+  - [N01] 예측: 최종 설정, 비교 8행 모두 통과, energy 규칙 통과(등급 A).
+  - [N06] MIT-BIH.
+- **한계:**
+  - [N02] 16칸 중 6칸은 우리 MSE가 SpikF보다 낮지 않다.
+  - recipe는 test로 골랐다.
+  - [N16] AD는 약하다(Neocortex 의존 없음, SMAP은 무작위보다 낮음, ETT recipe 부적합).
+  - [N18] NSMT preprint의 ETT 값보다 4개 dataset 모두 MSE가 높다(우리는 3 seed 평균, NSMT는 seed 한 번).
+- **남은 실험:** E4(분류 최종 설정), E5(AD 설정).
+
+### C7. A falsification protocol for memory claims (분석 기여)
+
+**문장 (v1)**
+> We provide a falsification protocol for memory claims in spiking time-series models: retrained memoryless and order-shuffled controls, test-time shuffling, pathway zeroing, frozen-state recall probes and target-dependence analysis. With it we show that benchmarks differ sharply in whether token order matters, and that window-local reconstruction objectives can be solved almost entirely from the current patch, so they do not by themselves induce memory.
+
+- **근거:**
+  - [N09] ETTm1이 ETTm2보다 순서를 더 필요로 한다.
+  - [N15] 저주파 / 원 patch 복원 target은 자기 patch로 대부분 설명된다.
+  - [N16] AD에서 Neocortex를 꺼도 결과가 같다.
+- **남은 실험:** E2(frozen-state recall probe; accumulation aux를 학습 손실이 아닌 진단 도구로 사용).
+
+---
+
+## 4. NSMT preprint에서 가져오지 않는 주장
+
+| ID | NSMT preprint 주장 (원문 요지) | 가져오지 않는 이유 | 근거 |
+|---|---|---|---|
+| X1 | neocortical **long-term memory**가 shuffled sliding window의 continuity 손실을 해결 (Contribution 2) | Neocortex state가 window마다 0으로 초기화된다(NSMT code와 우리 code 모두). window를 넘는 정보는 weight에만 남을 수 있는데, 그것을 요구하는 학습 목표도 시험도 없다 | code (`functional.reset_net`), [N15] |
+| X2 | dominant low-frequency 성분을 **selectively storing** | 고르는 주체는 고정된 DCT mask다. 우리 model은 저주파 aux를 쓰지 않는다 | [N14], [N15] |
+| X3 | 저주파 aux가 window 학습에서 **long-range dependency**를 돕는다 (Contribution 1의 일부) | target의 81–100 %가 자기 patch로 설명되고, 켬 / 끔 차이도 없다 | [N14], [N15] |
+| X4 | AD 성공은 Neocortex가 배운 **notion of normality** 덕분 | Neocortex 출력을 0으로 바꿔도 AUC-PR이 그대로다 | [N16] |
+| X5 | IAND residual을 우리 기여로 | IAND는 SEW-ResNet(Fang et al., NeurIPS 2021)의 연결 방식이다. 우리 IAND vs ADD 실험도 없다. 쓰는 사실만 적는다 | — |
+
+**preprint와 다른 점 (참고)**
+- 공개 SMD script는 원 patch target(`keep_ratio=0`)을 쓴다.
+- 그런데 Table 8은 SMD의 "(A) full"(저주파)이 "(C) raw-window target"보다 좋다고 보고한다.
+- 개정판에서는 이 불일치를 정리해야 한다(log 2026-12-09 19:40).
+
+---
+
+## 5. 실험 대기열 (주장과 연결)
+
+| ID | 실험 | 연결 주장 | 상태 | log / tag |
+|---|---|---|---|---|
+| E1 | 최종 예측 설정의 ETTh1 / ETTm1 순서 / 기억 대조 (O1 F − 순서 섞은 대조, O2 F − 기억 없는 대조, O3 F − Spikformer(DE)) + test 때 순서 섞기 | C1, C2 | **사전 등록, 실행** | 2026-12-09 19:40, tag `exp/nsmt-flif-neo-20261209-ordctl-prereg` |
+| E2 | frozen-state recall probe (Neocortex state → t − d 원 token, ridge, R²) | C1, C7 | 사전 등록 (E1과 같은 batch) | 같음 |
+| E3 | ETTh2 / ETTm2 입력 336 Neocortex 제거 ablation | C3 | 실행 중 | 2026-12-09 16:16 (6a4e891da) |
+| E4 | 분류 최종 설정에서 순서 / 기억 대조 + readout / neuron 비교 | C1, C4, C5, C6 | 미시작 (분류 최종 설정 결정 필요) | — |
+| E5 | AD 최종 설정 (학습 상한, aux) | C6 | 일부 실행 중 (AD aux + recipe; NSMT aux 발화) | 2026-12-09 16:16, 17:42 |
+
+---
+
+## 6. 수치 등록부
+
+숫자는 여기에만 둔다. "출처"는 log 항목 시각, 결과 파일, tag다.
+
+| ID | 내용 | 값 | 설정 | 출처 |
+|---|---|---|---|---|
+| N01 | ETT 16칸 평균 MSE / MAE, 우리 vs SpikF | 0.3682 / 0.3804 vs 0.3700 / 0.3819 (margin +0.00183 / +0.00149); MSE 기준 우리가 낮은 칸 10 / 16; 비교 8행 모두 통과; energy 20.13 µJ = SpikF의 0.0222배 | 최종 | 2026-12-08 23:15; `forecasting/results/flif-v1-ett-hd01-summary.md`; tag `exp/nsmt-flif-neo-20261208-hd01` |
+| N02 | 우리 MSE가 SpikF보다 낮지 않은 칸 | 6칸: ETTh1 96, ETTh1 192, ETTh2 720, ETTm1 720, ETTm2 96, ETTm2 192 | 최종 | 같음 |
+| N03 | Neocortex 제거, 입력 96 (H720, 4 dataset, 12쌍) | R −0.708 %, full 낮음 10 / 12, no clear difference, margin +0.00323 / +0.00104 (채택 기준 통과), energy 0.999배 | 최종 | 같음 |
+| N04 | Neocortex 제거, 입력 336 (ETTh1 / ETTm1, 6쌍) | R −4.386 %, 5 / 6, **better**, margin +0.02030 / +0.00793; G(336) −3.407 %p (grows) | 최종 | 같음 |
+| N05 | Neocortex 제거, 입력 720 (ETTh1 / ETTm1, 6쌍) | R +0.089 %, 3 / 3, no clear difference (ETTh1 −4.35 %, ETTm1 +4.53 %); G(720) +1.069 %p, no change. 입력 720 − 입력 96 (같은 6칸): full R +5.011 % (worse), w/o +4.317 % (no clear difference) | 최종 | 같음 |
+| N06 | MIT-BIH 순서 / 기억 대조 (macro-F1, seed 42 / 7 / 2026) | pop LIF (나) 91.71 (accuracy 98.42, 7.86 µJ); − 기억 없는 대조 +0.35 %p (3 / 3, no clear difference); − 순서 섞은 대조 +0.67 %p (3 / 3, **better**); − Spikformer(DE) +0.51 %p (3 / 3, **better**); test 때 순서 섞기 −18.93 %p, 기억 끄기 −41.34 %p | 구 (P32 / S16) | 2026-11-30 10:58; `classification/results/flif-v1-cls-ctl/summary.md`, `flif-v1-cls-ctl-order.md`; tag `exp/nsmt-flif-neo-20261130-ctl` |
+| N07 | Sleep-EDF 순서 / 기억 대조 (macro-F1, fold 5) | pop LIF (나) 74.70; − 기억 없는 대조 +0.71 %p (4 / 5); − 순서 섞은 대조 +0.45 %p (2 / 5); − Spikformer(DE) +0.67 %p (3 / 5); 모두 no clear difference, 채택 기준 통과; test 때 순서 섞기 −5.28 %p (5 / 5 fold 하락), 기억 끄기 −13.55 %p | 구 | 같음 |
+| N08 | ETTh1 / ETTm1 순서 / 기억 대조 (12쌍) | 순서 이득 R −0.38 %, 9 / 12, margin +0.0015 / +0.0011 (채택 기준 통과, ETTm1이 만든 이득); 기억 이득 R +0.08 %, 기준 미달; ETTh1에서 pop LIF (나)가 Spikformer(DE)보다 나쁨 (R +1.52 %); test 때 순서 섞기 r +0.40 % (9 / 12), 기억 끄기 +0.89 % (12 / 12) | 구 (P32, head 정규화 없음) | 2026-12-02 02:44; `forecasting/results/flif-v1-ett-m1-order.md` |
+| N09 | token 평균 head (순서를 head가 못 봄) | 순서 섞은 대조 대비 ETTm1 R −11.92 % (6 / 6), ETTm2 −3.27 % (6 / 6); test 때 순서 섞기 r +66.76 % | 구 | 2026-12-02 02:44 |
+| N10 | Neocortex readout 비교 (pop LIF, seed 3) | MIT-BIH: memd 91.71 / 7.86 µJ; spike 91.39 / 8.85 µJ; membrane via q_linear (가) 91.34 / 15.31 µJ; memd − spike +0.33 %p (2 / 3, no clear difference); memd − (가) +0.37 %p (3 / 3, no clear difference). ETT: memd − spike R +0.28 % (spike 쪽이 낮은 쌍 10 / 12, no clear difference) | 구 | 2026-11-29 04:18; `classification/results/flif-v1-mitbih-rd/summary.md` |
+| N11 | DH-SNN Neocortex vs pop LIF (나) | ETT R −0.33 % (6 / 12), MIT-BIH +0.08 %p (2 / 3), 둘 다 no clear difference; ETT에서 공식 초기값 DH는 10 / 12 run에서 세 layer 모두 spike 0; τ 초기값을 맞춘 DH: R −0.50 % (7 / 12), 이득 없음 | 구 (P32) | 2026-12-02 11:39, 15:57 |
+| N12 | learnable τ | 채택 안 함 (이득 없음) | 구 | 2026-12-01 14:18, 2026-12-02 02:44 |
+| N13 | accumulation aux를 학습 손실로 | ETT 켬 − 끔 R −0.40 ~ +0.52 % (no clear difference); MIT-BIH 91.71 → 91.37; AD AUC-PR +0.02 %p; SMD Neocortex 발화율 0.052 → 0.245 (상한 100, seed 3개 평균) | 구 | 2026-11-29 04:18; 2026-12-03 09:30; `anomaly_detection/results/flif-v1-ad-ep100/raw.txt` (`rho_neo`) |
+| N14 | NSMT 저주파 aux 켬 / 끔 | ETT R +0.11 ~ +0.46 %, MIT-BIH −0.34 ~ +0.07 %p (모두 차이 없음); ETT Neocortex 발화율 0.032–0.037 → 0.130–0.143 | 이전 기준 model | 2026-11-19 10:51 |
+| N15 | aux target을 자기 patch로 설명하는 R² (AD 학습 data) | SMD(원 patch) 1.000; MSL 0.892 / SMAP 0.808 / PSM 0.971 (과거를 더하면 +0.057 / +0.107 / +0.016); accumulation aux target(t − 3)은 0.002–0.115 | 분석 | 2026-12-09 19:40; `anomaly_detection/diag_aux_target_r2.py`, `anomaly_detection/results/aux-target-r2-20261209.txt` |
+| N16 | AD | test 때 Neocortex 출력을 0으로: AUC-PR −0.02 / −0.07 %p; SMAP AUC-PR 11.88 < 무작위 12.79; vs Spikformer(DE) AUC-PR −0.01 / +0.01 %p; ETT recipe 적용 시 AUC-PR −1.99 %p (0 / 12) | 상한 10 / NSMT 상한 | 2026-12-03 09:30, 19:02; 2026-12-09 11:35 |
+| N17 | NSMT preprint 표 값 | Table 1 IAND vs ADD (ETTh1 0.435 / 21.49 µJ vs 0.445 / 234.98 µJ; ETTm2 0.279 / 41.36 vs 0.284 / 508.72); Table 5 MIT-BIH 98.45 / 91.91 / 19.05 µJ; Table 6 41.90 vs 1050.41 µJ; Table 8 (A / B / C) ETTm1 0.446 / 0.451 / 0.454, SMD 86.94 / 86.73 / 86.69 | preprint | `NSMT/papers/NSMT.pdf` |
+| N18 | ETT dataset 평균 MSE, 우리 vs NSMT preprint | ETTh1 0.4373 vs 0.435; ETTh2 0.3693 vs 0.365; ETTm1 0.3854 vs 0.380; ETTm2 0.2806 vs 0.279 (4개 모두 우리가 높음) | 최종 vs preprint | N01 출처 + `NSMT.pdf` Tables 2 / 4 / 13 / 14 |
+
+---
+
+## 7. 용어 (논문에서 쓰는 영어 용어)
+
+| 용어 | 이 논문에서의 뜻 |
+|---|---|
+| token-aligned dynamics (T = N) | Neocortex가 token t를 time step t에 받는다. token을 T번 반복해 넣지 않는다 |
+| memd readout | Neocortex 마지막 layer soma의 reset 전 membrane potential |
+| membrane shortcut | neuron 입력 전류 쪽의 실수값 residual. layer 사이 신호는 spike로 남는다 |
+| population LIF | reset 없는 LIF branch 여러 개(τ 4–32)와 reset 있는 soma 하나로 된 neuron |
+| order-shuffled / memoryless control | Neocortex만 token 순서를 섞어 / token마다 state를 지우고 다시 학습한 대조 |
+| test-time shuffling | 학습된 model에서 test 때만 token 순서를 섞어 오차가 얼마나 커지는지 보는 평가 (reliance) |
+| recall probe | 고정된 Neocortex state에서 과거 token을 선형으로 읽어 내는 진단 (accumulation aux를 학습 손실이 아니라 readout으로 씀) |
+
+---
+
+## 8. 변경 이력 (append-only)
+
+| 날짜 | 바뀐 것 | 이전 → 이후 | log 항목 |
+|---|---|---|---|
+| 2026-12-09 | 문서 생성 (v0.1): T0, C1–C7, X1–X5, E1–E5, N01–N18 | — | 2026-12-09 19:40 (사전 등록 E1 / E2와 같은 commit) |
