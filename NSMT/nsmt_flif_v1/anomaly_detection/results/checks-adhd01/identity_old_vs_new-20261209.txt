@@ -1,0 +1,11 @@
+MODI 2026-12-09 audit NF-008-ADHD01-GATE-DIR: new folder-identity cases run against the summarize_adhd01.py of commit 27c9afc97 (before the fix; ok() made non-fatal) and against the fixed script.
+old script: 37 PASS; FAIL (= the old script wrote a summary instead of stopping):
+FAIL t6 stop: gate folder is a symbolic link to the stored cap-10 folder  wapped with SWaT
+FAIL t6 stop: recipe folder is a symbolic link to a no-recipe folder  wapped with SWaT) an
+FAIL t6 stop: gate suite folder is a symbolic link  wapped with SWaT) and Informer / Autof
+FAIL t6 stop: stored cap-10 row points at the reproduction folder  wapped with SWaT) and I
+FAIL t6 stop: stored cap-10 folder missing on disk  wapped with SWaT) and Informer / Autof
+fixed script: ALL PASS (42 checks)
+real outputs re-made with the fixed script vs the pool's outputs (11:29):
+  flif-v1-ad-hd01-summary.md byte-identical
+  flif-v1-ad-hd01-decision.json byte-identical

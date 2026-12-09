@@ -14,6 +14,8 @@ from stored rows with known factors on test MSE / MAE.
       gate run folders (added 12-08 23:2x, audit NF-006-HDROP-GATE-DIR): G1 / G2 share one folder, G1 / G2 folders swapped, G2 folder
       missing on disk, G1 folder not normalised, G1 folder = the stored H96 folder (each must stop with its own message). The planted
       gate folders are created under --tmp so that the on-disk check sees them.
+      Folder identity (added 12-09, audit NF-008-ADHD01-GATE-DIR / NF-006): G1 folder = a normally named symbolic link to the stored
+      H96 folder, G2 folder = a symbolic link to the planted G1 folder, the gate date folder = a symbolic link (each must stop).
 usage (forecasting folder, snn_recall python): python test_summarize_hd01.py --tmp <dir>
 """
 import argparse
@@ -224,6 +226,37 @@ def main():
               ('G1 folder = the stored H96 folder', gstored, f'G1: run folder outside {S.GATE}')]
     for name, mut, want in gcases:
         stops(res, name, mut, want)
+
+    # folder identity (12-09, audit NF-008-ADHD01-GATE-DIR / NF-006): normally named aliases must stop
+    def alias(i, target, day):
+        def f(su, ex):
+            g = su[S.GATE][i]
+            p = g['dir'].replace('/p96/261208/', f'/p96/{day}/')
+            os.makedirs(os.path.dirname(p), exist_ok=True)
+            if not os.path.lexists(p):
+                os.symlink(target(su), p)
+            g['dir'] = p
+        return f
+
+    def gdate(su, ex):
+        d = os.path.join(GATE_ROOT[0], S.GATE, 'ETTh1', 'p96')
+        if not os.path.lexists(os.path.join(d, '261206')):
+            os.symlink(os.path.join(d, '261208'), os.path.join(d, '261206'))
+        for g in su[S.GATE]:
+            g['dir'] = g['dir'].replace('/p96/261208/', '/p96/261206/')
+
+    stored_g1 = next(d for d in stored(S.H96) if d['ds'] == 'ETTh1' and d['seed'] == '42')['dir']
+    icases = [('G1 folder = symbolic link to the stored H96 folder', alias(0, lambda su: stored_g1, '261207'), 'G1: run folder is or passes through a symbolic link'),
+              ('G2 folder = symbolic link to the G1 folder', alias(1, lambda su: su[S.GATE][0]['dir'], '261205'), 'G2: run folder is or passes through a symbolic link'),
+              ('gate date folder = symbolic link', gdate, 'run folder is or passes through a symbolic link')]
+    for name, mut, want in icases:
+        stops(res, name, mut, want)
+    g1dir = plant()[S.GATE][0]['dir']            # the stored rows cannot be planted here (linked suites): test distinct() directly
+    try:
+        S.distinct([('G1', g1dir), ('stored', g1dir)])
+        ok('t6 stop: distinct() on one folder named twice', False)
+    except SystemExit as e:
+        ok(f't6 stop: distinct() on one folder named twice ({str(e)[:60]})', str(e).startswith('STOP') and 'same folder on disk' in str(e))
     shutil.rmtree(a.tmp, ignore_errors=True)
     print(f'ALL PASS ({N_OK[0]} checks)')
 

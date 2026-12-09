@@ -21,6 +21,9 @@ Fail-closed loading (any failure stops before a number is written):
   sha / dir (the modified train_ad.py / run_ad_dual.sh leave the default path unchanged). --gate-only checks the gate and stops.
   Run folders (gate and every row of the new / reused suites): absolute normalised path inside <suite>/<ds>/, runner tag
   <cond>_ep<E>_pt3[_hwd10_hdrop0.1]+seed<s>+, config suffix _wdx[_hwd10], present on disk; otherwise STOP.
+  Folder identity (12-09, audit NF-008-ADHD01-GATE-DIR, after the pool): no run folder is or passes through a symbolic link; the
+  reproduction folder and the stored flif-v1-ad SMD 42 folder are different folders on disk; the reproduction folder and all 24 H1
+  folders are pairwise different folders on disk (device, inode); otherwise STOP.
 Verdicts (pairs = 4 datasets x 3 seeds = 12, d = A - B per pair; both readings are always reported):
   H1 (pre-registered, the question): recipe - no recipe, both at NSMT caps. Metrics AUC-PR (main, threshold-free) and point-adjusted F1
      (PA-F1, NSMT Table 9 metric): "better" if mean d >= +0.01 and d > 0 in >= 8 / 12 pairs, "worse" if mean d <= -0.01 and d < 0 in
@@ -98,6 +101,24 @@ def folder(d, suite, k, epochs, recipe):
         stop(f'{suite} {k}: run folder outside {suite}/{k[0]} or without the tag {tg}+seed{k[1]} / end {end}: {p}')
     if not os.path.isdir(p):
         stop(f'{suite} {k}: run folder missing on disk: {p}')
+    if os.path.realpath(p) != p:      # MODI 2026-12-09 (audit NF-008-ADHD01-GATE-DIR)
+        stop(f'{suite} {k}: run folder is or passes through a symbolic link: {p} -> {os.path.realpath(p)}')
+
+
+def distinct(items, what):
+    # MODI 2026-12-09 (audit NF-008-ADHD01-GATE-DIR, after the pool): a name check cannot tell an alias of the stored folder from a
+    # new run. Every folder named here must exist, contain no symbolic link (realpath = the path) and be a different folder on disk
+    # (device, inode) from every other one.
+    seen = {}
+    for name, p in items:
+        if not os.path.isdir(p):
+            stop(f'{what}: {name} run folder missing on disk: {p}')
+        if os.path.realpath(p) != p:
+            stop(f'{what}: {name} run folder is or passes through a symbolic link: {p} -> {os.path.realpath(p)}')
+        s = os.stat(p)
+        if (s.st_dev, s.st_ino) in seen:
+            stop(f'{what}: {name} is the same folder on disk as {seen[(s.st_dev, s.st_ino)]}: {p}')
+        seen[(s.st_dev, s.st_ino)] = name
 
 
 def load(root, suite, dss, recipe, only_base=False):
@@ -139,6 +160,7 @@ def gate(root):
     if diff:
         stop(f'reproduction gate: {len(diff)} fields differ from the stored run, e.g. {dict(list(diff.items())[:4])}')
     folder(d, RP, ('SMD', '42'), '10', False)
+    distinct([('reproduction', d['dir']), (f'stored {SA.SUITE}', ref.get('dir', ''))], 'reproduction gate')
     return dict(cell='SMD rd_pop_lif_memd seed 42 (cap 10)', fields_compared=len(keys), stored_sha=ref.get('sha'), new_sha=d.get('sha'))
 
 
@@ -166,6 +188,8 @@ def build(root):
     if not (sha == sha_n == g['new_sha']):
         stop(f'code shas differ: {HD} {sha}, {NC} {sha_n}, {RP} {g["new_sha"]}')
     N = {**N3, **E1}
+    distinct([('reproduction', raw(root, RP)[0]['dir'])] + [(f'{su} {k}', X[k]['dir']) for su, X in ((HD, R), (NC, N3), (EP, E1))
+                                                                  for k in sorted(X)], 'run folders')
     G10, sha10 = SA.load(root)
     B10 = {(ds, s): G10[(ds, BASE, s)] for ds in DSS for s in SEEDS}
     S10, sha_sf = SFS.load_sf(root)

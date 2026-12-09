@@ -1,0 +1,10 @@
+MODI 2026-12-09 audit NF-008-ADHD01-GATE-DIR / NF-006-HDROP-GATE-DIR: new folder-identity cases run against the summarize_hd01.py of commit 2b17b5060 (before the fix; ok() made non-fatal) and against the fixed script.
+old script: 36 PASS; FAIL (= the old script built the result instead of stopping):
+FAIL t6 stop: G1 folder = symbolic link to the stored H96 folder
+FAIL t6 stop: G2 folder = symbolic link to the G1 folder
+FAIL t6 stop: gate date folder = symbolic link
+  (the direct distinct() check cannot run on the old script: it has no distinct())
+fixed script: ALL PASS (40 checks)
+real outputs re-made with the fixed script vs the committed outputs (2b17b5060):
+  flif-v1-ett-hd01-summary.md byte-identical
+  flif-v1-ett-hd01-decision.json byte-identical

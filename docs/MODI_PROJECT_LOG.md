@@ -18128,3 +18128,153 @@ cd NSMT && tmux new-session -d -s flif_adhd01 "bash nsmt_flif_v1/anomaly_detecti
 
 ### commit
 - 이 항목, code 변경 2개, 새 파일 5개, `results/checks-adhd01/`, `results/smoke-adhd01-20261208/raw.txt`를 한 commit에 넣는다(hash는 결과 항목에 적는다). 학습은 그 commit에서 시작한다.
+
+---
+
+## 2026-12-09 11:35 KST — 결과 (학습 21 run + 재현 1, 사전 등록 27c9afc97): AD에 ETT main recipe → 채택 안 함 (AUC-PR 12쌍 모두 낮음); 감사 NF-008 / NF-006 folder 확인 보완; NF-007 정정
+
+### 나쁜 결과와 내 실수 먼저
+- **recipe(head wd 10 + head dropout 0.1)는 AD에서 나빴다.**
+  - 주 지표 AUC-PR의 H1(recipe − no recipe, 둘 다 NSMT 상한) 평균 d는 −1.99 %p이고, 12쌍 모두 낮다 → "worse".
+  - 4 dataset 모두 낮다: SMD −2.25, MSL −1.03, SMAP −0.71, PSM −3.98 %p.
+  - 보고만 하는 AUC-ROC(−2.08 %p, 0 / 12)와 raw F1(−1.05 %p, 0 / 12)도 같은 방향이다.
+- **energy가 1.397배로 늘었다.** SMAP에서 2.01배다(151.64 vs 75.31 µJ). 채택 기준(1.5배) 안이지만 사전 예상 P5(0.95–1.05배)는 틀렸다.
+- **PA-F1(point-adjusted F1)만 갈렸다.** +0.63 %p(9 / 3쌍)로 no clear difference이고, 채택 기준(+0.1 %p, 1.5배 이하)은 넘는다. 그러나 dataset별 방향이 크게 엇갈린다(MSL +7.00, SMAP −7.03 %p). threshold에 크게 흔들리는 지표다.
+- **기존 문제는 그대로다.** 모든 model의 PA-F1 4 dataset 평균이 무작위 점수(88.53)보다 낮다(recipe 82.86, no recipe 82.23).
+- **내 실수 1 (감사 NF-008-ADHD01-GATE-DIR, 사실 확인):**
+  - 12-08 23:23 사전 등록에서 "ETT의 NF-006과 같은 종류의 구멍을 AD 판정 script에서도 막았다"고 썼다. 그런데 이름은 맞고 실제로는 저장 folder를 가리키는 symbolic link(바로가기) folder를 그 script가 통과시켰다.
+  - ETT `summarize_hd01.py`의 gate 검사(NF-006)도 같은 구멍이 남아 있었다.
+  - 실제 결과는 오염되지 않았다. 실제 run folder에는 link가 없고, 재현 folder와 저장 folder는 서로 다른 실제 folder다(아래 "판정 script 보완").
+- **내 실수 2 (감사 NF-007-HDROP-EFFECT-DENOM, 사실 확인):** 12-08 23:15 결론의 논문 문장 후보 "입력 336(token 84)에서 Neocortex를 빼면 MSE가 4.4 % 커지고 …"는 비율의 기준(분모)과 방향이 맞지 않는다. 아래 정정 1.
+- **내 실수 3 (사용자 보고):**
+  - 12-08 23:3x 보고에서 AD 재현 점검의 기준을 "12-02에 저장된 run"이라고 했고, 12-09 00:3x 보고에서 "실제는 12-03 folder"라고 고쳤다. 둘 다 반만 맞다.
+  - 기준 행은 12-02 batch(code 416a42457, 2026-12-02 18:53 commit)의 run이다. 그 batch에서 SMD / PSM run은 자정이 지나 시작해 folder 날짜가 261203이고, MSL / SMAP은 261202다.
+  - 요약 표의 "cap 10 (12-02, stored)" 표기는 batch 날짜 기준이다.
+
+### 실행
+- tmux `flif_adhd01`, `anomaly_detection/scripts/adhd01_driver.sh`, code 27c9afc97.
+- **재현 점검:** 12-08 23:28:50 PASS. SMD rd_pop_lif_memd seed 42 상한 10을 다시 학습한 결과가 저장 행과 54 field에서 같다(time_s / sha / dir 제외).
+- **학습:** 12-08 23:28:50에 시작해 12-09 11:29:46에 ALL DONE이 찍혔다.
+  - flif-v1-ad-hd01 RESULT 12 / 12, flif-v1-ad-nsmtcap 9 / 9, SKIP 0.
+  - slot은 GPU 4장 × 2다.
+  - run 시간 합은 recipe 35.6 h, no recipe 57.7 h다(no recipe의 SMD 3 run은 12-03 저장 run).
+- **요약:** driver가 `summarize_adhd01.py`를 불러 `anomaly_detection/results/flif-v1-ad-hd01-summary.md`, `flif-v1-ad-hd01-decision.json`을 만들었다.
+
+### AUC-PR (주 지표, threshold 없음; %; seed 평균, 괄호는 seed 42 / 7 / 2026)
+
+| model | SMD | MSL | SMAP | PSM | 4 dataset 평균 |
+|---|---|---|---|---|---|
+| pop LIF (나) + recipe, NSMT 상한 | 14.56 (14.53 / 14.47 / 14.70) | 13.98 (14.03 / 14.08 / 13.83) | 11.17 (11.17 / 11.15 / 11.20) | 36.53 (36.50 / 36.48 / 36.62) | 19.06 |
+| pop LIF (나), NSMT 상한 | 16.81 (16.94 / 16.76 / 16.74) | 15.00 (15.02 / 15.03 / 14.96) | 11.88 (11.85 / 11.85 / 11.95) | 40.51 (40.52 / 40.64 / 40.38) | 21.05 |
+| pop LIF (나), 상한 10 (12-02 batch, 저장) | 14.88 | 15.07 | 11.88 | 39.02 | 20.21 |
+| Spikformer(DE) (PE off), 상한 10 (저장; 보고만) | 14.96 | 15.09 | 11.87 | 38.99 | 20.23 |
+| 무작위 점수 (5회) | 4.16 | 10.54 | 12.79 | 27.73 | 13.81 |
+
+### PA-F1 (NSMT Table 9 지표; %)
+
+| model | SMD | MSL | SMAP | PSM | 평균 |
+|---|---|---|---|---|---|
+| pop LIF (나) + recipe, NSMT 상한 | 85.60 | 81.50 | 67.89 | 96.43 | 82.86 |
+| pop LIF (나), NSMT 상한 | 84.30 | 74.50 | 74.92 | 95.20 | 82.23 |
+| pop LIF (나), 상한 10 (저장) | 85.82 | 75.34 | 74.92 | 95.93 | 83.00 |
+| Spikformer(DE) (PE off), 상한 10 (저장) | 86.07 | 74.43 | 78.35 | 95.71 | 83.64 |
+| 무작위 점수 (5회) | 79.81 | 84.57 | 93.82 | 95.91 | 88.53 |
+| Informer / Autoformer / ETSformer / FEDformer / PatchTST (논문 값, 상한·pipeline 다름, 보고만) | | | | | 78.18 / 82.14 / 82.36 / 82.91 / 82.06 |
+
+### 판정 (12쌍, d = A − B, %p)
+
+| 비교 | 지표 | 평균 d | d > 0 / d < 0 | 뚜렷한 차이 | energy A / B | 채택 기준 | SMD | MSL | SMAP | PSM |
+|---|---|---|---|---|---|---|---|---|---|---|
+| **H1 recipe − no recipe (NSMT 상한)** | **AUC-PR** | **−1.99** | 0 / 12 | **worse** | 1.397× | 미달 | −2.25 | −1.03 | −0.71 | −3.98 |
+| **H1** | **PA-F1** | **+0.63** | 9 / 3 | no clear difference | 1.397× | 통과 | +1.30 | +7.00 | −7.03 | +1.23 |
+| H1 (보고만) | AUC-ROC | −2.08 | 0 / 12 | worse | 1.397× | 미달 | −2.20 | −1.59 | −1.87 | −2.67 |
+| H1 (보고만) | raw F1 | −1.05 | 0 / 12 | worse | 1.397× | 미달 | −1.95 | −1.46 | −0.55 | −0.23 |
+| H2 no recipe: NSMT 상한 − 상한 10 (보고만) | AUC-PR | +0.84 | 6 / 3 | no clear difference | 1.011× | 통과 | +1.93 | −0.07 | 0.00 | +1.49 |
+| H2 (보고만) | PA-F1 | −0.77 | 1 / 8 | no clear difference | 1.011× | 미달 | −1.53 | −0.84 | 0.00 | −0.73 |
+| H3 recipe(NSMT 상한) − no recipe(상한 10) (보고만) | AUC-PR | −1.15 | 0 / 12 | worse | 1.412× | 미달 | −0.32 | −1.09 | −0.71 | −2.49 |
+| H3 (보고만) | PA-F1 | −0.15 | 7 / 5 | no clear difference | 1.412× | 미달 | −0.23 | +6.17 | −7.03 | +0.50 |
+
+- H2의 SMAP d = 0은 우연이 아니다. SMAP no recipe는 NSMT 상한(50)에서도 상한 10 run과 같은 epoch(5 / 6 / 9)에서 validation이 가장 좋았다. 그래서 test에 쓴 weight가 같다.
+
+### run 길이, validation MSE, energy (보고만)
+- **상한 전에 멈춘 run:** recipe 12 / 12, no recipe 12 / 12.
+- **best epoch / run 길이 (seed 42 / 7 / 2026):**
+
+| dataset (상한) | recipe | no recipe |
+|---|---|---|
+| SMD (100) | 26 / 30, 26 / 30, 29 / 33 | 62 / 66, 68 / 72, 72 / 76 |
+| MSL (100) | 1 / 5, 1 / 5, 3 / 7 | 29 / 33, 17 / 21, 13 / 17 |
+| SMAP (50) | 5 / 9, 6 / 10, 9 / 13 | 5 / 9, 6 / 10, 9 / 13 |
+| PSM (100) | 24 / 28, 24 / 28, 24 / 28 | 66 / 70, 61 / 65, 67 / 71 |
+
+- **validation MSE:** recipe가 12쌍 모두 높다(쌍별 6.0–147.8배). 예: SMAP seed 42는 0.0889 vs 0.000766이다.
+- **energy와 spike 활동 (dataset별 seed 평균, recipe / no recipe):**
+
+| dataset | syn energy µJ (배율) | AC 연산 (M) | hippocampus 발화율 rho_hippo | Neocortex 발화율 rho_neo |
+|---|---|---|---|---|
+| SMD | 37.67 / 36.43 (1.034×) | 7.67 / 6.30 | 0.089 / 0.086 | 0.041 / 0.052 |
+| MSL | 69.54 / 68.32 (1.018×) | 7.03 / 5.67 | 0.022 / 0.024 | 0.024 / 0.051 |
+| SMAP | 151.64 / 75.31 (2.013×) | 85.53 / 8.52 | 0.100 / 0.032 | 0.034 / 0.009 |
+| PSM | 37.23 / 31.85 (1.169×) | 15.46 / 9.48 | 0.141 / 0.135 | 0.091 / 0.096 |
+
+- **해석 (검증 안 함):** head를 강하게 규제하면 body의 spike 활동으로 보상한다는 설명이 가능하다. SMAP에서 AC 연산이 10배가 된 것이 energy 배율의 대부분이다. 이 해석은 시험하지 않았다.
+
+### 보고만: test 때 memory 끔 / Neocortex token 순서 섞기 / Neocortex 0 (AUC-PR, 원래 값 대비 %p)
+- **no recipe:** −0.05(10 / 12 낮아짐), −0.17(10 / 12), −0.23(8 / 12). 작지만 대부분 낮아진다.
+- **recipe:** +0.04, +0.12, +0.09이고 방향이 섞인다.
+
+### 사전 예상 채점
+- **P1 틀림:** H1 AUC-PR은 no clear difference가 아니라 worse(−1.99 %p, 0 / 12)였다. PA-F1은 맞았다(no clear difference).
+- **P2 맞음:** recipe가 validation MSE를 12 / 12쌍에서 높였다.
+- **P3 맞음:** H2 AUC-PR 평균 d +0.84 %p > 0.
+- **P4 맞음:** 상한 전에 멈춘 run은 recipe 12 / 12, no recipe 12 / 12다.
+- **P5 틀림:** energy 배율이 1.397배였다(SMAP 2.01배).
+
+### 판정 script 보완 (감사 NF-008 / NF-006; 두 pool이 모두 끝난 뒤, 결과 불변)
+- **`anomaly_detection/summarize_adhd01.py`:**
+  - `folder()`가 run folder에 symbolic link가 없는지 검사한다(realpath = 경로).
+  - 새 `distinct()`는 두 가지를 확인한다.
+    - 재현 folder와 저장 flif-v1-ad SMD 42 folder가 디스크에서 다른 folder다(device, inode).
+    - 재현 folder와 H1 24 folder(recipe 12, no recipe 9 + 저장 SMD 3)가 서로 모두 다른 folder다.
+  - 모든 folder가 존재해야 한다.
+- **`forecasting/summarize_hd01.py`:**
+  - `gate_dir()`에 같은 link 검사를 넣었다.
+  - 새 `distinct()`는 G1, G2, 저장 G1(flif-v1-ett-hdrop0.1h96), 저장 G2(flif-v1-ett-hwd-repro) 4 folder가 서로 다른 실제 folder인지 확인한다.
+- **test:**
+  - `test_summarize_adhd01.py`는 37 → ALL PASS 42다. 새로 넣은 5가지는 재현 folder = 저장 folder로 가는 link(감사의 시험), recipe folder = no-recipe folder로 가는 link, 재현 suite folder = link, 저장 행이 재현 folder를 가리킴, 저장 folder 없음이다.
+  - `test_summarize_hd01.py`는 36 → ALL PASS 40이다. 새로 넣은 4가지는 G1 = 저장 H96 folder로 가는 link, G2 = G1 folder로 가는 link, gate 날짜 folder = link, `distinct()`에 같은 folder 두 번이다.
+- **고치기 전 script로 새 시험을 돌린 결과:** AD 5가지 모두 멈추지 않고 요약을 썼다. ETT link 3가지도 모두 통과했다. 결과 파일은 `anomaly_detection/results/checks-adhd01/identity_old_vs_new-20261209.txt`, `forecasting/results/checks-hd01/identity_old_vs_new-20261209.txt`다.
+- **실제 결과로 다시 만든 출력:** 수정 뒤 실제 결과로 다시 만든 AD summary / decision과 ETT summary / decision 4 파일이 수정 전과 바이트 단위로 같다. ETT `--gate-only`도 PASS다.
+- **손으로 확인 (11:3x):** ETT gate 2 + 저장 기준 2(flif-v1-ett-hwd-repro의 다른 2행 folder도 함께), AD 재현 1 + 저장 기준 1 folder가 모두 존재하고, link가 아니며, realpath가 경로와 같다.
+- **고치지 않은 것 (not run):**
+  - 이전 판정 script(`summarize_hdrop.py`, `summarize_hdrop8.py` 등)는 고치지 않았다.
+  - ETT 본 행 60개는 이전처럼 문자열 검사만 한다. 디스크 identity 검사는 gate에만 넣었다.
+
+### 정정 (원문은 고치지 않음)
+- **(정정 1, 감사 NF-007-HDROP-EFFECT-DENOM):** 12-08 23:15 결론의 문장 후보 "입력 336(token 84)에서 Neocortex를 빼면 MSE가 4.4 % 커지고(6쌍 중 5쌍), 그 차이는 입력 96(−1.0 %)…"을 고친다.
+  - 판정에 쓴 R(L)은 쌍별 (full / w/o − 1)의 평균이다. 입력 336의 R −4.39 %는 "full model의 MSE가 w/o보다 쌍별 평균 4.39 % 낮다(6쌍 중 5쌍)"는 뜻이다.
+  - "빼면 커지는 정도"로 쓰면 분모가 full이 되어 값이 다르다. 쌍별 평균 (w/o / full − 1)은 +4.69 %, 평균끼리의 비율(0.466388 / 0.446089 − 1)은 +4.55 %다. 입력 96은 R −0.98 %, 반대 방향 +1.01 %다. 오늘 raw.txt에서 다시 계산했다.
+  - 판정(입력 336 better, bar pass, 주장 supported)은 바뀌지 않는다.
+  - 고친 문장 후보: "입력 336(token 84)에서 full model의 MSE는 w/o보다 쌍별 평균 4.4 % 낮았다(6쌍 중 5쌍; 입력 96에서는 1.0 %). w/o는 Neocortex와 attention query 경로가 함께 바뀐 비교다."
+
+### 결론
+- **recipe:** AD에는 채택하지 않는다. 사전 규칙상 주 지표 AUC-PR이 worse다. AD의 pop LIF (나)는 head 규제 없이 둔다. 그래서 논문의 head 규제는 task마다 다르다: ETT는 head wd 10 + dropout 0.1, AD는 없음.
+- **상한 (H2, 보고만):** NSMT 상한이 상한 10보다 AUC-PR +0.84 %p(6 / 3), PA-F1 −0.77 %p(1 / 8)다. 둘 다 no clear difference다. AD 표에 어느 상한의 행을 쓸지는 사용자 결정이다.
+- **참고 (보고만, 상한이 달라 비교 규칙 없음):** pop LIF (나) NSMT 상한의 AUC-PR 평균은 21.05로, Spikformer(DE) 상한 10의 20.23보다 높다. Spikformer(DE)의 NSMT 상한 행은 not run.
+
+### 한계
+- seed 3개.
+- recipe 값은 ETT에서 test로 골랐고 AD에서 다시 고르지 않았다. AD head는 재구성 head로 ETT 예측 head와 역할이 다르다.
+- test는 validation이 가장 좋은 weight로 한다. NSMT `train.py`는 마지막 epoch weight로 test한다.
+- **validation 구간 (감사 지적, 나도 확인):** AD의 validation은 training의 마지막 20 %를 떼어 낸 것이 아니라 복사한 것이라 training과 겹친다(`forecasting/data_provider/data_loader.py` `self.val = self.train[(int)(data_len * 0.8):]`, TSLib loader 그대로). 그래서 early stopping은 독립 검증이 아니다.
+- SMD no recipe는 다른 commit(4d01ade9e)의 run이다.
+- Spikformer(DE)는 상한 10 행만 있다.
+- energy는 syops 수로 계산한 값이고 실측 전력이 아니다.
+
+### 다음 (사용자 결정 필요)
+1. AD 표의 상한: NSMT 상한 행과 상한 10 행 중 무엇을 쓸지.
+2. ETTh2 / ETTm2 입력 336 ablation(full / w/o, 12 run)을 할지.
+
+### commit
+- 이 항목, `summarize_adhd01.py`, `test_summarize_adhd01.py`, `summarize_hd01.py`, `test_summarize_hd01.py`, raw.txt 3개(flif-v1-ad-hd01, flif-v1-ad-nsmtcap, flif-v1-ad-hd01-repro), AD summary / decision, 점검 출력 4개를 한 commit에 넣는다. tag는 `exp/nsmt-flif-neo-20261209-adhd01`이다(이 항목은 자기 commit을 tag로 가리킨다).
+- pool log, stdout, checkpoint, TensorBoard event는 local에 둔다.

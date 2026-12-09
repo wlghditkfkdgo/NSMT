@@ -7,6 +7,9 @@ flif-v1-ad-ep100 and the random / DNN reference files copied; the new suites wri
   t5  gate-only passes on the planted gate row
   t6  stop cases (exit != 0, no summary file): one per fail-closed check; run-folder cases (added 12-08 23:4x) must also stop with
       their own message. Planted run folders are created under --tmp (<root>/anomaly_detection/log/<suite>/<ds>/...).
+      Folder identity cases (added 12-09, audit NF-008-ADHD01-GATE-DIR): repro folder = symbolic link to the stored folder, recipe
+      folder = symbolic link to a no-recipe folder, repro suite folder = symbolic link, stored row pointing at the repro folder, stored
+      folder missing on disk.
 usage (anomaly_detection folder): python test_summarize_adhd01.py --tmp <dir>
 """
 import argparse
@@ -187,6 +190,35 @@ def main():
               ('gate folder not normalised', dset('flif-v1-ad-hd01-repro', 0, lambda p: p.replace('/SMD/261209/', '/SMD/x/../261209/')),
                'not an absolute normalised path'),
               ('gate folder missing on disk', dset('flif-v1-ad-hd01-repro', 0, lambda p: p.replace('/261209/', '/261210/')), 'missing on disk')]
+
+    # folder identity cases (12-09, audit NF-008-ADHD01-GATE-DIR): aliases that pass every name check must still stop
+    RP = 'flif-v1-ad-hd01-repro'
+
+    def galias(S):          # the audit's probe: a normally named repro folder that is a symbolic link to the stored folder
+        p = S[RP][0]['dir']; os.rmdir(p); os.symlink(b10dir, p)
+
+    def ralias(S):          # a recipe folder that is a symbolic link to a no-recipe folder
+        p, q = S['flif-v1-ad-hd01'][4]['dir'], S['flif-v1-ad-nsmtcap'][1]['dir']; os.rmdir(p); os.symlink(q, p)
+
+    def gparent(S):         # the repro suite folder itself is a symbolic link
+        sd = S[RP][0]['dir'].split('/SMD/')[0]; os.rename(sd, sd + '_x'); os.symlink(sd + '_x', sd)
+
+    def stored_dir(new):    # rewrite the stored flif-v1-ad SMD 42 row's folder in the planted copy
+        def m(S):
+            p = S[RP][0]['dir']
+            f = os.path.join(p.split('/anomaly_detection/log/')[0], 'anomaly_detection', 'results', 'flif-v1-ad', 'raw.txt')
+            L = open(f).read().splitlines()
+            hit = [i for i, ln in enumerate(L) if ln.startswith('RESULT') and ' ds=SMD ' in ln and ' cond=rd_pop_lif_memd ' in ln
+                   and ' seed=42 ' in ln]
+            assert len(hit) == 1
+            L[hit[0]] = line(setf(kv(L[hit[0]]), dir=new(p)))
+            open(f, 'w').write('\n'.join(L) + '\n')
+        return m
+    fcases += [('gate folder is a symbolic link to the stored cap-10 folder', galias, 'symbolic link'),
+               ('recipe folder is a symbolic link to a no-recipe folder', ralias, 'symbolic link'),
+               ('gate suite folder is a symbolic link', gparent, 'symbolic link'),
+               ('stored cap-10 row points at the reproduction folder', stored_dir(lambda p: p), 'same folder on disk'),
+               ('stored cap-10 folder missing on disk', stored_dir(lambda p: b10dir + '_gone'), 'stored flif-v1-ad run folder missing on disk')]
     for name, mu, want in fcases:
         root, *_ = plant(a.tmp, mutate=mu)
         p, J = summ(root)

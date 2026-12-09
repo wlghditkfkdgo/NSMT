@@ -28,6 +28,8 @@ stride 4, seeds 42 / 7 / 2026.
 Any SKIP, missing / duplicate / extra row, override field, second sha in a suite, non-finite value, run folder outside its suite or
 reused, or a failed gate stops. Gate run folders (added 12-08 23:2x after the pool, audit NF-006-HDROP-GATE-DIR): G1 and G2 must use
 different folders, each an absolute normalised path carrying its own model tag, present on disk (so this needs the local log folder).
+Folder identity (added 12-09 after both pools, audit NF-008-ADHD01-GATE-DIR / NF-006): no gate folder is or passes through a symbolic
+link, and G1, G2 and their two stored folders are four different folders on disk (device, inode), all present.
 usage (forecasting folder, snn_recall python): python summarize_hd01.py [--res results] [--gate-only]
   -> <res>/flif-v1-ett-hd01-summary.md, <res>/flif-v1-ett-hd01-decision.json
 """
@@ -128,6 +130,24 @@ def gate_dir(g, tag, end, name):
         stop(f'gate {name}: run folder is not a {tag} seed 42 folder ending {end}: {p}')
     if not os.path.isdir(p):
         stop(f'gate {name}: run folder missing on disk: {p}')
+    if os.path.realpath(p) != p:      # MODI 2026-12-09 (audit NF-008-ADHD01-GATE-DIR / NF-006)
+        stop(f'gate {name}: run folder is or passes through a symbolic link: {p} -> {os.path.realpath(p)}')
+
+
+def distinct(items):
+    # MODI 2026-12-09 (audit NF-008-ADHD01-GATE-DIR, same class as NF-006-HDROP-GATE-DIR; added after both pools): a name check cannot
+    # tell an alias of a stored folder from a new run. The two gate folders and their two stored folders must exist, contain no
+    # symbolic link (realpath = the path) and be four different folders on disk (device, inode).
+    seen = {}
+    for name, p in items:
+        if not os.path.isdir(p):
+            stop(f'gate: {name} run folder missing on disk: {p}')
+        if os.path.realpath(p) != p:
+            stop(f'gate: {name} run folder is or passes through a symbolic link: {p} -> {os.path.realpath(p)}')
+        s = os.stat(p)
+        if (s.st_dev, s.st_ino) in seen:
+            stop(f'gate: {name} is the same folder on disk as {seen[(s.st_dev, s.st_ino)]}: {p}')
+        seen[(s.st_dev, s.st_ino)] = name
 
 
 def gate(res):
@@ -137,12 +157,13 @@ def gate(res):
     g1, g2 = pick(got, is_g1, f'{GATE} G1'), pick(got, is_g2, f'{GATE} G2')
     if g1['sha'] != g2['sha']:
         stop(f'{GATE}: two code versions {g1["sha"]} / {g2["sha"]}')
-    o = dict(G1=same(g1, pick(rows(res, H96), is_g1, f'{H96} stored G1 row'), 'G1'),
-             G2=same(g2, pick(rows(res, G2REF), is_g2, f'{G2REF} stored G2 row'), 'G2'), sha=g1['sha'])
+    r1, r2 = pick(rows(res, H96), is_g1, f'{H96} stored G1 row'), pick(rows(res, G2REF), is_g2, f'{G2REF} stored G2 row')
+    o = dict(G1=same(g1, r1, 'G1'), G2=same(g2, r2, 'G2'), sha=g1['sha'])
     if g1['dir'] == g2['dir']:
         stop(f'gate: G1 and G2 share one run folder: {g1["dir"]}')
     gate_dir(g1, f'{POP}_hwd{HWD}', f'_wdx_hwd{HWD}_vpe4', 'G1')
     gate_dir(g2, WO, '_wdx_vpe4', 'G2')
+    distinct([('G1', g1['dir']), ('G2', g2['dir']), (f'stored {H96} G1', r1.get('dir', '')), (f'stored {G2REF} G2', r2.get('dir', ''))])
     return o
 
 
