@@ -30,6 +30,15 @@ MODI 2026-12-08 (AD recipe test, user 12-08 "2. ETT에서 정한 recipe을 적�
 decay group of make_adamw, as train_forecast.py) and --head_dropout p (this file; Forecaster head_dropout) now reach the optimizer and the
 model. Before this change --head_wd was accepted (and named in the run folder, _hwd<v>) but not passed to make_adamw, and --head_dropout
 was refused. Neither given: model, parameter groups and RNG use unchanged.
+MODI 2026-12-09 (user request 12-09 "AD aux를 기존 NSMT 것으로 하는 것에 대해서: 설계상 논리적으로 타당한지 검증해줘. 발화가 어떻게
+달라지는 지 실험을 통해 분석해줘."): --nsmt_aux_w a (0 < a < 1, dual-path models only, not with the accumulation aux) adds NSMT's own AD
+auxiliary loss (nsmt_base/anomaly_detection: model._training + train.py): the dual-path weak_decoder (one Linear D -> P, the same module
+the model has always built in training mode, unused until now) reads the Neocortex output that goes to the hippocampus (with
+--neo_readout memd: the last Neocortex layer's soma membrane before reset; in NSMT: its spikes) at token t and reconstructs token t
+itself (--keep_ratio 0: the raw window-normalised patch; > 0: the patch of the DCT low-pass of the window, NSMT lowpass_memory); training
+loss = (1 - a) MSE(reconstruction of the window) + a MSE(aux) (NSMT: score * (1 - alpha) + rec * alpha). Validation, the lr scheduler,
+early stopping and model selection stay on the window-reconstruction MSE (NSMT stops on the combined loss: a deviation, kept so that every
+AD row is selected the same way). The decoder is not used at test time. 0 (default): unchanged code path and RNG use.
 usage: python train_ad.py --data MSL --root_path <dataset/MSL> --seq_len 100 --anomaly_ratio 1 --model myModel ... (scripts/run_ad_dual.sh)
 """
 import argparse
@@ -71,6 +80,8 @@ def split_args():
     # MODI 2026-12-08 (AD recipe test, user 12-08 "ETT에서 정한 recipe을 적용"): dropout p on the flat head's input during training, as
     # train_forecast.py --head_dropout (Forecaster head_dropout); 0 = unchanged (no dropout module).
     ap.add_argument('--head_dropout', type=float, default=0.0)
+    # MODI 2026-12-09: NSMT's own AD aux loss weight (see the docstring); 0 = none (unchanged).
+    ap.add_argument('--nsmt_aux_w', type=float, default=0.0)
     fc, rest = ap.parse_known_args()
     sys.argv = sys.argv[:1] + rest
     return fc
@@ -91,10 +102,20 @@ class RandPerms:
         return torch.argsort(torch.rand(B, self.n, generator=self.gen), dim=1).to(device)
 
 
-def train_epoch(model, dl, opt, device, w=0.0):
+def train_epoch(model, dl, opt, device, w=0.0, ns=0.0):
     model.train(); model.train_mode = 'training'
     crit = nn.MSELoss()
     tot = tt = ta = 0.; n = 0
+    if ns > 0:                                                         # MODI 2026-12-09: NSMT's AD aux (weak_decoder, token t itself)
+        for x, _ in dl:
+            x = x.float().to(device)
+            task = crit(model(x), x)
+            aux = model.aux_rec_loss()
+            loss = task * (1. - ns) + aux * ns
+            opt.zero_grad(); loss.backward(); opt.step()
+            functional.reset_net(model)
+            tot += loss.item(); tt += task.item(); ta += aux.item(); n += 1
+        return {'loss': tot / n, 'task': tt / n, 'aux': ta / n}
     for x, _ in dl:
         x = x.float().to(device)
         task = crit(model(x), x)
@@ -233,7 +254,7 @@ def main():
                        seq_len=args.seq_len, head_dropout=fc.head_dropout).to(args.device)   # MODI 2026-12-08 head_dropout
     if model.kind not in ('dual', 'ssa'):                             # MODI 2026-12-03: + 'ssa' (Spikformer(DE))
         raise SystemExit(f'train_ad.py: dual-path models or Spikformer(DE) only (got {model.kind})')
-    if model.kind != 'dual' and (fc.reliance or fc.past_aux_w != 0 or getattr(args, 'aux_past', 'none') != 'none'):
+    if model.kind != 'dual' and (fc.reliance or fc.past_aux_w != 0 or getattr(args, 'aux_past', 'none') != 'none' or fc.nsmt_aux_w != 0):
         raise SystemExit(f'train_ad.py: --reliance 1 and the accumulation aux need the Neocortex (dual-path models; got {model.kind})')
     functional.reset_net(model)
     n_params = sum(p.numel() for p in model.parameters() if p.requires_grad)
@@ -246,6 +267,14 @@ def main():
                              f'w {fc.past_aux_w})')
         model.aux_past = True
         print(f'accumulation aux on: w = {fc.past_aux_w}', flush=True)
+    if fc.nsmt_aux_w != 0:                                             # MODI 2026-12-09: NSMT's own AD aux (see the docstring)
+        if not (0. < fc.nsmt_aux_w < 1.) or fc.past_aux_w != 0 or getattr(args, 'aux_past', 'none') != 'none':
+            raise SystemExit(f'--nsmt_aux_w: 0 < a < 1 and not with the accumulation aux (got a {fc.nsmt_aux_w}, past_aux_w {fc.past_aux_w}, '
+                             f'aux_past {getattr(args, "aux_past", "none")})')
+        if getattr(model.inner, 'weak_decoder', None) is None:
+            raise SystemExit('--nsmt_aux_w: the model has no weak_decoder (built in training mode only)')
+        model.aux = True
+        print(f'NSMT aux on: a = {fc.nsmt_aux_w}, keep_ratio {args.keep_ratio}', flush=True)
     opt = make_adamw(model, args.lr, args.weight_decay, bool(int(getattr(args, 'wd_exclude_1d', 0))),
                      tau_lr=float(getattr(args, 'tau_lr', 0.) or 0.),
                      head_wd=getattr(args, 'head_wd', None))                     # MODI 2026-12-08 (head wd, as train_forecast.py)
@@ -257,7 +286,7 @@ def main():
     best, best_epoch, wait, epochs_run = float('inf'), -1, 0, 0
     ckpt = os.path.join(args.save_model_state_path, 'best+model.pt')
     for epoch in range(args.epoch):
-        tr = train_epoch(model, train_dl, opt, args.device, w=fc.past_aux_w)
+        tr = train_epoch(model, train_dl, opt, args.device, w=fc.past_aux_w, ns=fc.nsmt_aux_w)
         va = evaluate(model, val_dl, args.device)
         if args.scheduler == 'reduce':
             sched.step(va['loss'])

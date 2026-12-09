@@ -19,6 +19,11 @@
 #   head dropout 0.1): HWD (head weight decay v >= 0, plain decimal: --head_wd v) and DROP (head dropout 0 < p < 1: --head_dropout p),
 #   each optional and independent. Given: the option is added, the tag / stdout name / run folder get _hwd<v> / _hdrop<p>, the RESULT
 #   line gets hwd=<v> / hdrop=<p>. Unset: command line, stdout name, folders and RESULT line unchanged.
+# MODI 2026-12-09 (user request 12-09 "AD aux를 기존 NSMT 것으로 하는 것에 대해서 ... 발화가 어떻게 달라지는 지 실험을 통해 분석해줘"):
+#   COND rd_pop_lif_memd_nsaux = pop LIF (나) + NSMT's own AD aux loss (train_ad.py --nsmt_aux_w a --keep_ratio k) with NSMT's own
+#   per-dataset values (nsmt_base/anomaly_detection/scripts/<DS>.sh: --alpha a, --keep_ratio k; MSL sets no keep_ratio = NSMT config
+#   default 0.25): SMD 0.2 / 0, MSL 0.5 / 0.25, SMAP 0.1 / 0.1, PSM 0.9 / 0.25. Its RESULT line gains nsa=<a> kr=<k>. Every other
+#   condition: command line, folders and RESULT unchanged.
 set -u
 DS=${1:?}; S=${2:?}; GPU=${3:?}
 W="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"   # task root (nsmt_flif_v1/anomaly_detection)
@@ -33,7 +38,8 @@ case $COND in
   rd_pop_lif_memd)     CF="$BASE" ;;
   rd_pop_lif_memd_acc) CF="$BASE --aux_past rand --past_aux_w 0.1" ;;
   spkall_lif)          CF="--model myModel --hippo_ssa --hippo_T 4 --neuron_all lif" ;;   # MODI 2026-12-03: Spikformer(DE), as run_ett_mixer.sh
-  *) echo "bad cond $COND (rd_pop_lif_memd | rd_pop_lif_memd_acc | spkall_lif)"; exit 1 ;;
+  rd_pop_lif_memd_nsaux) CF="$BASE" ;;                                                 # MODI 2026-12-09: + NSMT aux (per dataset, below)
+  *) echo "bad cond $COND (rd_pop_lif_memd | rd_pop_lif_memd_acc | spkall_lif | rd_pop_lif_memd_nsaux)"; exit 1 ;;
 esac
 case $DS in                       # patch emb heads mlp neocortex-layers lr batch | anomaly ratio   (NSMT AD scripts)
   SMD)  HP="--patch_size 8  -emb 32  -nh 8 --mlp_ratios 4 --time_layers 2 -lr 0.0005 -bs 128"; AR=0.5 ;;
@@ -42,6 +48,11 @@ case $DS in                       # patch emb heads mlp neocortex-layers lr batc
   PSM)  HP="--patch_size 16 -emb 64  -nh 8 --mlp_ratios 4 --time_layers 4 -lr 0.0001 -bs 256"; AR=1 ;;
   *) echo "bad dataset $DS (SMD | MSL | SMAP | PSM)"; exit 1 ;;
 esac
+NSF=""
+if [ "$COND" = rd_pop_lif_memd_nsaux ]; then                    # MODI 2026-12-09: NSMT's AD script values (--alpha / --keep_ratio)
+  case $DS in SMD) NA=0.2; KR=0 ;; MSL) NA=0.5; KR=0.25 ;; SMAP) NA=0.1; KR=0.1 ;; PSM) NA=0.9; KR=0.25 ;; esac
+  CF="$CF --nsmt_aux_w $NA --keep_ratio $KR"; NSF=" nsa=$NA kr=$KR"
+fi
 [[ $S =~ ^[0-9]+$ ]] || { echo "bad seed $S"; exit 1; }
 RLD=1; [ "$COND" = spkall_lif ] && RLD=0   # MODI 2026-12-03: no Neocortex in Spikformer(DE), so no test-time Neocortex variants
 E=${EPOCHS:-10}; P=${PATIENCE:-3}; RL=${RELIANCE:-$RLD}
@@ -84,4 +95,4 @@ PYEOF
 [ -z "$VALS" ] && { echo "SKIP(result parse failed) ds=$DS cond=$COND seed=$S out=$OUT" | tee -a "$RES/raw.txt"; exit 1; }
 PAR=$(grep -a 'number of parameters' "$OUT" | grep -oE 'parameters : [0-9]+' | grep -oE '[0-9]+')
 TOK=$(grep -a 'number of parameters' "$OUT" | grep -oE 'tokens [0-9]+' | grep -oE '[0-9]+'); t1=$(date +%s)
-echo "RESULT exp=nsmt_flif_v1_ad ds=$DS cond=$COND seed=$S ar=$AR epochs=$E patience=$P reliance=$RL tokens=$TOK $VALS params=$PAR time_s=$((t1-t0)) pe=0 wdx=1$RF sha=$SHA dir=$D" | tee -a "$RES/raw.txt"
+echo "RESULT exp=nsmt_flif_v1_ad ds=$DS cond=$COND seed=$S ar=$AR epochs=$E patience=$P reliance=$RL tokens=$TOK $VALS params=$PAR time_s=$((t1-t0)) pe=0 wdx=1$RF$NSF sha=$SHA dir=$D" | tee -a "$RES/raw.txt"

@@ -18385,3 +18385,156 @@ cd NSMT && tmux new-session -d -s flif_adhd01 "bash nsmt_flif_v1/anomaly_detecti
 - AD: dataset 2개 × seed 3개 = 6쌍뿐이다. AD validation은 training의 마지막 20 %를 복사한 것이라 early stopping이 독립 검증이 아니다. recipe는 ETT에서 test를 보고 고른 값이다.
 - ETT: w/o는 Neocortex와 attention query 경로가 함께 바뀐 비교다(NF004-ABLNEO-QUERY). recipe는 ETT test를 보고 골랐다.
 - SMD aux 상한 100 행은 다른 code sha(4d01ade9e)와 다른 worktree에서 돌았다. 그 뒤 학습 code의 변경은 head wd / dropout 옵션뿐이고, 기본 경로는 재현 gate로 확인한다(이번 gate는 상한 10 SMD aux).
+
+## 2026-12-09 17:42 KST — 사용자 요청 기록 + 설계 타당성 검토 + 사전 등록 (학습 15 run + 재현 2): (a) Spikformer(DE) NSMT 상한 9 run; pop LIF (나) + NSMT AD aux, SMD / PSM, 발화 분석
+
+### 사용자 요청 (원문, 16:16 답 뒤)
+"1. (a)로 진행하자 2. AD aux를 기존 NSMT 것으로 하는 것에 대해서: - 설계상 논리적으로 타당한지 검증해줘. - 발화가 어떻게 달라지는 지 실험을 통해 분석해줘."
+
+### 작업 위치: 별도 worktree (두 pool이 도는 중이라서)
+- 16:16에 띄운 두 pool(`flif_adaux`, `flif_abl336b`)이 main worktree(6a4e891da)에서 돌고 있다. 아직 대기 중인 run이 있다. 거기서 commit하면 runner가 run마다 적는 sha가 둘로 갈린다. `train_ad.py`를 고치면 대기 중인 run이 고친 code를 import한다.
+- 그래서 이번 작업은 별도 worktree `wt-nsmt-adnsaux`에서 한다(6a4e891da에서 detached로 만듦; 12-03 `wt-nsmt-adsf`와 같은 방식).
+  - 이 항목과 code는 그 worktree의 detached commit에 넣는다. annotated tag `exp/nsmt-flif-neo-20261209-adnsaux-prereg`(사전 등록 snapshot이며 학습 완료 tag가 아니다)만 push한다.
+  - run은 그 worktree에서 돌리고, data는 main worktree의 `NSMT/anomaly_detection/dataset`을 `DATA_ROOT`로 읽는다.
+  - main의 두 pool이 끝나면 그 결과를 기록·commit하기 전에 `exp/nsmt-flif-neo`를 이 commit으로 fast-forward한다.
+  - 이 항목은 main worktree의 log에 아직 없는 16:16 이후 내용이다. merge 뒤에 두 pool 결과 항목이 이어 붙는다.
+
+## 요청 1 — (a): Spikformer(DE)를 NSMT 상한으로 (NSMT lr 그대로)
+- 16:16 답 3의 (a)를 사용자가 골랐다. lr은 NSMT AD script 값 그대로다(SMD / MSL / SMAP 5e-4, PSM 1e-4).
+- **run 수 정정:** 16:16 답에서 "12 run"이라고 썼다. SMD × 3 seed는 이미 있다. 12-03 상한 pilot `flif-v1-ad-ep100`의 `spkall_lif` 3 run이 같은 runner, 상한 100, patience 3으로 돌았다(sha 4d01ade9e). 그래서 새 run은 MSL / SMAP / PSM × 3 seed = 9개다.
+- 새 suite `flif-v1-ad-sfdecap`: `spkall_lif`(Spikformer(DE), position bias 없음), SMAP EPOCHS 50, MSL / PSM EPOCHS 100, PATIENCE 3.
+- pop LIF (나) NSMT 상한 행(저장): `flif-v1-ad-nsmtcap`(MSL / SMAP / PSM, 12-09)과 `flif-v1-ad-ep100`(SMD).
+
+### 판정 (사전 고정; 12쌍 = 4 dataset × 3 seed, d = pop LIF (나) − Spikformer(DE); 두 판정을 늘 함께 낸다)
+- **S1 (질문):** AUC-PR(주)과 PA-F1.
+  - 뚜렷한 차이: 평균 d ≥ +1 %p이고 d > 0이 8 / 12쌍 이상이면 "better", 반대면 "worse", 그 밖은 "no clear difference"(12-02 A1 규칙).
+  - 채택 기준: 평균 d ≥ 0.1 %p이고 energy(12 run 평균) ≤ 1.5배.
+- 보고만: S0 같은 비교의 상한 10 값(12-03 저장), C1 Spikformer(DE) NSMT 상한 − 상한 10, C2 pop LIF (나) NSMT 상한 − 상한 10, AUC-ROC / raw F1, 일찍 멈춘 run 수, best epoch, energy, 시간, 무작위 점수 행.
+
+## 요청 2-1 — NSMT AD aux의 설계 타당성 검토 (code를 읽고 한 논리 검토; 실험 전)
+
+### NSMT가 하는 것 (code에서 확인: `nsmt_base/anomaly_detection/model.py` `_training`, `train.py`, `scripts/<DS>.sh`)
+- `weak_decoder`는 Linear(D → patch 길이) 하나다. token t의 Neocortex 출력(`time_block` 출력, NSMT에서는 spike)을 받는다.
+- target `org_x`는 window의 t번째 patch다. keep_ratio > 0이면 window 전체에 DCT를 하고 낮은 주파수 k = ⌈T · keep_ratio⌉개만 남긴 신호의 t번째 patch다.
+- 손실 = 과제 손실 × (1 − α) + 복원 손실 × α. 과제 손실은 window 복원 MSE다(AD 과제 자체가 복원이다).
+- dataset별 값:
+
+| dataset | α | keep_ratio |
+|---|---|---|
+| SMD | 0.2 | 0 |
+| MSL | 0.5 | 0.25 (script에 없음, config 기본값) |
+| SMAP | 0.1 | 0.1 |
+| PSM | 0.9 | 0.25 |
+
+- decoder는 학습 때만 쓴다. test 점수는 과제 복원 오차뿐이다.
+- NSMT는 early stopping을 결합 손실(과제 + 복원)의 validation 값으로 한다.
+
+### 타당한 점
+- **label 누출이 없다.** target은 입력 자체다.
+- **test 비용이 없다.** decoder는 추론에 쓰이지 않는다. energy는 학습된 weight가 달라져 발화가 바뀐 만큼만 달라진다. `weak_decoder`는 지금도 모든 dual-path AD run에 만들어져 있고 쓰이지 않을 뿐이라, parameter 수도 같다.
+- **Neocortex에 직접 gradient를 준다.** 지금 AD model에서 Neocortex는 거의 쓰이지 않는다. Neocortex 출력을 0으로 바꿔도 AUC-PR이 0.25 %p 이하로만 바뀐다(12-02 / 12-03 neozero). NSMT aux는 Neocortex 출력이 무엇인가를 담도록 강제하므로 Neocortex의 상태를 바꿀 수는 있다.
+
+### 문제점
+1. **memory 역할을 학습시키지 않는다.** target이 token t 자신이다. Neocortex는 step t에 그 token을 입력으로 받는다. 그래서 과거를 전혀 기억하지 않는 Neocortex도 이 손실을 줄일 수 있다. 11-20 점검에서 memory를 끈 Neocortex가 자기 token을 오히려 더 잘 복원했다. 우리 accumulation aux는 target이 과거 token(t − d)이라 memory가 있어야만 줄어든다. NSMT aux로 바꾸면 "Neocortex = memory"를 학습시키는 압력이 사라진다.
+2. **AD 과제와 겹친다.** AD의 과제 손실이 이미 같은 window의 복원이다. aux는 Neocortex에게 같은 입력을 한 번 더 복원하라고 한다. 새로운 정보를 요구하지 않는다. PSM은 α 0.9라 과제 손실의 비중이 0.1이 된다.
+3. **이상까지 복원할 위험이 있다.** 복원 기반 AD는 model이 이상 구간을 잘 복원하지 못해야 점수가 높아진다. Neocortex readout은 hippocampus의 attention query로 들어간다. 그 readout이 지금 token을 그대로 담도록 학습되면 이상 구간도 쉽게 복원될 수 있다. 그러면 이상 점수가 낮아진다. 이것은 가설이고 이번 실험의 AUC-PR로 확인한다.
+4. **저주파 target은 조금 비인과적이다.** DCT를 window 전체에 하므로 token t의 target에 그 뒤 시점의 값이 섞인다(PSM keep 0.25: 약 4 sample 폭의 smoothing). test에는 영향이 없다. SMD(keep 0)에는 해당하지 않는다.
+
+### 우리 구현과 NSMT의 차이 (기록)
+- decoder 입력: NSMT는 Neocortex spike, 우리는 memd readout이다(reset 전 soma membrane, pop LIF (나)가 hippocampus로 보내는 값). 우리 model에서 hippocampus로 가는 것이 membrane이라 그것을 복원시킨다. 기존 `Forecaster.aux_rec_loss`가 이미 이렇게 되어 있다(11-19 ETT aux와 같다).
+- early stopping과 scheduler: 우리는 과제 validation MSE로 한다(NSMT는 결합 손실). 다른 AD 행과 같은 기준으로 비교하려고 그대로 둔다.
+- 나머지(dataset별 α / keep_ratio, 손실 식, MSE)는 NSMT와 같다.
+
+### 앞선 근거
+- 11-19 ETT(옛 spike-readout model): NSMT 저주파 aux를 켜자 Neocortex 발화율이 약 4배(0.033 → 0.13–0.14)가 됐다. neozero 손실도 커졌다. 정확도는 같았다.
+
+### 검토 결론 (실험 전)
+- 학습 때만 쓰는 regularizer로는 문제가 없다. 누출이 없고 test 비용도 없다.
+- 하지만 Neocortex에게 memory 역할을 시키는 목적으로는 타당하지 않다. target이 지금 token이기 때문이다.
+- AD에서는 과제와 겹치므로 정확도가 오를 이유는 약하다.
+- 발화는 Neocortex에서 늘어날 것으로 본다. 아래 실험으로 확인한다.
+
+## 요청 2-2 — 실험: NSMT aux를 켜면 발화가 어떻게 달라지는가
+
+### 설계
+- model `rd_pop_lif_memd_nsaux` = pop LIF (나) + NSMT AD aux, NSMT의 dataset별 α / keep_ratio. recipe 없음.
+- dataset은 SMD(α 0.2, keep 0)와 PSM(α 0.9, keep 0.25)이다.
+  - 16:16 실험 A와 같은 두 dataset이다. 그래서 비교할 두 행이 모두 상한 100으로 있다.
+  - aux 없음: SMD `flif-v1-ad-ep100`, PSM `flif-v1-ad-nsmtcap`.
+  - accumulation aux: SMD `flif-v1-ad-ep100`, PSM `flif-v1-ad-auxcap`(지금 도는 `flif_adaux` pool).
+  - α가 가장 작은 축(0.2)과 가장 큰 축(0.9)이 함께 들어간다.
+- seed 42 / 7 / 2026, 상한 100, patience 3, best-validation weight로 test. 새 suite `flif-v1-ad-nsaux` 6 run.
+- code 변경 (opt-in; 기본값이면 그대로):
+  - `classification/train_ad.py`에 `--nsmt_aux_w a`(기본 0)를 더했다. a > 0이면 매 batch 손실 = 과제 × (1 − a) + `Forecaster.aux_rec_loss()` × a다.
+  - accumulation aux와 함께 쓰거나, dual-path가 아닌 model이거나, a가 (0, 1) 밖이거나, `weak_decoder`가 없으면 거절한다.
+  - logargs에 `nsmt_aux_w`가 남는다. a = 0이면 학습 loop는 원래 code 경로 그대로다.
+  - `anomaly_detection/scripts/run_ad_dual.sh`에 COND `rd_pop_lif_memd_nsaux`를 더했다. dataset별 `--nsmt_aux_w α --keep_ratio k`를 붙이고 RESULT 줄에 `nsa=α kr=k`를 적는다. 다른 condition은 명령줄, 폴더, RESULT가 그대로다(명령줄 점검으로 확인).
+- 사후 분석 (학습 없음, 보고만): `anomaly_detection/diag_nsaux_firing.py`는 18개 model(3 model × 2 dataset × 3 seed)의 best weight를 test 앞 20 batch에 돌린다. 다음을 잰다.
+  - Neocortex 층마다 token 위치별 발화율.
+  - 층마다 한 번도 발화하지 않는 feature의 비율과 거의 늘 발화하는(> 0.9) feature의 비율.
+  - Neocortex readout 크기(token별 평균 |값|).
+- 요약: `summarize_adnsaux.py --part nsaux`. `flif-v1-ad-auxcap`(다른 pool)이 필요하다. 그래서 그 pool이 끝나고 merge한 뒤에 돌린다.
+
+### 판정 (사전 고정; 6쌍 = 2 dataset × 3 seed; 두 판정을 늘 함께 낸다)
+- 발화 (질문): test pass의 rho_neo(Neocortex 평균 발화율)와 rho_hippo(hippocampus 평균 발화율).
+  - 쌍마다 r = rho_A / rho_B를 구하고, G = 6개 r의 기하평균이다.
+  - "higher"는 G ≥ 1.2이고 r > 1이 4 / 6쌍 이상, "lower"는 G ≤ 1 / 1.2이고 r < 1이 4 / 6쌍 이상, 그 밖은 "no clear change"다.
+  - **F1:** NSMT aux / aux 없음.
+  - **F2:** NSMT aux / accumulation aux.
+  - F0(보고만): accumulation aux / aux 없음.
+- 정확도: AUC-PR(주)과 PA-F1. 뚜렷한 차이는 평균 d ≥ ±1 %p와 4 / 6쌍, 채택 기준은 평균 d ≥ 0.1 %p와 energy ≤ 1.5배다.
+  - **N1:** NSMT aux − accumulation aux(우리 aux를 NSMT 것으로 바꾸면).
+  - **N2:** NSMT aux − aux 없음.
+  - N0(보고만): accumulation aux − aux 없음(16:16 K3와 같은 숫자).
+- 보고만: 층별 발화율(`log/neuron_energy.csv`), 사후 분석 표, test 때 Neocortex 변형(neozero / memoff / neoshuf)의 AUC-PR 감소, energy, 일찍 멈춘 run 수, best epoch, validation MSE, 시간.
+
+## 재현 gate (두 요청 공통, 학습 전에 반드시 통과)
+- 고친 `train_ad.py` / `run_ad_dual.sh`가 기본 경로를 바꾸지 않았는지 본다. suite `flif-v1-ad-nsaux-repro`, 상한 10(12-02 protocol).
+  - G1: pop LIF (나) SMD seed 42 vs 저장 `flif-v1-ad`(54 칸).
+  - G2: Spikformer(DE) SMD seed 42 vs 저장 `flif-v1-ad-sfde`(42 칸).
+- time_s / sha / dir 말고 모든 칸이 같아야 한다. 하나라도 다르면 아무것도 돌리지 않는다.
+
+## 멈추는 경우 (fail-closed; 두 part 공통)
+SKIP, 빠진 / 중복 행, sha 둘, 새 suite와 gate의 sha 불일치, 다른 상한 / model / reliance / 설정, hwd / hdrop가 붙은 행, NSMT aux 행의 nsa / kr이 NSMT 값과 다름, 다른 행에 nsa / kr, Spikformer(DE) 행에 rho_neo 값, NaN, 비율을 내는 발화율 ≤ 0, `neuron_energy.csv` 없음 또는 층 목록 불일치, gate 불일치, run 폴더가 suite 밖 / tag 없음 / keep_ratio 없음 / 디스크에 없음 / symbolic link / 같은 폴더 중복.
+
+## 사전 예상
+- **Q1 (S1):** AUC-PR, PA-F1 모두 no clear difference. 상한 10(12-03)에서 −0.01 / −0.64 %p였다. SMD 상한 100 행도 비슷하다. AUC-PR 채택 기준은 미달이다.
+- **Q2 (보고):** Spikformer(DE) 9 run 모두 상한 전에 멈춘다.
+- **Q3 (F1 rho_neo):** higher. 11-19 ETT에서 약 4배였다.
+- **Q4 (F1 rho_hippo):** no clear change.
+- **Q5 (F2 rho_neo):** lower. accumulation aux는 rho_neo를 이미 크게 올렸다(SMD 상한 100: 0.052 → 0.245, 약 4.7배). NSMT aux(SMD α 0.2)는 그보다 덜 올릴 것으로 본다.
+- **Q6 (N1, N2):** AUC-PR, PA-F1 모두 no clear difference. N2 AUC-PR은 문제점 3 때문에 0보다 작을 것으로 본다.
+- **Q7 (보고):** energy는 aux 없음의 1.05배 안이다. Neocortex는 energy 비중이 작다.
+- **Q8 (보고):** neozero 감소(Neocortex 출력을 0으로 바꿀 때 AUC-PR이 줄어드는 양)는 NSMT aux에서 aux 없음보다 크다.
+
+## 점검 (ALL PASS)
+- 명령줄 (`anomaly_detection/scripts/check_adnsaux_cmd.sh`, 출력 `anomaly_detection/results/checks-adnsaux/cmd.txt`):
+  - 대기열 17줄(gate 2 + 15)을 이 worktree의 runner에 가짜 python으로 통과시켰다. 기준 명령은 고치기 전 runner(main worktree, 6a4e891da)로 만들었다.
+  - gate 2줄(pop LIF (나), Spikformer(DE), SMD 42 상한 10)은 고치기 전 runner의 명령과 완전히 같다.
+  - Spikformer(DE) 줄은 seed, tag, epoch 수만 다르다. NSMT aux 줄은 그에 더해 `--nsmt_aux_w`, `--keep_ratio`만 다르고 값은 NSMT dataset별 값이다.
+  - 17줄의 (stdout 이름, suite)가 모두 다르다. 잘못된 입력 4가지(SWaT, seed x7, Spikformer(DE) RELIANCE=1, EPOCHS 0)는 거절된다.
+- `test_summarize_adnsaux.py` ALL PASS (45) (`checks-adnsaux/summarize_test.txt`):
+  - 심은 답: S1과 C1 손계산, N1 better, N2 손계산, F1 higher(G 1.5), no clear change(G 1.225인데 3 / 6쌍; G 1.120), lower(G 0.7), 층별 표, gate-only.
+  - 멈춤 28가지(중복과 NaN은 Spikformer(DE) 행과 NSMT aux 행에서 각각): gate 칸 불일치 2, gate 행 수, gate가 저장 폴더의 별칭(symbolic link), sha 둘, SKIP, 중복, 빠진 행, SMAP 상한 100, sha 불일치, reliance, Spikformer(DE)의 rho_neo, NaN, nsa / kr 불일치 2, hwd, keep_ratio 없는 폴더, 디스크에 없는 폴더, symbolic link, 발화율 0, 다른 상한, 다른 model, `neuron_energy.csv` 없음, accumulation aux suite 없음, 다른 행의 nsa, `--part` 없음.
+- 사후 분석 script: 저장된 SMD 상한 100 pop LIF (나) run 하나에 3 batch로 돌려 봤다. 층별 발화율이 test 전체 값(`neuron_energy.csv`)과 같은 크기이고, Neocortex 발화가 token을 따라 커지는 모양이 나온다(0.001 → 0.04). 판정에는 쓰지 않는다.
+- smoke (1 epoch, seed 42, 이 worktree의 고친 code(HEAD 6a4e891da + 미commit 변경); 3개 동시; SKIP 0; `anomaly_detection/results/smoke-adnsaux-20261209/raw.txt`):
+  - NSMT aux SMD: "NSMT aux on: a = 0.2, keep_ratio 0.0". train 0.287888 = 0.8 × 과제 0.217710 + 0.2 × aux 0.568599. RESULT nsa=0.2 kr=0, token 25, parameter 95,296(저장 pop LIF (나) SMD와 같음), check ok. 폴더에 keep_ratio+0.0. torch 최대 memory 4.44 GB.
+  - NSMT aux PSM: a = 0.9, keep 0.25. train 0.376185 = 0.1 × 0.070673 + 0.9 × 0.410131. nsa=0.9 kr=0.25, token 12, parameter 144,512(같음), check ok. 5.53 GB.
+  - Spikformer(DE) MSL: token 16, parameter 153,600(저장 행과 같음), rho_neo None, check ok. 5.96 GB. logargs의 nsmt_aux_w 0.0.
+  - 1 epoch SMD NSMT aux에서 memoff / neoshuf가 test 점수를 전혀 바꾸지 않았다(dmax 0). 학습 초기에는 Neocortex 경로가 닫혀 있다는 12-02 관찰과 같다.
+
+## 실행
+- GPU 상태(17:1x, 따로 확인): 4장 모두 100 % 사용, 15–24 GB / 48 GB 사용(두 main pool의 12 run). 이번 run의 최대 memory는 6 GB 안이라 GPU 0 / 1에 2개씩, GPU 2 / 3에 1개씩 더 올린다(slot `0,1,0,1,2,3`). gate는 GPU 0, 1이다. 동시에 도는 run이 늘어 모든 pool이 느려진다.
+- worktree `wt-nsmt-adnsaux/NSMT` 폴더에서:
+  - `tmux new-session -d -s flif_adnsaux "DATA_ROOT=<main>/NSMT/anomaly_detection/dataset bash nsmt_flif_v1/anomaly_detection/scripts/adnsaux_driver.sh 0,1,0,1,2,3"`
+  - 순서: gate 2 → 15 run(SMAP Spikformer(DE) 3, PSM NSMT aux 3, PSM / MSL Spikformer(DE) 6, SMD NSMT aux 3) → `summarize_adnsaux.py --part sfde`.
+  - `--part nsaux`와 `diag_nsaux_firing.py`는 `flif_adaux` pool이 끝나고 merge한 뒤에 main worktree에서 돌린다.
+- pool 로그(local): worktree `anomaly_detection/results/flif-v1-ad-nsaux-pool.log`. run 폴더, checkpoint, stdout은 worktree에 둔다. 결과 text는 merge 뒤 main worktree로 복사해 commit한다.
+- 도는 동안 이 worktree에서 commit하지 않고, runner와 import되는 `.py`를 고치지 않는다.
+
+## 한계
+- NSMT aux 실험은 dataset 2개 × seed 3개 = 6쌍뿐이다. MSL / SMAP은 돌리지 않는다(값은 runner에 있다).
+- decoder가 읽는 값이 NSMT(spike)와 다르다(우리는 membrane). early stopping도 NSMT(결합 손실)와 다르다. "NSMT aux 그대로"가 아니라 "NSMT aux 손실을 우리 model에 붙인 것"이다.
+- 비교 대상 중 SMD 두 행(aux 없음, accumulation aux)은 12-03의 다른 code sha(4d01ade9e)와 다른 worktree에서 돌았다. 기본 경로가 같은지는 gate로 본다.
+- AD validation은 training의 마지막 20 %라 early stopping이 독립 검증이 아니다.
+- Spikformer(DE) SMAP은 run당 여러 시간이 걸린다(상한 10에서 6.3–6.6시간). 상한 50에서 일찍 멈추지 않으면 훨씬 길어진다.

@@ -1,0 +1,46 @@
+PASS s1 runs  
+PASS s1 S1 aucpr: mean +0.014639, 10 / 2, better = hand calculation  {'metric': 'aucpr', 'mean_d': 0.014639333333333332, 'pos': 10, 'neg': 2, 'verdict': 'better', 'energy_x': 1.0363391580834986, 'bar': 'pass', 'per_dataset': {'SMD': -0.001442666666666657, 'MSL': 0.0199
+PASS s1 C1 aucpr mean = hand calculation (-0.006380)
+PASS s1 S1 pa_f1: mean -0.014334, 2 / 10, worse = hand calculation  {'metric': 'pa_f1', 'mean_d': -0.014334083333333322, 'pos': 2, 'neg': 10, 'verdict': 'worse', 'energy_x': 1.0363391580834986, 'bar': 'below', 'per_dataset': {'SMD': -0.018670666666666686, 'MSL': 0.000
+PASS s1 C1 pa_f1 mean = hand calculation (+0.000239)
+PASS s1 S1 AUC-PR pairs on MSL / SMAP / PSM are +0.02
+PASS s1 summary written (verdict table, gate line)
+PASS n1 runs  0.011615, 36.54, 7756 | 72 / 76, 0.009418, 36.27, 9227 |
+PASS n1 N1 AUC-PR better +0.02, 6 / 0, bar pass  {'metric': 'aucpr', 'mean_d': 0.019999999999999993, 'pos': 6, 'neg': 0, 'verdict': 'better', 'energy_x': 1.0034194505966096, 'bar': 'pass', 'per_dataset': {'SMD': 0.01999999999999999, 'PSM': 0.02}}
+PASS n1 N2 AUC-PR mean = hand calculation (+0.013641)
+PASS n1 F1 rho_neo higher, G 1.5, 6 / 0  {'field': 'rho_neo', 'geo_ratio': 1.5, 'up': 6, 'down': 0, 'reading': 'higher', 'per_dataset': {'SMD': 1.5, 'PSM': 1.5}}
+PASS n1 F1 rho_hippo no clear change, G 1.0
+PASS n1 summary has the per-layer tables and a Neocortex layer row
+PASS n2 x1.5 in 3, x1.0 in 3: no clear change (3 < 4)  {'field': 'rho_neo', 'geo_ratio': 1.2247448713915892, 'up': 3, 'down': 0, 'reading': 'no clear change', 'per_dataset': {'SMD': 1.5, 'PSM': 1.0}}
+PASS n3 x0.7: lower
+PASS n4 x1.25 in 4, x0.9 in 2: G 1.120 < 1.2 -> no clear change
+PASS g1 gate-only passes  p_lif_memd seed 42 (cap 10) vs flif-v1-ad, 54 fields identical (stored sha 416a42457); SMD spkall_lif seed 42 (cap 10) vs flif-v1-ad-sfde, 42 fields identical (stored sha 4d01ade9e) (new sha abc1234)
+PASS x gate pop field differs  STOP: reproduction gate rd_pop_lif_memd: 1 fields differ from the stored run, e.g. {'aucpr': ('0.148918', '0.5')}
+PASS x gate Spikformer(DE) field differs  STOP: reproduction gate spkall_lif: 1 fields differ from the stored run, e.g. {'pa_f1': ('0.865765', '0.5')}
+PASS x gate one row  STOP: flif-v1-ad-nsaux-repro: 1 rows (want 2)
+PASS x gate folder is an alias of the stored folder  STOP: flif-v1-ad-nsaux-repro ('SMD', '42'): run folder is or passes through a symbolic link: /tmp/claude-1001/-home-yschoi-CLS-spiking-transformer-Bio-inspired-Spiking-Memory-Transformer-for-time-seri
+PASS x gate sha differs between rows  STOP: flif-v1-ad-nsaux-repro: code shas ['abc1234', 'zzz9999']
+PASS x Spikformer(DE) SKIP line  STOP: flif-v1-ad-sfdecap: SKIP line: SKIP(rc=1, no result) ds=MSL cond=spkall_lif seed=42 out=x
+PASS x Spikformer(DE) duplicate row  STOP: flif-v1-ad-sfdecap: duplicate row ('MSL', '42')
+PASS x Spikformer(DE) missing row  STOP: flif-v1-ad-sfdecap: 8 rows, missing [('PSM', '2026')]
+PASS x Spikformer(DE) SMAP epochs 100  STOP: flif-v1-ad-sfdecap ('SMAP', '42'): {'epochs': '100'}
+PASS x Spikformer(DE) sha differs from the gates  STOP: code shas differ: flif-v1-ad-sfdecap zzz9999, flif-v1-ad-nsaux-repro abc1234
+PASS x Spikformer(DE) reliance 1  STOP: flif-v1-ad-sfdecap ('MSL', '42'): {'reliance': '1'}
+PASS x Spikformer(DE) row with rho_neo  STOP: flif-v1-ad-sfdecap ('MSL', '42'): Spikformer(DE) row with a Neocortex firing rate (0.1)
+PASS x Spikformer(DE) AUC-PR not finite  STOP: flif-v1-ad-sfdecap ('MSL', '2026'): aucpr not finite
+PASS x NSMT aux wrong alpha  STOP: flif-v1-ad-nsaux ('PSM', '42'): nsa / kr ('0.2', '0.25'), want NSMT ('0.9', '0.25')
+PASS x NSMT aux without kr  STOP: flif-v1-ad-nsaux ('PSM', '42'): nsa / kr ('0.9', None), want NSMT ('0.9', '0.25')
+PASS x NSMT aux with hwd  STOP: flif-v1-ad-nsaux ('SMD', '42'): row carries hwd / hdrop
+PASS x NSMT aux folder without its keep_ratio  STOP: flif-v1-ad-nsaux ('SMD', '42'): run folder without keep_ratio 0.0: /tmp/claude-1001/-home-yschoi-CLS-spiking-transformer-Bio-inspired-Spiking-Memory-Transformer-for-time-series-representation-le
+PASS x NSMT aux folder missing  STOP: flif-v1-ad-nsaux ('PSM', '7'): run folder missing on disk: /tmp/claude-1001/-home-yschoi-CLS-spiking-transformer-Bio-inspired-Spiking-Memory-Transformer-for-time-series-representation-learning-N
+PASS x NSMT aux folder symbolic link  STOP: flif-v1-ad-nsaux ('SMD', '42'): run folder is or passes through a symbolic link: /tmp/claude-1001/-home-yschoi-CLS-spiking-transformer-Bio-inspired-Spiking-Memory-Transformer-for-time-series-rep
+PASS x NSMT aux duplicate (dataset, seed)  STOP: flif-v1-ad-nsaux: duplicate row ('SMD', '42')
+PASS x NSMT aux rho_neo not finite  STOP: flif-v1-ad-nsaux ('SMD', '7'): rho_neo not finite
+PASS x NSMT aux rho_neo 0  STOP: rho_neo ('SMD', '7'): firing rate not > 0 (0.0, 0.049516)
+PASS x NSMT aux epochs 10  STOP: flif-v1-ad-nsaux ('SMD', '42'): {'epochs': '10'}
+PASS x NSMT aux wrong cond  STOP: flif-v1-ad-nsaux: unexpected row ('SMD', 'rd_pop_lif_memd', '42')
+PASS x neuron_energy.csv missing  STOP: nsaux SMD 2026: /tmp/claude-1001/-home-yschoi-CLS-spiking-transformer-Bio-inspired-Spiking-Memory-Transformer-for-time-series-representation-learning-NSMT/29521dc8-0b33-46a4-a392-cfde9e653c36/sc
+PASS x accumulation-aux suite missing  STOP: /tmp/claude-1001/-home-yschoi-CLS-spiking-transformer-Bio-inspired-Spiking-Memory-Transformer-for-time-series-representation-learning-NSMT/29521dc8-0b33-46a4-a392-cfde9e653c36/scratchpad/q1209n/
+PASS x row without the NSMT aux carries nsa  STOP: acc ('PSM', '42'): row without the NSMT aux carries nsa / kr
+PASS x no --part stops
+ALL PASS 45
