@@ -18757,3 +18757,204 @@ SKIP, 빠진 / 중복 행, sha 둘, 새 suite와 gate의 sha 불일치, 다른 �
 ### commit / tag
 - 이 항목, 논문 초안, ordctl code / 점검 / smoke 결과, 1a 분석 script와 결과를 한 commit에 넣는다. worktree `wt-nsmt-ordctl`, 부모 bb78ab9fe.
 - annotated tag `exp/nsmt-flif-neo-20261209-ordctl-prereg`를 단다(사전 등록 snapshot이고 완료된 학습이 아니다). tag만 push한다.
+
+## 2026-12-10 04:38 KST — 결과: ordctl (최종 예측 설정 ETTh1 / ETTm1 순서 / 기억 대조) + 기억 probe (학습 30 run + gate 2 + 학습 없는 평가 2) + checkpoint 정리 기록 + PAPER_DRAFT v0.2
+
+사전 등록: 2026-12-09 19:40 항목 3절 (commit `dabcd397f`, tag `exp/nsmt-flif-neo-20261209-ordctl-prereg`). worktree `wt-nsmt-ordctl`.
+
+### 사용자 요청 원문 (이 항목에서 다루는 것)
+- 2026-12-10 00:5x: "- 디스크는 '완전히 폐기된 실험들의 checkpoint 파일만' 지워서 공간을 확보해줘. 대신 폴더 자체는 남겨."
+- 같은 시각, 내가 낸 선택지(A / B / C / D)에 대한 답: "C 1-epoch smoke 점검 (3.3 GB) (추천), A 원 NSMT 구조 (2.9 GB) (추천)". B와 D는 고르지 않았다.
+
+### 1. 나쁜 소식과 내 실수 (먼저)
+1. **driver 3단계가 시작 1초 만에 멈췄다 (내 실수).**
+   - `ordctl_driver.sh`는 2단계(학습 30 run, 03:11:37 RESULT 30 / 30, SKIP 0)를 마친 뒤 3단계 order eval에서 멈췄다(03:11:38 "STOP: order_eval_ordctl shard failed").
+   - 원인: shard 4개 모두 `import timm`에서 "AttributeError: module 'torch' has no attribute 'fx'"로 죽었다.
+     - runner(`run_ett_dual.sh:119`, `run_ett_mixer.sh:69`)는 python을 부르기 전에 `LD_LIBRARY_PATH=<env>/lib`를 설정한다.
+     - driver의 3–5단계는 이 설정 없이 python을 불렀다. 이 경로가 없으면 env의 torch 1.12가 `torch.fx`를 불러오지 못한다. PIL의 `libLerc`도 `GLIBCXX_3.4.29`를 찾지 못한다(내 shell에서 재현).
+     - 12-09 smoke는 이미 그 경로가 설정된 내 shell에서 돌았다. 그래서 smoke가 이 차이를 잡지 못했다.
+   - 조치 (분석 변경 없음):
+     - `forecasting/scripts/ordctl_resume_eval.sh`를 새로 만들었다. 3–5단계 줄은 driver 59–75줄과 글자 그대로 같다(`diff` 확인).
+     - 더한 것은 runner와 같은 `LD_LIBRARY_PATH` 설정과 시작 전 점검(2단계 30 / 30·SKIP 0, shard 파일 없음, `import torch, timm` 성공)뿐이다.
+     - 실패한 shard가 남긴 빈 `.part` 파일 4개와 shard log 4개는 지우지 않고 `forecasting/results/failed-20261210-0311/`(local)로 옮겼다.
+     - 03:14:28에 같은 HEAD(`dabcd397f`)에서 다시 시작했다.
+   - 학습 run은 runner를 거치므로 영향이 없다.
+   - 교훈: runner 밖에서 python을 부르는 단계도 env 경로를 직접 설정한다. smoke는 내 shell 환경이 아닌 깨끗한 환경에서 돌린다.
+2. **사전 예상 대부분이 틀렸다 (5절).** P1, P3, P4, P6(일부), P7이 틀렸다. 특히 P4("순서 이득 shown, Neocortex 기여 shown")가 틀렸다. 두 dataset 평균에서는 셋 다 shown이 아니다.
+3. **12-09 보고의 pool 진행 수를 두 번 잘못 셌다.** gate run을 함께 세서 abl336b "11/12"(실제 9/12)와 adnsaux "2/15"(실제 0–1/15)라고 했다. 사용자에게 정정했다.
+
+### 2. 실행 기록
+- gate (suite `flif-v1-ett-ordctl-repro`, 19:43:31–21:01:42): **PASS**.
+  - G1(F ETTh1 H96 42)은 저장된 `flif-v1-ett-hdrop0.1h96`과 34항목이 같다(mse 0.379023).
+  - G2(D ETTh1 H720 42)는 `flif-v1-ett-hd01-wo96`과 34항목이 같다(mse 0.477835).
+- 학습 (suite `flif-v1-ett-ordctl`, 21:01:42–03:11:37): RESULT 30 / 30, SKIP 0, 30줄 모두 sha `dabcd397f`.
+- 학습 없는 평가 (resume, 03:14:28–04:36:23):
+  - order eval은 36 run(F / D / M × 12)이다. shard 4개와 요약이 모두 "all checks passed"다.
+  - probe는 24 run(F / M × 12)이다. shard 4개와 요약이 모두 "all checks passed"다.
+- 판정: `summarize_ordctl.py` → `forecasting/results/flif-v1-ett-ordctl-summary.md`, `-decision.json`. 04:36:23 ALL DONE.
+- 같은 시간에 다른 pool 셋(abl336b, adaux, adnsaux)과 GPU를 나눠 썼다. run 시간은 비교하지 않는다.
+
+### 3. 결과
+
+**3.1 주 비교 (12쌍 = ETTh1 / ETTm1 × H96 / H720 × seed 42 / 7 / 2026)**
+
+| id | A − B | R | A가 낮은 쌍 | 뚜렷한 차이 | margin MSE / MAE (B − A) | energy A/B | 채택 기준 |
+|---|---|---|---|---|---|---|---|
+| O1 | F − S (순서 이득) | −0.37 % | 8/12 | no clear difference | +0.00189 / +0.00021 | 0.998 | **below** (MAE) |
+| O2 | F − M (기억 이득) | +0.08 % | 6/12 | no clear difference | −0.00029 / −0.00097 | 1.004 | **below** |
+| O3 | F − D (vs Spikformer(DE)) | −0.50 % | 9/12 | no clear difference | +0.00243 / +0.00036 | 0.999 | **below** (MAE) |
+
+- **결정 (사전 등록 규칙, 채택 기준):** 순서 이득 shown **아님**, 기억 이득 shown **아님**, Neocortex 기여 shown **아님**.
+- 두 판정 모두 보고: 셋 다 뚜렷한 차이가 없다. O1과 O3는 MSE margin은 0.001을 넘지만 MAE margin이 못 미친다.
+
+**3.2 dataset별 (6쌍, 보고)**
+
+| id | dataset | R | A가 낮은 쌍 | 뚜렷한 차이 | margin MSE / MAE | 채택 기준 |
+|---|---|---|---|---|---|---|
+| O1 | ETTh1 | −1.56 % | 6/6 | **better** | +0.00719 / +0.00314 | **pass** |
+| O1 | ETTm1 | +0.83 % | 2/6 | no clear difference | −0.00340 / −0.00271 | below |
+| O2 | ETTh1 | −0.61 % | 4/6 | no clear difference | +0.00275 / +0.00017 | below |
+| O2 | ETTm1 | +0.77 % | 2/6 | no clear difference | −0.00333 / −0.00211 | below |
+| O3 | ETTh1 | −1.23 % | 6/6 | **better** | +0.00560 / +0.00242 | **pass** |
+| O3 | ETTm1 | +0.23 % | 3/6 | no clear difference | −0.00073 / −0.00169 | below |
+
+**3.3 칸별 평균 (MSE / MAE, seed 42 / 7 / 2026 평균)**
+
+| model | ETTh1 H96 | ETTh1 H720 | ETTm1 H96 | ETTm1 H720 | energy µJ | rho_neo |
+|---|---|---|---|---|---|---|
+| F pop LIF (나) | 0.3792 / 0.3881 | 0.4630 / 0.4556 | 0.3168 / 0.3428 | 0.4623 / 0.4320 | 20.24 | 0.0532 |
+| S 순서 섞은 Neocortex | 0.3811 / 0.3895 | 0.4755 / 0.4605 | 0.3153 / 0.3415 | 0.4570 / 0.4278 | 20.29 | 0.0246 |
+| M 기억 없는 Neocortex | 0.3799 / 0.3875 | 0.4678 / 0.4566 | 0.3161 / 0.3419 | 0.4564 / 0.4287 | 20.17 | 0.0005 |
+| D Spikformer(DE) | 0.3810 / 0.3883 | 0.4724 / 0.4603 | 0.3154 / 0.3414 | 0.4623 / 0.4300 | 20.26 | — |
+
+- seed별 값은 `flif-v1-ett-ordctl-summary.md`에 있다(42 / 7 / 2026 순서).
+
+**3.4 test 때 의존 (학습 없음; r = 바뀐 test MSE / 정상 − 1)**
+
+| model | body 섞기 r % (min .. max) | r > 0 | 읽기 | 기억 끄기 r % (min .. max) | r > 0 | 읽기 |
+|---|---|---|---|---|---|---|
+| F | +6.18 (+0.40 .. +14.85) | 12/12 | **relies** | +7.66 (+2.32 .. +23.79) | 12/12 | **relies** |
+| D (점검: 0이어야 함) | +0.00 | 0/12 | 점검 통과 | — | — | — |
+| M (점검: 0이어야 함) | +0.00 (−0.00 .. +0.00) | 3/12 | 점검 통과 (부동소수 수준) | — | — | — |
+
+- F body 섞기의 칸별 평균: ETTh1 H96 +1.27 %, ETTh1 H720 +0.70 %, ETTm1 H96 +12.18 %, ETTm1 H720 +10.56 %.
+- F 기억 끄기의 칸별 평균: +4.41 / +6.52 / +10.94 / +8.78 %.
+- 출처: `flif-v1-ett-ordctl-order.md`.
+
+**3.5 기억 probe (학습 없음; 12 run 평균 R²; K = 12쌍 평균, 괄호는 양수인 쌍 수)**
+
+| lag d | R² input | R² F | R² Fmemoff | R² M | K_mem | K_dyn | 읽기 |
+|---|---|---|---|---|---|---|---|
+| 0 | 0.9995 | 0.6163 | 0.9993 | 0.9982 | −0.3819 (0/12) | −0.3830 (0/12) | 보고만 |
+| 1 | 0.7493 | 0.5921 | 0.7494 | 0.7491 | −0.1570 (0/12) | −0.1572 (0/12) | 보고만 |
+| 2 | 0.3514 | 0.5493 | 0.3519 | 0.3525 | +0.1969 (12/12) | +0.1974 (12/12) | shown |
+| 3 | 0.1644 | 0.4970 | 0.1652 | 0.1663 | +0.3307 (12/12) | +0.3318 (12/12) | shown |
+| 4 | 0.1122 | 0.4288 | 0.1131 | 0.1143 | +0.3144 (12/12) | +0.3157 (12/12) | shown |
+| 6 | 0.1391 | 0.3753 | 0.1396 | 0.1401 | +0.2352 (6/12) | +0.2357 (6/12) | not shown |
+| 8 | 0.1188 | 0.3473 | 0.1189 | 0.1195 | +0.2278 (12/12) | +0.2283 (12/12) | shown |
+| 12 | 0.1692 | 0.2988 | 0.1693 | 0.1718 | +0.1270 (6/12) | +0.1295 (6/12) | not shown |
+| 16 | 0.1339 | 0.2966 | 0.1340 | 0.1352 | +0.1614 (11/12) | +0.1626 (11/12) | shown |
+| 20 | 0.0734 | 0.3363 | 0.0749 | 0.0753 | +0.2610 (11/12) | +0.2614 (11/12) | shown |
+
+- **기억 범위(horizon, 사전 등록 규칙): 4 token (16 sample).**
+- dataset별 R² F / input (6 run 평균; `flif-v1-ett-ordctl-probe.md`):
+
+| lag d | 0 | 2 | 4 | 6 | 8 | 12 | 20 |
+|---|---|---|---|---|---|---|---|
+| ETTh1 | 0.453 / 1.000 | 0.331 / 0.196 | 0.161 / 0.083 | 0.150 / 0.216 | 0.145 / 0.130 | 0.156 / 0.180 | 0.114 / 0.098 |
+| ETTm1 | 0.779 / 0.999 | 0.768 / 0.507 | 0.696 / 0.141 | 0.601 / 0.062 | 0.549 / 0.108 | 0.441 / 0.158 | 0.559 / 0.049 |
+
+- d = 6과 12에서 K_mem이 0 이하인 6쌍은 모두 ETTh1 run이다(run별 확인; d = 16, 20의 0 이하 1쌍은 ETTh1 H720 seed 42). ETTh1에서 d = 6 token은 24 sample, 곧 하루다. 하루 주기 때문에 현재 token만으로도 과거 token이 F state보다 잘 읽힌다(사전 등록 3.5의 주의).
+- Fmemoff와 M은 모든 lag에서 input과 거의 같다(차이 ≤ 0.003). 그래서 F가 입력보다 더 담는 몫은 token 사이로 이어지는 state(동역학)에서 나온다.
+
+**3.6 보고: 같은 비교의 구 설정 값 (12-02, `flif-v1-ett-m1`, patch 32, head 정규화 없음)**
+- O1 −0.38 % (9/12, 기준 **pass**), O2 +0.08 % (below), O3 +0.55 % (below).
+- 구 설정 test 때 의존: body +0.40 %, 기억 끄기 +0.89 % [N08].
+
+### 4. 해석
+1. **최종 설정에서도 "쓰지만 필요하지는 않다".**
+   - 학습된 F는 Neocortex의 token 순서와 기억을 많이 쓴다. test 때 섞으면 +6.18 %, 끄면 +7.66 %이고 12 run 모두 나빠진다. 구 설정(+0.40 / +0.89 %)의 약 15배 / 9배다.
+   - 그런데 순서 없이(S), 기억 없이(M) 처음부터 학습한 model은 두 dataset 평균으로 F와 정확도가 같다.
+   - 즉 F는 순서와 기억을 쓰는 해를 찾았지만, 쓰지 않는 해도 같은 정확도에 닿는다.
+2. **dataset마다 방향이 반대다.**
+   - ETTh1: 순서 이득(−1.56 %, 6/6)과 Spikformer(DE) 대비 이득(−1.23 %, 6/6)이 뚜렷하고 채택 기준도 통과한다.
+   - ETTm1: S, M, D가 F와 같거나 조금 낮다.
+   - test 때 의존은 반대로 ETTm1이 훨씬 크다(+10.6 ~ +12.2 % vs ETTh1 +0.7 ~ +1.3 %).
+   - 의존의 크기와 다시 학습했을 때의 이득이 반대다. test 때 섞기로 "필요"를 말할 수 없다는 C7의 사례다.
+3. **probe: Neocortex state는 입력보다 과거를 더 담고, 그것은 동역학 덕분이다.**
+   - d = 2–4에서 K_mem과 K_dyn이 +0.20 ~ +0.33이고 12쌍 모두 양수다. 같은 weight에서 기억만 끄면(Fmemoff) 입력 수준으로 떨어진다.
+   - ETTm1에서는 d = 20(80 sample)에서도 R² 0.559(입력 0.049)로 크게 남는다. ETTh1은 d ≥ 6에서 입력 수준이다.
+   - 현재 token(d = 0)은 F state에서 R² 0.616으로, 입력(≈ 1)보다 덜 읽힌다. state는 현재 token의 복사가 아니라 과거와 섞인 요약이다.
+   - probe는 "담는 능력"만 잰다. 쓰는지는 3.4, 필요한지는 3.1이 잰다.
+4. **M의 Neocortex는 거의 발화하지 않는다(rho_neo 0.0005).** 그래도 정확도는 F와 같다. memd readout은 spike가 아닌 membrane을 query로 쓰기 때문이다(보고; 원인은 시험하지 않음).
+5. **논문 주장 C1에 주는 뜻:**
+   - "Neocortex의 membrane 동역학이 token 순서와 과거를 담고(probe), 학습된 model이 그것을 쓴다(test 때 의존)"는 최종 설정에서 사전 등록 읽기로 지지된다.
+   - "그 기억이 정확도를 높인다"는 두 dataset 평균에서 지지되지 않는다. ETTh1에서만 보인다(dataset별 보고, 사전 등록한 결정 규칙이 아님).
+6. **구 설정과 비교:** O1은 구 설정에서 채택 기준을 통과했지만(MSE와 MAE 모두), 최종 설정에서는 MAE margin이 못 미친다. 최종 recipe(head 정규화)에서 순서의 정확도 몫은 늘지 않았다.
+
+### 5. 사전 예상 채점
+
+| 예상 | 내용 | 결과 |
+|---|---|---|
+| P0 | gate 둘 다 PASS | **맞음** |
+| P1 | O1 no clear difference + 기준 pass | **반만 맞음**: no clear difference는 맞음, 기준은 below (MAE +0.00021) |
+| P2 | O2 no clear difference + 기준 below | **맞음** |
+| P3 | O3 no clear difference + 기준 pass | **반만 맞음**: 기준 below (MAE +0.00036) |
+| P4 | 순서 shown, 기억 not shown, Neocortex 기여 shown | **틀림** (기억만 맞음; 셋 다 not shown) |
+| P5 | test 때 F 순서 "relies"(구 +0.40 %보다 큼), 기억 끄기 "relies" | **맞음** (+6.18 %, +7.66 %, 12/12) |
+| P6 | K는 d = 2–4 shown, d ≥ 6 not shown, horizon 4 | **반만 맞음**: horizon 4와 d = 2–4는 맞음; d = 8, 16, 20에서도 shown (smoke 한 run을 본 뒤의 예상) |
+| P7 | 순서 몫은 ETTm1 > ETTh1 | **틀림**: 다시 학습한 순서 몫은 ETTh1이 크다(−1.56 % vs +0.83 %). test 때 의존은 ETTm1이 크다 |
+
+### 6. checkpoint 정리 기록 (사용자 요청 12-10 00:5x)
+- 지운 것은 weight 파일(`best+model.pt`, `checkpoint.pth`)뿐이다. run 폴더, `config.pt`, 결과 파일(CSV, raw.txt, logargs, TensorBoard event)은 모두 남겼다.
+
+| 묶음 | 근거 | 파일 | 용량 |
+|---|---|---|---|
+| SHD 실험(`flif-v1-rhythm-shd`, `-aux-shd`, rhythm suite 안의 SHD 폴더, SHD smoke) + 중단 run(`flif-v1-ett-r2s-aborted-20261123-2237`) | 사용자 10-21 "SHD는 더 이상 우리의 고려되는 task가 아니게 돼", 11-23 중단 | 244 | 2.143 GB |
+| A: 원 NSMT 구조 f-LIF 단계 1–4 (10-15 ~ 10-18, `flif-v1-main`, `-s2`, `-s2p10`, `-s3`, `-s4`와 그 smoke / 점검 폴더, 12 suite) | 사용자 선택 | 994 | 2.877 GB |
+| C: 1-epoch smoke 점검 run (75 suite; 12-09 것과 12-02 이후 log에서 다시 쓰인 것은 제외) | 사용자 선택 | 753 | 3.293 GB |
+
+- 합계 1,991 파일, 8.31 GB. disk 여유는 3.9 GB에서 12 GB가 되었다.
+- 지우지 않은 것:
+  - B(구 설정 ETT 61 suite, 17.4 GB)와 D(분류 탐색 CinC / Sleep / PPG / 구 MIT-BIH, 10.2 GB): 사용자가 고르지 않았다.
+  - 12-02 이후 log에서 다시 쓰인 suite(5.85 GB)와 지금 pool이 읽는 저장 run.
+  - 다른 대화의 실험(`wt-flif-pop-v3`), neorecall / f_lif_pop_v2 / simple_test, 원 NSMT 결과 폴더, dataset.
+- 목록(Git): `NSMT/nsmt_flif_v1/results/ckpt-cleanup-20261210/`
+  - 지운 파일: `deleted-1-shd-aborted.tsv`, `deleted-2-A-old-nsmt-arch.tsv`, `deleted-3-C-smoke.tsv`
+  - 지우지 않은 후보: `candidate-B-NOT-deleted.tsv`
+  - 크기와 경로가 있다.
+  - 지우기 전 전체 목록 `inventory-before.tsv`(20 MB)는 local에만 둔다.
+- 처음에는 main checkout의 같은 경로에 두었다. 이 commit에 넣으려고 worktree로 옮겼다. 그래야 나중에 main checkout을 fast-forward할 때 겹치지 않는다.
+
+### 7. PAPER_DRAFT 갱신 (`NSMT/docs/PAPER_DRAFT_FOR_NSMT_POP_LIF_MEM_QUERY.md` v0.1 → v0.2)
+- 6절: N19(E1 주 비교), N20(dataset별), N21(test 때 의존), N22(probe), N23(칸별 평균, energy, 발화율)을 더했다.
+- 3절 C1:
+  - 등급 C → B. "담는다 + 쓴다"를 최종 설정의 사전 등록 읽기로 지지한다.
+  - 한계에 "정확도 이득은 두 dataset 평균에서 not shown, ETTh1에서만"을 더했다. 문장(v1)은 바꾸지 않았다. 문장은 이득을 주장하지 않는다.
+- 3절 C2: 한계에 O3 결과(N19, N20)를 더했다. 상태와 등급은 그대로다.
+- 3절 C7: 등급 C → B. probe와 의존 / 이득 반전(N20, N21, N22)을 근거로 더했다.
+- 5절: E1, E2를 완료로 바꿨다.
+- 8절: 이력 한 줄을 더했다.
+
+### 8. 한계
+- seed는 3개, dataset은 2개다(ETTh2 / ETTm2는 사용자 결정으로 뺐다).
+- F와 D(H720)는 다른 batch의 저장 run이다. 같은 code 경로임을 gate로 확인했다.
+- dataset별 판정은 보고용이다. 사전 등록한 결정은 12쌍 평균만 쓴다.
+- probe의 MINLAG = 2는 smoke를 본 뒤 정했다(12-09 공개).
+- probe의 긴 lag는 주기성의 영향을 받는다. ETTh1 d = 6, 12가 그 예다.
+- S는 학습 때 섞는 hook으로 학습한 model이라 test 때 평가에 넣지 않았다.
+
+### 9. 다음
+- 다른 pool 셋(abl336b, adaux, adnsaux)이 끝나면 main checkout의 branch를 이 commit으로 fast-forward한다. 그 뒤 세 pool의 결과를 기록하고 PAPER_DRAFT C3 / C6 / E3 / E5를 갱신한다.
+- 분류 최종 설정(E4)과 AD 설정(E5)은 사용자 결정이 필요하다.
+
+### 10. commit / tag
+- 이 항목의 commit은 worktree `wt-nsmt-ordctl`의 `dabcd397f` 위에 있다. tag는 `exp/nsmt-flif-neo-20261210-ordctl`이다(이 commit을 가리킨다).
+- Git에 넣은 것:
+  - `forecasting/results/flif-v1-ett-ordctl{,-repro}/raw.txt`
+  - `-summary.md`, `-decision.json`
+  - `-order.{md,json}`, `-order/shard*.jsonl`
+  - `-probe.{md,json}`, `-probe/shard*.jsonl`
+  - `forecasting/scripts/ordctl_resume_eval.sh`
+  - 위 정리 목록, 이 log, PAPER_DRAFT
+- local에만 둔 것: pool log, shard / 요약 console log, 실패 기록 폴더, checkpoint, TensorBoard event.
