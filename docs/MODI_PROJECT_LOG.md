@@ -22405,3 +22405,78 @@ energy는 module 이름이 아니라 실제 입력의 spike 여부로 집계해�
 - 결과(worktree에서 복사): `forecasting/results/flif-v1-ett-probeamn/`, `flif-v1-ett-probeamn.{md,json}`.
 - PAPER_DRAFT v0.3.12: N37, C1 근거와 한계, E8 행, 변경 이력.
 - tag `exp/nsmt-flif-neo-20261211-probeab`((a), (b) 완료).
+
+## 2026-12-11 02:43 KST — 결과 (nqu, 사전 등록 2026-12-10 23:41 / 486de068d; 사용자 요청 6): Neocortex만 빼고 query 인터페이스는 남긴 U — ETT는 모든 판정 no clear difference, 입력 336의 Neocortex 제거 차이는 인터페이스 몫이 아님; MIT-BIH는 F − U better
+
+### 1. 실행
+- worktree `wt-nsmt-nqu`, sha 486de068d, `forecasting/scripts/nqu_driver.sh 0,1,2,3,0,1,2,3`(tmux `flif_nqu`). 1단계 gate 8개 PASS(00:30:14; ETT 34 field, MIT-BIH 39 field 같음). 2단계 45 run: nml336 12 / 12, nqu336 12 / 12, nml96b 6 / 6, nqu96 12 / 12, mitbih-nqu 3 / 3, SKIP 0. 요약 `summarize_nqu.py` 멈춤 없음. ALL DONE 02:41:27.
+- 이름: F = pop LIF (나)(query = Neocortex 마지막 layer의 reset 전 membrane), U = Neocortex neuron / layer를 하나도 돌리지 않고 query만 Neocortex 입력 전류 u0 = BN(emb_linear(token))에서 받음, M = 기억 없는 대조(Neocortex layer는 있고 token 사이 state 없음), D = Spikformer(DE)(Neocortex도 query 인터페이스도 없음).
+
+### 2. 결과
+- **ETT H720** (12쌍; R = 쌍별 MSE 비 − 1의 평균; better = R ≤ −1 %이고 8쌍 이상 낮음):
+
+| 비교 | 입력 | R | 낮은 쌍 | 판정 | MSE / MAE 차 | bar | ETTh1 / ETTh2 / ETTm1 / ETTm2 R |
+|---|---|---|---|---|---|---|---|
+| N1 F − U | 96 | −0.63 % | 8 / 12 | no clear difference | +0.0028 / +0.0012 | pass | −1.24 / −1.09 / +0.39 / −0.58 |
+| N2 U − D | 96 | −0.06 % | 4 / 12 | no clear difference | +0.0005 / −0.0002 | fail | −0.70 / +0.56 / −0.34 / +0.24 |
+| N3 M − U | 96 | −0.53 % | 7 / 12 | no clear difference | +0.0024 / +0.0014 | pass | −0.24 / −0.50 / −0.89 / −0.47 |
+| 보고 F − M | 96 | −0.10 % | 8 / 12 | no clear difference | +0.0004 / −0.0001 | fail | −1.01 / −0.59 / +1.30 / −0.11 |
+| 보고 F − D | 96 | −0.71 % | 10 / 12 | no clear difference | +0.0032 / +0.0010 | pass | −1.97 / −0.54 / +0.01 / −0.34 |
+| N1 F − U | 336 | −2.74 % | 7 / 12 | no clear difference | +0.0127 / +0.0054 | pass | −4.64 / +0.29 / −4.90 / −1.72 |
+| N2 U − D | 336 | +0.37 % | 6 / 12 | no clear difference | −0.0017 / −0.0016 | fail | +0.99 / +0.78 / +0.03 / −0.33 |
+| N3 M − U | 336 | −1.01 % | 7 / 12 | no clear difference | +0.0044 / +0.0018 | pass | +0.49 / +0.43 / −4.28 / −0.69 |
+| 보고 F − M | 336 | −1.72 % | 8 / 12 | better | +0.0083 / +0.0036 | pass | −5.06 / −0.13 / −0.63 / −1.04 |
+| 보고 F − D | 336 | −2.44 % | 9 / 12 | better | +0.0110 / +0.0037 | pass | −3.87 / +1.07 / −4.90 / −2.06 |
+
+- 길이 변화 g = R(336) − R(96): N4 F − U −2.12 %p(음수 6 / 12, no change). 보고: F − M −1.61(no change), U − D +0.43(no change), F − D −1.73(10 / 12, grows), M − U −0.49(no change).
+- Neocortex 제거 차이의 분해(쌍 평균 100 × ln MSE 비; ln(F/D) = ln(F/U) + ln(U/D)):
+
+| 입력 | 전체 F / D | 동역학 몫 F / U | 인터페이스 몫 U / D |
+|---|---|---|---|
+| 96, 4 dataset | −0.72 | −0.64 | −0.08 |
+| 336, 4 dataset | −2.53 | −2.87 | +0.35 |
+| 336, ETTh1 / ETTh2 / ETTm1 / ETTm2 | −3.98 / +1.06 / −5.09 / −2.09 | −4.91 / +0.29 / −5.11 / −1.75 | +0.93 / +0.77 / +0.02 / −0.34 |
+
+- energy: U / F 0.997(입력 96), 0.996(336).
+- 입력 336에서 validation으로 고른 checkpoint가 첫 epoch(best epoch 0)인 칸: F 10 / 12, U 6 / 12, M 8 / 12, D 5 / 12. 입력 96의 F는 0 / 12.
+- **MIT-BIH** (patch 32 / stride 16, seed 3쌍; better = 평균 ≥ +0.5 %p이고 2 seed 이상):
+
+| 비교 | seed 42 / 7 / 2026 | 평균 | 판정 | energy | bar |
+|---|---|---|---|---|---|
+| N5 F − U | +0.92 / +0.46 / +0.64 | +0.67 | better | 1.048배 | pass |
+| N6 U − D | −0.41 / −0.04 / −0.02 | −0.16 | no clear difference | 0.994배 | below |
+| N7 M − U | +0.25 / +0.29 / +0.42 | +0.32 | no clear difference | 1.006배 | pass |
+| 보고 F − M | +0.67 / +0.16 / +0.22 | +0.35 | no clear difference | 1.042배 | pass |
+| 보고 F − D | +0.51 / +0.41 / +0.62 | +0.51 | better | 1.042배 | pass |
+
+- macro-F1 평균: F 91.71, U 91.04, M 91.36, D 91.20 %.
+- 전체 표: `forecasting/results/flif-v1-nqu-summary.md`, `-decision.json`.
+
+### 3. 사전 예상 채점
+- P1 gate 8개 통과: **맞음**.
+- P2 N1(96) no clear difference: **맞음**.
+- P3 N2(96) no clear difference, bar pass: 판정은 **맞음**, bar는 **틀림**(MAE가 0.0002 나쁨, fail).
+- P4 N3(96) no clear difference: **맞음**.
+- P5 N1(336) no clear difference: **맞음**(R −2.74 %이지만 낮은 쌍 7 / 12).
+- P6 N2(336) U − D better(입력 336의 F − D 이득은 대부분 인터페이스 몫): **틀림.** U − D는 +0.37 %(no clear difference, 점추정은 U가 나쁨). 분해로 보면 입력 336의 제거 차이는 거의 전부 F − U 쪽이다.
+- P7 N4 no change: **맞음**.
+- P8 N3(336) no clear difference: **맞음**.
+- P9 MIT-BIH N5, N6, N7 모두 no clear difference: N6, N7 **맞음**, N5 **틀림**(F − U +0.67 %p, 3 / 3, better).
+- P10 U energy < F(ETT 두 길이, MIT-BIH): **맞음**.
+- 보고 예상 F − M(336) no clear difference: **틀림**(−1.72 %, 8 / 12, better).
+
+### 4. 해석 (사전에 적은 읽는 법에 비추어)
+- 사전 읽는 법 셋 중 어느 것도 ETT에는 그대로 맞지 않는다. N1이 두 길이 모두 no clear difference이고, N2도 better가 아니다.
+- **사용자 질문 6("기존 Neo 제거와 양상이 어떻게 다른가")에 대한 답:**
+  - ETT 입력 96: Neocortex 제거(F − D)도, 동역학 몫(F − U)도, 인터페이스 몫(U − D)도 모두 뚜렷하지 않다. 점추정은 F가 낮은 오차 쪽이고 대부분 동역학 몫에 있다.
+  - ETT 입력 336: 기존 제거 결과(F − D better, −2.44 %)에서 query 인터페이스를 남겨도(U) 차이는 줄지 않는다. U는 Spikformer(DE)와 같거나 조금 나쁘다. 즉 **입력 336의 Neocortex 제거 차이는 "실수값 query 인터페이스가 없어서"가 아니다.** 차이의 점추정은 Neocortex 동역학 몫에 있다. 다만 그 몫(F − U) 자체는 12쌍 중 7쌍만 낮아 사전 규칙으로 뚜렷하지 않다(ETTh2가 반대 방향, ETTm2가 작음).
+  - MIT-BIH: Neocortex 제거 차이(F − D +0.51)는 동역학 몫(F − U +0.67, better)이고 인터페이스 몫(U − D −0.16)은 없다. 기억만(F − M +0.35)과 기억 없는 layer만(M − U +0.32)은 각각 뚜렷하지 않고 둘을 합쳐야 뚜렷하다.
+- 입력 336에서 기억 있는 model이 기억 없는 대조보다 낫다(보고 행, better). ETTh1이 −5.06 %로 크게 만든 값이고 등록한 판정이 아니다.
+- **한계:** 입력 336에서는 고른 checkpoint 대부분이 첫 epoch다(F 10 / 12). 입력 336의 비교는 학습 초기 model끼리의 비교에 가깝다. 이것이 [N30](validation과 마지막 epoch에서 방향이 반대)과 같은 뿌리일 수 있다. 단정하지 않는다.
+- U에는 학습 중 쓰이지 않는 parameter가 남는다(등록 때 적은 한계). F − U는 "Neocortex 동역학 + membrane readout"의 합이고, membrane과 spike readout의 비교가 아니다.
+
+### 5. commit
+- 결과(worktree에서 복사): `forecasting/results/flif-v1-ett-{nqu-repro,nqu-repro336,nml336,nqu336,nml96b,nqu96}/raw.txt`, `classification/results/flif-v1-mitbih-{nqu-repro,nqu}/raw.txt`, `forecasting/results/flif-v1-nqu-{summary.md,decision.json}`.
+- PAPER_DRAFT v0.3.13: N38, N39, C1 / C3 / C5 근거·한계, E6 행, 주장 요약표. 주장 문장·상태·등급은 그대로다(C3 처리는 사용자 결정 대기).
+- tag `exp/nsmt-flif-neo-20261211-nqu`(nqu 완료).
+- 이제 도는 pool이 없다. 입력 336 기억 없는 대조 checkpoint(`wt-nsmt-nqu`의 `log/flif-v1-ett-nml336/`)가 생겼으므로 probe (c)를 설계할 수 있다.
