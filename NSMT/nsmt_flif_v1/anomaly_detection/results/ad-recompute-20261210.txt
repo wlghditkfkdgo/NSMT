@@ -1,0 +1,298 @@
+## HP (keep_ratio, patch, layers, emb, mlp, lr) per ds/cond
+('MSL', 'rd_pop_lif_memd') [('0.15', '12', '4', '64', '4.0', '0.0005')]
+('MSL', 'rd_pop_lif_memd_acc') [('0.15', '12', '4', '64', '4.0', '0.0005')]
+('MSL', 'spkall_lif') [('0.15', '12', '4', '64', '4.0', '0.0005')]
+('PSM', 'rd_pop_lif_memd') [('0.15', '16', '4', '64', '4.0', '0.0001')]
+('PSM', 'rd_pop_lif_memd_acc') [('0.15', '16', '4', '64', '4.0', '0.0001')]
+('PSM', 'rd_pop_lif_memd_nsaux') [('0.25', '16', '4', '64', '4.0', '0.0001')]
+('PSM', 'spkall_lif') [('0.15', '16', '4', '64', '4.0', '0.0001')]
+('SMAP', 'rd_pop_lif_memd') [('0.15', '8', '2', '128', '2.0', '0.0005')]
+('SMAP', 'rd_pop_lif_memd_acc') [('0.15', '8', '2', '128', '2.0', '0.0005')]
+('SMAP', 'spkall_lif') [('0.15', '8', '2', '128', '2.0', '0.0005')]
+('SMD', 'rd_pop_lif_memd') [('0.15', '8', '2', '32', '4.0', '0.0005')]
+('SMD', 'rd_pop_lif_memd_acc') [('0.15', '8', '2', '32', '4.0', '0.0005')]
+('SMD', 'rd_pop_lif_memd_nsaux') [('0.0', '8', '2', '32', '4.0', '0.0005')]
+('SMD', 'spkall_lif') [('0.15', '8', '2', '32', '4.0', '0.0005')]
+
+### AUC-PR (주 지표, threshold 없음)
+
+| model × 상한 | SMD | MSL | SMAP | PSM | 4개 평균 | SMD·PSM 평균 |
+|---|---|---|---|---|---|---|
+| pop LIF (나), cap 10 | 14.88 (14.89 / 14.82 / 14.93) | 15.07 (15.15 / 15.07 / 14.99) | 11.88 (11.85 / 11.85 / 11.95) | 39.02 (39.04 / 39.05 / 38.98) | 20.21 | 26.95 |
+| pop LIF (나) + aux, cap 10 | 14.93 (14.94 / 14.84 / 15.01) | 15.11 (15.11 / 15.03 / 15.18) | 11.86 (11.85 / 11.84 / 11.90) | 39.03 (39.06 / 39.06 / 38.98) | 20.23 | 26.98 |
+| Spikformer(DE), cap 10 | 14.96 (14.93 / 14.96 / 14.97) | 15.09 (15.06 / 14.99 / 15.21) | 11.87 (11.81 / 11.88 / 11.94) | 38.99 (38.87 / 39.02 / 39.08) | 20.23 | 26.97 |
+| pop LIF (나), NSMT caps | 16.81 (16.94 / 16.76 / 16.74) | 15.00 (15.02 / 15.03 / 14.96) | 11.88 (11.85 / 11.85 / 11.95) | 40.51 (40.52 / 40.64 / 40.38) | 21.05 | 28.66 |
+| Spikformer(DE), NSMT caps | 16.96 (16.84 / 16.98 / 17.05) | 14.98 (14.87 / 15.02 / 15.04) | 11.87 (11.81 / 11.88 / 11.94) | 40.55 (40.55 / 40.51 / 40.59) | 21.09 | 28.75 |
+| pop LIF (나) + aux, cap 100 | 17.02 (17.14 / 16.99 / 16.92) | — | — | 40.46 (40.42 / 40.54 / 40.43) | — | 28.74 |
+| pop LIF (나) + recipe, NSMT caps | 14.56 (14.53 / 14.47 / 14.70) | 13.98 (14.03 / 14.08 / 13.83) | 11.17 (11.17 / 11.15 / 11.20) | 36.53 (36.50 / 36.48 / 36.62) | 19.06 | 25.55 |
+| pop LIF (나) + aux + recipe, cap 100 | 14.49 (14.40 / 14.54 / 14.52) | — | — | 36.50 (36.48 / 36.50 / 36.52) | — | 25.49 |
+| pop LIF (나) + NSMT aux, cap 100 | 16.76 (16.70 / 16.74 / 16.84) | — | — | 40.54 (40.55 / 40.48 / 40.59) | — | 28.65 |
+| uniform random 점수 (5회, ± sd) | 4.16 ± 0.02 | 10.54 ± 0.01 | 12.79 ± 0.01 | 27.73 ± 0.01 | 13.81 | 15.95 |
+
+### PA-F1 (point-adjusted F1, NSMT Table 9 지표)
+
+| model × 상한 | SMD | MSL | SMAP | PSM | 4개 평균 | SMD·PSM 평균 |
+|---|---|---|---|---|---|---|
+| pop LIF (나), cap 10 | 85.82 (85.59 / 85.41 / 86.48) | 75.34 (75.90 / 74.14 / 75.99) | 74.92 (75.51 / 69.36 / 79.87) | 95.93 (95.72 / 96.36 / 95.71) | 83.00 | 90.88 |
+| pop LIF (나) + aux, cap 10 | 86.38 (86.43 / 86.25 / 86.47) | 75.23 (74.10 / 75.88 / 75.71) | 74.99 (73.46 / 75.64 / 75.86) | 95.68 (95.66 / 95.68 / 95.69) | 83.07 | 91.03 |
+| Spikformer(DE), cap 10 | 86.07 (86.58 / 84.97 / 86.67) | 74.43 (76.32 / 72.67 / 74.28) | 78.35 (77.61 / 77.61 / 79.82) | 95.71 (95.72 / 95.72 / 95.70) | 83.64 | 90.89 |
+| pop LIF (나), NSMT caps | 84.30 (84.80 / 83.53 / 84.56) | 74.50 (73.73 / 75.59 / 74.20) | 74.92 (75.51 / 69.36 / 79.87) | 95.20 (95.48 / 95.14 / 94.99) | 82.23 | 89.75 |
+| Spikformer(DE), NSMT caps | 86.17 (86.54 / 85.16 / 86.80) | 74.95 (75.94 / 75.04 / 73.87) | 78.35 (77.61 / 77.61 / 79.82) | 95.24 (95.18 / 95.44 / 95.10) | 83.68 | 90.70 |
+| pop LIF (나) + aux, cap 100 | 84.89 (84.68 / 84.68 / 85.31) | — | — | 95.17 (95.03 / 95.47 / 95.01) | — | 90.03 |
+| pop LIF (나) + recipe, NSMT caps | 85.60 (86.01 / 85.40 / 85.39) | 81.50 (81.53 / 81.56 / 81.43) | 67.89 (67.33 / 68.99 / 67.35) | 96.43 (96.43 / 96.45 / 96.41) | 82.86 | 91.02 |
+| pop LIF (나) + aux + recipe, cap 100 | 85.60 (85.40 / 85.40 / 86.00) | — | — | 96.45 (96.43 / 96.47 / 96.44) | — | 91.02 |
+| pop LIF (나) + NSMT aux, cap 100 | 84.81 (84.38 / 85.41 / 84.63) | — | — | 95.10 (95.10 / 95.10 / 95.09) | — | 89.95 |
+| uniform random 점수 (5회, ± sd) | 79.81 ± 0.94 | 84.57 ± 0.09 | 93.82 ± 0.02 | 95.91 ± 0.04 | 88.53 | 87.86 |
+
+### AUC-ROC
+
+| model × 상한 | SMD | MSL | SMAP | PSM | 4개 평균 | SMD·PSM 평균 |
+|---|---|---|---|---|---|---|
+| pop LIF (나), cap 10 | 74.12 (74.13 / 74.11 / 74.11) | 61.66 (61.91 / 61.68 / 61.40) | 45.31 (45.20 / 45.23 / 45.49) | 60.57 (60.60 / 60.61 / 60.50) | 60.41 | 67.34 |
+| pop LIF (나) + aux, cap 10 | 74.19 (74.17 / 74.19 / 74.22) | 61.99 (62.03 / 61.86 / 62.06) | 45.21 (45.15 / 45.29 / 45.21) | 60.58 (60.62 / 60.61 / 60.50) | 60.49 | 67.39 |
+| Spikformer(DE), cap 10 | 74.23 (74.21 / 74.21 / 74.26) | 61.73 (61.78 / 61.70 / 61.71) | 45.23 (45.14 / 44.99 / 45.57) | 60.54 (60.46 / 60.57 / 60.59) | 60.43 | 67.38 |
+| pop LIF (나), NSMT caps | 76.05 (76.12 / 76.12 / 75.90) | 61.45 (61.38 / 61.56 / 61.42) | 45.31 (45.20 / 45.23 / 45.49) | 61.14 (61.12 / 61.17 / 61.12) | 60.99 | 68.59 |
+| Spikformer(DE), NSMT caps | 76.15 (76.20 / 76.03 / 76.20) | 61.25 (61.11 / 61.41 / 61.25) | 45.23 (45.14 / 44.99 / 45.57) | 61.12 (61.07 / 61.13 / 61.15) | 60.94 | 68.63 |
+| pop LIF (나) + aux, cap 100 | 76.22 (76.54 / 76.22 / 75.90) | — | — | 61.08 (61.08 / 61.08 / 61.07) | — | 68.65 |
+| pop LIF (나) + recipe, NSMT caps | 73.85 (73.88 / 73.78 / 73.90) | 59.86 (59.86 / 60.17 / 59.54) | 43.44 (43.33 / 43.50 / 43.49) | 58.47 (58.43 / 58.43 / 58.54) | 58.90 | 66.16 |
+| pop LIF (나) + aux + recipe, cap 100 | 73.75 (73.67 / 73.78 / 73.80) | — | — | 58.40 (58.35 / 58.42 / 58.43) | — | 66.08 |
+| pop LIF (나) + NSMT aux, cap 100 | 76.11 (76.11 / 76.14 / 76.09) | — | — | 61.11 (61.10 / 61.09 / 61.14) | — | 68.61 |
+| uniform random 점수 (5회, ± sd) | 49.95 ± 0.10 | 49.98 ± 0.04 | 50.00 ± 0.01 | 49.99 ± 0.02 | 49.98 | 49.97 |
+
+### raw F1 (point adjustment 없음)
+
+| model × 상한 | SMD | MSL | SMAP | PSM | 4개 평균 | SMD·PSM 평균 |
+|---|---|---|---|---|---|---|
+| pop LIF (나), cap 10 | 10.74 (10.77 / 10.78 / 10.68) | 6.63 (6.61 / 6.61 / 6.68) | 2.93 (2.90 / 2.95 / 2.94) | 4.25 (4.25 / 4.26 / 4.23) | 6.14 | 7.50 |
+| pop LIF (나) + aux, cap 10 | 10.74 (10.74 / 10.79 / 10.69) | 6.52 (6.51 / 6.43 / 6.61) | 2.91 (2.95 / 2.86 / 2.93) | 4.26 (4.26 / 4.28 / 4.25) | 6.11 | 7.50 |
+| Spikformer(DE), cap 10 | 10.68 (10.68 / 10.63 / 10.74) | 6.51 (6.35 / 6.38 / 6.79) | 2.97 (2.92 / 3.10 / 2.87) | 4.27 (4.25 / 4.24 / 4.30) | 6.10 | 7.47 |
+| pop LIF (나), NSMT caps | 12.25 (12.23 / 12.08 / 12.44) | 6.60 (6.67 / 6.66 / 6.47) | 2.93 (2.90 / 2.95 / 2.94) | 4.46 (4.48 / 4.49 / 4.42) | 6.56 | 8.36 |
+| Spikformer(DE), NSMT caps | 12.31 (12.26 / 12.31 / 12.36) | 6.54 (6.44 / 6.59 / 6.59) | 2.97 (2.92 / 3.10 / 2.87) | 4.54 (4.59 / 4.46 / 4.55) | 6.59 | 8.42 |
+| pop LIF (나) + aux, cap 100 | 12.33 (12.25 / 12.32 / 12.41) | — | — | 4.43 (4.43 / 4.44 / 4.42) | — | 8.38 |
+| pop LIF (나) + recipe, NSMT caps | 10.30 (10.28 / 10.28 / 10.34) | 5.14 (5.27 / 5.27 / 4.88) | 2.38 (2.48 / 2.28 / 2.38) | 4.23 (4.24 / 4.22 / 4.24) | 5.51 | 7.27 |
+| pop LIF (나) + aux + recipe, cap 100 | 10.20 (10.16 / 10.21 / 10.23) | — | — | 4.22 (4.23 / 4.21 / 4.22) | — | 7.21 |
+| pop LIF (나) + NSMT aux, cap 100 | 12.22 (12.19 / 12.11 / 12.37) | — | — | 4.46 (4.42 / 4.45 / 4.49) | — | 8.34 |
+| uniform random 점수 (5회, ± sd) | 0.93 ± 0.08 | 1.82 ± 0.02 | 1.85 ± 0.01 | 1.92 ± 0.00 | 1.63 | 1.43 |
+
+## CROSS-CHECK summary.md vs raw.txt
+  cells compared: 452
+
+## ENERGY
+| model × 상한 | dataset | syn energy µJ | rho_neo | rho_hippo | best epoch / run (42 / 7 / 2026) | val MSE best | time s (평균, 범위) | params | AC op M |
+|---|---|---|---|---|---|---|---|---|---|
+| pop LIF (나), cap 10 | SMD | 35.42 | 0.0388 | 0.0633 | 9/10, 9/10, 9/10 | 0.040672 | 1533 (1376–1613) | 95296 | 5.18 |
+| pop LIF (나), cap 10 | MSL | 68.41 | 0.0485 | 0.0243 | 9/10, 9/10, 9/10 | 0.006480 | 6430 (6245–6579) | 169344 | 5.78 |
+| pop LIF (나), cap 10 | SMAP | 75.31 | 0.0094 | 0.0317 | 5/9, 6/10, 9/10 | 0.000678 | 42822 (39252–48248) | 474880 | 8.52 |
+| pop LIF (나), cap 10 | PSM | 30.56 | 0.0625 | 0.0758 | 9/10, 9/10, 9/10 | 0.005637 | 11152 (10845–11444) | 144512 | 8.04 |
+| pop LIF (나) + aux, cap 10 | SMD | 35.50 | 0.0952 | 0.0627 | 9/10, 9/10, 9/10 | 0.041027 | 1534 (1380–1624) | 97384 | 5.26 |
+| pop LIF (나) + aux, cap 10 | MSL | 68.39 | 0.0472 | 0.0236 | 9/10, 9/10, 9/10 | 0.006950 | 8658 (6541–11272) | 175244 | 5.75 |
+| pop LIF (나) + aux, cap 10 | SMAP | 76.22 | 0.0422 | 0.0307 | 5/9, 6/10, 9/10 | 0.000665 | 44247 (37323–52484) | 495496 | 9.42 |
+| pop LIF (나) + aux, cap 10 | PSM | 31.28 | 0.2370 | 0.0771 | 9/10, 9/10, 9/10 | 0.005609 | 10966 (10794–11181) | 150416 | 8.85 |
+| Spikformer(DE), cap 10 | SMD | 34.83 | — | 0.0781 | 9/10, 9/10, 9/10 | 0.040285 | 572 (485–676) | 93184 | 5.76 |
+| Spikformer(DE), cap 10 | MSL | 64.62 | — | 0.0318 | 9/10, 9/10, 9/10 | 0.005601 | 6420 (6344–6488) | 153600 | 6.17 |
+| Spikformer(DE), cap 10 | SMAP | 74.40 | — | 0.0424 | 5/9, 6/10, 9/10 | 0.000573 | 23418 (22747–23808) | 454144 | 11.01 |
+| Spikformer(DE), cap 10 | PSM | 29.48 | — | 0.0845 | 9/10, 9/10, 9/10 | 0.005595 | 5142 (4934–5301) | 128256 | 8.81 |
+| pop LIF (나), NSMT caps | SMD | 36.43 | 0.0522 | 0.0862 | 62/66, 68/72, 72/76 | 0.010113 | 9267 (8204–10371) | 95296 | 6.30 |
+| pop LIF (나), NSMT caps | MSL | 68.32 | 0.0506 | 0.0244 | 29/33, 17/21, 13/17 | 0.004895 | 12889 (10263–15538) | 169344 | 5.67 |
+| pop LIF (나), NSMT caps | SMAP | 75.31 | 0.0094 | 0.0317 | 5/9, 6/10, 9/13 | 0.000678 | 25954 (23294–27718) | 474880 | 8.52 |
+| pop LIF (나), NSMT caps | PSM | 31.85 | 0.0962 | 0.1347 | 66/70, 61/65, 67/71 | 0.002541 | 21142 (19711–23293) | 144512 | 9.48 |
+| Spikformer(DE), NSMT caps | SMD | 35.99 | — | 0.1040 | 44/48, 61/65, 53/57 | 0.010957 | 2845 (2328–3341) | 93184 | 7.05 |
+| Spikformer(DE), NSMT caps | MSL | 64.66 | — | 0.0324 | 19/23, 23/27, 31/35 | 0.004050 | 7776 (6666–8537) | 153600 | 6.21 |
+| Spikformer(DE), NSMT caps | SMAP | 74.40 | — | 0.0424 | 5/9, 6/10, 9/13 | 0.000573 | 15987 (9760–20970) | 454144 | 11.01 |
+| Spikformer(DE), NSMT caps | PSM | 30.49 | — | 0.1336 | 46/50, 64/68, 40/44 | 0.002787 | 11686 (9136–15279) | 128256 | 9.94 |
+| pop LIF (나) + aux, cap 100 | SMD | 36.77 | 0.2455 | 0.0824 | 71/75, 61/65, 51/55 | 0.010708 | 8332 (7756–9292) | 97384 | 6.67 |
+| pop LIF (나) + aux, cap 100 | PSM | 33.06 | 0.4442 | 0.1184 | 57/61, 49/53, 63/67 | 0.002569 | 42096 (39261–45225) | 150416 | 10.82 |
+| pop LIF (나) + recipe, NSMT caps | SMD | 37.67 | 0.0411 | 0.0891 | 26/30, 26/30, 29/33 | 0.064779 | 1503 (1436–1607) | 95296 | 7.67 |
+| pop LIF (나) + recipe, NSMT caps | MSL | 69.54 | 0.0241 | 0.0221 | 1/5, 1/5, 3/7 | 0.181991 | 4635 (4298–5302) | 169344 | 7.03 |
+| pop LIF (나) + recipe, NSMT caps | SMAP | 151.64 | 0.0340 | 0.0997 | 5/9, 6/10, 9/13 | 0.083097 | 25898 (22179–27775) | 474880 | 85.53 |
+| pop LIF (나) + recipe, NSMT caps | PSM | 37.23 | 0.0912 | 0.1413 | 24/28, 24/28, 24/28 | 0.015830 | 10656 (9956–11049) | 144512 | 15.46 |
+| pop LIF (나) + aux + recipe, cap 100 | SMD | 37.74 | 0.1830 | 0.0858 | 25/29, 29/33, 24/28 | 0.065579 | 3219 (2905–3522) | 97384 | 7.75 |
+| pop LIF (나) + aux + recipe, cap 100 | PSM | 38.41 | 0.3730 | 0.1416 | 24/28, 24/28, 24/28 | 0.015947 | 23137 (22648–24104) | 150416 | 16.77 |
+| pop LIF (나) + NSMT aux, cap 100 | SMD | 36.72 | 0.2268 | 0.0836 | 60/64, 58/62, 71/75 | 0.010772 | 2493 (1689–3691) | 95296 | 6.62 |
+| pop LIF (나) + NSMT aux, cap 100 | PSM | 32.93 | 0.3772 | 0.1237 | 59/63, 75/79, 58/62 | 0.002522 | 19478 (12175–31111) | 144512 | 10.68 |
+
+## ENERGY mean over datasets
+pop LIF (나), cap 10 {'SMD': 35.42, 'MSL': 68.41, 'SMAP': 75.31, 'PSM': 30.56} mean 52.43
+pop LIF (나) + aux, cap 10 {'SMD': 35.5, 'MSL': 68.39, 'SMAP': 76.22, 'PSM': 31.28} mean 52.85
+Spikformer(DE), cap 10 {'SMD': 34.83, 'MSL': 64.62, 'SMAP': 74.4, 'PSM': 29.48} mean 50.83
+pop LIF (나), NSMT caps {'SMD': 36.43, 'MSL': 68.32, 'SMAP': 75.31, 'PSM': 31.85} mean 52.98
+Spikformer(DE), NSMT caps {'SMD': 35.99, 'MSL': 64.66, 'SMAP': 74.4, 'PSM': 30.49} mean 51.39
+pop LIF (나) + aux, cap 100 {'SMD': 36.77, 'PSM': 33.06} mean 34.91
+pop LIF (나) + recipe, NSMT caps {'SMD': 37.67, 'MSL': 69.54, 'SMAP': 151.64, 'PSM': 37.23} mean 74.02
+pop LIF (나) + aux + recipe, cap 100 {'SMD': 37.74, 'PSM': 38.41} mean 38.07
+pop LIF (나) + NSMT aux, cap 100 {'SMD': 36.72, 'PSM': 32.93} mean 34.83
+
+## VERDICT RECOMPUTE (pp; mean d, pos/neg/zero, energy ratio, per ds)
+A1 aux − pop (cap 10)                    aucpr   +0.02 8/4 (n 12) E 1.008x  SMD +0.05 MSL +0.04 SMAP -0.02 PSM +0.01
+A1 aux − pop (cap 10)                    pa_f1   +0.07 4/8 (n 12) E 1.008x  SMD +0.56 MSL -0.11 SMAP +0.07 PSM -0.25
+A1 aux − pop (cap 10)                    aucroc  +0.08 10/2 (n 12) E 1.008x  SMD +0.07 MSL +0.32 SMAP -0.09 PSM +0.01
+A1 aux − pop (cap 10)                    raw_f1  -0.03 6/6 (n 12) E 1.008x  SMD -0.00 MSL -0.12 SMAP -0.01 PSM +0.01
+S1(12-03) pop − SF(DE) (cap 10) = S0     aucpr   -0.01 6/6 (n 12) E 1.031x  SMD -0.07 MSL -0.02 SMAP +0.01 PSM +0.03
+S1(12-03) pop − SF(DE) (cap 10) = S0     pa_f1   -0.64 6/6 (n 12) E 1.031x  SMD -0.24 MSL +0.91 SMAP -3.43 PSM +0.22
+S1(12-03) pop − SF(DE) (cap 10) = S0     aucroc  -0.02 5/7 (n 12) E 1.031x  SMD -0.11 MSL -0.07 SMAP +0.07 PSM +0.03
+S1(12-03) pop − SF(DE) (cap 10) = S0     raw_f1  +0.03 6/6 (n 12) E 1.031x  SMD +0.06 MSL +0.12 SMAP -0.04 PSM -0.02
+S2 aux − SF(DE) (cap 10)                 aucpr   +0.01 7/5 (n 12) E 1.040x  SMD -0.03 MSL +0.02 SMAP -0.01 PSM +0.05
+S2 aux − SF(DE) (cap 10)                 pa_f1   -0.57 3/9 (n 12) E 1.040x  SMD +0.31 MSL +0.80 SMAP -3.36 PSM -0.04
+S2 aux − SF(DE) (cap 10)                 aucroc  +0.06 7/5 (n 12) E 1.040x  SMD -0.03 MSL +0.25 SMAP -0.02 PSM +0.04
+S2 aux − SF(DE) (cap 10)                 raw_f1  +0.00 8/4 (n 12) E 1.040x  SMD +0.06 MSL +0.01 SMAP -0.05 PSM -0.00
+pilot SMD pop: 100 − 10                  aucpr   +1.93 3/0 (n 3) E 1.028x  SMD +1.93
+pilot SMD pop: 100 − 10                  pa_f1   -1.53 0/3 (n 3) E 1.028x  SMD -1.53
+pilot SMD pop: 100 − 10                  aucroc  +1.93 3/0 (n 3) E 1.028x  SMD +1.93
+pilot SMD pop: 100 − 10                  raw_f1  +1.51 3/0 (n 3) E 1.028x  SMD +1.51
+pilot SMD aux: 100 − 10                  aucpr   +2.09 3/0 (n 3) E 1.036x  SMD +2.09
+pilot SMD aux: 100 − 10                  pa_f1   -1.49 0/3 (n 3) E 1.036x  SMD -1.49
+pilot SMD aux: 100 − 10                  aucroc  +2.03 3/0 (n 3) E 1.036x  SMD +2.03
+pilot SMD aux: 100 − 10                  raw_f1  +1.59 3/0 (n 3) E 1.036x  SMD +1.59
+pilot SMD SF: 100 − 10                   aucpr   +2.00 3/0 (n 3) E 1.033x  SMD +2.00
+pilot SMD SF: 100 − 10                   pa_f1   +0.10 2/1 (n 3) E 1.033x  SMD +0.10
+pilot SMD SF: 100 − 10                   aucroc  +1.92 3/0 (n 3) E 1.033x  SMD +1.92
+pilot SMD SF: 100 − 10                   raw_f1  +1.63 3/0 (n 3) E 1.033x  SMD +1.63
+cap100 SMD pop − SF                      aucpr   -0.14 1/2 (n 3) E 1.012x  SMD -0.14
+cap100 SMD pop − SF                      pa_f1   -1.87 0/3 (n 3) E 1.012x  SMD -1.87
+cap100 SMD pop − SF                      aucroc  -0.10 1/2 (n 3) E 1.012x  SMD -0.10
+cap100 SMD pop − SF                      raw_f1  -0.06 1/2 (n 3) E 1.012x  SMD -0.06
+cap100 SMD aux − SF                      aucpr   +0.06 2/1 (n 3) E 1.021x  SMD +0.06
+cap100 SMD aux − SF                      pa_f1   -1.28 0/3 (n 3) E 1.021x  SMD -1.28
+cap100 SMD aux − SF                      aucroc  +0.07 2/1 (n 3) E 1.021x  SMD +0.07
+cap100 SMD aux − SF                      raw_f1  +0.02 2/1 (n 3) E 1.021x  SMD +0.02
+H1 recipe − pop (NSMT caps)              aucpr   -1.99 0/12 (n 12) E 1.397x  SMD -2.25 MSL -1.03 SMAP -0.71 PSM -3.98
+H1 recipe − pop (NSMT caps)              pa_f1   +0.63 9/3 (n 12) E 1.397x  SMD +1.30 MSL +7.00 SMAP -7.03 PSM +1.23
+H1 recipe − pop (NSMT caps)              aucroc  -2.08 0/12 (n 12) E 1.397x  SMD -2.20 MSL -1.59 SMAP -1.87 PSM -2.67
+H1 recipe − pop (NSMT caps)              raw_f1  -1.05 0/12 (n 12) E 1.397x  SMD -1.95 MSL -1.46 SMAP -0.55 PSM -0.23
+H2 pop NSMT − cap 10 (= C2)              aucpr   +0.84 6/3 (n 12) E 1.011x  SMD +1.93 MSL -0.07 SMAP +0.00 PSM +1.49
+H2 pop NSMT − cap 10 (= C2)              pa_f1   -0.77 1/8 (n 12) E 1.011x  SMD -1.53 MSL -0.84 SMAP +0.00 PSM -0.73
+H2 pop NSMT − cap 10 (= C2)              aucroc  +0.57 7/2 (n 12) E 1.011x  SMD +1.93 MSL -0.21 SMAP +0.00 PSM +0.57
+H2 pop NSMT − cap 10 (= C2)              raw_f1  +0.42 8/1 (n 12) E 1.011x  SMD +1.51 MSL -0.03 SMAP +0.00 PSM +0.22
+H3 recipe(NSMT) − pop(cap 10)            aucpr   -1.15 0/12 (n 12) E 1.412x  SMD -0.32 MSL -1.09 SMAP -0.71 PSM -2.49
+H3 recipe(NSMT) − pop(cap 10)            pa_f1   -0.15 7/5 (n 12) E 1.412x  SMD -0.23 MSL +6.17 SMAP -7.03 PSM +0.50
+H3 recipe(NSMT) − pop(cap 10)            aucroc  -1.51 0/12 (n 12) E 1.412x  SMD -0.27 MSL -1.81 SMAP -1.87 PSM -2.10
+H3 recipe(NSMT) − pop(cap 10)            raw_f1  -0.62 1/11 (n 12) E 1.412x  SMD -0.44 MSL -1.49 SMAP -0.55 PSM -0.01
+K1 aux+recipe − aux (cap 100)            aucpr   -3.25 0/6 (n 6) E 1.091x  SMD -2.53 PSM -3.97
+K1 aux+recipe − aux (cap 100)            pa_f1   +0.99 6/0 (n 6) E 1.091x  SMD +0.71 PSM +1.28
+K1 aux+recipe − aux (cap 100)            aucroc  -2.57 0/6 (n 6) E 1.091x  SMD -2.47 PSM -2.68
+K1 aux+recipe − aux (cap 100)            raw_f1  -1.17 0/6 (n 6) E 1.091x  SMD -2.13 PSM -0.21
+K2 aux+recipe − recipe                   aucpr   -0.06 2/4 (n 6) E 1.017x  SMD -0.08 PSM -0.04
+K2 aux+recipe − recipe                   pa_f1   +0.01 4/1 (n 6) E 1.017x  SMD +0.00 PSM +0.02
+K2 aux+recipe − recipe                   aucroc  -0.08 1/5 (n 6) E 1.017x  SMD -0.10 PSM -0.07
+K2 aux+recipe − recipe                   raw_f1  -0.06 0/6 (n 6) E 1.017x  SMD -0.10 PSM -0.01
+K3 aux − pop (cap 100) = N0              aucpr   +0.08 4/2 (n 6) E 1.023x  SMD +0.21 PSM -0.05
+K3 aux − pop (cap 100) = N0              pa_f1   +0.28 4/2 (n 6) E 1.023x  SMD +0.59 PSM -0.03
+K3 aux − pop (cap 100) = N0              aucroc  +0.06 2/4 (n 6) E 1.023x  SMD +0.17 PSM -0.06
+K3 aux − pop (cap 100) = N0              raw_f1  +0.02 3/3 (n 6) E 1.023x  SMD +0.08 PSM -0.03
+K4 aux+recipe − pop                      aucpr   -3.17 0/6 (n 6) E 1.115x  SMD -2.33 PSM -4.02
+K4 aux+recipe − pop                      pa_f1   +1.27 6/0 (n 6) E 1.115x  SMD +1.30 PSM +1.24
+K4 aux+recipe − pop                      aucroc  -2.52 0/6 (n 6) E 1.115x  SMD -2.30 PSM -2.73
+K4 aux+recipe − pop                      raw_f1  -1.15 0/6 (n 6) E 1.115x  SMD -2.05 PSM -0.24
+K0 recipe − pop (SMD/PSM)                aucpr   -3.11 0/6 (n 6) E 1.097x  SMD -2.25 PSM -3.98
+K0 recipe − pop (SMD/PSM)                pa_f1   +1.27 6/0 (n 6) E 1.097x  SMD +1.30 PSM +1.23
+K0 recipe − pop (SMD/PSM)                aucroc  -2.43 0/6 (n 6) E 1.097x  SMD -2.20 PSM -2.67
+K0 recipe − pop (SMD/PSM)                raw_f1  -1.09 0/6 (n 6) E 1.097x  SMD -1.95 PSM -0.23
+S1(12-10) pop − SF(DE) (NSMT caps)       aucpr   -0.04 6/6 (n 12) E 1.031x  SMD -0.14 MSL +0.02 SMAP +0.01 PSM -0.04
+S1(12-10) pop − SF(DE) (NSMT caps)       pa_f1   -1.45 4/8 (n 12) E 1.031x  SMD -1.87 MSL -0.44 SMAP -3.43 PSM -0.04
+S1(12-10) pop − SF(DE) (NSMT caps)       aucroc  +0.05 8/4 (n 12) E 1.031x  SMD -0.10 MSL +0.20 SMAP +0.07 PSM +0.02
+S1(12-10) pop − SF(DE) (NSMT caps)       raw_f1  -0.03 5/7 (n 12) E 1.031x  SMD -0.06 MSL +0.06 SMAP -0.04 PSM -0.07
+C1 SF(DE): NSMT − cap 10                 aucpr   +0.86 7/2 (n 12) E 1.011x  SMD +2.00 MSL -0.11 SMAP +0.00 PSM +1.56
+C1 SF(DE): NSMT − cap 10                 pa_f1   +0.04 3/6 (n 12) E 1.011x  SMD +0.10 MSL +0.52 SMAP +0.00 PSM -0.47
+C1 SF(DE): NSMT − cap 10                 aucroc  +0.51 6/3 (n 12) E 1.011x  SMD +1.92 MSL -0.48 SMAP +0.00 PSM +0.58
+C1 SF(DE): NSMT − cap 10                 raw_f1  +0.48 8/1 (n 12) E 1.011x  SMD +1.63 MSL +0.03 SMAP +0.00 PSM +0.27
+N1 NSMT aux − acc aux                    aucpr   -0.09 2/4 (n 6) E 0.998x  SMD -0.26 PSM +0.08
+N1 NSMT aux − acc aux                    pa_f1   -0.08 3/3 (n 6) E 0.998x  SMD -0.08 PSM -0.07
+N1 NSMT aux − acc aux                    aucroc  -0.04 4/2 (n 6) E 0.998x  SMD -0.11 PSM +0.03
+N1 NSMT aux − acc aux                    raw_f1  -0.04 2/4 (n 6) E 0.998x  SMD -0.11 PSM +0.03
+N2 NSMT aux − pop                        aucpr   -0.01 3/3 (n 6) E 1.020x  SMD -0.05 PSM +0.03
+N2 NSMT aux − pop                        pa_f1   +0.20 3/3 (n 6) E 1.020x  SMD +0.51 PSM -0.11
+N2 NSMT aux − pop                        aucroc  +0.02 3/3 (n 6) E 1.020x  SMD +0.06 PSM -0.03
+N2 NSMT aux − pop                        raw_f1  -0.02 2/4 (n 6) E 1.020x  SMD -0.03 PSM -0.01
+
+## FIRING RATIOS (geo mean of per-pair rho_A / rho_B)
+F1 nsaux / pop     rho_neo   G 4.129 up 6/0 SMD 4.348 PSM 3.922
+F1 nsaux / pop     rho_hippo G 0.944 up 2/4 SMD 0.969 PSM 0.919
+F2 nsaux / acc     rho_neo   G 0.886 up 1/5 SMD 0.925 PSM 0.849
+F2 nsaux / acc     rho_hippo G 1.031 up 4/2 SMD 1.017 PSM 1.045
+F0 acc / pop       rho_neo   G 4.659 up 6/0 SMD 4.701 PSM 4.617
+F0 acc / pop       rho_hippo G 0.916 up 1/5 SMD 0.953 PSM 0.880
+
+## VARIANTS: drop = aucpr - variant_aucpr (pp); per ds mean, runs drop>0 / n; fchg range
+| model × 상한 | variant | SMD | MSL | SMAP | PSM | 전체 평균 (drop > 0 / n) | fchg 범위 |
+|---|---|---|---|---|---|---|---|
+| pop LIF (나), cap 10 | neozero | -0.035 (0/3) | -0.070 (2/3) | +0.233 (3/3) | -0.030 (0/3) | +0.024 (5 / 12) | 0.826–1.000 |
+| pop LIF (나), cap 10 | memoff | -0.034 (0/3) | -0.028 (1/3) | +0.130 (3/3) | -0.025 (0/3) | +0.011 (4 / 12) | 0.840–1.000 |
+| pop LIF (나), cap 10 | neoshuf | -0.032 (0/3) | -0.003 (1/3) | +0.269 (3/3) | -0.040 (0/3) | +0.048 (4 / 12) | 0.842–1.000 |
+| pop LIF (나) + aux, cap 10 | neozero | -0.066 (0/3) | +0.077 (3/3) | +0.276 (3/3) | -0.011 (0/3) | +0.069 (6 / 12) | 0.841–1.000 |
+| pop LIF (나) + aux, cap 10 | memoff | -0.050 (0/3) | +0.009 (2/3) | +0.245 (3/3) | +0.007 (1/3) | +0.052 (6 / 12) | 0.842–1.000 |
+| pop LIF (나) + aux, cap 10 | neoshuf | -0.065 (0/3) | +0.091 (2/3) | +0.322 (3/3) | -0.011 (0/3) | +0.084 (5 / 12) | 0.841–1.000 |
+| pop LIF (나), NSMT caps | neozero | -0.056 (0/3) | +0.082 (2/3) | +0.233 (3/3) | +0.641 (3/3) | +0.225 (8 / 12) | 0.840–1.000 |
+| pop LIF (나), NSMT caps | memoff | -0.009 (2/3) | +0.070 (3/3) | +0.130 (3/3) | +0.026 (2/3) | +0.054 (10 / 12) | 0.840–1.000 |
+| pop LIF (나), NSMT caps | neoshuf | +0.124 (2/3) | +0.063 (2/3) | +0.269 (3/3) | +0.204 (3/3) | +0.165 (10 / 12) | 0.842–1.000 |
+| pop LIF (나) + aux, cap 100 | neozero | +0.156 (3/3) | — | — | +0.214 (3/3) | +0.185 (6 / 6) | 1.000–1.000 |
+| pop LIF (나) + aux, cap 100 | memoff | +0.221 (3/3) | — | — | +0.021 (2/3) | +0.121 (5 / 6) | 1.000–1.000 |
+| pop LIF (나) + aux, cap 100 | neoshuf | +0.105 (3/3) | — | — | +0.086 (3/3) | +0.095 (6 / 6) | 1.000–1.000 |
+| pop LIF (나) + recipe, NSMT caps | neozero | -0.020 (1/3) | +0.004 (2/3) | +0.106 (3/3) | -0.446 (0/3) | -0.089 (6 / 12) | 0.542–1.000 |
+| pop LIF (나) + recipe, NSMT caps | memoff | -0.008 (1/3) | +0.006 (2/3) | +0.118 (3/3) | -0.275 (0/3) | -0.040 (6 / 12) | 0.556–1.000 |
+| pop LIF (나) + recipe, NSMT caps | neoshuf | -0.042 (0/3) | +0.026 (2/3) | +0.024 (3/3) | -0.501 (0/3) | -0.123 (5 / 12) | 0.700–1.000 |
+| pop LIF (나) + aux + recipe, cap 100 | neozero | -0.017 (0/3) | — | — | -0.301 (0/3) | -0.159 (0 / 6) | 0.998–1.000 |
+| pop LIF (나) + aux + recipe, cap 100 | memoff | -0.023 (0/3) | — | — | -0.009 (1/3) | -0.016 (1 / 6) | 0.998–1.000 |
+| pop LIF (나) + aux + recipe, cap 100 | neoshuf | -0.059 (0/3) | — | — | -0.204 (0/3) | -0.132 (0 / 6) | 1.000–1.000 |
+| pop LIF (나) + NSMT aux, cap 100 | neozero | +0.306 (3/3) | — | — | +0.092 (3/3) | +0.199 (6 / 6) | 1.000–1.000 |
+| pop LIF (나) + NSMT aux, cap 100 | memoff | +0.178 (3/3) | — | — | +0.013 (2/3) | +0.096 (5 / 6) | 1.000–1.000 |
+| pop LIF (나) + NSMT aux, cap 100 | neoshuf | +0.079 (2/3) | — | — | +0.045 (3/3) | +0.062 (5 / 6) | 1.000–1.000 |
+
+## VARIANTS SMD+PSM only
+popN neozero +0.293 (3/6)
+popN memoff +0.008 (4/6)
+popN neoshuf +0.164 (5/6)
+recN neozero -0.233 (1/6)
+recN memoff -0.141 (1/6)
+recN neoshuf -0.271 (0/6)
+auxN neozero +0.185 (6/6)
+auxN memoff +0.121 (5/6)
+auxN neoshuf +0.095 (6/6)
+auxrecN neozero -0.159 (0/6)
+auxrecN memoff -0.016 (1/6)
+auxrecN neoshuf -0.132 (0/6)
+nsauxN neozero +0.199 (6/6)
+nsauxN memoff +0.096 (5/6)
+nsauxN neoshuf +0.062 (5/6)
+
+## GATES (fields compared except time_s / sha / dir)
+flif-v1-ad-sfde-repro rd_pop_lif_memd vs flif-v1-ad fields 54 diff [] sha 4d01ade9e aucpr 0.148918 pa_f1 0.855909
+flif-v1-ad-hd01-repro rd_pop_lif_memd vs flif-v1-ad fields 54 diff [] sha 27c9afc97 aucpr 0.148918 pa_f1 0.855909
+flif-v1-ad-aux-repro rd_pop_lif_memd_acc vs flif-v1-ad fields 54 diff [] sha 6a4e891da aucpr 0.149352 pa_f1 0.864285
+flif-v1-ad-nsaux-repro rd_pop_lif_memd vs flif-v1-ad fields 54 diff [] sha bb78ab9fe aucpr 0.148918 pa_f1 0.855909
+flif-v1-ad-nsaux-repro spkall_lif vs flif-v1-ad-sfde fields 42 diff [] sha bb78ab9fe aucpr 0.149322 pa_f1 0.865765
+
+## SMOKE
+smoke-ad-20261202 SMD rd_pop_lif_memd_acc seed 42 ep 1 hwd - nsa - aucpr 0.145320 pa_f1 0.839594 sha 919519891
+smoke-ad-20261202 SMD rd_pop_lif_memd seed 42 ep 1 hwd - nsa - aucpr 0.145593 pa_f1 0.848242 sha 919519891
+smoke-ad-20261202 PSM rd_pop_lif_memd seed 42 ep 1 hwd - nsa - aucpr 0.376380 pa_f1 0.965576 sha 919519891
+smoke-ad-20261202 PSM rd_pop_lif_memd_acc seed 42 ep 1 hwd - nsa - aucpr 0.376274 pa_f1 0.965546 sha 919519891
+smoke-ad-20261202b SMD rd_pop_lif_memd_acc seed 42 ep 1 hwd - nsa - aucpr 0.145320 pa_f1 0.839594 sha 919519891
+smoke-ad-20261202b SMD rd_pop_lif_memd seed 42 ep 1 hwd - nsa - aucpr 0.145593 pa_f1 0.848242 sha 919519891
+smoke-adhd01-20261208 SMD rd_pop_lif_memd seed 42 ep 1 hwd - nsa - aucpr 0.145593 pa_f1 0.848242 sha 
+smoke-adhd01-20261208 SMD rd_pop_lif_memd seed 42 ep 1 hwd 10 nsa - aucpr 0.145303 pa_f1 0.839624 sha 
+smoke-adaux-20261209 SMD rd_pop_lif_memd_acc seed 42 ep 1 hwd 10 nsa - aucpr 0.145438 pa_f1 0.839284 sha 536a24472
+smoke-adaux-20261209 PSM rd_pop_lif_memd_acc seed 42 ep 1 hwd 10 nsa - aucpr 0.377311 pa_f1 0.965780 sha 536a24472
+smoke-adnsaux-20261209 SMD rd_pop_lif_memd_nsaux seed 42 ep 1 hwd - nsa 0.2 aucpr 0.145581 pa_f1 0.839565 sha 6a4e891da
+smoke-adnsaux-20261209 PSM rd_pop_lif_memd_nsaux seed 42 ep 1 hwd - nsa 0.9 aucpr 0.376485 pa_f1 0.965596 sha 6a4e891da
+smoke-adnsaux-20261209 MSL spkall_lif seed 42 ep 1 hwd - nsa - aucpr 0.141941 pa_f1 0.812988 sha 6a4e891da
+
+## n_points
+SMD 708400 0.041564 tokens 25 params 95296 sf params 93184
+MSL 7363000 0.105473 tokens 16 params 169344 sf params 153600
+SMAP 42751800 0.127938 tokens 25 params 474880 sf params 454144
+PSM 8774200 0.277370 tokens 12 params 144512 sf params 128256
+
+## sha per suite
+flif-v1-ad ['416a42457'] 24
+flif-v1-ad-sfde ['4d01ade9e'] 12
+flif-v1-ad-sfde-repro ['4d01ade9e'] 1
+flif-v1-ad-ep100 ['4d01ade9e'] 9
+flif-v1-ad-hd01 ['27c9afc97'] 12
+flif-v1-ad-hd01-repro ['27c9afc97'] 1
+flif-v1-ad-nsmtcap ['27c9afc97'] 9
+flif-v1-ad-auxhd01 ['6a4e891da'] 6
+flif-v1-ad-auxcap ['6a4e891da'] 3
+flif-v1-ad-aux-repro ['6a4e891da'] 1
+flif-v1-ad-sfdecap ['bb78ab9fe'] 9
+flif-v1-ad-nsaux ['bb78ab9fe'] 6
+flif-v1-ad-nsaux-repro ['bb78ab9fe'] 2

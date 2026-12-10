@@ -1,0 +1,19 @@
+PASS old tree model.py = --orig copy, new model.py differs from it
+PASS old tree config.py = --orig copy, new config.py differs from it
+PASS old tree load_model.py = --orig copy, new load_model.py differs from it
+PASS old tree train.py = --orig copy, new train.py differs from it
+PASS m1 rd_pop_lif_memd_lr0.01_v0_wdx patch 32: unset = old (state_dict 84 tensors, groups, RNG, lr at epochs 0-29, eval / training outputs), no dropout  2 groups, output (16, 5)
+PASS m4 rd_pop_lif_memd_lr0.01_v0_wdx patch 32: the only head.* parameter is head.weight [5, 384]  [('head.weight', (5, 384))]
+PASS m2 rd_pop_lif_memd_lr0.01_v0_wdx patch 32: head wd 10 + dropout 0.1: same init and RNG, Dropout(0.1), head.weight alone in a last group (wd 10, same lr)  groups [(13, 2.7390523158632995e-05, 0.0001), (20, 2.7390523158632995e-05, 0.0), (1, 2.7390523158632995e-05, 10.0)]
+PASS m2 rd_pop_lif_memd_lr0.01_v0_wdx patch 32: the head group follows the same lr schedule (epochs 0-29)  lr epoch 0 / 6 / 29: 1e-05 / 0.00904508 / 2.73905e-05
+PASS m2 rd_pop_lif_memd_lr0.01_v0_wdx patch 32: eval-mode output = unset output
+PASS m2 rd_pop_lif_memd_lr0.01_v0_wdx patch 32: training-mode output differs (dropout active)  max |diff| 0.04156
+PASS m3 rd_pop_lif_memd_lr0.01_v0_wdx patch 32: head wd only = m2 groups, no dropout; dropout only = m1 groups, Dropout(0.1)
+PASS m1 rd_pop_lif_memd_lr0.01_v0_wdx_p8 patch 8: unset = old (state_dict 84 tensors, groups, RNG, lr at epochs 0-29, eval / training outputs), no dropout  2 groups, output (16, 5)
+PASS m4 rd_pop_lif_memd_lr0.01_v0_wdx_p8 patch 8: the only head.* parameter is head.weight [5, 384]  [('head.weight', (5, 384))]
+PASS m2 rd_pop_lif_memd_lr0.01_v0_wdx_p8 patch 8: head wd 10 + dropout 0.1: same init and RNG, Dropout(0.1), head.weight alone in a last group (wd 10, same lr)  groups [(13, 2.7390523158632995e-05, 0.0001), (20, 2.7390523158632995e-05, 0.0), (1, 2.7390523158632995e-05, 10.0)]
+PASS m2 rd_pop_lif_memd_lr0.01_v0_wdx_p8 patch 8: the head group follows the same lr schedule (epochs 0-29)  lr epoch 0 / 6 / 29: 1e-05 / 0.00904508 / 2.73905e-05
+PASS m2 rd_pop_lif_memd_lr0.01_v0_wdx_p8 patch 8: eval-mode output = unset output
+PASS m2 rd_pop_lif_memd_lr0.01_v0_wdx_p8 patch 8: training-mode output differs (dropout active)  max |diff| 0.02649
+PASS m3 rd_pop_lif_memd_lr0.01_v0_wdx_p8 patch 8: head wd only = m2 groups, no dropout; dropout only = m1 groups, Dropout(0.1)
+ALL PASS

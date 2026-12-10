@@ -243,7 +243,8 @@ def train(args:Config):
         raise NotImplementedError('--val_per_epoch: train_forecast.py only')
     optimizer1 = make_adamw(model, args.lr, args.weight_decay, bool(int(getattr(args, 'wd_exclude_1d', 0))),   # MODI 2026-11-20
                             tau_lr=float(getattr(args, 'tau_lr', 0.) or 0.),
-                            dh_lr=float(getattr(args, 'dh_lr', 0.) or 0.))                                   # MODI 2026-12-02
+                            dh_lr=float(getattr(args, 'dh_lr', 0.) or 0.),                                   # MODI 2026-12-02
+                            head_wd=getattr(args, 'head_wd', None))   # MODI 2026-12-10: classification head (head.weight); None = unchanged
 
     _wu = float(getattr(args, 'lr_warmup', -1.0))                      # MODI 2026-11-23 (hyperparameter range 2): < 0 = unchanged
     if _wu >= 0 and (args.scheduler != 'cosine' or _wu != int(_wu) or _wu >= args.epoch):

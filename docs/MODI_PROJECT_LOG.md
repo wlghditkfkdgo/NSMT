@@ -19187,3 +19187,1095 @@ SKIP, 빠진 / 중복 행, sha 둘, 새 suite와 gate의 sha 불일치, 다른 �
   - 표시를 고친 요약 script 2개
   - 이 log, PAPER_DRAFT
 - local에만 둔 것: pool log, firing console log, `hung-20261209` 폴더, checkpoint, TensorBoard event, stdout.
+
+## 2026-12-10 19:30 KST — ★ 정리 (학습 없음): Neocortex가 배우는 정보는 어디에 쓸모가 있는가 — 지금까지의 시도 전체 (사용자 요청 1)
+
+### 사용자 요청 (원문)
+"1. Neocortex가 학습하고 있는 정보가 어떤 쓸모가 있는지 지금까지 해봤던 시도들을 정리해서 결과 표 혹은 결과 분석을 자세하게 정리해줘."
+
+### 만든 방법과 점검
+- 내가 맡긴 읽기 전용 보조 agent가 이 log(10-15 ~ 12-10 17:12 항목)와 결과 파일을 읽고 썼다. 새 학습이나 GPU 계산은 없다. 아래 본문의 "L숫자"는 이 파일의 줄 번호다(append-only라 바뀌지 않음).
+- 내가 결과 파일에서 다시 확인한 숫자(모두 같았다):
+  - ordctl O1 −0.37 % (8 / 12), O2 +0.08 % (6 / 12), O3 −0.50 % (9 / 12), ETTh1 O1 −1.56 % (6 / 6): `forecasting/results/flif-v1-ett-ordctl-summary.md` 9–20행.
+  - probe K_mem lag 2 / 3 / 4: +0.1969 / +0.3307 / +0.3144 (12 / 12): L18850–18852.
+- 본문의 "(계산)" 값은 이 정리에서 새로 계산한 값이다. 그 값들은 내가 하나씩 다시 계산하지 않았다.
+
+작성 2026-12-10 19:21 KST. 저장소는 읽기만 했다. 새 학습이나 GPU 계산은 없다.
+
+### 0. 읽는 법
+
+**출처 표기**
+- "L숫자" = `docs/MODI_PROJECT_LOG.md`의 줄 번호다. 항목 시작 줄과, 찾을 수 있으면 표의 줄을 함께 적었다.
+- "N숫자" = `NSMT/docs/PAPER_DRAFT_FOR_NSMT_POP_LIF_MEM_QUERY.md` §6 registry의 줄이다.
+- 결과 파일 경로는 `NSMT/nsmt_flif_v1/` 기준이다.
+- 이 정리는 `docs/PROJECT_LOG.md`와 `f_lif_pop_v3/` workstream을 쓰지 않았다.
+
+**설정 표지**
+| 표지 | 뜻 |
+|---|---|
+| [최종] | pop LIF (나) (`rd_pop_lif_memd`), input 96, P8/S4 (24 token), end-to-end, head wd 10 + head dropout 0.1 (12-08 이후). 입력 336 / 720 행은 그 길이를 적었다. |
+| [중간] | 같은 pop LIF (나) P8/S4. head를 wd 3으로 다시 맞춘 refit이거나, 정규화 없는 learned head다 (12-02 ~ 12-05). 12-08 end-to-end 결과로 대체되었다. |
+| [구 P32] | 구 설정 (old setting). pop LIF (나) memd, patch 32 / stride 16 (6 token). head 정규화가 없다 (11-29 ~ 12-02). |
+| [구 query] | 구 설정 (old setting). query 형식 pop LIF / pop f-LIF, 대부분 spike readout (10-30 ~ 11-28). |
+| [구 NSMT] / [구 B형] / [구 Neo-mixer] | 구 설정 (old setting). 원래 NSMT 구조: key/value 형식, spikingjelly LIF, Neocortex에 기울기 5 %. B형은 Spikformer식에 T = N Neocortex를 덧붙인 형태다. Neo-mixer에는 hippocampus가 없다 (10-15 ~ 10-30). |
+
+**비교 이름**
+- w/o = Spikformer(DE) = `spkall_lif`. Neocortex를 뺀 model이다. 다만 query 경로도 함께 바뀐다 (NF004, L18017).
+- S (`_nshuf`) = Neocortex 입력 순서를 섞어 다시 학습한 대조다.
+- M (`_nml`) = 기억 없는(memoryless) Neocortex로 다시 학습한 대조다.
+- 학습 없이 test 때만 바꾸는 변형: body shuffle / neoshuf (token 순서 섞기), memoff (기억 끄기), neozero (Neocortex 출력을 0으로).
+- all = head까지 섞는 변형이다. ETT flat head는 token 위치를 읽기 때문에 all이 약 +21–23 %로 커진다.
+- probe = 학습된 model의 상태를 얼린 뒤 ridge 회귀로 t − d번째 raw token을 맞추는 R²다. K_mem = F − M, K_dyn = F − Fmemoff.
+
+**판정 규칙** (기록된 규칙)
+- ETT: R = 쌍별 (MSE_A / MSE_B − 1)의 평균이다. R ≤ −1 %이고 2/3 이상의 쌍에서 낮으면 "better"다.
+- 채택 기준 (adoption bar): MSE와 MAE 여유가 각각 0.001 이상이고 energy가 1.5배 이하다.
+- 분류: ±0.5 %p와 2/3 seed (또는 ±1 %p 규칙). AD: 4/6 (또는 8/12) 쌍에서 +1 %p, 채택은 +0.1 %p.
+- energy = syops다.
+- 구 query 시기의 R은 "기준 / 대조 − 1"이다. 양수면 기준이 나쁘다는 뜻이다.
+
+**쓸모의 네 단계** (이 문서에서 일관되게 쓰는 말)
+| 단계 | 뜻 | 증거 종류 |
+|---|---|---|
+| 담는다 (carries) | 상태에 과거 정보가 있다 | probe |
+| 쓴다 (relies) | 학습된 model이 test 때 그 정보에 기댄다 | neozero / memoff / shuffle |
+| 필요하다 (needed) | 그 정보 없이 다시 학습하면 더 나빠진다 | 재학습 대조 S / M |
+| 정확도 이득 (gain) | Neocortex를 뺀 w/o보다 정확하다 | ablation |
+
+"(계산)" = 이 문서에서 새로 계산한 값이다. 나머지 수치는 log와 결과 파일의 값을 그대로 옮겼다.
+
+---
+
+### 1. 결과 표 (Q1–Q9)
+
+열: | # | 날짜 (log 항목 시각) | 질문 | 과제 / dataset | model · 설정 | 비교 | 핵심 수치 | 판정 (기록 그대로) | Neocortex 쓸모에 대해 말하는 것 | 출처 |
+
+#### Q1. Neocortex를 빼면 (w/o = Spikformer(DE)) 정확도가 떨어지는가: 과제와 입력 길이별
+
+| # | 날짜 | 질문 | 과제 / dataset | model · 설정 | 비교 | 핵심 수치 | 판정 | 쓸모에 대해 | 출처 |
+|---|---|---|---|---|---|---|---|---|---|
+| Q1-01 | 12-08 23:15 | 입력 96 ablation (B) | ETT 4 dataset × H720 × seed 3 = 12쌍 | [최종] | full − w/o | MSE/MAE 0.43641/0.42910 vs 0.43964/0.43014; R −0.708 % (10/12 낮음); 여유 +0.00323/+0.00104; energy 0.999배; dataset별 R ETTh1 −1.97, ETTh2 −0.54, ETTm1 +0.01, ETTm2 −0.34 % | "no clear difference"; 채택 기준 "pass" | 평균으로 작은 이득. 채택 기준만 넘고 뚜렷한 차이는 아니다. 이득은 ETTh1에 몰려 있다. | L17947, L17985–17995; `forecasting/results/flif-v1-ett-hd01-summary.md`; tag `exp/nsmt-flif-neo-20261208-hd01`; N03 |
+| Q1-02 | 12-08 23:15 | A(96) | ETTh1/ETTm1 × H720, 6쌍 | [최종] input 96 | full − w/o | R −0.979 % (5/6); 여유 +0.00466/+0.00135 | "no clear difference", pass | 방향은 이득이나 −1 % 문턱에 못 미친다 | L17985–17995; hd01 summary |
+| Q1-03 | 12-08 23:15 | A(336): 입력이 길면 기여가 커지나 | ETTh1/ETTm1 × H720, 6쌍 | [최종] input 336 | full − w/o; G = A(336) − A(96) | R −4.386 % (5/6); 여유 +0.02030/+0.00793; G(336) −3.407 %p (ETTh1 −1.90, ETTm1 −4.91) | "better", pass; G "grows"; 주장 "supported" (336에서만) | 정확도 이득이 가장 뚜렷한 지점. 입력 336에서 기여가 커진다. | L17985–17995; hd01 summary; N04 |
+| Q1-04 | 12-08 23:15 | A(720) | ETTh1/ETTm1 × H720, 6쌍 | [최종] input 720 | full − w/o; G(720) | R +0.089 % (3/6; ETTh1 −4.35, ETTm1 +4.53); G(720) +1.069 %p; input 720 − 96: full R +5.011 % ("worse", 2/6 낮음), w/o +4.32 % | "no clear difference"; G "no change" | 720에서는 이득이 없다. 긴 입력은 두 model을 모두 나쁘게 만든다. | L17985–17995; N05 |
+| Q1-05 | 12-10 17:12 | E1: ETTh2/ETTm2에서도 336 이득이 있나 | ETTh2/ETTm2 × H720, 6쌍 | [최종] input 336 | full − w/o | 0.37874/0.40243 vs 0.38053/0.40199; R −0.495 % (4/6 낮음; summary 표기 "4 / 2 (need 4)"); 여유 +0.00179/−0.00044; energy 1.003배; G(336) −0.058 %p (5/1); 칸 MSE ETTh2 0.3920 vs 0.3879, ETTm2 0.3655 vs 0.3732 | "no clear difference", 채택 기준 fail; G "no change"; "E1: not supported" | ETTh2에서는 Neocortex가 오히려 나쁘다 (dataset R +1.07 %). 336 이득은 ETTh1/ETTm1 쪽에서 나온다. | L18962, L19054–19060; `forecasting/results/flif-v1-ett-abl336b-summary.md`; tag `exp/nsmt-flif-neo-20261210-abl336b`; N24 |
+| Q1-06 | 12-10 17:12 | E2: 4 dataset 평균에서 336 이득 | 4 dataset × H720, 12쌍 | [최종] input 336 | full − w/o | 0.41241/0.42273 vs 0.42346/0.42647; R −2.441 % (9/12); 여유 +0.01105/+0.00375; energy 1.001배; G(336) −1.732 %p (10/2); dataset별 R ETTh1 −3.87, ETTh2 +1.07, ETTm1 −4.90, ETTm2 −2.06 % | "better", pass; G "grows"; "E2: supported" | 4 dataset 평균으로는 입력 336에서 정확도 이득이 있다 (C3 등급 A의 근거) | L19054–19060; abl336b summary; N24 |
+| Q1-07 | 12-10 17:12 | 보고: ETTh2/ETTm2 입력 96, 입력 길이 효과 | ETTh2/ETTm2 × H720, 6쌍 | [최종] input 96 / 336 | full − w/o; 336 − 96 | input 96: R −0.437 % (5/6), 여유 +0.00180/+0.00074 (fail); input 336 − 96: full R −7.657 %, w/o −7.621 % (둘 다 6/0 "better") | 보고만 | 긴 입력의 이득은 두 model에 거의 똑같다. Neocortex 몫은 작다. | L19054–19060; N24 |
+| Q1-08 | 12-10 04:38 | O3: 최종 recipe의 Neocortex 기여 | ETTh1/ETTm1 × H96/H720 × seed 3 = 12쌍 | [최종] input 96 | F − D (Spikformer(DE)) | R −0.50 % (9/12); 여유 +0.00243/+0.00036 (MAE 미달); ETTh1 −1.23 % (6/6, +0.00560/+0.00242), ETTm1 +0.23 % (3/6); 칸 MSE F vs D: ETTh1 H96 0.3792/0.3810, H720 0.4630/0.4724, ETTm1 H96 0.3168/0.3154, H720 0.4623/0.4623 | "no clear difference" (below); "Neocortex 기여 shown 아님"; ETTh1만 "better", pass | 2 dataset 평균으로는 기여가 보이지 않는다. ETTh1에서만 보인다. | L18761, L18803–18805, L18814–18819, L18825–18828; `forecasting/results/flif-v1-ett-ordctl-summary.md`; tag `exp/nsmt-flif-neo-20261210-ordctl`; N19, N20, N23 |
+| Q1-09 | 12-05 15:54 | M1: P8/S4 ablation (head 다시 맞춤) | ETT 4 dataset × H720, 12쌍 | [중간] wd3 refit 양쪽 | full − w/o | 0.43577/0.42910 vs 0.43570/0.42869; R +0.009 % (6/12); 여유 −0.00007/−0.00041 | "no clear difference", 미달; 제목 "Neocortex를 빼도 나빠지지 않는다" | refit head 조건에서는 기여 0. 12-08 end-to-end (Q1-01)로 대체되었다. | L16856; tag `exp/nsmt-flif-neo-20261205-ablneo` |
+| Q1-10 | 12-05 15:54 | M2/M3 + learned head | 같음 (M2 = P32/S16) | [중간] | full − w/o | M2 R +0.623 % (4/12), 여유 −0.00287/−0.00132; M3 −0.614 %p; learned head P8/S4 R −0.416 % (7/12), +0.00197/+0.00152; 비대칭 (full wd3 − w/o learned) −1.850 % (12/0)는 refit 효과 (w/o wd3 − w/o learned −1.86 %) | M2 "미달 (반대 방향으로 0.001 넘음)"; M3 "no change"; learned head 채택 기준 pass | P32에서는 Neocortex가 있는 쪽이 나쁘다. 비대칭 비교의 "이득"은 Neocortex 몫이 아니다. | L16856 |
+| Q1-11 | 12-05 16:08 | 입력 길이별 ablation (H720) | ETTh1/ETTm1 × H720, 6쌍 | [중간] wd3 refit | full − w/o | input 96 R +0.153 % (2/6); 336 −1.085 % (4/6), +0.00499/+0.00165; 720 −4.553 % (6/6), +0.02573/+0.00602; G 336 −1.239 %p, 720 −4.707 %p; H96 at 336 +1.026 % (1/5); 720은 ETTh1 seed 42 (−16.72 %)가 끌고 나머지 5쌍 평균 −2.12 % | 96 "no clear difference"; 336, 720 "better" (336 통과); G "grows"; "supported" | 720 이득은 end-to-end에서 재현되지 않았다 (Q1-04). 336 방향만 살아남았다. | L17031, L17049–17051; tag `exp/nsmt-flif-neo-20261205-abllen` |
+| Q1-12 | 12-05 06:55 | lenp8: 입력 길이별 pop vs SF-de | ETTh1/ETTm1 × H96/H720 | [중간] pop wd3 vs SF-de learned (G3, 비대칭); learned 양쪽 | pop − SF-de | G3 96 −2.03 % (11/12), 336 −1.90 % (9/12), 720 −5.30 % (12/12); learned 양쪽 96 −0.01 %, 336 +0.17 %, 720 −4.28 % (9/12, +0.0213/+0.0061); G2 720 −3.27 %p | learned 720 "better", pass; G2 "grows"; 전체 주장 "not supported" | 같은 head 조건에서는 96 / 336에서 0. 비대칭 비교의 이득은 head refit 몫이다. | L16620 |
+| Q1-13 | 12-05 15:24 | P8/S4 ETTh2/ETTm2에서 pop vs SF-de | ETTh2/ETTm2 × H96/H720, 12쌍 | [중간] | pop − SF-de | learned R −0.27 % (8/12), +0.00117/+0.00119; 양쪽 wd3 −0.19 %, +0.00058/+0.00021; 양쪽 val 선택 wd −0.26 % (9/12), +0.00070/+0.00039; energy 25.90 vs 25.82 | learned "no clear difference", 통과; wd3 / val wd 미달 | head 조건에 따라 채택 기준을 넘기도 하고 못 넘기도 한다. 기여는 경계선 위다. | L16718, L16742–16747 |
+| Q1-14 | 12-03 20:39 | low-rank head에서 | ETT | [중간] low-rank head | pop − SF-de | R +0.57 % (5/12); 여유 −0.0020/−0.0009 | "no clear difference" | 이득 없음 | L16075 |
+| Q1-15 | 12-02 21:26 | P8 + head refit 양쪽 | ETT 12쌍 | [중간] | pop P8 + refit − SF-de P8 + refit | R −0.26 % (9/12); +0.0007/+0.0004 | "no clear difference", 미달 | 이득 없음 | L15641 |
+| Q1-16 | 12-02 02:44 | A3: P32 Neocortex 기여 | ETTh1/ETTm1 × H96/H720, 12쌍; ETTh2/ETTm2 저장 run | [구 P32] flat head | pop LIF (나) − SF-de | R +0.55 % (6/12), −0.0027/−0.0005; ETTh1 +1.52 % (2/6); ETTm1 −0.41 % (4/6, pass); ETTh2+ETTm2 +0.20 % (5/12) | "no clear difference", below; ETTh1 "**worse**"; DA3 "**not shown**" | P32에서는 기여가 없고, ETTh1에서는 손해다 (최종 설정의 ETTh1 결과와 반대) | L14729, L14742–14749, L14761–14764; `forecasting/results/flif-v1-ett-m1/summary.md`; tag `exp/nsmt-flif-neo-20261202-m1`; N08 |
+| Q1-17 | 11-29 14:29 | 같은 patch 32에서 pop vs SF-de | ETTh2/ETTm2 4칸 × seed 3 | [구 P32] tuned | pop LIF (나) p32 − SF-de p32 (F1); SF-de p32 − p8 (F2) | F1 R +0.20 % (5/12), −0.0006/−0.0001, energy 1.04; F2 −1.22 % (12/12) | "같은 patch 32에서는 앞서지 않는다" | patch를 맞추면 기여가 사라진다 | L13297, L13330–13335 |
+| Q1-18 | 11-29 04:18 | readout 3종 × aux × neuron 3종, SF-de 대비 | ETT (ETTh2/ETTm2), MIT-BIH, Sleep | [구] rd 묶음 (ETT P8, query memd 등) | 각 model − SF-de | ETT 18개 모두 R −0.55 … +0.77 %; pop LIF (나) MIT-BIH +0.51 %p (3/3), Sleep +0.67 %p (3/5), ETT 0.3230/0.3552 (여유 0.0012/0.0012, 8/12); energy 1.04/1.04/1.00 | ETT "뚜렷한 차이 없음"; MIT-BIH "좋음" | 분류에서는 SF-de보다 낫고, ETT에서는 채택 기준만 넘는다. 이 결과로 pop LIF (나)를 골랐다. | L12848, L12890; `classification/results/flif-v1-mitbih-rd/summary.md`; tag `exp/nsmt-flif-neo-20261129-rd` |
+| Q1-19 | 11-30 10:58 | C3: 분류에서 SF-de 대비 | MIT-BIH seed 3 / Sleep fold 5 | [구 P32] | 기준 − SF-de | MIT-BIH 91.71 vs 91.20, +0.51 %p (3/3), energy 1.04; Sleep 74.70 vs 74.03, +0.67 %p (3/5) | MIT-BIH "better", 통과; Sleep "없음", 통과; 결정 "Neocortex contribution 보임" (채택 기준) | 분류에서 정확도 이득 (MIT-BIH 뚜렷, Sleep 약함) | L14126, L14159, L14164; `classification/results/flif-v1-cls-ctl/summary.md`; tag `exp/nsmt-flif-neo-20261130-ctl`; N06, N07 |
+| Q1-20 | 12-02 11:39 | D4: 다른 Neocortex neuron의 SF-de 대비 | ETT 12쌍 / MIT-BIH seed 3 | [구 P32] DH-SNN, τ lr 0.02 대조 | − SF-de | DH: ETT +0.21 % (6/12), MIT-BIH +0.59 %p (3/3); τ lr 대조: ETT +0.82 % (5/12), MIT-BIH +0.31 %p | ETT "no clear difference" / 미달; MIT-BIH DH "better" / 통과 | MIT-BIH에서는 Neocortex를 붙이면 neuron 종류와 관계없이 SF-de 이상이 된다. ETT에서는 그렇지 않다. | L14957, D4 표 (L~14975); `forecasting/results/flif-v1-nswap-summary.md` |
+| Q1-21 | 11-26 23:31; 11-27 04:26 | Sleep에서 query form vs SF-de | Sleep-EDF fold 5 | [구 query] | − SF-de | pop LIF +1.10 %p (4/5); 같은 lr: lr 0.001 +1.56, lr 0.003 +0.13 | "좋음" (11-26); lr 0.001 "좋음", lr 0.003 "차이 없음"; pop f-LIF "지지 안 됨" | Sleep 이득은 lr에 달려 있다 | L12098, L12257 |
+| Q1-22 | 11-19 22:12 | positional encoding을 끄면 (bias 없음) | ETT 12쌍 / MIT-BIH | [구 query] | 기준 − SF-de (둘 다 bias 없음) | ETT −0.07 % / +0.02 % (pop LIF / pop f-LIF); MIT-BIH +0.24 / +0.14 %p | "차이 없음"; 종합 pop LIF "약함(방향만)", pop f-LIF "지지 안 됨" | 남은 순서 통로가 Neocortex뿐이어도 정확도 이득은 없다 | L9908 |
+| Q1-23 | 11-19 17:23 | 과적합 조치 뒤 | ETT 12쌍 | [구 query] | 기준 − SF-de | +0.10 % (7/12) / −0.13 % (8/12) | "차이 없음"; "작은 우위는 사라졌다"; "지지 안 됨" | 이전의 작은 우위는 정규화 차이였다 | L9712 |
+| Q1-24 | 11-18 23:17 | 둘 다 SpikeDE neuron으로 | ETT 12쌍 / MIT-BIH | [구 query] | 기준 − Spikformer식 | ETT pop LIF −0.80 % (11/12), pop f-LIF −0.75 % (9/12); MIT-BIH −0.04 / +0.07 | "차이 없음" | 방향은 이득이나 문턱 미만 | L9062 |
+| Q1-25 | 11-17 10:40 | L1/L2: 입력 336 | ETTh2/ETTm2 12쌍 | [구 query] | 기준 − Spikformer식 | L1 pop LIF −0.71 % (10/12); pop f-LIF −1.57 % (8/12, ETTh2 H96이 끌고 빼면 −0.60 %); L2 (격차 변화) 둘 다; 긴 입력 효과 L4 R −2.45 ~ −3.92 % | pop LIF "차이 없음"; pop f-LIF "좋음"; L2 "변화 없음"; "확인되지 않았다" | 입력이 길어져도 격차가 커지지 않는다 (구 설정) | L7822 |
+| Q1-26 | 11-18 11:49 | L1/L2: 입력 720 | ETTh2/ETTm2 12쌍 | [구 query] | 기준 − Spikformer식 | L1 pop LIF +0.52 % (6/12), pop f-LIF +0.25 % (5/12) | "차이 없음"; L2 "변화 없음"; "336에서 보였던 작은 앞섬은 사라졌다" | 720에서는 이득 없음 (최종 설정과 같은 방향) | L8252 |
+| Q1-27 | 11-05 10:36 | query pop LIF NSMT T=4 vs 원 NSMT / Spikformer식 | ETT, MIT-BIH | [구 query] | − 원 NSMT; − Spikformer식 | 원 NSMT 대비 ETT R +0.36 % (4/12), energy 0.20배; MIT-BIH +0.59 %p (3/3), energy 0.47배; Spikformer식 대비 ETT R −0.68 % (9/12), MIT-BIH −0.05 %p, energy 1.24/1.16배 | 원 NSMT 대비 ETT "차이 없음", MIT-BIH "좋음"; Spikformer식 대비 "차이 없음" | Neocortex를 붙여도 손해는 없지만 Spikformer식보다 낫지도 않다 | L6313 |
+| Q1-28 | 11-01 19:38; 11-02 13:16 | MIT-BIH query 1·2단계 | MIT-BIH | [구 query] | − Spikformer식 | 1단계 −0.05 / −0.20 %p; lr 튜닝 후 +0.35 / +0.22 %p (energy 1.16 / 1.30배) | "차이 없음" | 이득 없음 | L5247, L5298 |
+| Q1-29 | 10-31 09:24; 11-01 16:45 | CinC에서 query form vs Spikformer식 | CinC 2017 (주 결과 아님) | [구 query] | − Spikformer식 | fold 0: pop LIF +1.71, pop f-LIF +1.57 %p (3/3); fold 0–4: pop LIF +1.99 %p [+0.97, +3.00] (12/15), pop f-LIF +1.84 (13/15); energy 1.25 / 1.42배; 이득은 주로 AF 부류 | "좋음" | CinC에서는 정확도 이득. 다만 CinC는 주 결과가 아니다 (사용자 11-04). | L4663, L4987 |
+| Q1-30 | 10-30 19:31 | dual-path: [NSMT 해마만 T=4] / B형 vs Spikformer식 | CinC, MIT-BIH, ETT | [구 NSMT T=4], [구 B형] | − Spikformer식 (R2) | R2: CinC 모두 ✗; ETT pop LIF −1.06 ✓ (log 표기); key/value 바꿔 넣기는 덧붙이기보다 CinC −1.87 ~ −4.65 %p | B형 "세 과제 모두 Spikformer식과 …" (항목 제목이 잘림) | 이 구조에서는 이득이 거의 없다 | L4275 |
+| Q1-31 | 10-27 15:34; 10-28 12:27 | B형: Spikformer식에 T = N Neocortex 덧붙이기 | CinC fold 0 | [구 B형] | − Spikformer식; − memoryless | C1 "좋음" 0; 90 epoch에서 Spikformer식보다 나은 것은 LIF (+0.60)와 memoryless 대조 (+1.14)뿐 | "이득은 덧붙인 파라미터 몫; B 형태를 닫는다" | 덧붙인 Neocortex의 이득은 파라미터 수에서 온다 | L2653, L3096 |
+| Q1-32 | 10-20 16:18 | 9단계: CinC / SHD | CinC 2017, SHD (SHD는 10-21 제외) | [구 NSMT], [구 Neo-mixer] | − Spikformer식 해마 단독 (T = 4) | Spikformer식 해마 단독이 가장 좋음; 기준 (2) 12개 비교 모두 미충족; CinC 격차 3.8–5.8 %p | "미충족" | Neocortex를 붙인 model이 모두 진다 | L1316 |
+| Q1-33 | 10-19 03:00 | Q3: MIT-BIH Neocortex 기여 | MIT-BIH seed 3 | [구 NSMT] | − no_neo; − hippo_only | no_neo 대비 +1.18 %p (3/3); hippo_only 대비 −0.25 %p | no_neo 대비 "좋음"; hippo_only 대비 "뚜렷한 차이 없음" | hippocampus를 키운 model이 같은 성능을 낸다. Neocortex는 대체 가능하다. | L775, L804 |
+| Q1-34 | 10-19 12:00 | Q7: hippo_only 대비 | MIT-BIH | [구 NSMT] population / 양방향 | − hippo_only | 양방향 population만 동급 (−0.12 %p, energy 1.04배) | "기준 미달" | 이득 없음 | L945 |
+| Q1-35 | 10-15 21:48 | 2차: Neocortex 조건 vs hippo_only | ETTh2/ETTm2 × H96/H720 | [구 NSMT] | − hippo_only | 모든 Neocortex 조건이 hippo_only보다 +0.3–1.4 % 나쁨; hippo_only vs base −0.68 % (10/12) | "확증 후보 없음" | 원래 NSMT의 Neocortex는 ETT에서 손해다 | L344 |
+| Q1-36 | 10-15 02:40 | 1차: hippo_only vs base, f-LIF | ETTh2/ETTm2 4칸 × seed 3 | [구 NSMT] | hippo_only − base; f-LIF − hippo_only | hippo_only − base +0.31 % (5/12 낮음); neo_flif_both − hippo_only −0.19 % (6/12) | "기준 (2) 불통과"; "신피질 경로 자체가 이 설정에서 거의 기여하지 않는다" | 출발점: 원래 NSMT의 Neocortex는 거의 기여하지 않는다 | L181, L218–223, L252 |
+
+**Q1 분석.**
+- **정확도 이득은 입력 336에서만 보인다.** 4 dataset 평균 (E2: R −2.441 %, 9/12, "better", 채택 기준 pass)과 ETTh1/ETTm1 (A(336): −4.386 %, "better")에서 그렇다. 주장 등급은 "supported"다.
+- **입력 96 (주 설정)에서는 작다.**
+  - B: R −0.708 %, 10/12, "no clear difference". 채택 기준만 통과했다.
+  - O3 (ETTh1/ETTm1): R −0.50 %, MAE 여유 미달, "shown 아님".
+  - dataset별로 보면 ETTh1만 뚜렷하다 (B −1.97 %, O3 −1.23 % "better").
+- **입력 720에서는 사라진다.** R +0.089 %. 12-05 refit 단계에서 보였던 −4.553 %는 end-to-end에서 재현되지 않았다.
+- **ETTh2/ETTm2만 보면 입력 336에서도 지지되지 않는다** (E1). ETTh2에서는 Neocortex가 있는 쪽이 나쁘다 (+1.07 %).
+- **분류에서는 SF-de보다 낫다** (MIT-BIH +0.51 %p "better", Sleep +0.67 %p "없음"). 다만 구 P32 설정이고, 최종 설정의 분류 ablation은 돌리지 않았다.
+- **원래 NSMT와 B형 시기에는 Neocortex를 붙이면 같거나 나빴다.** hippo_only나 Spikformer식이 같거나 더 좋았다.
+
+#### Q2. 학습된 model이 test 때 Neocortex 정보에 기대는가 (neozero / memoff / neoshuf / body shuffle)
+
+| # | 날짜 | 질문 | 과제 / dataset | model · 설정 | 비교 | 핵심 수치 | 판정 | 쓸모에 대해 | 출처 |
+|---|---|---|---|---|---|---|---|---|---|
+| Q2-01 | 12-10 04:38 | 최종 model의 의존 | ETTh1/ETTm1 × H96/H720 × seed 3 (12 run) | [최종] | test 때 body 순서 섞기; memoff | body r +6.18 % (+0.40 .. +14.85, 12/12; ETTh1 H96 +1.27, H720 +0.70, ETTm1 H96 +12.18, H720 +10.56); memoff +7.66 % (+2.32 .. +23.79, 12/12; 칸별 +4.41/+6.52/+10.94/+8.78); D와 M은 0 (점검) | "relies" (둘 다) | **쓴다.** ETTm1에서 강하고 ETTh1에서 약하다. 재학습 이득은 반대로 ETTh1에서 나온다 (Q4-01). | L18836–18841; `forecasting/results/flif-v1-ett-ordctl-order.md`; N21 |
+| Q2-02 | 12-02 02:44 | P32 flat head model의 의존 | ETTh1/ETTm1 12 run | [구 P32] flat head | body / memoff / all | body +0.40 % (−0.67 .. +1.20, 9/12); memoff +0.89 % (12/12); all +110.8 %; 칸별 body ETTh1 H96 +0.20, H720 −0.35, ETTm1 H96 +1.03, H720 +0.74 | "barely relies" (12-02 nswap 표의 참고 행) | 6 token일 때는 거의 기대지 않는다. 위치는 head가 읽는다 (all +110.8). | L14800–14805, L14805 근처 칸별 줄; `forecasting/results/flif-v1-ett-m1-order.md`; N08 |
+| Q2-03 | 11-29 14:29 | token 수와 의존 | ETTh2/ETTm2 12 run | [구] pop LIF (나) p32 vs p8 | body; memoff | patch 32 (6 token): body −0.07 (−1.44 .. +1.50, 5/12), memoff +0.10 (6/12), all +22.7; patch 8 (24 token): body +1.67 (−0.55 .. +4.30, 11/12), memoff +2.34 (11/12), all +21.4 | p32 "거의 안 기댐"; p8 "기댐" | token이 많아지면 기대기 시작한다 | L13297, L13356–13357 |
+| Q2-04 | 11-30 05:03 | τ를 token 간격에 맞추면 의존이 생기나 | ETT 12 run | [구 P32] τ-matched / LIF / f-LIF Neocortex | body; memoff | τ-matched body +0.10, memoff +0.13; LIF Neo +0.20/+0.09; f-LIF +0.16/+0.24 | "거의 안 기댐" | 발화가 늘어도 (Q7-07) 의존은 생기지 않는다 | L13899, L13954–13957 |
+| Q2-05 | 12-02 11:39 | Neocortex neuron별 의존 | ETT 12 run / MIT-BIH 3 run | [구] DH, τ lr 0.02 대조, memory+f-LIF, f-LIF q = 1 | body; memoff | ETT: DH p32 +2.62 % (11/12) / memoff +4.60; τ lr +0.74 / +1.57; memory+f-LIF 8/4 +3.49 / +4.34; f-LIF q=1 8/4 +6.27 / +11.44; 16/8 +5.62 / +6.81, +3.96 / +5.89. MIT-BIH: DH +12.61 / +31.12 %p; τ lr +18.25 / +39.08; memory+f-LIF 8/4 +13.68 / +11.22; f-LIF q=1 8/4 +9.53 / +60.29 | "relies" (모두; pop LIF (나) p32 ETT는 "barely relies") | MIT-BIH에서는 neuron 종류와 관계없이 강하게 기댄다. ETT에서는 token이 많을수록 기댄다. DH ETT 값은 해석이 불명확하다 (주의 7). | L15019–15033; `forecasting/results/flif-v1-nswap-order.md` |
+| Q2-06 | 11-30 10:58 | 분류 model의 의존 | MIT-BIH seed 3 / Sleep fold 5 | [구 P32] | body; memoff; all | MIT-BIH body −18.93 %p (seed 18.77/14.04/24.00), memoff −41.34 %p; Sleep body −5.28 %p (5/5 fold 하락), memoff −13.55 %p, all −11.27 | "relies" | **분류에서는 강하게 쓴다.** head가 token 평균이라 순서는 Neocortex를 거쳐야만 head에 닿는다. | L14126, `classification/results/flif-v1-cls-ctl-order.md`; N06, N07 |
+| Q2-07 | 11-20 13:42 | 무작위 token 순서 평가 (bias 끈 기준) | ETT 12 run, MIT-BIH | [구 query] bias 없음 | body 섞기 (표본마다 다른 순서) | ETT pop LIF +0.30 % (8/12), pop f-LIF +0.91 % (10/12), all 약 +21 %; MIT-BIH −12.94 / −7.38 %p; bias 있는 SF-de는 섞으면 −26.54 %p인데 섞어 재학습하면 −0.67 %p | pop LIF "거의 안 쓴다"; pop f-LIF "순서를 쓴다" | ETT는 거의 안 쓴다. MIT-BIH에서는 쓴다. 다만 기댄다고 해서 필요한 것은 아니다 (SF-de 예). | L10134, L10182 |
+| Q2-08 | 11-19 22:12 | PE 끈 model의 사후 순서 섞기 | MIT-BIH | [구 query] bias 없음 | 고정 순열로 섞기 | −8.54 / −6.09 %p | 사후 보고 | 순서를 쓴다. 숫자는 11-20의 무작위 순서 평가와 다르다 (주의 6절). | L9908, L9993 |
+| Q2-09 | 11-21 05:05 | 결합부 배치별 의존 | ETT, MIT-BIH | [구 query] 기준 / (가) 전류 + attention / (나) 전류만 | body 섞기 | ETT +0.66 / +1.82 / +1.88 %; MIT-BIH pop LIF −10.88 / −53.01 / −52.07 %p, pop f-LIF −5.42 / −42.69 / −43.51 | 보고 전용 | Neocortex를 전류로 직접 넣으면 의존이 크게 는다. 정확도는 늘지 않는다 (Q7-08). | L10923, L11010 |
+| Q2-10 | 11-17 23:49 | test 때 Neocortex를 0으로 / 다른 행의 것으로 | ETT 12 run | [구 query] | neozero; 다른 행 | neozero pop LIF −0.07 % (6/12, 최대 +1.49), pop f-LIF +0.84 % (9/12); 다른 행 +0.03 / +0.13 %, 24개 모두 \|Δ\| < 1 % | 측정 (판정 없음) | ETT에서는 Neocortex 출력을 지워도 거의 바뀌지 않는다 | L8186, L8220 |
+| Q2-11 | 11-30 02:17 | raw 입력 순서 섞기 (model 전체) | ETT | [구] 7 model | 입력 token 섞기 | 7 model 모두 MSE +21.5–22.5 % (MAE +15.0–15.2 %); pop LIF (나) p8 +22.5 % (+9.1 .. +42.4, 12/12) | pop LIF (나) vs SF-de / memoryless "no clear difference"; SpikF(GELU)보다 1.04 %p "덜 쓴다" | model 전체의 순서 사용은 head가 만든다. Neocortex 몫은 보이지 않는다. | L13737, L13750 |
+| Q2-12 | 10-28 16:49 | CinC: Neocortex에 얼마나 기대나 | CinC fold 0 | [구 NSMT T=N] memoryless / LIF / f-LIF / pop LIF / pop f-LIF | 다음 창 것으로; 0으로; 이력 섞기 | 0으로 하락 2.55 / 17.42 / 15.11 / 7.26 / 9.50 %p; 이력 섞기 0.00 / 6.13 / 6.73 / 4.34 / 2.28; 다음 창 4.30 / 11.16 / 10.43 / 7.15 / 5.16; Neo-mixer b=1 9.25–17.50 vs Spikformer식 1.49 | "기억은 쓰이는데 점수를 올리지 못한다" | **쓰지만 이득은 없다**는 패턴이 처음 기록된 곳 | L3340, L3350–3354 |
+| Q2-13 | 10-19 03:00 | A1: MIT-BIH 심박별 Neocortex 출력을 쓰나 | MIT-BIH | [구 NSMT] | 다른 심박의 Neocortex 출력 / 0 | 다른 심박 −18.55 ~ −32.95 %p (같은 클래스 −10.5 ~ −13.5, 다른 클래스 −20 ~ −38); 0으로 −42.75 ~ −73.21 | "학습된 모델은 심박마다 다른 신피질 출력을 실제로 쓴다"; "신피질이 없으면 안 된다가 아니라 … 의존하게 되었다" | 쓴다. 필요하다는 뜻은 아니다 (hippo_only가 같음). | L775, L812–826 |
+| Q2-14 | 10-17 21:16 | Phase A: ETT에서 Neocortex를 어떻게 쓰나 | ETTh2/ETTm2, 72 checkpoint | [구 NSMT] | 다른 창 / token 섞기 / 0 | 다른 창 ±0.3 %; token 섞기 최대 +4.31 %; 0으로 최대 +16.85 %; 입력 기울기의 Neocortex 몫 0.21–0.67 | "위치별 희소 마스크"로만 쓰이고 "창별 내용은 쓰이지 않는다" | 창 내용이 아니라 위치 신호로만 쓴다 | L429, L433, L447 |
+
+**Q2 분석.**
+- **최종 ETT model은 Neocortex를 분명히 쓴다.** body +6.18 %, memoff +7.66 %, 둘 다 12/12, "relies".
+- **의존은 token 수와 함께 생긴다.** 6 token (P32)에서는 의존이 없었다 ("barely" / "거의 안 기댐"). 24 token부터 의존이 생겼다.
+- **분류 (MIT-BIH, Sleep)에서는 의존이 훨씬 크다** (MIT-BIH body −18.93 %p, memoff −41.34 %p). head가 token 평균이라 순서는 Neocortex를 지나야만 head에 닿기 때문이다.
+- **의존은 쓸모의 증거가 아니다.** 같은 model 안에서 학습이 Neocortex에 기대게 되었다는 뜻일 뿐이다. 10-19 MIT-BIH ("의존하게 되었다")와 10-28 CinC ("점수를 올리지 못한다")에서 이미 이렇게 기록했다.
+
+#### Q3. Neocortex 상태에 과거 정보가 담겨 있는가 (probe / carries)
+
+| # | 날짜 | 질문 | 과제 / dataset | model · 설정 | 비교 | 핵심 수치 | 판정 | 쓸모에 대해 | 출처 |
+|---|---|---|---|---|---|---|---|---|---|
+| Q3-01 | 12-10 04:38 | recall probe: d token 전 raw token을 상태에서 읽을 수 있나 | ETTh1/ETTm1 × H96/H720 × seed 3 (12 run) | [최종] 얼린 상태, accumulation aux를 readout으로 | F vs input / Fmemoff / M (K_mem = F − M, K_dyn = F − Fmemoff) | R² input / F: d0 0.9995 / 0.6163 (K −0.3819); d1 0.7493 / 0.5921 (K −0.1570); d2 0.3514 / 0.5493 (K_mem +0.1969, 12/12); d3 0.1644 / 0.4970 (+0.3307); d4 0.1122 / 0.4288 (+0.3144); d6 0.1391 / 0.3753 (+0.2352, 6/12); d8 0.1188 / 0.3473 (+0.2278, 12/12); d12 0.1692 / 0.2988 (+0.1270, 6/12); d16 0.1339 / 0.2966 (+0.1614, 11/12); d20 0.0734 / 0.3363 (+0.2610, 11/12); K_dyn ≈ K_mem (d2–4 +0.197 / +0.332 / +0.316) | d2–4 "shown"; d6, d12 "not shown"; 기억 범위 4 token (16 sample) | **담는다.** 2–4 token 전 정보가 상태에 있다. 그 몫은 dynamics에서 온다 (Fmemoff와 M은 input과 0.003 이내). | L18848–18868; `forecasting/results/flif-v1-ett-ordctl-probe.md`; N22 |
+| Q3-02 | 12-10 04:38 | probe dataset별 | ETTh1 / ETTm1 | [최종] | F vs input | ETTh1 d2 0.331 / 0.196, d4 0.161 / 0.083, d6 0.150 / 0.216; ETTm1 d2 0.768 / 0.507, d4 0.696 / 0.141, d20 0.559 / 0.049; K ≤ 0인 d6/d12 점은 모두 ETTh1 run | 보고 | ETTm1에서 많이 담고 오래 담는다. ETTh1의 d6/d12는 일 주기 (6 token) 탓에 input이 이미 맞힌다. | L18848–18868 |
+| Q3-03 | 11-20 23:18 | aux 목표가 기억을 요구하나 (4-1) | ETTm2, MIT-BIH | [구 query] pop LIF / pop f-LIF | memory vs memoryless의 복원 오차 e | 4칸 전 patch: ETTm2 pop LIF 0.4213 vs 0.8897; MIT-BIH 0.3595 vs 0.8306; 자기 token 복원은 memoryless가 더 좋음 (6/6) | "과거 patch 목표 (2칸 전, 4칸 전)는 두 과제와 두 neuron 모두에서 기억이 필요하다" | Neocortex는 학습하면 과거 patch를 담을 수 있다 | L10367, L10416 |
+| Q3-04 | 11-03 18:47 | head 읽기 진단: head 앞에서 정보를 버리나 | MIT-BIH, ETT (30 checkpoint) | [구 query] | readout R1–R5 | 어느 readout도 "좋음" 아님 | "선형으로 읽을 수 있는 정보를 head 앞에서 버린다는 근거 없음" | 버려지는 정보는 없다 | L5840 |
+| Q3-05 | 10-28 16:49 | H1 탐침: 마지막 RR 간격을 읽을 수 있나 | CinC fold 0 | [구 NSMT T=N] memoryless / LIF / f-LIF / pop LIF / pop f-LIF | ridge R² | RR 간격 R² −0.013 / 0.033 / 0.045 / −0.041 / −0.026; 자기 조각 0.318 / 0.242 / 0.343 / −0.005 / 0.007 | 보고 | 이 구조에서는 리듬 기억을 담지 않는다 | L3355–3356 |
+| Q3-06 | 10-20 16:18 | token 축 기억 도달 거리 | CinC, SHD | [구 NSMT], [구 Neo-mixer] | 한 token을 바꾼 뒤 d token 뒤 spike가 바뀐 비율 (%) | NSMT LIF CinC d5 4.49, d50 0.01; population d50 4.92 (SHD 7.15); mixer population d50 3.42; d = −10은 NSMT 모두 0 | 보고만 | population은 50 token 뒤까지 영향을 남긴다. LIF는 금방 잊는다. | L1412, L1418–1424 |
+| Q3-07 | 10-19 03:00 | A2: Neocortex spike에서 클래스를 선형으로 읽을 수 있나 / A3: 몇 token 뒤까지 남나 | MIT-BIH | [구 NSMT] | logistic probe; token 교체 | A2 macro-F1: 원 심박 47.04, Neocortex 출력 spike 60.16–65.53, hippocampus head 입력 87–88; A3 d0 9.28–15.29 %, d10 0.54–1.79 %; 앞 token은 15 run 모두 0 | "원 심박보다 클래스가 선형으로 잘 갈리는 스파이크 부호" | 클래스와 심박 정보를 담는다. 그래도 hippocampus 특징에는 크게 못 미친다. | L827–837, L842–851 |
+| Q3-08 | 10-18 23:16; 10-19 17:09 | 마지막 membrane이 12 token보다 오래된 입력을 담나 | ETTh2/ETTm2 | [구 NSMT] Neocortex 단독 예측, LIF vs f-LIF | 마지막 12 token만 남기기 | LIF 0.0 % (ETTm2 H720 +0.02); f-LIF ETTm2 +11.1 % (step) / +3.6 % (patch); H720 step +11.66 % | "f-LIF의 긴 기억이 뚜렷이 보임" | neuron에 따라 긴 과거를 담는다. 정확도 이득으로 이어지지는 않았다 (R4 hippo_only보다 +2.13 %). | L607, L632, L643, L1159, L1169 |
+| Q3-09 | 10-17 21:16 | A3: 마지막 step ridge R² (4 patch 전) | ETTh2/ETTm2 4칸 | [구 NSMT] | Neocortex vs hippocampus | LIF 0.14 / 0.15 / 0.52 / 0.50; f-LIF 0.03 / 0.02 / 0.27 / 0.32; hippocampus 0.01 / 0.01 / 0.15 / 0.16 | 보고 | 처음부터 hippocampus보다 많이 담았다. 그래도 쓰이지는 않았다 (Q2-14). | L449 |
+
+**Q3 분석.**
+- **"담는다"는 모든 시기에 확인된다.**
+  - 최종 설정에서는 2–4 token 전 raw token을 input보다 잘 읽는다 (K_mem +0.20 .. +0.33, 12/12). 그 몫은 dynamics에서 온다.
+  - 구 설정에서도 Neocortex가 hippocampus보다 과거를 많이 담았다 (10-17 A3, 10-19 A2, 10-28 token 도달).
+- **담는 양은 dataset에 따라 다르다.** ETTm1에서 많고 길게 (d20 0.559 vs input 0.049), ETTh1에서 적게 담는다.
+- **담는 것이 쓸모 (정확도 이득)로 이어진 경우는 드물다** (Q1, Q4 참조).
+- **probe는 ETT 최종 설정에서만 돌렸다.** 분류와 AD에는 같은 probe가 없다.
+
+#### Q4. 그 정보 없이 다시 학습하면 나빠지는가: 재학습 대조 S (순서 섞음), M (기억 없음). "쓴다"와 "필요하다"의 구분
+
+| # | 날짜 | 질문 | 과제 / dataset | model · 설정 | 비교 | 핵심 수치 | 판정 | 쓸모에 대해 | 출처 |
+|---|---|---|---|---|---|---|---|---|---|
+| Q4-01 | 12-10 04:38 | O1: 순서 이득 | ETTh1/ETTm1 × H96/H720 × seed 3 = 12쌍 | [최종] | F − S | R −0.37 % (8/12); 여유 +0.00189/+0.00021 (MAE below); ETTh1 −1.56 % (6/6, +0.00719/+0.00314), ETTm1 +0.83 % (2/6), −0.00340/−0.00271 | "no clear difference"; "순서 이득 shown 아님"; ETTh1 "**better**", pass | 2 dataset 평균으로는 필요하지 않다. ETTh1에서만 필요하다. | L18803, L18814–18819; ordctl summary; N19, N20 |
+| Q4-02 | 12-10 04:38 | O2: 기억 이득 | 같음 | [최종] | F − M | R +0.08 % (6/12); 여유 −0.00029/−0.00097; ETTh1 −0.61 % (4/6), ETTm1 +0.77 % (2/6) | "no clear difference"; "기억 이득 shown 아님" | 기억은 필요하지 않다 | L18804, L18814–18819; N19, N20 |
+| Q4-03 | 12-10 04:38 | 칸별 값과 발화율 | 같음 | [최종] | F / S / M / D | MSE ETTh1 H96 0.3792/0.3811/0.3799/0.3810; H720 0.4630/0.4755/0.4678/0.4724; ETTm1 H96 0.3168/0.3153/0.3161/0.3154; H720 0.4623/0.4570/0.4564/0.4623; rho_neo 0.0532 / 0.0246 / 0.0005 / — | 보고 | ETTm1 H720에서는 S와 M이 F보다 낮다. 가장 많이 기대는 칸 (Q2-01)에서 대조가 더 낫다. | L18825–18828; N23 |
+| Q4-04 | 12-10 04:38 | 해석 | — | [최종] | 의존 vs 재학습 이득 | 의존 ETTm1 +10.6 .. +12.2 %, ETTh1 +0.7 .. +1.3 %; 재학습 이득 ETTh1만 | "쓰지만 필요하지는 않다"; 의존과 재학습 이득은 dataset 사이에서 반대 방향 | **쓴다 ≠ 필요하다**의 대표 사례 | L18761 (해석 절); 커밋 메시지 fe4fe9a0a |
+| Q4-05 | 12-02 02:44 | A1: P32 순서 이득 | ETTh1/ETTm1 12쌍; ETTh2/ETTm2 저장 run | [구 P32] flat head | F − S | R −0.38 % (9/12), +0.0015/+0.0011, energy 1.00; ETTh1 −0.32 (4/6, below); ETTm1 −0.45 (5/6, pass); ETTh2+ETTm2 +0.04 (4/12) | "no clear difference", pass; DA1 "**shown** (adoption만; 뚜렷한 차이 아님)" | 구 설정에서는 ETTm1이 순서 이득을 만든다. 최종 설정 (ETTh1)과 반대다. | L14742, L14755–14757, L14764; N08 |
+| Q4-06 | 12-02 02:44 | A2: P32 기억 이득 | 같음 | [구 P32] | F − M | R +0.08 % (6/12), −0.0007/+0.0002; ETTh1 +0.63 (1/6); ETTm1 −0.47 (5/6, pass); ETTh2+ETTm2 +0.37 (3/12) | "no clear difference", below; DA2 "not shown" | 기억은 필요하지 않다 (최종 설정과 같은 결론) | L14743, L14758–14760, L14764 |
+| Q4-07 | 11-29 14:29 | G1/G2: patch 32 memoryless / shuffle | ETTh2/ETTm2 12쌍 | [구 P32] tuned | F − M (G1); F − S (G2) | G1 +0.37 % (3/12), −0.0011/−0.0006; G2 +0.04 % (4/12) | "이득이 보이지 않음" (둘 다) | 6 token에서는 필요하지 않다 | L13297, L13322 |
+| Q4-08 | 11-30 05:03 | τ를 맞춘 model의 대조 | ETT 12쌍 | [구 P32] τ-matched | F − M; F − S | memoryless가 MSE 0.0010 낮음; shuffled가 0.0008 낮음 | D2 "보이지 않음" | 발화를 되살려도 필요하지 않다 | L13899 |
+| Q4-09 | 11-30 10:58 | C1/C2: 분류 기억 / 순서 | MIT-BIH seed 3 | [구 P32] | F − M (C1); F − S (C2); M − SF-de (C4); S − SF-de (C5) | C1 +0.35 %p (3/3), energy 1.04; C2 +0.67 %p (3/3), 1.01; C4 +0.16 (2/3); C5 −0.16 (1/3); F/M/S 91.71/91.36/91.04; rho_neo 0.0821 / 0.0028 / 0.0244 (크기로 보아 F / M / S 순) | C1 "없음", 통과; C2 "**better**", 통과; 결정 "기억의 이득 보임, 순서의 이득 보임, Neocortex contribution 보임" (채택 기준) | MIT-BIH에서는 순서가 **필요하다** (뚜렷한 차이 규칙을 넘은 유일한 대조) | L14126, L14157–14168; `classification/results/flif-v1-cls-ctl/summary.md`; N06 |
+| Q4-10 | 11-30 10:58 | C1/C2: Sleep | Sleep-EDF fold 5 | [구 P32] | 같음 | C1 +0.71 %p (4/5); C2 +0.45 %p (2/5); C4 −0.04; C5 +0.22; F/M/S 74.70/73.99/74.25; rho_neo 0.1500 / 0.0039 / 0.0480; 순서 이득은 fold 1 (+3.35)에서 나오고, 빼면 −0.27 | "없음", 통과 | Sleep에서는 약하다. 한 fold에 기댄다. | L14162–14166; N07 |
+| Q4-11 | 11-27 04:26 | Sleep query form의 순서 / 기억 | Sleep fold 5 | [구 query] pop LIF / pop f-LIF | F − S (O); F − M (M) | O +0.53 (4/5) / −0.63 (1/5); M +0.75 (4/5) / +0.47 (3/5) | "차이 없음" | 필요하지 않다 | L12257 |
+| Q4-12 | 11-27 19:47 | Sleep membrane 출력 + aux에서 순서 / 기억 | Sleep | [구 query] | O, M | 모두 차이 없음; 예외 O membrane pop f-LIF −1.31 (1/5) | "나쁨" (그 예외) | 필요하지 않다 | L12405 |
+| Q4-13 | 11-27 23:46 | 일반 LIF / f-LIF로 Sleep | Sleep | [구 query] 일반 LIF | O, M | spike 출력 O −1.22, M −1.41; aux O +2.25 (4/5) | O/M "나쁨"; aux O "좋음"; "일반 LIF의 spike 출력에서는 Neocortex의 순서·기억이 오히려 손해다" | 순서와 기억이 오히려 해가 되는 경우도 있다 (fold 4에 기댐) | L12589 |
+| Q4-14 | 11-17 10:40 | L3: 입력 96/336의 순서 / 기억 | ETTh2/ETTm2 | [구 query] | 기준 − S, 기준 − M (R = 기준 / 대조 − 1) | 모두 차이 없음 (예: pop LIF 순서 336 +0.50, 기억 336 +0.30; pop f-LIF 기억 336 −0.90) | "차이 없음" | 필요하지 않다 | L7822 |
+| Q4-15 | 11-18 11:49 | L3: 입력 720 | ETTh2/ETTm2 | [구 query] | 같음 | pop LIF 순서 +1.08 (6/12); pop f-LIF 순서 +1.05 (4/12); 기억 +0.85 / −0.56 | pop LIF "차이 없음"; pop f-LIF 순서 "나쁨" (기준이 나쁨) | 입력이 길어도 필요하지 않다. f-LIF는 순서가 손해다. | L8252 |
+| Q4-16 | 11-03 08:57 | CinC 5 fold: 기억과 순서의 몫 | CinC fold 0–4 (주 결과 아님) | [구 query] pop LIF / pop f-LIF | F − M; F − S; 순서 없는 축적 | 기억 +2.40 %p [+1.48, +3.32] (14/15) / +1.37; 순서 +1.65 / +1.25; 순서 없는 축적 +0.74 / +0.12; memoryless rho 0.1 % / 0.7 % | 기억, 순서 "좋음"; 축적 +0.74 "좋음" (경계) | CinC에서는 필요하다 (기억 몫의 대부분이 순서다) | L5477 |
+| Q4-17 | 11-01 16:45 | (B) population에서 T = N 기억의 몫 | CinC | [구 query] | F − M | +1.38 / +1.19 %p | "좋음" | CinC에서는 필요하다 | L4987 |
+| Q4-18 | 10-31 09:24 | Q4: LIF 기억 | CinC / ETT | [구 query] LIF | F − M | +0.36 (CinC) / +0.63 (ETT) | "차이 없음" | LIF Neocortex에서는 필요하지 않다 | L4663 |
+| Q4-19 | 10-30 19:31 | R3: [NSMT 해마만 T=4] 안의 T = N 기억 | CinC, MIT-BIH, ETT | [구 NSMT T=4] LIF; [구 B형] | F − M | CinC +3.85 %p (✓); MIT-BIH −0.07; ETT R +0.56 %; B형 −0.54 (✗) | ✓ / ✗ (log 표기) | CinC에서만 필요하다 | L4275 |
+| Q4-20 | 10-29 06:19 | 순서 섞어 재학습 | CinC fold 0, 90 epoch | [구 Neo-mixer], Spikformer식 | F − S | Neo-mixer 4 neuron +0.71 ~ +3.74 %p; Spikformer식 S1 −0.06 | Neo-mixer "순서가 도움"; Spikformer식 "차이 없음"; "CinC가 순서에 보상하는가: 아니오" | 순서 통로가 Neocortex뿐일 때는 순서가 필요하다 | L3590 |
+| Q4-21 | 10-27 15:34; 10-28 12:27 | B형의 T = N 기억 | CinC fold 0 | [구 B형] | F − M | C2 LIF −2.50; D2 −0.54 ~ −1.79 (4개 모두 memoryless보다 나쁨) | "나쁨" | 덧붙인 형태에서는 기억이 손해다 | L2653, L3096 |
+| Q4-22 | 10-25 11:55 | τ 순서 뒤집기 | CinC | [구 Neo-mixer] stream 정렬 | 정상 − 뒤집기 | LIF S1 −0.97 (뒤집으면 나빠짐); 양방향 S2 −0.72 (energy 7.6배); f-LIF 둘 다 차이 없음 | "나빠짐" (LIF) | LIF에서는 τ 배치가 의미가 있다. 모두 Spikformer식에 못 미친다. | L2378 |
+
+**Q4 분석.**
+- **ETT는 "쓰지만 필요하지 않다".** 최종 설정 O1 (순서) R −0.37 %, O2 (기억) R +0.08 %, 둘 다 "shown 아님"이다. 구 P32에서도 기억은 "not shown", 순서는 채택 기준만 넘었다.
+- **ETT 안에서 순서 이득을 만드는 dataset이 설정에 따라 바뀐다.** 구 P32에서는 ETTm1, 최종에서는 ETTh1이다. 결과가 안정적이지 않다는 뜻이다.
+- **최종 설정의 ETTm1 H720에서는 기억 없는 대조와 순서 섞은 대조가 오히려 낫다** (0.4564 / 0.4570 vs F 0.4623). 의존이 가장 큰 칸과 같다.
+- **분류에서는 순서가 필요하다는 근거가 있다.**
+  - MIT-BIH C2 +0.67 %p (3/3, "better")가 뚜렷한 차이 규칙을 넘은 유일한 대조다 (구 P32).
+  - Sleep은 약하다 (한 fold).
+  - CinC는 강하지만 주 결과가 아니다.
+- **주의: 기억 없는 대조 (M)는 거의 발화하지 않는다** (rho 0.0005–0.0039). 그래서 "기억 없음"과 "Neocortex가 거의 꺼짐"이 섞여 있다.
+
+#### Q5. head가 순서를 못 볼 때 (token 평균 head)
+
+| # | 날짜 | 질문 | 과제 / dataset | model · 설정 | 비교 | 핵심 수치 | 판정 | 쓸모에 대해 | 출처 |
+|---|---|---|---|---|---|---|---|---|---|
+| Q5-01 | 12-02 02:44 | B1–B3: order-blind head에서 Neocortex 순서 / 기억 / 기여 | ETTm1, ETTm2 × H96/H720 × seed 3 | [구 P32] mean head | F − S (B1); F − M (B2); F − SF-de (B3) | B1 ETTm1 −11.92 % (6/6), +0.0522/+0.0293; ETTm2 −3.27 % (6/6), +0.0090/+0.0101; B2 −10.80 / −2.57 % (6/6, 6/6), +0.0469 / +0.0072; B3 ETTm1 −12.65 % (+0.0558/+0.0314), ETTm2 −2.84 % (+0.0079/+0.0092), energy 1.07 | 모두 "better", pass; DB1 / DB2 "shown / shown"; DB3 "supported" | **head가 위치를 못 읽으면 Neocortex 순서가 필요하고 이득도 크다** | L14742–14749, L14765–14770; `flif-v1-ett-m1/summary.md`; N09 |
+| Q5-02 | 12-02 02:44 | B4/B5: mean head vs flat head | ETTm1 / ETTm2 | [구 P32] | mean − flat | pop LIF (나) +3.41 / +2.41 % (0/6, 0/6), energy 0.53 / 0.50; SF-de +18.44 / +5.47 % (energy 0.51 / 0.48); flat 0.3410 vs mean 0.3503 | "worse" (보고만) | Neocortex가 mean head의 손실을 많이 메우지만, flat head가 여전히 더 정확하다 | L14769–14770, 칸별 줄 (L~14795) |
+| Q5-03 | 12-02 02:44 | mean head model의 의존과 발화 | ETTm1 / ETTm2 | [구 P32] mean head | body; memoff; 발화율 | body +66.76 % (+7.22 .. +153.09, 12/12); 칸별 ETTm1 H96 +150.06, H720 +83.95, ETTm2 H96 +25.04, H720 +7.97; memoff +86.86; Neocortex 발화율 flat layer1 0.51 % vs mean 22.98 %, 순서 섞은 mean 0.83, memoryless 0.05 | 보고 | 순서가 Neocortex로만 갈 때 Neocortex는 크게 깨어나 일한다 | L14800–14815; `flif-v1-ett-m1-order.md` |
+| Q5-04 | 11-19 22:12 ~ 11-30 10:58 | MIT-BIH: head가 token 평균인 과제 | MIT-BIH | [구 query] bias 없음; [구 P32] | — | MIT-BIH head는 token 평균이다. bias 없는 attention과 평균 head에서 "남은 순서 통로는 Neocortex뿐"; C2 +0.67 %p "better", 의존 −18.93 %p | (Q4-09, Q2-06과 같음) | Q5-01과 같은 pattern이 분류에서 나타난다 | L9908, L~9993, L14126 |
+
+**Q5 분석.**
+- **Neocortex 순서가 정확도에 이득이 되는 가장 강한 조건이다.** head가 순서를 못 볼 때다.
+  - ETTm1 mean head: S 대비 −11.92 %, SF-de 대비 −12.65 %, 6/6.
+  - MIT-BIH (평균 head) C2: "better".
+- **flat head는 위치를 직접 읽어 이 역할을 대신한다.** 그래서 ETT 주 설정에서는 Neocortex가 "필요하지 않다"가 된다.
+- **mean head 자체는 flat head보다 나쁘다** (+3.41 / +2.41 %). 그래서 최종 ETT recipe에 쓰이지 않았다.
+- **최종 설정 (P8/S4, head wd 10)에서는 mean head를 다시 돌리지 않았다.**
+
+#### Q6. 보조 손실 (aux): Neocortex 발화와 정확도를 바꾸는가
+
+| # | 날짜 | 질문 | 과제 / dataset | model · 설정 | 비교 | 핵심 수치 | 판정 | 쓸모에 대해 | 출처 |
+|---|---|---|---|---|---|---|---|---|---|
+| Q6-01 | 10-15 00:30 | 결정 6: NSMT aux 목표가 기억을 요구하나 | ETTh1 train 3,000 창 | [구 NSMT] | 현재 patch로 맞추는 R² | 저주파 aux 목표 R² 0.9635 (현재 patch만으로); Neocortex로 가는 기울기 5 % | 결정 기록 | 원래 aux는 Neocortex에 기억을 가르치지 않는다 | L115–119 |
+| Q6-02 | 10-15 21:48 | (A) 과거 patch 목표; (B) 기울기 개방 | ETTh2/ETTm2 | [구 NSMT] | − hippo_only | (B) 기울기 개방은 해로움; (A) 앞 2 patch 목표에서만 f-LIF > LIF (3/4칸) | "확증 후보 없음" | 목표를 바꿔도 Neocortex가 쓸모 있어지지 않는다 | L344 |
+| Q6-03 | 10-22 06:38 | NSMT aux 옵션 | CinC | [구 NSMT] 세 neuron | − 기준선 | 12개 비교 중 "좋음" 0, "나쁨" 5; NSMT가 Spikformer식에 지는 폭 −3.9 ~ −5.3 %p | "보조 손실 때문이 아니다" | aux로 Neocortex를 살릴 수 없다 | L1923 |
+| Q6-04 | 11-19 10:51 | 저주파 복원 aux 켬 / 끔 | ETT, MIT-BIH | [구 query] spikingjelly / 전부 SpikeDE × pop LIF / pop f-LIF | 켬 − 끔 | ETT R +0.11 ~ +0.46 %; MIT-BIH −0.34 ~ +0.07 %p; ETT Neocortex 발화 0.032–0.037 → 0.130–0.143; neozero pop LIF −0.07 → +1.02 % | "차이 없음"; "켜도 기준 model은 좋아지지 않았다" | 발화와 의존은 늘지만 정확도는 그대로다 | L9391, L9423; N14 |
+| Q6-05 | 11-19 13:37 | 원 시계열 (raw) 복원 aux | ETT, MIT-BIH | [구 query] | 켬 − 끔 (F1) | ETT −0.05 ~ +0.47 %; MIT-BIH −0.26 ~ +0.10 %p | "좋아지지 않았다" | 같음 | L9617 |
+| Q6-06 | 11-27 19:47 | accumulation aux (Sleep) | Sleep-EDF | [구 query] pop LIF / pop f-LIF | aux − spike (E2); 둘 다 (E3) | E2 −0.28 / +0.58; E3 +0.01 / +0.88 | "둘 다 효과가 보이지 않는다" | 이득 없음 | L12405 |
+| Q6-07 | 11-27 23:46 | 일반 LIF + aux (Sleep) | Sleep | [구 query] 일반 LIF | membrane + aux − spike; aux − spike | +1.26 (4/5); +2.02 (3/5) | "좋음"; "차이 없음"; fold 4에 기댐 | 약하고 불안정하다 | L12589 |
+| Q6-08 | 11-29 04:18 | accumulation aux 켬 / 끔 | ETT, MIT-BIH | [구] rd 묶음 | 켬 − 끔 | ETT R −0.40 … +0.52 %; MIT-BIH 91.71 → 91.37 | "차이 없음" | 이득 없음 | L12848; N13 |
+| Q6-09 | 12-03 09:30 | AD에서 accumulation aux | SMD/MSL/SMAP/PSM × seed 3 | [구] pop LIF (나), 상한 10 | aux − 없음 (A1) | AUC-PR +0.02, PA-F1 +0.07 %p; Neocortex 발화 SMD 3.88 → 9.52 %, PSM 6.25 → 23.70 % | "no clear difference" | 발화는 크게 늘지만 정확도는 그대로다 | L15683, L15725–15726, L15750; N13 |
+| Q6-10 | 12-10 17:12 | K3: AD 상한 100에서 aux | SMD/PSM 6쌍 | AD 후보, 상한 100 | aux − pop LIF (나) | AUC-PR +0.08, PA-F1 +0.28 %p | "no clear difference" | 이득 없음 | L19018–19037; N25 |
+| Q6-11 | 12-10 17:12 | F1/F2/F0: NSMT AD aux의 발화 | SMD/PSM 6쌍 | AD 후보, 상한 100 | NSMT aux / 없음 (F1); NSMT aux / accumulation (F2); accumulation / 없음 (F0) | F1 Neocortex 4.129배 (SMD 4.35, PSM 3.92; rho_neo SMD 0.0522 → 0.2268, PSM 0.0962 → 0.3772), hippocampus 0.944배; F2 0.886배 (1/5), hippocampus 1.031배; F0 4.659배 (acc rho SMD 0.2455, PSM 0.4442) | F1 "higher"; hippocampus "no clear change"; F2 "no clear change" | 어떤 aux든 Neocortex 발화를 약 4배로 올린다. hippocampus는 그대로다. | L19102–19106; `anomaly_detection/results/flif-v1-ad-nsaux-summary.md`, `-firing.md`; N27 |
+| Q6-12 | 12-10 17:12 | N1/N2: NSMT AD aux의 정확도 | SMD/PSM 6쌍 | 같음 | − accumulation (N1); − 없음 (N2) | N1 AUC-PR −0.09, PA-F1 −0.08 %p; N2 −0.01 / +0.20 %p; energy 1.020배 | "no clear difference" (모두) | 발화가 4배여도 정확도는 같다 | L19110–19114; N27 |
+| Q6-13 | 12-10 17:12 | 사후 발화 진단 | SMD/PSM | 같음 | 침묵 feature, readout 크기 | 침묵 feature: aux 없음 PSM 4.2 % / 5.2 %, aux 있으면 0 %; readout \|값\|이 token을 따라 커짐 (aux 없음, accumulation), NSMT aux는 평평 | 보고 (`diag_nsaux_firing.py`) | aux는 침묵 unit을 깨운다. 그 정보가 점수로 가지는 않는다. | L19124–19133 |
+| Q6-14 | 12-09 19:40 | aux 목표가 자기 patch로 설명되는 정도 | AD 학습 data 4개 | 분석 | 자기 patch R²; 과거 추가 | SMD 1.0000 (+0.0000); MSL 0.8916 → 0.9482 (+0.0566); SMAP 0.8080 → 0.9150 (+0.1070); PSM 0.9707 → 0.9861 (+0.0155); accumulation 목표 t−1 / t−3: SMD 0.6060/0.1150, MSL 0.5047/0.0016, SMAP 0.5295/0.0137, PSM 0.6024/0.0411 | 분석; 정정: "target = current token"은 SMD에서만 맞다 | NSMT aux는 대부분 현재 patch로 풀린다. 기억을 가르치는 목표가 아니다. | L18542, L18556–18565; `anomaly_detection/results/aux-target-r2-20261209.txt`; N15 |
+
+**Q6 분석.**
+- **aux는 Neocortex 발화를 크게 올린다.**
+  - 저주파 aux: 0.032–0.037 → 0.130–0.143, 약 4배 (계산).
+  - AD accumulation aux: 상한 10에서 SMD 2.45배, PSM 3.79배 (계산), 상한 100에서 4.659배 (F0).
+  - NSMT AD aux: 4.129배 (F1).
+- **그러나 aux가 정확도 이득을 낸 경우는 없다.** 모든 과제에서 "차이 없음" 또는 "no clear difference"였다. 예외는 Sleep 일반 LIF 한 건 ("좋음", 한 fold에 기댐)뿐이다.
+- **원인 후보는 기록되어 있다.** 원래 NSMT aux 목표는 현재 patch만으로 대부분 풀린다 (R² 0.96–1.00, MSL/SMAP 제외). 그래서 기억을 가르치지 않는다.
+- **과거 patch 목표 (4-1 검증)는 기억을 요구한다.** 그래도 accuracy로는 이어지지 않았다.
+- **최종 설정에서 accumulation aux는 학습 손실로 쓰지 않는다.** probe의 readout (진단 도구)으로만 쓴다 (Q3-01).
+
+#### Q7. readout 형식과 neuron 종류: 무엇을 어떻게 내보내야 쓸모가 생기나
+
+| # | 날짜 | 질문 | 과제 / dataset | model · 설정 | 비교 | 핵심 수치 | 판정 | 쓸모에 대해 | 출처 |
+|---|---|---|---|---|---|---|---|---|---|
+| Q7-01 | 11-29 04:18 | readout: spike / membrane via q_linear (가) / pre-reset membrane memd (나) | MIT-BIH, ETT, Sleep | [구] rd 묶음 pop LIF | memd − spike; memd − (가) | MIT-BIH memd 91.71 / 7.86 µJ, spike 91.39 / 8.85, (가) 91.34 / 15.31; memd − spike +0.33 %p (2/3), memd − (가) +0.37 %p (3/3); ETT memd − spike R +0.28 % (spike 쪽 낮음 10/12); (가) energy 1.72–2.04배; f-LIF (나) − f-LIF spike ETT +1.05 %; LIF (나)가 분류에서 가장 좋음 (MIT-BIH +0.45, Sleep +1.88)이나 ETT에서 떨어짐 | memd 비교 "no clear difference"; f-LIF (나) "나쁨" | memd는 energy가 가장 낮아 채택되었다. 정확도 우위는 없다. | L12848, L12890; `classification/results/flif-v1-mitbih-rd/summary.md`; N10 |
+| Q7-02 | 11-27 19:47 | membrane 출력 vs spike (Sleep) | Sleep | [구 query] | E1 | +0.48 / −0.12; membrane energy 1.72–1.73배 | "차이 없음" | 이득 없음 | L12405 |
+| Q7-03 | 12-02 11:39 | D1: DH-SNN Neocortex | ETT 12쌍 / MIT-BIH | [구 P32] | DH − pop LIF (나) | ETT −0.33 % (6/12), +0.0019/+0.0001, 0.99배; MIT-BIH +0.08 %p (−0.42/+0.40/+0.26), 0.97배; DH ETT는 10/12 run에서 세 layer 모두 spike 0, layer 0이 침묵한 11 run에서 memd 출력이 test 표본 사이에서 bit 단위로 같음 | "no clear difference" / 미달 (두 과제) | **ETT P32에서는 Neocortex 출력이 입력과 무관해도 정확도가 같다.** 이 설정에서 Neocortex가 기여하지 않는다는 직접 증거다. | L14957, D1 표 (L~14972), L14994–15005; N11 |
+| Q7-04 | 12-02 11:39 | E1–E3: memory+f-LIF (작은 patch) | ETT / MIT-BIH | [구] 8/4, 16/8 | − f-LIF q = 1; − pop LIF (나); − SF-de | MIT-BIH 8/4: E1 −1.64 %p, E2 −2.45, E3 −1.08 (energy 1.16 / 1.12 / 1.03); ETT 모두 −0.27 ~ +0.61 % | MIT-BIH 8/4 "worse"; ETT "no clear difference" | 긴 기억을 가진 neuron이 오히려 나쁘다 (MIT-BIH) | L14957 E 표 |
+| Q7-05 | 12-02 15:57 | DH τ 초기값을 token 수에 맞춤 | ETT 12쌍 | [구 P32] DH taum | − pop LIF (나) (F1); − DH 공식 (F2); − SF-de (F3); − τ lr 0.02 (F4) | F1 −0.50 % (7/12), +0.0026/+0.0008; F2 −0.17 %; F3 +0.04 %; F4 −0.77 % (10/12), +0.0036/+0.0012; rho_neo DH taum 4.99 %, DH 공식 0.10 %, pop LIF (나) 0.37 %, τ lr 4.02 % | F1–F3 "없음" / 미달; F4 "**통과**"; "이제 DH는 발화하지만 … 정확도 이득은 없다" | 발화를 되살려도 정확도 이득은 없다 | L15247, L15274–15285 |
+| Q7-06 | 12-01 ~ 12-02 | learnable τ | ETT | [구 P32] | τ lr 8/4, 16/8, 32/8 − 기준 | +0.17 / +0.12 / +0.02 | "not adopted" | 이득 없음 | L14772–14774; N12 |
+| Q7-07 | 11-30 05:03 | τ를 token 간격에 맞추기 | ETT 12쌍 | [구 P32] τ-matched | − 기준; − SF-de | 발화 layer 0 0.27 → 5.48 %, layer 1 0.61 → 10.27 %; − 기준 R −0.12 % (8/12), +0.0002/+0.0003; − SF-de +0.08 % (6/12) | "Neocortex는 다시 발화하지만 … 정확도는 달라지지 않는다"; D2 "보이지 않음" | 같음 | L13899 |
+| Q7-08 | 11-21 05:05 | 결합부 배치 (가) 전류 + attention, (나) 전류만 | ETT, MIT-BIH | [구 query] | − 기준; − SF-de | G1 차이 없음; (나) pop f-LIF MIT-BIH −0.54 "나쁨"; (나) pop LIF energy 0.64 / 0.62배; G4 (나) − SF-de −0.26 % / +0.26 %p; rho_neo 0.0347 → 0.0461 ((가)) | "차이 없음" / "나쁨" | 결합 방식을 바꾸면 의존은 크게 늘지만 (Q2-09) 정확도는 늘지 않는다 | L10923 |
+| Q7-09 | 11-14 01:26 | STFT 입력, soma 없는 (가) vs 있는 (나) population | ETT, MIT-BIH | [구 query] | − 기준 | ETT S1–S4 R −0.44 ~ +0.05 %; pop f-LIF MIT-BIH (나) −0.78, (가) −0.63 | ETT "차이 없음"; MIT-BIH pop f-LIF "나쁨"; "'좋음'은 어디에도 없다" | 입력 표현을 바꿔도 이득 없음 | L7441 |
+| Q7-10 | 11-13 21:55 | 주파수 4구간을 branch별로 | ETT, MIT-BIH | [구 query] Neocortex MS | freq − 기준 | MIT-BIH pop LIF −0.86 %p (0/3), pop f-LIF −0.68 (0/3); ETT F1–F3 차이 없음 | MIT-BIH "나쁨" | branch에 의미를 지정하면 손해 | L7120 |
+| Q7-11 | 11-09 01:37 | Membrane Shortcut | ETT, MIT-BIH | [구 query] | MS − 기준 (M1–M3) | ETT R +0.17 ~ +0.77 % (모두 조금 나쁜 쪽); MIT-BIH M1 pop LIF −0.56 %p "나쁨"; Neocortex MS는 발화 약 2배 (ETTm2) | "세 비교 어디에서도 개선이 없다" | 이득 없음. 그런데도 11-13에 사용자 결정으로 Neocortex MS를 채택했다 (L6952). | L6722, L6952 |
+| Q7-12 | 10-31 09:24; 11-26 23:31 | query form vs key/value form | CinC; Sleep | [구 query] | query − KV | CinC 4 neuron +2.33 ~ +5.84 %p (3/3); B형보다 +1.00 ~ +1.23; Sleep pop LIF +1.83, pop f-LIF +1.43 %p (4/5) | "좋음" | Neocortex는 query로 쓸 때 가장 쓸모 있다 (최종 구조의 근거) | L4663, L12098 |
+| Q7-13 | 10-15 02:40; 10-19 03:00 | f-LIF vs LIF Neocortex | ETTh2/ETTm2; MIT-BIH | [구 NSMT] | f-LIF − LIF / hippo_only | ETT f-LIF − hippo_only −0.19 %; MIT-BIH f-LIF − spikeDE LIF −0.02 %p | "기준 (2) 불통과"; "뚜렷한 차이 없음" | neuron을 바꿔도 같다 | L181, L775 |
+| Q7-14 | 10-19 12:00 | population, 양방향 Neocortex | MIT-BIH | [구 NSMT] | − 기준 | Q4 population −0.07; Q5 양방향 f-LIF −0.16, LIF +0.24 | "차이 없음" | 같음 | L945 |
+| Q7-15 | 10-17 23:08 | Phase B: 직렬 정렬 embedding | ETT | [구 NSMT] | − 평범한 embedding | Q1 정렬 = 평범한 1 step embedding; Q2 energy 0.05배, MSE +2.97 % | Q1, Q2 "불통과" | 이득 없음 | L510 |
+
+**Q7 분석.**
+- **query form이 key/value form보다 낫다.** CinC와 Sleep에서 확인했고, 최종 구조가 query인 근거다.
+- **그 밖의 선택은 정확도에 차이를 만들지 못했다.** readout (spike / membrane / memd), neuron (LIF / f-LIF / pop / DH / memory+f-LIF), τ 맞춤, 입력 표현 (DCT / STFT), MS가 모두 그렇다. memd는 energy가 가장 낮아서 골랐다.
+- **"발화를 늘리면 쓸모가 생긴다"는 가설은 여러 번 기각되었다.** τ 맞춤 (0.27 → 5.48 %), DH taum (0.10 → 4.99 %), aux가 그 예다.
+- **가장 강한 반증은 DH Neocortex다** (구 P32 ETT). 출력이 입력과 무관한 상수였는데도 정확도가 같았다.
+
+#### Q8. 이상 탐지 (AD)
+
+| # | 날짜 | 질문 | 과제 / dataset | model · 설정 | 비교 | 핵심 수치 | 판정 | 쓸모에 대해 | 출처 |
+|---|---|---|---|---|---|---|---|---|---|
+| Q8-01 | 12-03 09:30 | A2: AD model이 Neocortex에 기대나 | SMD/MSL/SMAP/PSM × seed 3 | pop LIF (나), pop LIF (나) + aux, 상한 10 | test 때 neozero / memoff / neoshuf (AUC-PR 하락 %p) | pop: +0.024 (5/7), +0.011, +0.048; aux: +0.069, +0.052, +0.084; SMAP 사후 6/6 하락, 평균 +0.25; SMAP AUC-PR 11.88 < 무작위 12.79 | "no clear reliance" (모두) | AD에서는 쓰지 않는다 | L15683, L15732–15737, L15749; N16 |
+| Q8-02 | 12-03 19:02 | S1/S2: AD에서 SF-de 대비 | 4 dataset × 3 seed | 상한 10 | pop LIF (나) − SF-de (S1); aux − SF-de (S2) | S1 AUC-PR −0.01 (6/6), PA-F1 −0.64 %p; S2 +0.01 / −0.57; SMD 상한 100: pop AUC-PR +1.93 "up", PA-F1 −1.53 "down", SF-de +2.00 / +0.10 | "no clear difference" | 정확도 이득 없음 | L15954, L15971–15974 |
+| Q8-03 | 12-09 11:35 | H1: ETT recipe를 AD에 | 4 dataset × 3 seed = 12쌍 | recipe (head wd 10 + dropout 0.1) | recipe − 없음 | AUC-PR −1.99 %p (0/12), energy 1.397배; test 의존 (recipe 없음): memoff −0.05 (10/12 낮아짐), neoshuf −0.17 (10/12), neozero −0.23 (8/12); recipe: +0.04 / +0.12 / +0.09 (섞임) | "worse"; recipe "NOT adopted" | AD에서 Neocortex를 지우면 점수가 오히려 조금 오른다 (recipe 없음) | L18134, L18223–18224 |
+| Q8-04 | 12-10 17:12 | K0–K3: aux + recipe (상한 100) | SMD/PSM 6쌍 | aux model | K1 aux + recipe − aux; K2; K3; K0 | AUC-PR 평균 aux + recipe 25.49, aux 28.74, pop + recipe 25.55, pop 28.66, 무작위 15.95; K1 −3.25 %p (0/6), PA-F1 +0.99 (6/0), 1.091배; K2 −0.06 / +0.01; K3 +0.08 / +0.28; K0 −3.11 / +1.27; recipe가 val MSE를 약 6배로 만듦; neozero: aux + recipe 감소 0/6 (−0.159), aux +0.185 (6/6) | K1 "worse" / "no clear difference"; K0 "worse" / "better"; K2, K3 "no clear difference" | aux model은 neozero에서 조금 기대지만 (+0.185) 정확도 이득은 없다 | L19018–19037; `anomaly_detection/results/flif-v1-ad-aux-summary.md`; N25 |
+| Q8-05 | 12-10 17:12 | S1: NSMT 상한에서 pop LIF (나) vs SF-de | 4 dataset × 3 seed = 12쌍 | NSMT 상한 | − SF-de | AUC-PR 21.05 vs 21.09, −0.04 %p (6/6); PA-F1 82.23 vs 83.68, −1.45 %p (4/8; SMD −1.87, MSL −0.44, SMAP −3.43, PSM −0.04); energy 1.031배; 무작위 13.81 / 88.53; S0 상한 10: −0.01 / −0.64 | AUC-PR "no clear difference"; PA-F1 "**worse**" | AD에서는 Neocortex가 PA-F1에서 손해다 | L19080–19096; `anomaly_detection/results/flif-v1-ad-sfdecap-summary.md`; N26 |
+| Q8-06 | 12-10 17:12 | aux 종류별 test 의존 | SMD/PSM 6 run씩 | NSMT aux / accumulation / aux 없음 | neozero / memoff / neoshuf (AUC-PR 하락 %p) | NSMT aux +0.199 (6/6), +0.096 (5/6), +0.062 (5/6); accumulation +0.185 (6/6), +0.121 (5/6), +0.095 (6/6); 없음 +0.293 (3/6), +0.008 (4/6), +0.164 (5/6) | 보고; 사전 예상 Q8 ("neozero NSMT > no aux") 틀림 | 모든 경우 1 %p보다 훨씬 작다. AD에서 Neocortex 의존은 무시할 만하다. | L19117–19121 |
+| Q8-07 | 12-02 21:15 | 정정: AD Neocortex가 "닫힌 채로 시작"하나 | SMD, ETT | 측정 | train mode vs eval mode | 18:52의 주장은 BN eval mode 측정 오류; train mode 출력 neuron 발화 SMD 1.795 %, ETT 0.097 %; 학습된 ETTh1 0.729 % | 정정 | Neocortex는 AD에서 처음부터 닫혀 있지 않다. 쓰이지 않는 것은 학습 결과다. | L15592 |
+
+**Q8 분석.**
+- **AD에서는 네 단계 모두 근거가 없다.**
+  - 의존: "no clear reliance". 하락이 모두 0.3 %p 미만이고, recipe 없는 model은 지우면 오히려 조금 오른다.
+  - SF-de 대비 정확도: AUC-PR 차이 없음, PA-F1 "worse".
+  - aux: 발화는 4배가 되지만 정확도는 같다.
+- **SMAP에서는 AUC-PR이 무작위 점수보다 낮다** (11.88 < 12.79). AD 지표 자체가 아직 불안정하다.
+- **AD에서는 probe와 재학습 대조 (S / M)를 돌리지 않았다.**
+
+#### Q9. 그 밖의 진단과 맥락
+
+| # | 날짜 | 질문 | 과제 / dataset | model · 설정 | 비교 | 핵심 수치 | 판정 | 쓸모에 대해 | 출처 |
+|---|---|---|---|---|---|---|---|---|---|
+| Q9-01 | 10-19 17:09 | look-back 96 → H720이 창 밖 기억을 요구하나 | ETT | — | 논리 + 재집계 | 입력은 horizon과 관계없이 96 step이고 전체가 head와 attention에 보인다 | "창 밖 기억을 요구하지 않는다" | ETT 설정 자체가 Neocortex 기억을 강하게 요구하지 않는다 (state는 창마다 reset, X1) | L1159, L1165 |
+| Q9-02 | 10-19 13:15 | 7단계: cross-attention → Neocortex 망 (Neo-mixer) | MIT-BIH | [구 Neo-mixer] | − hippo_only | Q9 네 조건 −0.68 ~ −1.21 %p, energy 0.08–0.30배; Q8 양방향 f-LIF / LIF mixer +0.53 / +0.54 %p (정렬만 하한 대비) | "나쁨이지만 에너지는 0.08–0.30배" | Neocortex만으로는 hippocampus를 대신하지 못한다. energy는 아낀다. | L1093 |
+| Q9-03 | 10-27 19:00; 10-28 12:29; 10-29 17:17 | 일반화: membrane 차이 Neo-mixer | MIT-BIH; ETT (16칸 / 4칸) | [구 Neo-mixer] | − Spikformer식 | MIT-BIH −0.78 %p (3/3, energy 2.58배); ETT R +0.34 % (16칸), +0.58 % (4칸, energy 1.14배) | MIT-BIH "나쁨"; ETT "차이 없음" | CinC 동률이 다른 과제로 이어지지 않는다 | L3032, L3173, L3988 |
+| Q9-04 | 10-23 21:30 | 아이디어 / 원인 분리 / 선형 합 Neo-mixer | CinC | [구 Neo-mixer] | − Spikformer식 (65.6) | 어느 변형도 65.6을 넘지 못함 | 기록 보충 | 이득 없음 | L2053 |
+| Q9-05 | 11-05 11:12 | 원 NSMT로 무엇을 주장할 수 있나 | ETT, MIT-BIH | 분석 | — | "Neocortex를 붙여도 손해가 없다"까지는 주장 가능; hippo-only 대비 ETT 차이 없음 | "'Neocortex가 장기 기억을 준다'는 우리 측정이 지지하지 않고" | 장기 기억 주장은 지지되지 않는다 | L6402 |
+| Q9-06 | 11-08 00:17 | Neocortex path의 발화 위치 | ETT, MIT-BIH (checkpoint 15) | [구 query] | 측정 | 마지막 층 발화 2–4 %; 앞 token 5–7개 거의 침묵; token당 row의 70–83 % 침묵; attention에서 Neocortex 항 비중 ETTh2 55–61 %, ETTm2 9–16 %, MIT-BIH 18 % | 측정 | ETT의 Neocortex 출력은 대부분 침묵하고 앞 token에서는 꺼져 있다 | L6451 |
+| Q9-07 | 11-30 01:28 | token 수와 발화 / energy | ETT | [구] p32 vs p8 | 측정 | p32 input 0.036 %, layer 0 0.27 %, layer 1 0.61 %; p8 1.26 / 3.92 / 9.44 %; 순위 상관 +0.98; E = 1.53 + 1.05 N µJ | 측정 | token이 많을수록 Neocortex가 깨어난다 (Q2-03의 의존과 같은 방향) | L13595 |
+| Q9-08 | 11-26 18:16; 11-26 21:47 | 어떤 과제가 순서 / 축적을 필요로 하나 (진단 model) | Speech Commands, Sleep-EDF, MIT-BIH 환자 단위 | 진단 model (GRU / Transformer) | 순서 섞기; 축적 | Speech Commands 순서 +2.06 %p, 축적 +14.06 %p (순서 몫은 GRU에만 있음); Sleep epoch 사이 +1.15 / +3.01; spectrum front end +1.60 (5/5) / +6.68 (5/5); MIT-BIH MBIP는 S F1 3.1–6.3 %로 바닥 효과 | "'강함'인 순서 과제는 없다"; Sleep spectrum "통과" | Neocortex 순서 / 기억이 쓸모 있을 과제 자체가 드물다 | L11759, L11931 |
+| Q9-09 | 12-05 06:55; 12-08 23:15 | 입력 길이 효과 (model 공통) | ETTh1/ETTm1 | [중간], [최종] | 긴 입력 − 96 | 긴 입력은 모든 model에서 ETTm1을 돕고 ETTh1을 해친다; 최종 720 − 96 full +5.01 %, w/o +4.32 % | 보고 | 입력 336 이득 (Q1-03)은 길이 효과 자체와 겹쳐 있다 | L16620, L17985–17995 |
+
+**Q9 분석.**
+- **ETT 설정은 Neocortex 기억을 강하게 요구하지 않는다.** 입력 전체가 head에 보이고, state는 창마다 reset된다.
+- **Neocortex는 대부분 침묵하고, token이 많아야 깨어난다.**
+- **진단 model로 본 순서 / 축적 과제도 드물다.**
+- **이 조건들은 "필요하다"가 잘 나오지 않는 이유를 설명한다.**
+
+---
+
+### 2. 종합
+
+| 단계 | 최종 설정 ETT | 분류 (MIT-BIH / Sleep; 구 P32) | AD | 근거 행 |
+|---|---|---|---|---|
+| **담는다** (probe) | **예.** 2–4 token 전 raw token (K_mem +0.197 .. +0.331, 12/12). 기억 범위 4 token. 그 몫은 dynamics에서 온다. ETTm1에서 많이 담는다. | 구 설정 probe만 있다 (클래스 정보 담음, 10-19). 최종 설정 probe는 없다. | 없음 (돌리지 않음) | Q3-01, Q3-02, Q3-07 |
+| **쓴다** (test 때 의존) | **예.** body +6.18 %, memoff +7.66 % (12/12, "relies"). ETTm1에서 강하다. | **예, 강하게.** MIT-BIH −18.93 / −41.34 %p; Sleep −5.28 / −13.55 %p | **아니오.** "no clear reliance" (하락 < 0.3 %p) | Q2-01, Q2-06, Q8-01, Q8-06 |
+| **필요하다** (재학습 대조) | **평균으로는 아니오.** O1 순서 −0.37 %, O2 기억 +0.08 %, "shown 아님". ETTh1 순서만 "better". | MIT-BIH 순서 **예** (C2 +0.67 %p, "better"); 기억 "없음"; Sleep 약함 (한 fold) | 없음 (돌리지 않음) | Q4-01 ~ Q4-04, Q4-09, Q4-10 |
+| **정확도 이득** (w/o 대비) | **입력 336에서만.** 4 dataset 평균 (E2 −2.441 %, "better", supported)과 ETTh1/ETTm1 (−4.386 %). 입력 96은 −0.708 % ("no clear difference", 채택 기준만 pass). 입력 720은 없음. ETTh2/ETTm2 단독은 없음. | MIT-BIH +0.51 %p "better"; Sleep +0.67 %p "없음" | **아니오.** AUC-PR −0.04 %p; PA-F1 −1.45 %p "worse" | Q1-01 ~ Q1-08, Q1-19, Q8-05 |
+
+**핵심 해석**
+1. **Neocortex는 과거 정보를 담고, 학습된 model은 그것을 쓴다.** 그러나 ETT에서는 그 정보 없이 다시 학습해도 거의 같은 정확도가 나온다. 이것이 "쓰지만 필요하지는 않다" (12-10 04:38)이다. 같은 pattern이 10-19 MIT-BIH ("의존하게 되었다")와 10-28 CinC ("점수를 올리지 못한다")부터 반복되었다.
+2. **Neocortex 정보가 쓸모 있으려면 다른 경로가 그 정보를 대신 줄 수 없어야 한다.**
+   - head가 위치를 못 볼 때 (mean head): ETTm1 −11.92 %.
+   - 분류의 token 평균 head: MIT-BIH C2 "better".
+   - ETT flat head는 위치를 직접 읽어 이 역할을 대신한다.
+3. **입력이 길어지면 (336) Neocortex 기여가 커진다.** 4 dataset 평균에서 G(336) −1.732 %p, "grows"다. 다만 720에서는 사라지고, ETTh2에서는 반대 방향이다. 그래서 "token이 많을수록 기여가 커진다"는 일반 법칙으로 말할 수 없다.
+4. **발화를 늘리는 개입은 정확도를 바꾸지 못했다.** aux, τ 맞춤, DH taum, 결합부 전류 배치가 모두 그렇다.
+5. **AD에서는 쓸모의 근거가 없다.**
+6. **dataset별 방향이 설정에 따라 바뀐다.** 순서 이득은 구 P32에서 ETTm1, 최종에서 ETTh1이 만든다. 의존은 최종에서 ETTm1이 크다. 결론이 seed 3개와 dataset 2개에 민감하다.
+
+### 3. 비어 있는 곳 (open gaps)
+
+1. **최종 설정의 분류 결과가 없다 (E4).** MIT-BIH와 Sleep의 순서 / 기억 대조, SF-de ablation, 의존, probe는 모두 구 P32 (head 정규화 없음) 값이다.
+2. **분류와 AD에는 probe가 없다.** "담는다"는 ETT에서만 최종 설정으로 확인했다.
+3. **긴 입력 (336)에서 재학습 대조가 없다.** 정확도 이득이 보이는 유일한 지점에서 S / M을 돌리지 않았다. 그래서 "336의 이득이 순서나 기억 때문인가"는 답이 없다.
+4. **최종 설정의 ETTh2/ETTm2 재학습 대조와 의존 평가가 없다.** ordctl은 ETTh1/ETTm1만 돌렸다.
+5. **Neocortex만 떼어 내는 w/o가 없다.** 지금 w/o (Spikformer(DE))는 query 경로도 바꾼다 (NF004).
+6. **seed가 3개뿐이다.** 여러 판정이 문턱 근처다 (예: E1 4/6 = 기준 딱 닿음, A(336) 5/6, DH G 10/12).
+7. **창을 넘는 기억은 시험할 수 없다.** state가 창마다 reset되기 때문이다 (X1). 창 안 기억 범위는 4 token이다.
+8. **돌리지 않은 것들:**
+   - AD 재학습 대조 (S / M)
+   - nsaux readout의 probe
+   - 최종 설정에서 mean head 재검증
+   - DH model의 순서 의존 해석 (아래 주의 7)
+
+### 4. 주의할 점 (정정, 숫자 충돌, 구 설정)
+
+1. **12-05 refit 결과는 대체되었다.** 12-05의 ablneo / abllen / lenp8은 head wd3 refit 또는 비대칭 비교였다. 입력 720 이득 (−4.553 %, ETTh1 seed 42 −16.72 %가 끌어감)은 12-08 end-to-end에서 재현되지 않았다 (+0.089 %). 12-05 16:54 ★ 항목 (L17127)의 "Neocortex contribution이 token과 함께 커진다" 표도 같은 이유로 대체되었다. 그 뒤 ETTh2/ETTm2 336 (E1 not supported)으로 범위가 더 좁아졌다. `docs/MODI_PAPER_EVIDENCE.md`는 12-05 18:03에 사용자 결정으로 지워졌다 (L17332).
+2. **NF-007 문구 정정 (L18254).** "빼면 4.4 % 커지고"는 틀린 표현이다.
+   - 쌍별 평균 (w/o / full − 1)은 +4.69 %이고, 평균의 비는 +4.55 %다.
+   - 정정 문장: "full MSE는 w/o보다 쌍별 평균 4.4 % 낮았다 (6쌍 중 5쌍; 입력 96 1.0 %)".
+3. **NF004 (L18017).** w/o는 Neocortex뿐 아니라 query 경로도 바꾼다. 모든 Q1 행은 "Neocortex + query 경로"의 몫이다.
+4. **NF-003 (L18016).** hd01의 "seed 변동 안"은 과장이다.
+5. **N16의 부호 표기 차이.** PAPER_DRAFT N16은 neozero를 "AUC-PR −0.02 / −0.07 %p" (변화)로 적는다. log L15732–15737은 같은 값을 하락 "+0.024 / +0.069"로 적는다. 같은 측정이고 부호 관례만 다르다.
+6. **MIT-BIH 순서 섞기 숫자가 두 가지다.**
+   - 11-19 22:12의 −8.54 / −6.09 %p는 고정 순열 하나로 섞은 값이다 (L9993).
+   - 11-20 13:42의 −12.94 / −7.38 %p는 표본마다 무작위 순서로 섞은 값이다 (L10182).
+   - 11-20 항목이 차이를 설명한다.
+7. **DH 순서 의존과 침묵.** 12-02 11:39에서 ETT DH Neocortex는 10/12 run에서 spike 0이다. layer 0이 침묵한 11 run에서는 memd 출력이 표본과 무관하게 bit 단위로 같다. 다만 token 위치마다 다른 고정 query다 (L15004). 그런데 body 섞기 의존은 +2.62 % (11/12, "relies")로 기록되었다 (L15021). log는 body를 "Neocortex만 섞은 것과 같음을 점검"한 변형으로 정의한다 (L~15017). 위치마다 고정된 출력이 섞기로 어떻게 바뀌는지는 log에서 설명을 찾지 못했다. 이 행은 해석이 불명확하다.
+8. **표기 차이.** abl336b E1의 "4 / 6" (log)과 "4 / 2 (need 4)" (summary)는 같은 내용이다 (6쌍 중 4쌍 낮음, 기준 4).
+9. **기억 없는 대조 (M)는 거의 침묵한다** (rho 0.0005 [최종], 0.0028 / 0.0039 [분류], CinC 0.1 % / 0.7 %). 그래서 F − M 비교는 "기억"과 "Neocortex 활동 전체"를 함께 뺀 효과다.
+10. **11-17 pop f-LIF "좋음" (−1.57 %)** 은 ETTh2 H96 한 칸이 만든 값이다. 그 칸을 빼면 −0.60 %다.
+11. **Sleep "좋음" (11-26 query pop LIF +1.10)** 은 lr 효과가 섞여 있다. 같은 lr 0.003에서는 +0.13 "차이 없음"이다 (11-27 04:26). Sleep C2 순서 이득도 fold 1 하나에 기댄다.
+12. **12-09 19:40 정정 (L18564).** "NSMT aux target = 현재 token"은 SMD에서만 맞다. MSL / SMAP은 과거가 R²를 +0.057 / +0.107 올린다.
+13. **12-02 21:15 정정 (L15592).** "AD Neocortex 경로가 닫힌 채로 시작한다"는 BN eval mode 측정 오류였다.
+14. **CinC와 SHD의 위상.** CinC는 주 결과가 아니고 (사용자 11-04), SHD는 과제에서 빠졌다 (사용자 10-21, L1751). CinC에서 나온 강한 "필요하다" 결과 (Q4-16, Q4-17, Q4-19)는 보조 근거일 뿐이다.
+15. **ETT 범위.** 사용자 결정으로 기본 ETT 범위는 ETTh2/ETTm2 × H96/H720이다. 순서 / 기억 대조 (12-02 m1, 12-10 ordctl)는 순서가 중요한 ETTh1/ETTm1에서 돌렸다. Q1–Q4의 ETT 행은 dataset 구성이 서로 다르다.
+16. **구 설정 행.** [구 *] 표지가 붙은 행은 모두 구 설정 (old setting)이다. 최종 model과 neuron, readout, patch, head 정규화가 다르다. 방향을 참고하는 데만 쓸 수 있다.
+17. **Membrane Shortcut.** 11-09 시험에서는 이득이 없었다. 그런데도 11-13에 사용자 결정으로 Neocortex MS를 채택했다 (L6952). 최종 model의 `--neo_res ms`는 정확도 근거로 고른 것이 아니다.
+18. **10-18 23:16 정정 (L661).** 이 항목에는 임시 값을 바로잡은 정정이 있다. Q3-08의 값은 정정 뒤 표 (L640–645)를 따랐다.
+19. **11-29 04:18의 ETT 행.** 그 묶음의 ETT 값 0.3230/0.3552는 patch 8 (24 token) 값이다 (L13335). 같은 시기 P32 행 (0.3204/0.3531)과 섞어 읽으면 안 된다.
+
+## 2026-12-10 19:30 KST — ★ 정리 (학습 없음): AD 실험 결과 전체 표 (사용자 요청 2)
+
+### 사용자 요청 (원문)
+"2. 현재 AD 실험들의 결과표를 전부 자세하게 정리해줘."
+
+### 만든 방법과 점검
+- 내가 맡긴 읽기 전용 보조 agent가 AD raw.txt 13개 suite(학습 90 run + 재현 gate 5 run)와 요약 / 판정 파일, 이 log를 읽고 썼다. 새 학습은 없다.
+- 표를 만든 script는 저장소에 넣었다: `NSMT/nsmt_flif_v1/anomaly_detection/compile_ad_results.py`(아래 본문 전체를 만든다), `recompute_ad_verdicts.py`(판정 재계산, 출력 `anomaly_detection/results/ad-recompute-20261210.txt`).
+- 내가 저장소 사본으로 다시 돌린 결과, 본문은 보조 agent의 원본과 경로 문구 두 줄 말고 같았고, 재계산 출력은 byte 단위로 같았다. script 자체 대조: 요약 파일 6개의 지표 칸 452개 중 불일치 0.
+- 내가 raw.txt에서 따로 다시 계산한 숫자(모두 같았다): pop LIF (나) cap 10 SMD AUC-PR 14.88 (14.89 / 14.82 / 14.93); Spikformer(DE) NSMT caps PSM PA-F1 95.24; recipe SMAP energy 151.64 µJ; NSMT aux SMD AUC-PR 16.76; S1 (NSMT caps) AUC-PR 평균 d −0.04 %p, PA-F1 −1.45 %p (12쌍 중 8쌍 낮음).
+
+- 작성: 2026-12-10, 읽기 전용 집계(학습 / GPU 사용 없음). 모든 숫자는 `raw.txt`의 RESULT 줄에서 다시 계산했고, 요약 파일(`*-summary.md`)과 칸마다 대조했다.
+- 경로 약어: **`R/`** = `/home/yschoi/CLS_spiking_transformer/Bio-inspired-Spiking-Memory-Transformer-for-time-series-representation-learning/NSMT/nsmt_flif_v1/anomaly_detection/results/`, **log** = `/home/yschoi/CLS_spiking_transformer/Bio-inspired-Spiking-Memory-Transformer-for-time-series-representation-learning/docs/MODI_PROJECT_LOG.md` (줄 번호는 이 파일 기준), **draft** = `/home/yschoi/CLS_spiking_transformer/Bio-inspired-Spiking-Memory-Transformer-for-time-series-representation-learning/NSMT/docs/PAPER_DRAFT_FOR_NSMT_POP_LIF_MEM_QUERY.md` §6.
+- 집계 script: `NSMT/nsmt_flif_v1/anomaly_detection/compile_ad_results.py`(이 표), `recompute_ad_verdicts.py`(판정 재계산; 출력 `R/ad-recompute-20261210.txt`).
+- 용어
+  - **cap** = 학습 epoch 상한. "cap 10" = 12-02 protocol(최대 10 epoch). "NSMT caps" = NSMT 원문 AD script의 상한(SMD / MSL / PSM 100, SMAP 50). SMD / PSM에서는 "cap 100" = NSMT cap이다. 모든 run이 patience 3(validation MSE) early stopping을 쓰고, validation이 가장 좋은 weight로 test한다.
+  - model 이름: **pop LIF (나)** = `rd_pop_lif_memd`(우리 model). **+ aux** = `rd_pop_lif_memd_acc`(accumulation aux, w 0.1; 과거 token 복원, 학습 때만). **+ NSMT aux** = `rd_pop_lif_memd_nsaux`(NSMT 원문 AD aux: weak_decoder가 지금 token의 (저주파) patch를 복원; SMD α 0.2 / keep_ratio 0, PSM α 0.9 / keep_ratio 0.25). **+ recipe** = ETT main recipe(head weight decay 10 + head dropout 0.1; RESULT `hwd=10 hdrop=0.1`). **Spikformer(DE)** = `spkall_lif`(Neocortex 없음, relative position bias 끔 = PE off).
+  - **d** = A − B(같은 dataset·seed 쌍). **%p** = percentage point. 표의 숫자는 모두 % 단위(×100)다.
+
+### 0. 먼저 볼 것 (요약)
+
+1. **AD에서 우리 model의 이점은 보이지 않는다.** 주 지표 AUC-PR에서 pop LIF (나)와 Spikformer(DE)는 cap 10(20.21 vs 20.23)과 NSMT caps(21.05 vs 21.09) 모두 같은 수준이다(S0 −0.01 %p, S1 −0.04 %p, 둘 다 no clear difference). PA-F1은 NSMT caps에서 우리가 뚜렷하게 낮다(S1 −1.45 %p, 4 / 8쌍, "worse"; 주로 SMAP −3.43, SMD −1.87). energy는 우리가 1.031배다.
+2. **모든 model이 약한 detector다.** SMAP에서는 모든 model의 AUC-PR(11.17–11.88)이 uniform random 점수(12.79)보다 낮고 AUC-ROC가 50 % 아래(43.4–45.3)다. PA-F1 4-dataset 평균은 random 점수(88.53)가 모든 model(82.23–83.68)과 published DNN 5개(78.18–82.91)보다 높다. 그래서 "PA-F1 평균이 DNN보다 높다"는 탐지 능력의 근거가 되지 못한다(log 12-03 09:30, 19:02).
+3. **ETT recipe(head wd 10 + head dropout 0.1)는 AD에서 해롭다.** H1 AUC-PR −1.99 %p(0 / 12쌍, worse), K1(aux model) −3.25 %p(0 / 6, worse). energy는 1.397배(SMAP 2.01배). PA-F1만 +0.63 / +0.99 %p로 올라간다(no clear difference). → AD에 채택하지 않음(12-09 11:35, 12-10 17:12).
+4. **aux는 정확도를 바꾸지 않는다.** accumulation aux: A1 +0.02 %p(cap 10), K3 / N0 +0.08 %p(cap 100). NSMT aux: N1 −0.09, N2 −0.01 %p. 대신 Neocortex 발화율(rho_neo)을 약 4–4.7배로 올린다(F0 4.659배, F1 4.129배); energy는 1.02배.
+5. **학습된 AD model은 Neocortex에 거의 기대지 않는다.** test 때 Neocortex 출력을 0으로 바꿔도 AUC-PR 감소는 평균 +0.02–0.29 %p(사전 기준 "relies" = 0.5 %p 미달). recipe model은 오히려 오른다(감소 −0.09 / −0.16 %p). epoch 상한을 10 → NSMT caps로 올리면 AUC-PR은 +0.84 / +0.86 %p(pop / SF), PA-F1은 −0.77 / +0.04 %p로 지표 방향이 갈린다. **AD 표에 어느 cap을 쓸지는 사용자 결정 대기**(log 12-10 17:12 §8, draft E5).
+- 대조 결과: 요약 파일 6개의 지표 칸 452개, 판정 행 전부, energy 배율, 재현 gate 5개를 raw.txt에서 다시 계산했다. **불일치 0건.**
+
+### 1. 실험 목록 (시간순)
+
+공통: dataset별 hyperparameter는 NSMT 원문 AD script 값(튜닝 없음, 3절 표), seed 42 / 7 / 2026, patience 3, best-validation weight로 test, label은 고르기에 쓰지 않음. lr = SMD / MSL / SMAP 5e-4, PSM 1e-4(모든 suite 같음; run 폴더 이름으로 확인).
+
+| # | suite (`R/<suite>/raw.txt`) | log 항목 (줄) | 목적 | model (cond) | dataset | seed | cap / patience | code sha | RESULT | SKIP | tag (commit) |
+|---|---|---|---|---|---|---|---|---|---|---|---|
+| 1 | flif-v1-ad | 사전 고정 12-02 18:52 (L15373); 정정 12-02 21:15 (L15592); 결과 12-03 09:30 (L15683) | A1: aux가 AD 점수를 바꾸는가; A2: 학습된 model이 Neocortex를 쓰는가(test 때 변형, 보고만) | pop LIF (나) `rd_pop_lif_memd`, + aux `rd_pop_lif_memd_acc` | SMD / MSL / SMAP / PSM | 42 / 7 / 2026 | 10 / 3 | 416a42457 | 24 | 0 | `exp/nsmt-flif-neo-20261203-ad` (78fdc9178) |
+| 2 | flif-v1-ad-sfde-repro | 사전 등록 12-03 12:20 (L15871); 결과 12-03 19:02 (L15954) | 재현 gate: 새 code로 pop LIF (나) SMD 42 cap 10 → 저장 행과 54칸 같음 | pop LIF (나) | SMD | 42 | 10 / 3 | 4d01ade9e | 1 | 0 | snapshot `-20261203-adsf-prereg` (4d01ade9e); 결과 `-20261203-adsf` (94ac84e72) |
+| 3 | flif-v1-ad-sfde | 같음 | S1 / S2: 우리 두 model − Spikformer(DE) (PE off), cap 10 | Spikformer(DE) `spkall_lif` | SMD / MSL / SMAP / PSM | 42 / 7 / 2026 | 10 / 3 | 4d01ade9e | 12 | 0 | 같음 |
+| 4 | flif-v1-ad-ep100 | 같음 | SMD 학습 상한 pilot: cap 100 vs cap 10 (보고만) | pop LIF (나), + aux, Spikformer(DE) | SMD | 42 / 7 / 2026 | 100 / 3 | 4d01ade9e | 9 | 0 | 같음 (worktree `wt-nsmt-adsf`) |
+| 5 | flif-v1-ad-hd01-repro | 사전 등록 12-08 23:23 (L18034); 결과 12-09 11:35 (L18134) | 재현 gate (54칸 같음) | pop LIF (나) | SMD | 42 | 10 / 3 | 27c9afc97 | 1 | 0 | `exp/nsmt-flif-neo-20261209-adhd01` (536a24472) |
+| 6 | flif-v1-ad-hd01 | 같음 | H1: ETT recipe − no recipe, 둘 다 NSMT caps | pop LIF (나) + recipe (`HWD=10 DROP=0.1`) | SMD / MSL / SMAP / PSM | 42 / 7 / 2026 | 100 / 100 / 50 / 100, 3 | 27c9afc97 | 12 | 0 | 같음 |
+| 7 | flif-v1-ad-nsmtcap | 같음 | H1의 no-recipe 행(NSMT caps); SMD는 #4 재사용 | pop LIF (나) | MSL / SMAP / PSM | 42 / 7 / 2026 | 100 / 50 / 100, 3 | 27c9afc97 | 9 | 0 | 같음 |
+| 8 | flif-v1-ad-aux-repro | 사전 등록 12-09 16:16 (L18282, 실험 A L18307); 결과 12-10 17:12 §3 (L18962) | 재현 gate: aux SMD 42 cap 10 (54칸 같음) | pop LIF (나) + aux | SMD | 42 | 10 / 3 | 6a4e891da | 1 | 0 | `exp/nsmt-flif-neo-20261210-adaux` (470733375) |
+| 9 | flif-v1-ad-auxhd01 | 같음 | K1: aux + recipe − aux, cap 100 (사용자 "주요 데이터셋 두 개") | pop LIF (나) + aux + recipe | SMD / PSM | 42 / 7 / 2026 | 100 / 3 | 6a4e891da | 6 | 0 | 같음 |
+| 10 | flif-v1-ad-auxcap | 같음 | K1의 aux(no recipe) PSM 행; SMD는 #4 재사용 | pop LIF (나) + aux | PSM | 42 / 7 / 2026 | 100 / 3 | 6a4e891da | 3 | 0 | 같음 |
+| 11 | flif-v1-ad-nsaux-repro | 사전 등록 12-09 17:42 (L18389); 결과 12-10 17:12 §5 | 재현 gate G1 pop LIF (나) 54칸, G2 Spikformer(DE) 42칸 | pop LIF (나), Spikformer(DE) | SMD | 42 | 10 / 3 | bb78ab9fe | 2 | 0 | snapshot `-20261209-adnsaux-prereg` (bb78ab9fe); 결과 `-20261210-adnsaux` (470733375) |
+| 12 | flif-v1-ad-sfdecap | 같음 | S1 (NSMT caps): pop LIF (나) − Spikformer(DE); SMD는 #4 재사용 | Spikformer(DE) | MSL / SMAP / PSM | 42 / 7 / 2026 | 100 / 50 / 100, 3 | bb78ab9fe | 9 | 0 | 같음 (worktree `wt-nsmt-adnsaux`) |
+| 13 | flif-v1-ad-nsaux | 같음 | F1 / F2 발화, N1 / N2 정확도: NSMT AD aux | pop LIF (나) + NSMT aux | SMD / PSM | 42 / 7 / 2026 | 100 / 3 | bb78ab9fe | 6 | 0 (첫 실행 때 2: 아래) | 같음 |
+
+- 학습 run 90개(#1, 3, 4, 6, 7, 9, 10, 12, 13) + 재현 gate 5개(#2, 5, 8, 11; 모두 저장 행과 time_s / sha / dir 말고 같음 — 이번에 다시 대조: 54 / 54, 54 / 54, 54 / 54, 54 / 54, 42 / 42칸).
+- pool 시각: #1 12-02 18:53:32 → 12-03 09:28:16; #2–4 12-03 12:22:15 → 18:59:03(worktree `wt-nsmt-adsf`, pool log는 그 worktree에만 있음); #5–7 12-08 23:24:34 → 12-09 11:29:46; #8–10 12-09 16:16:35 → 12-10 04:54:46; #11–13 12-09 17:43:12 → 12-10 12:49:57 STOP → 재실행 12:52:19 → 17:04:46 ALL DONE.
+- **SKIP (#13):** NSMT aux PSM seed 42 / 7이 12-09 19:32 root disk가 가득 찬 뒤 약 17시간 멈춰 있었다(GPU 사용 0 %). 12-10 12:49 PID로 종료 → `SKIP(rc=143, no result)` 2줄. 같은 명령·같은 sha로 다시 돌렸고(`scripts/adnsaux_resume.sh`), SKIP 2줄은 `R/flif-v1-ad-nsaux/raw_skipped_hung-20261209.txt`로 옮겨 raw.txt에는 RESULT 6줄만 남았다. 멈춘 run의 `best_log_0.csv` 앞부분은 재실행과 byte 단위로 같았다(log 12-10 17:12 §1–2). 그 사이 나는 이 run들을 "진행 중"으로 잘못 보고했다(같은 항목에 기록).
+- 다른 pool log(`R/flif-v1-ad-pool.log`, `-hd01-pool.log`, `-aux-pool.log`, `-nsaux-pool.log`, worktree의 `flif-v1-adsf-pool.log`)의 SKIP 줄은 위 2줄뿐이다.
+
+#### 1.1 학습 없는 분석 / 참고 파일
+
+| 파일 | 내용 | log 항목 |
+|---|---|---|
+| `R/flif-v1-ad-random.{md,json}` | uniform random 점수 5회(같은 protocol·지표 code) | 12-02 18:52 |
+| `R/flif-v1-ad-dnnref.json` | published PA-F1: Informer / Autoformer / ETSformer / FEDformer(TimesNet Table 15), PatchTST(One Fits All Table 27); NSMT Table 9 행은 내부 참고만 | 12-02 18:52 |
+| `R/checks-ad/neo_reach.txt`, `gate_probe.txt` | Neocortex 출력이 model 출력에 닿는가(학습 전 / 1 epoch) | 12-02 18:52, 정정 21:15 |
+| `R/aux-target-r2-20261209.txt` (`diag_aux_target_r2.py`) | NSMT AD aux target을 자기 patch가 설명하는 R² | 12-09 19:40 (L18552–) |
+| `R/flif-v1-ad-nsaux-firing.{md,json}` (`diag_nsaux_firing.py`) | 층별 / token 위치별 발화, silent feature, readout 크기(test 앞 20 batch) | 12-10 17:12 §5.2 |
+
+#### 1.2 점검 폴더 (결과 아님, "점검")
+
+- smoke(1 epoch, seed 42): `R/smoke-ad-20261202/` (4줄, sha 919519891), `R/smoke-ad-20261202b/` (2줄), `R/smoke-adhd01-20261208/` (2줄, sha 칸 비어 있음 — scratchpad 사본에서 돌림), `R/smoke-adaux-20261209/` (2줄, 536a24472), `R/smoke-adnsaux-20261209/` (3줄, 6a4e891da).
+- 명령줄 / 요약 script 시험: `R/checks-ad/`, `R/checks-adsf/`, `R/checks-adhd01/`, `R/checks-adaux/`, `R/checks-adnsaux/` (각 log 항목에 ALL PASS로 기록).
+
+#### 1.3 사전 예상 채점 (log에서 옮김)
+
+| batch | 맞음 | 틀림 / 반 |
+|---|---|---|
+| flif-v1-ad (12-03 09:30) | P1, P3, P4, P5 | **P2 틀림**(SMD에서도 Neocortex가 모든 run에서 출력에 닿음) |
+| adsf (12-03 19:02) | P1–P4 | **P5 일부 틀림**(상한 100에서 AUC-PR은 세 model 모두 up, 우리 PA-F1은 down) |
+| adhd01 (12-09 11:35) | P2, P3, P4 | **P1 틀림**(AUC-PR worse), **P5 틀림**(energy 1.397배) |
+| adaux (12-10 17:12) | P1, P3, P4, P5 | **P2 틀림**(PA-F1 +0.99 < +1) |
+| adnsaux (12-10 17:12) | Q2, Q3, Q4, Q6, Q7 | **Q1 반**(PA-F1 worse), **Q5 틀림**(0.886배, 기준 0.833 미달), **Q8 틀림**(neozero 감소 +0.199 < +0.293) |
+
+### 2. 마스터 표 (raw.txt에서 직접 계산; 칸 = 평균 (seed 42 / 7 / 2026), %)
+
+행별 출처(suite / cond):
+
+| 행 | SMD | MSL | SMAP | PSM |
+|---|---|---|---|---|
+| pop LIF (나), cap 10 | `flif-v1-ad` rd_pop_lif_memd | `flif-v1-ad` rd_pop_lif_memd | `flif-v1-ad` rd_pop_lif_memd | `flif-v1-ad` rd_pop_lif_memd |
+| pop LIF (나) + aux, cap 10 | `flif-v1-ad` rd_pop_lif_memd_acc | `flif-v1-ad` rd_pop_lif_memd_acc | `flif-v1-ad` rd_pop_lif_memd_acc | `flif-v1-ad` rd_pop_lif_memd_acc |
+| Spikformer(DE), cap 10 | `flif-v1-ad-sfde` spkall_lif | `flif-v1-ad-sfde` spkall_lif | `flif-v1-ad-sfde` spkall_lif | `flif-v1-ad-sfde` spkall_lif |
+| pop LIF (나), NSMT caps | `flif-v1-ad-ep100` rd_pop_lif_memd | `flif-v1-ad-nsmtcap` rd_pop_lif_memd | `flif-v1-ad-nsmtcap` rd_pop_lif_memd | `flif-v1-ad-nsmtcap` rd_pop_lif_memd |
+| Spikformer(DE), NSMT caps | `flif-v1-ad-ep100` spkall_lif | `flif-v1-ad-sfdecap` spkall_lif | `flif-v1-ad-sfdecap` spkall_lif | `flif-v1-ad-sfdecap` spkall_lif |
+| pop LIF (나) + aux, cap 100 | `flif-v1-ad-ep100` rd_pop_lif_memd_acc | — (not run) | — (not run) | `flif-v1-ad-auxcap` rd_pop_lif_memd_acc |
+| pop LIF (나) + recipe, NSMT caps | `flif-v1-ad-hd01` rd_pop_lif_memd | `flif-v1-ad-hd01` rd_pop_lif_memd | `flif-v1-ad-hd01` rd_pop_lif_memd | `flif-v1-ad-hd01` rd_pop_lif_memd |
+| pop LIF (나) + aux + recipe, cap 100 | `flif-v1-ad-auxhd01` rd_pop_lif_memd_acc | — (not run) | — (not run) | `flif-v1-ad-auxhd01` rd_pop_lif_memd_acc |
+| pop LIF (나) + NSMT aux, cap 100 | `flif-v1-ad-nsaux` rd_pop_lif_memd_nsaux | — (not run) | — (not run) | `flif-v1-ad-nsaux` rd_pop_lif_memd_nsaux |
+
+- "4개 평균" = 4 dataset 평균(4개가 모두 있을 때만). "SMD·PSM 평균" = 두 dataset 평균(aux / recipe / NSMT aux 비교가 이 두 dataset에서만 돌았기 때문에 함께 적음).
+- **SMAP의 NSMT caps 행 = cap 10 행(숫자가 완전히 같음).** pop LIF (나)와 Spikformer(DE) 모두 SMAP best epoch이 5 / 6 / 9라 상한 50에서도 같은 weight로 test했다(log 12-09 11:35).
+
+#### 2.1 AUC-PR (주 지표; threshold 없음)
+
+| model × cap | SMD | MSL | SMAP | PSM | 4개 평균 | SMD·PSM 평균 |
+|---|---|---|---|---|---|---|
+| pop LIF (나), cap 10 | 14.88 (14.89 / 14.82 / 14.93) | 15.07 (15.15 / 15.07 / 14.99) | 11.88 (11.85 / 11.85 / 11.95) | 39.02 (39.04 / 39.05 / 38.98) | 20.21 | 26.95 |
+| pop LIF (나) + aux, cap 10 | 14.93 (14.94 / 14.84 / 15.01) | 15.11 (15.11 / 15.03 / 15.18) | 11.86 (11.85 / 11.84 / 11.90) | 39.03 (39.06 / 39.06 / 38.98) | 20.23 | 26.98 |
+| Spikformer(DE), cap 10 | 14.96 (14.93 / 14.96 / 14.97) | 15.09 (15.06 / 14.99 / 15.21) | 11.87 (11.81 / 11.88 / 11.94) | 38.99 (38.87 / 39.02 / 39.08) | 20.23 | 26.97 |
+| pop LIF (나), NSMT caps | 16.81 (16.94 / 16.76 / 16.74) | 15.00 (15.02 / 15.03 / 14.96) | 11.88 (11.85 / 11.85 / 11.95) | 40.51 (40.52 / 40.64 / 40.38) | 21.05 | 28.66 |
+| Spikformer(DE), NSMT caps | 16.96 (16.84 / 16.98 / 17.05) | 14.98 (14.87 / 15.02 / 15.04) | 11.87 (11.81 / 11.88 / 11.94) | 40.55 (40.55 / 40.51 / 40.59) | 21.09 | 28.75 |
+| pop LIF (나) + aux, cap 100 | 17.02 (17.14 / 16.99 / 16.92) | — | — | 40.46 (40.42 / 40.54 / 40.43) | — | 28.74 |
+| pop LIF (나) + recipe, NSMT caps | 14.56 (14.53 / 14.47 / 14.70) | 13.98 (14.03 / 14.08 / 13.83) | 11.17 (11.17 / 11.15 / 11.20) | 36.53 (36.50 / 36.48 / 36.62) | 19.06 | 25.55 |
+| pop LIF (나) + aux + recipe, cap 100 | 14.49 (14.40 / 14.54 / 14.52) | — | — | 36.50 (36.48 / 36.50 / 36.52) | — | 25.49 |
+| pop LIF (나) + NSMT aux, cap 100 | 16.76 (16.70 / 16.74 / 16.84) | — | — | 40.54 (40.55 / 40.48 / 40.59) | — | 28.65 |
+| *uniform random 점수 (5회, 평균 ± sd)* | 4.16 ± 0.02 | 10.54 ± 0.01 | 12.79 ± 0.01 | 27.73 ± 0.01 | 13.81 | 15.95 |
+
+#### 2.2 PA-F1 (point-adjusted F1, NSMT Table 9 지표)
+
+| model × cap | SMD | MSL | SMAP | PSM | 4개 평균 | SMD·PSM 평균 |
+|---|---|---|---|---|---|---|
+| pop LIF (나), cap 10 | 85.82 (85.59 / 85.41 / 86.48) | 75.34 (75.90 / 74.14 / 75.99) | 74.92 (75.51 / 69.36 / 79.87) | 95.93 (95.72 / 96.36 / 95.71) | 83.00 | 90.88 |
+| pop LIF (나) + aux, cap 10 | 86.38 (86.43 / 86.25 / 86.47) | 75.23 (74.10 / 75.88 / 75.71) | 74.99 (73.46 / 75.64 / 75.86) | 95.68 (95.66 / 95.68 / 95.69) | 83.07 | 91.03 |
+| Spikformer(DE), cap 10 | 86.07 (86.58 / 84.97 / 86.67) | 74.43 (76.32 / 72.67 / 74.28) | 78.35 (77.61 / 77.61 / 79.82) | 95.71 (95.72 / 95.72 / 95.70) | 83.64 | 90.89 |
+| pop LIF (나), NSMT caps | 84.30 (84.80 / 83.53 / 84.56) | 74.50 (73.73 / 75.59 / 74.20) | 74.92 (75.51 / 69.36 / 79.87) | 95.20 (95.48 / 95.14 / 94.99) | 82.23 | 89.75 |
+| Spikformer(DE), NSMT caps | 86.17 (86.54 / 85.16 / 86.80) | 74.95 (75.94 / 75.04 / 73.87) | 78.35 (77.61 / 77.61 / 79.82) | 95.24 (95.18 / 95.44 / 95.10) | 83.68 | 90.70 |
+| pop LIF (나) + aux, cap 100 | 84.89 (84.68 / 84.68 / 85.31) | — | — | 95.17 (95.03 / 95.47 / 95.01) | — | 90.03 |
+| pop LIF (나) + recipe, NSMT caps | 85.60 (86.01 / 85.40 / 85.39) | 81.50 (81.53 / 81.56 / 81.43) | 67.89 (67.33 / 68.99 / 67.35) | 96.43 (96.43 / 96.45 / 96.41) | 82.86 | 91.02 |
+| pop LIF (나) + aux + recipe, cap 100 | 85.60 (85.40 / 85.40 / 86.00) | — | — | 96.45 (96.43 / 96.47 / 96.44) | — | 91.02 |
+| pop LIF (나) + NSMT aux, cap 100 | 84.81 (84.38 / 85.41 / 84.63) | — | — | 95.10 (95.10 / 95.10 / 95.09) | — | 89.95 |
+| *uniform random 점수 (5회, 평균 ± sd)* | 79.81 ± 0.94 | 84.57 ± 0.09 | 93.82 ± 0.02 | 95.91 ± 0.04 | 88.53 | 87.86 |
+| *Informer (published)* | 81.65 | 84.06 | 69.92 | 77.10 | 78.18† | 79.38 |
+| *Autoformer (published)* | 85.11 | 79.05 | 71.12 | 93.29 | 82.14† | 89.20 |
+| *ETSformer (published)* | 83.13 | 85.03 | 69.50 | 91.76 | 82.36† | 87.44 |
+| *FEDformer (published)* | 85.08 | 78.57 | 70.76 | 97.23 | 82.91† | 91.16 |
+| *PatchTST (published)* | 84.62 | 78.70 | 68.82 | 96.08 | 82.06† | 90.35 |
+| *NSMT Table 9 (published; 내부 참고만, 논문 baseline 아님)* | 86.94 | 76.51 | 75.75 | 95.46 | 83.66† | 91.20 |
+
+#### 2.3 AUC-ROC
+
+| model × cap | SMD | MSL | SMAP | PSM | 4개 평균 | SMD·PSM 평균 |
+|---|---|---|---|---|---|---|
+| pop LIF (나), cap 10 | 74.12 (74.13 / 74.11 / 74.11) | 61.66 (61.91 / 61.68 / 61.40) | 45.31 (45.20 / 45.23 / 45.49) | 60.57 (60.60 / 60.61 / 60.50) | 60.41 | 67.34 |
+| pop LIF (나) + aux, cap 10 | 74.19 (74.17 / 74.19 / 74.22) | 61.99 (62.03 / 61.86 / 62.06) | 45.21 (45.15 / 45.29 / 45.21) | 60.58 (60.62 / 60.61 / 60.50) | 60.49 | 67.39 |
+| Spikformer(DE), cap 10 | 74.23 (74.21 / 74.21 / 74.26) | 61.73 (61.78 / 61.70 / 61.71) | 45.23 (45.14 / 44.99 / 45.57) | 60.54 (60.46 / 60.57 / 60.59) | 60.43 | 67.38 |
+| pop LIF (나), NSMT caps | 76.05 (76.12 / 76.12 / 75.90) | 61.45 (61.38 / 61.56 / 61.42) | 45.31 (45.20 / 45.23 / 45.49) | 61.14 (61.12 / 61.17 / 61.12) | 60.99 | 68.59 |
+| Spikformer(DE), NSMT caps | 76.15 (76.20 / 76.03 / 76.20) | 61.25 (61.11 / 61.41 / 61.25) | 45.23 (45.14 / 44.99 / 45.57) | 61.12 (61.07 / 61.13 / 61.15) | 60.94 | 68.63 |
+| pop LIF (나) + aux, cap 100 | 76.22 (76.54 / 76.22 / 75.90) | — | — | 61.08 (61.08 / 61.08 / 61.07) | — | 68.65 |
+| pop LIF (나) + recipe, NSMT caps | 73.85 (73.88 / 73.78 / 73.90) | 59.86 (59.86 / 60.17 / 59.54) | 43.44 (43.33 / 43.50 / 43.49) | 58.47 (58.43 / 58.43 / 58.54) | 58.90 | 66.16 |
+| pop LIF (나) + aux + recipe, cap 100 | 73.75 (73.67 / 73.78 / 73.80) | — | — | 58.40 (58.35 / 58.42 / 58.43) | — | 66.08 |
+| pop LIF (나) + NSMT aux, cap 100 | 76.11 (76.11 / 76.14 / 76.09) | — | — | 61.11 (61.10 / 61.09 / 61.14) | — | 68.61 |
+| *uniform random 점수 (5회, 평균 ± sd)* | 49.95 ± 0.10 | 49.98 ± 0.04 | 50.00 ± 0.01 | 49.99 ± 0.02 | 49.98 | 49.97 |
+
+#### 2.4 raw F1 (point adjustment 없음)
+
+| model × cap | SMD | MSL | SMAP | PSM | 4개 평균 | SMD·PSM 평균 |
+|---|---|---|---|---|---|---|
+| pop LIF (나), cap 10 | 10.74 (10.77 / 10.78 / 10.68) | 6.63 (6.61 / 6.61 / 6.68) | 2.93 (2.90 / 2.95 / 2.94) | 4.25 (4.25 / 4.26 / 4.23) | 6.14 | 7.50 |
+| pop LIF (나) + aux, cap 10 | 10.74 (10.74 / 10.79 / 10.69) | 6.52 (6.51 / 6.43 / 6.61) | 2.91 (2.95 / 2.86 / 2.93) | 4.26 (4.26 / 4.28 / 4.25) | 6.11 | 7.50 |
+| Spikformer(DE), cap 10 | 10.68 (10.68 / 10.63 / 10.74) | 6.51 (6.35 / 6.38 / 6.79) | 2.97 (2.92 / 3.10 / 2.87) | 4.27 (4.25 / 4.24 / 4.30) | 6.10 | 7.47 |
+| pop LIF (나), NSMT caps | 12.25 (12.23 / 12.08 / 12.44) | 6.60 (6.67 / 6.66 / 6.47) | 2.93 (2.90 / 2.95 / 2.94) | 4.46 (4.48 / 4.49 / 4.42) | 6.56 | 8.36 |
+| Spikformer(DE), NSMT caps | 12.31 (12.26 / 12.31 / 12.36) | 6.54 (6.44 / 6.59 / 6.59) | 2.97 (2.92 / 3.10 / 2.87) | 4.54 (4.59 / 4.46 / 4.55) | 6.59 | 8.42 |
+| pop LIF (나) + aux, cap 100 | 12.33 (12.25 / 12.32 / 12.41) | — | — | 4.43 (4.43 / 4.44 / 4.42) | — | 8.38 |
+| pop LIF (나) + recipe, NSMT caps | 10.30 (10.28 / 10.28 / 10.34) | 5.14 (5.27 / 5.27 / 4.88) | 2.38 (2.48 / 2.28 / 2.38) | 4.23 (4.24 / 4.22 / 4.24) | 5.51 | 7.27 |
+| pop LIF (나) + aux + recipe, cap 100 | 10.20 (10.16 / 10.21 / 10.23) | — | — | 4.22 (4.23 / 4.21 / 4.22) | — | 7.21 |
+| pop LIF (나) + NSMT aux, cap 100 | 12.22 (12.19 / 12.11 / 12.37) | — | — | 4.46 (4.42 / 4.45 / 4.49) | — | 8.34 |
+| *uniform random 점수 (5회, 평균 ± sd)* | 0.93 ± 0.08 | 1.82 ± 0.02 | 1.85 ± 0.01 | 1.92 ± 0.00 | 1.63 | 1.43 |
+
+- 출처: 위 행별 `R/<suite>/raw.txt`; random 행 `R/flif-v1-ad-random.json`; published 행 `R/flif-v1-ad-dnnref.json`(PA-F1만 있음; 출처 문구: TimesNet arXiv 2210.02186v3 Table 15, One Fits All arXiv 2302.11939v6 Table 27; NSMT Table 9의 PSM 열 오류는 원문 값으로 고침). published 행은 그 논문의 pipeline이라 같은 protocol 비교가 아니다.
+- AUC-PR의 random 기댓값 = 이상 비율이다(SMD 4.16, MSL 10.55, SMAP 12.79, PSM 27.74 %).
+- † published 행의 4개 평균은 요약 파일(`R/flif-v1-ad-summary.md` references 표)의 값을 그대로 옮겼다. json에서 다시 계산하면 PatchTST 82.055, NSMT 83.665로 소수 둘째 자리 반올림 경계에 있다(요약 파일 82.06 / 83.66; 숫자 자체의 차이는 아님). 나머지 넷(78.18 / 82.14 / 82.36 / 82.91)은 같다.
+
+#### 2.5 요약 파일과의 대조
+
+| 요약 파일 | 대조한 지표 칸 | 불일치 |
+|---|---|---|
+| `R/flif-v1-ad-summary.md` | 40 | 0 |
+| `R/flif-v1-adsf-summary.md` | 80 | 0 |
+| `R/flif-v1-ad-hd01-summary.md` | 100 | 0 |
+| `R/flif-v1-ad-aux-summary.md` | 84 | 0 |
+| `R/flif-v1-ad-sfdecap-summary.md` | 100 | 0 |
+| `R/flif-v1-ad-nsaux-summary.md` | 48 | 0 |
+| 합계 | 452 | 0 |
+
+- 각 칸은 문자열 그대로(소수 둘째 자리, seed 괄호 포함) 비교했다. published DNN 행은 대조 대상이 아니다(같은 json에서 옴).
+
+### 3. energy, 발화율, epoch, validation MSE, 시간 (3 seed 평균)
+
+- syn energy = `syn_energy_uJ`(syops 수로 계산한 synaptic energy, test loader의 window 하나(모든 channel)당 µJ; 실측 전력 아님). rho_neo / rho_hippo = test pass의 Neocortex / hippocampus 평균 발화율(비율). Spikformer(DE)는 Neocortex가 없어 rho_neo가 없다(—).
+- time s는 run 시간이다. GPU를 다른 pool과 나눠 쓴 정도가 batch마다 달라 model 사이 비교에 쓰지 않는다(log 12-03 19:02). params는 학습 때만 쓰는 decoder를 포함한 수다(+ aux는 accumulation decoder만큼 많음; NSMT aux의 weak_decoder는 모든 dual-path model에 이미 있음).
+- 출처: 2절 행별 `R/<suite>/raw.txt` (`syn_energy_uJ`, `rho_neo`, `rho_hippo`, `best_epoch`, `epochs_run`, `val_mse_best`, `time_s`, `params`, `AC_op_M`).
+
+#### 3.1 dataset별
+
+| model × cap | dataset | syn energy µJ | rho_neo | rho_hippo | best epoch / 돈 epoch (42, 7, 2026) | val MSE (best) | time s 평균 (범위) | params | AC 연산 M |
+|---|---|---|---|---|---|---|---|---|---|
+| pop LIF (나), cap 10 | SMD | 35.42 | 0.0388 | 0.0633 | 9/10, 9/10, 9/10 | 0.040672 | 1533 (1376–1613) | 95296 | 5.18 |
+| pop LIF (나), cap 10 | MSL | 68.41 | 0.0485 | 0.0243 | 9/10, 9/10, 9/10 | 0.006480 | 6430 (6245–6579) | 169344 | 5.78 |
+| pop LIF (나), cap 10 | SMAP | 75.31 | 0.0094 | 0.0317 | 5/9, 6/10, 9/10 | 0.000678 | 42822 (39252–48248) | 474880 | 8.52 |
+| pop LIF (나), cap 10 | PSM | 30.56 | 0.0625 | 0.0758 | 9/10, 9/10, 9/10 | 0.005637 | 11152 (10845–11444) | 144512 | 8.04 |
+| pop LIF (나) + aux, cap 10 | SMD | 35.50 | 0.0952 | 0.0627 | 9/10, 9/10, 9/10 | 0.041027 | 1534 (1380–1624) | 97384 | 5.26 |
+| pop LIF (나) + aux, cap 10 | MSL | 68.39 | 0.0472 | 0.0236 | 9/10, 9/10, 9/10 | 0.006950 | 8658 (6541–11272) | 175244 | 5.75 |
+| pop LIF (나) + aux, cap 10 | SMAP | 76.22 | 0.0422 | 0.0307 | 5/9, 6/10, 9/10 | 0.000665 | 44247 (37323–52484) | 495496 | 9.42 |
+| pop LIF (나) + aux, cap 10 | PSM | 31.28 | 0.2370 | 0.0771 | 9/10, 9/10, 9/10 | 0.005609 | 10966 (10794–11181) | 150416 | 8.85 |
+| Spikformer(DE), cap 10 | SMD | 34.83 | — | 0.0781 | 9/10, 9/10, 9/10 | 0.040285 | 572 (485–676) | 93184 | 5.76 |
+| Spikformer(DE), cap 10 | MSL | 64.62 | — | 0.0318 | 9/10, 9/10, 9/10 | 0.005601 | 6420 (6344–6488) | 153600 | 6.17 |
+| Spikformer(DE), cap 10 | SMAP | 74.40 | — | 0.0424 | 5/9, 6/10, 9/10 | 0.000573 | 23418 (22747–23808) | 454144 | 11.01 |
+| Spikformer(DE), cap 10 | PSM | 29.48 | — | 0.0845 | 9/10, 9/10, 9/10 | 0.005595 | 5142 (4934–5301) | 128256 | 8.81 |
+| pop LIF (나), NSMT caps | SMD | 36.43 | 0.0522 | 0.0862 | 62/66, 68/72, 72/76 | 0.010113 | 9267 (8204–10371) | 95296 | 6.30 |
+| pop LIF (나), NSMT caps | MSL | 68.32 | 0.0506 | 0.0244 | 29/33, 17/21, 13/17 | 0.004895 | 12889 (10263–15538) | 169344 | 5.67 |
+| pop LIF (나), NSMT caps | SMAP | 75.31 | 0.0094 | 0.0317 | 5/9, 6/10, 9/13 | 0.000678 | 25954 (23294–27718) | 474880 | 8.52 |
+| pop LIF (나), NSMT caps | PSM | 31.85 | 0.0962 | 0.1347 | 66/70, 61/65, 67/71 | 0.002541 | 21142 (19711–23293) | 144512 | 9.48 |
+| Spikformer(DE), NSMT caps | SMD | 35.99 | — | 0.1040 | 44/48, 61/65, 53/57 | 0.010957 | 2845 (2328–3341) | 93184 | 7.05 |
+| Spikformer(DE), NSMT caps | MSL | 64.66 | — | 0.0324 | 19/23, 23/27, 31/35 | 0.004050 | 7776 (6666–8537) | 153600 | 6.21 |
+| Spikformer(DE), NSMT caps | SMAP | 74.40 | — | 0.0424 | 5/9, 6/10, 9/13 | 0.000573 | 15987 (9760–20970) | 454144 | 11.01 |
+| Spikformer(DE), NSMT caps | PSM | 30.49 | — | 0.1336 | 46/50, 64/68, 40/44 | 0.002787 | 11686 (9136–15279) | 128256 | 9.94 |
+| pop LIF (나) + aux, cap 100 | SMD | 36.77 | 0.2455 | 0.0824 | 71/75, 61/65, 51/55 | 0.010708 | 8332 (7756–9292) | 97384 | 6.67 |
+| pop LIF (나) + aux, cap 100 | PSM | 33.06 | 0.4442 | 0.1184 | 57/61, 49/53, 63/67 | 0.002569 | 42096 (39261–45225) | 150416 | 10.82 |
+| pop LIF (나) + recipe, NSMT caps | SMD | 37.67 | 0.0411 | 0.0891 | 26/30, 26/30, 29/33 | 0.064779 | 1503 (1436–1607) | 95296 | 7.67 |
+| pop LIF (나) + recipe, NSMT caps | MSL | 69.54 | 0.0241 | 0.0221 | 1/5, 1/5, 3/7 | 0.181991 | 4635 (4298–5302) | 169344 | 7.03 |
+| pop LIF (나) + recipe, NSMT caps | SMAP | 151.64 | 0.0340 | 0.0997 | 5/9, 6/10, 9/13 | 0.083097 | 25898 (22179–27775) | 474880 | 85.53 |
+| pop LIF (나) + recipe, NSMT caps | PSM | 37.23 | 0.0912 | 0.1413 | 24/28, 24/28, 24/28 | 0.015830 | 10656 (9956–11049) | 144512 | 15.46 |
+| pop LIF (나) + aux + recipe, cap 100 | SMD | 37.74 | 0.1830 | 0.0858 | 25/29, 29/33, 24/28 | 0.065579 | 3219 (2905–3522) | 97384 | 7.75 |
+| pop LIF (나) + aux + recipe, cap 100 | PSM | 38.41 | 0.3730 | 0.1416 | 24/28, 24/28, 24/28 | 0.015947 | 23137 (22648–24104) | 150416 | 16.77 |
+| pop LIF (나) + NSMT aux, cap 100 | SMD | 36.72 | 0.2268 | 0.0836 | 60/64, 58/62, 71/75 | 0.010772 | 2493 (1689–3691) | 95296 | 6.62 |
+| pop LIF (나) + NSMT aux, cap 100 | PSM | 32.93 | 0.3772 | 0.1237 | 59/63, 75/79, 58/62 | 0.002522 | 19478 (12175–31111) | 144512 | 10.68 |
+
+#### 3.2 energy 요약 (µJ, 3 seed 평균)과 배율
+
+| model × cap | SMD | MSL | SMAP | PSM | 4개 평균 | SMD·PSM 평균 |
+|---|---|---|---|---|---|---|
+| pop LIF (나), cap 10 | 35.42 | 68.41 | 75.31 | 30.56 | 52.43 | 32.99 |
+| pop LIF (나) + aux, cap 10 | 35.50 | 68.39 | 76.22 | 31.28 | 52.85 | 33.39 |
+| Spikformer(DE), cap 10 | 34.83 | 64.62 | 74.40 | 29.48 | 50.83 | 32.15 |
+| pop LIF (나), NSMT caps | 36.43 | 68.32 | 75.31 | 31.85 | 52.98 | 34.14 |
+| Spikformer(DE), NSMT caps | 35.99 | 64.66 | 74.40 | 30.49 | 51.39 | 33.24 |
+| pop LIF (나) + aux, cap 100 | 36.77 | — | — | 33.06 | — | 34.91 |
+| pop LIF (나) + recipe, NSMT caps | 37.67 | 69.54 | 151.64 | 37.23 | 74.02 | 37.45 |
+| pop LIF (나) + aux + recipe, cap 100 | 37.74 | — | — | 38.41 | — | 38.07 |
+| pop LIF (나) + NSMT aux, cap 100 | 36.72 | — | — | 32.93 | — | 34.83 |
+
+- 판정에 쓴 energy 배율은 "12 run(또는 6 run) 평균 energy의 비"다(4절 표의 energy 열). 예: S1(NSMT caps) 1.031배, H1 1.397배(SMAP만 151.64 / 75.31 = 2.01배; recipe에서 SMAP AC 연산이 8.52 → 85.53 M으로 10배), K1 1.091배, N2 1.020배.
+- recipe 행은 validation MSE가 6–148배 높고(12 / 12쌍) 훨씬 일찍 멈춘다(MSL best epoch 1 / 1 / 3). PSM recipe 행은 3 seed 모두 best 24 / 돈 28 epoch이다(pop, aux 둘 다; 관찰만).
+- 모든 NSMT-caps / cap-100 run은 상한 전에 early stopping으로 멈췄다. cap 10에서는 36 run 중 30 run이 상한(10번째 epoch)에서 best였다(아직 좋아지는 중; 예외는 SMAP seed 42 / 7의 6 run).
+
+#### 3.3 Neocortex 발화 비율 판정 (F0–F2; `R/flif-v1-ad-nsaux-summary.md`에서 그대로)
+
+| comparison | field | G | pairs r > 1 / r < 1 | reading (G >= 1.2 or <= 1 / 1.2 with 4 / 6) | SMD G | PSM G |
+|---|---|---|---|---|---|---|
+| F1 NSMT aux / no aux | rho_neo | 4.129 | 6 / 0 | higher | 4.348 | 3.922 |
+| F1 NSMT aux / no aux | rho_hippo | 0.944 | 2 / 4 | no clear change | 0.969 | 0.919 |
+| F2 NSMT aux / accumulation aux | rho_neo | 0.886 | 1 / 5 | no clear change | 0.925 | 0.849 |
+| F2 NSMT aux / accumulation aux | rho_hippo | 1.031 | 4 / 2 | no clear change | 1.017 | 1.045 |
+| F0 accumulation aux / no aux (report only) | rho_neo | 4.659 | 6 / 0 | higher | 4.701 | 4.617 |
+| F0 accumulation aux / no aux (report only) | rho_hippo | 0.916 | 1 / 5 | no clear change | 0.953 | 0.880 |
+
+| model | rho_neo SMD | rho_neo PSM | rho_hippo SMD | rho_hippo PSM |
+|---|---|---|---|---|
+| pop LIF (나) + NSMT aux (SMD a 0.2 / keep 0, PSM a 0.9 / keep 0.25) | 0.2268 (0.2228 / 0.2222 / 0.2355) | 0.3772 (0.3757 / 0.3771 / 0.3788) | 0.0836 (0.0834 / 0.0803 / 0.0871) | 0.1237 (0.1272 / 0.1267 / 0.1174) |
+| pop LIF (나) + accumulation aux (w 0.1) | 0.2455 (0.2526 / 0.2535 / 0.2302) | 0.4442 (0.4395 / 0.4365 / 0.4566) | 0.0824 (0.0899 / 0.0802 / 0.0770) | 0.1184 (0.1161 / 0.1151 / 0.1240) |
+| pop LIF (나), no aux | 0.0522 (0.0537 / 0.0495 / 0.0534) | 0.0962 (0.1011 / 0.0944 / 0.0933) | 0.0862 (0.0893 / 0.0868 / 0.0826) | 0.1347 (0.1341 / 0.1264 / 0.1435) |
+
+- rho 비율은 raw.txt에서 다시 계산해 같았다(F1 rho_neo G 4.129, 6 / 0; F2 0.886, 1 / 5; F0 4.659, 6 / 0; rho_hippo 0.944 / 1.031 / 0.916).
+
+#### 3.4 층별 발화율 (`R/flif-v1-ad-nsaux-summary.md`, 출처 각 run의 `log/neuron_energy.csv`)
+
+**per-layer firing rate, SMD**
+
+| layer | NSMT aux | accumulation aux | no aux | NSMT aux / no aux |
+|---|---|---|---|---|
+| hippo:data_block.0.mlp.fc1.lif.neuron | 0.0832 | 0.0827 | 0.0842 | 0.988 |
+| hippo:data_block.0.mlp.fc2.lif.neuron | 0.0735 | 0.0745 | 0.0712 | 1.033 |
+| hippo:data_block.0.ssa.attn_lif.neuron | 0.0448 | 0.0380 | 0.0416 | 1.077 |
+| hippo:data_block.0.ssa.k_lif.neuron | 0.0871 | 0.0877 | 0.1019 | 0.855 |
+| hippo:data_block.0.ssa.proj_linear.lif.neuron | 0.0488 | 0.0441 | 0.0551 | 0.885 |
+| hippo:data_block.0.ssa.v_lif.neuron | 0.0884 | 0.0857 | 0.0948 | 0.933 |
+| hippo:encoding.emb_lif.neuron | 0.1607 | 0.1627 | 0.1612 | 0.997 |
+| neo:encoding_neo.emb_lif.neuron | 0.1339 | 0.1508 | 0.0296 | 4.529 |
+| neo:time_block.Mem.0.lif.neuron | 0.2421 | 0.2609 | 0.0528 | 4.586 |
+| neo:time_block.Mem.1.lif.neuron | 0.3045 | 0.3246 | 0.0742 | 4.103 |
+
+**per-layer firing rate, PSM**
+
+| layer | NSMT aux | accumulation aux | no aux | NSMT aux / no aux |
+|---|---|---|---|---|
+| hippo:data_block.0.mlp.fc1.lif.neuron | 0.1649 | 0.1560 | 0.1720 | 0.958 |
+| hippo:data_block.0.mlp.fc2.lif.neuron | 0.0579 | 0.0594 | 0.0577 | 1.005 |
+| hippo:data_block.0.ssa.attn_lif.neuron | 0.0666 | 0.0510 | 0.0808 | 0.824 |
+| hippo:data_block.0.ssa.k_lif.neuron | 0.1345 | 0.1323 | 0.1580 | 0.851 |
+| hippo:data_block.0.ssa.proj_linear.lif.neuron | 0.0382 | 0.0359 | 0.0736 | 0.519 |
+| hippo:data_block.0.ssa.v_lif.neuron | 0.1203 | 0.1160 | 0.1256 | 0.958 |
+| hippo:encoding.emb_lif.neuron | 0.1604 | 0.1653 | 0.1629 | 0.984 |
+| neo:encoding_neo.emb_lif.neuron | 0.2538 | 0.3884 | 0.0168 | 15.091 |
+| neo:time_block.Mem.0.lif.neuron | 0.3361 | 0.4673 | 0.0677 | 4.962 |
+| neo:time_block.Mem.1.lif.neuron | 0.4051 | 0.3882 | 0.1294 | 3.130 |
+| neo:time_block.Mem.2.lif.neuron | 0.4454 | 0.4036 | 0.1407 | 3.165 |
+| neo:time_block.Mem.3.lif.neuron | 0.4456 | 0.5736 | 0.1265 | 3.522 |
+
+- 사후 분석(`R/flif-v1-ad-nsaux-firing.md`, test 앞 20 batch, 판정에 안 씀): aux 없음 PSM에서 Neocortex 입력층 4.2 %, 마지막 층 5.2 %의 feature가 한 번도 발화하지 않고, 두 aux model은 0 %다. Neocortex readout 크기(token별 평균 |값|)는 aux 없음 SMD 0.12 → 0.91, accumulation aux 0.35 → 1.47, NSMT aux 0.34 → 1.0(앞 몇 token 뒤 평평). token별 표 전체는 그 파일에 있다.
+
+### 4. 판정 표 (요약 파일에서 그대로 옮김)
+
+- 규칙(사전 고정, 12-02 A1 규칙): **뚜렷한 차이** = 평균 d ≥ +1 %p이고 d > 0이 8 / 12쌍(6쌍 비교는 4 / 6) 이상이면 "better", 반대면 "worse", 그 밖은 "no clear difference". **채택 기준(bar)** = 평균 d ≥ +0.1 %p이고 energy A / B ≤ 1.5배. 주 지표는 AUC-PR, PA-F1은 함께 보고; AUC-ROC / raw F1은 보고만. 두 판정을 늘 함께 낸다.
+- 대조: 모든 행의 평균 d, 쌍 수, energy 배율, dataset별 d를 raw.txt에서 다시 계산했다. **모두 같다**(`R/ad-recompute-20261210.txt` "VERDICT RECOMPUTE").
+
+| 비교 (d = A − B) | 쌍 | 지표 | 평균 d (%p) | d > 0 / d < 0 | 뚜렷한 차이 | energy A / B | bar | SMD | MSL | SMAP | PSM | 출처 |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| A1 pop LIF (나) + aux − pop LIF (나), cap 10 (사전 고정) | 12 | aucpr | +0.02 | 8 / 4 | no clear difference | 1.008x | below | +0.05* | +0.04* | -0.02* | +0.01* | `R/flif-v1-ad-summary.md` |
+| A1 pop LIF (나) + aux − pop LIF (나), cap 10 (사전 고정) | 12 | pa_f1 | +0.07 | 4 / 8 | no clear difference | 1.008x | below | +0.56* | -0.11* | +0.07* | -0.25* | `R/flif-v1-ad-summary.md` |
+| S1 pop LIF (나) - Spikformer(DE) | 12 | aucpr | -0.01 | 6 / 6 | no clear difference | 1.031x | below | -0.07 | -0.02 | +0.01 | +0.03 | `R/flif-v1-adsf-summary.md` |
+| S1 pop LIF (나) - Spikformer(DE) | 12 | pa_f1 | -0.64 | 6 / 6 | no clear difference | 1.031x | below | -0.24 | +0.91 | -3.43 | +0.22 | `R/flif-v1-adsf-summary.md` |
+| S1 pop LIF (나) - Spikformer(DE) | 12 | aucroc (report only) | -0.02 | 5 / 7 | no clear difference | 1.031x | below | -0.11 | -0.07 | +0.07 | +0.03 | `R/flif-v1-adsf-summary.md` |
+| S1 pop LIF (나) - Spikformer(DE) | 12 | raw_f1 (report only) | +0.03 | 6 / 6 | no clear difference | 1.031x | below | +0.06 | +0.12 | -0.04 | -0.02 | `R/flif-v1-adsf-summary.md` |
+| S2 pop LIF (나) + aux - Spikformer(DE) | 12 | aucpr | +0.01 | 7 / 5 | no clear difference | 1.040x | below | -0.03 | +0.02 | -0.01 | +0.05 | `R/flif-v1-adsf-summary.md` |
+| S2 pop LIF (나) + aux - Spikformer(DE) | 12 | pa_f1 | -0.57 | 3 / 9 | no clear difference | 1.040x | below | +0.31 | +0.80 | -3.36 | -0.04 | `R/flif-v1-adsf-summary.md` |
+| S2 pop LIF (나) + aux - Spikformer(DE) | 12 | aucroc (report only) | +0.06 | 7 / 5 | no clear difference | 1.040x | below | -0.03 | +0.25 | -0.02 | +0.04 | `R/flif-v1-adsf-summary.md` |
+| S2 pop LIF (나) + aux - Spikformer(DE) | 12 | raw_f1 (report only) | +0.00 | 8 / 4 | no clear difference | 1.040x | below | +0.06 | +0.01 | -0.05 | -0.00 | `R/flif-v1-adsf-summary.md` |
+| H1 recipe - no recipe (NSMT caps) | 12 | aucpr | -1.99 | 0 / 12 | worse | 1.397x | below | -2.25 | -1.03 | -0.71 | -3.98 | `R/flif-v1-ad-hd01-summary.md` |
+| H1 recipe - no recipe (NSMT caps) | 12 | pa_f1 | +0.63 | 9 / 3 | no clear difference | 1.397x | pass | +1.30 | +7.00 | -7.03 | +1.23 | `R/flif-v1-ad-hd01-summary.md` |
+| H1 recipe - no recipe (NSMT caps) | 12 | aucroc (report only) | -2.08 | 0 / 12 | worse | 1.397x | below | -2.20 | -1.59 | -1.87 | -2.67 | `R/flif-v1-ad-hd01-summary.md` |
+| H1 recipe - no recipe (NSMT caps) | 12 | raw_f1 (report only) | -1.05 | 0 / 12 | worse | 1.397x | below | -1.95 | -1.46 | -0.55 | -0.23 | `R/flif-v1-ad-hd01-summary.md` |
+| H2 no recipe: NSMT caps - cap 10 (report only) | 12 | aucpr (report only) | +0.84 | 6 / 3 | no clear difference | 1.011x | pass | +1.93 | -0.07 | +0.00 | +1.49 | `R/flif-v1-ad-hd01-summary.md` |
+| H2 no recipe: NSMT caps - cap 10 (report only) | 12 | pa_f1 (report only) | -0.77 | 1 / 8 | no clear difference | 1.011x | below | -1.53 | -0.84 | +0.00 | -0.73 | `R/flif-v1-ad-hd01-summary.md` |
+| H2 no recipe: NSMT caps - cap 10 (report only) | 12 | aucroc (report only) | +0.57 | 7 / 2 | no clear difference | 1.011x | pass | +1.93 | -0.21 | +0.00 | +0.57 | `R/flif-v1-ad-hd01-summary.md` |
+| H2 no recipe: NSMT caps - cap 10 (report only) | 12 | raw_f1 (report only) | +0.42 | 8 / 1 | no clear difference | 1.011x | pass | +1.51 | -0.03 | +0.00 | +0.22 | `R/flif-v1-ad-hd01-summary.md` |
+| H3 recipe (NSMT caps) - no recipe (cap 10) (report only) | 12 | aucpr (report only) | -1.15 | 0 / 12 | worse | 1.412x | below | -0.32 | -1.09 | -0.71 | -2.49 | `R/flif-v1-ad-hd01-summary.md` |
+| H3 recipe (NSMT caps) - no recipe (cap 10) (report only) | 12 | pa_f1 (report only) | -0.15 | 7 / 5 | no clear difference | 1.412x | below | -0.23 | +6.17 | -7.03 | +0.50 | `R/flif-v1-ad-hd01-summary.md` |
+| H3 recipe (NSMT caps) - no recipe (cap 10) (report only) | 12 | aucroc (report only) | -1.51 | 0 / 12 | worse | 1.412x | below | -0.27 | -1.81 | -1.87 | -2.10 | `R/flif-v1-ad-hd01-summary.md` |
+| H3 recipe (NSMT caps) - no recipe (cap 10) (report only) | 12 | raw_f1 (report only) | -0.62 | 1 / 11 | no clear difference | 1.412x | below | -0.44 | -1.49 | -0.55 | -0.01 | `R/flif-v1-ad-hd01-summary.md` |
+| K1 aux + recipe - aux (cap 100) | 6 | aucpr | -3.25 | 0 / 6 | worse | 1.091x | below | -2.53 | — | — | -3.97 | `R/flif-v1-ad-aux-summary.md` |
+| K1 aux + recipe - aux (cap 100) | 6 | pa_f1 | +0.99 | 6 / 0 | no clear difference | 1.091x | pass | +0.71 | — | — | +1.28 | `R/flif-v1-ad-aux-summary.md` |
+| K1 aux + recipe - aux (cap 100) | 6 | aucroc (report only) | -2.57 | 0 / 6 | worse | 1.091x | below | -2.47 | — | — | -2.68 | `R/flif-v1-ad-aux-summary.md` |
+| K1 aux + recipe - aux (cap 100) | 6 | raw_f1 (report only) | -1.17 | 0 / 6 | worse | 1.091x | below | -2.13 | — | — | -0.21 | `R/flif-v1-ad-aux-summary.md` |
+| K2 aux + recipe - pop LIF (나) + recipe (report only) | 6 | aucpr (report only) | -0.06 | 2 / 4 | no clear difference | 1.017x | below | -0.08 | — | — | -0.04 | `R/flif-v1-ad-aux-summary.md` |
+| K2 aux + recipe - pop LIF (나) + recipe (report only) | 6 | pa_f1 (report only) | +0.01 | 4 / 1 | no clear difference | 1.017x | below | +0.00 | — | — | +0.02 | `R/flif-v1-ad-aux-summary.md` |
+| K2 aux + recipe - pop LIF (나) + recipe (report only) | 6 | aucroc (report only) | -0.08 | 1 / 5 | no clear difference | 1.017x | below | -0.10 | — | — | -0.07 | `R/flif-v1-ad-aux-summary.md` |
+| K2 aux + recipe - pop LIF (나) + recipe (report only) | 6 | raw_f1 (report only) | -0.06 | 0 / 6 | no clear difference | 1.017x | below | -0.10 | — | — | -0.01 | `R/flif-v1-ad-aux-summary.md` |
+| K3 aux - pop LIF (나), no recipe (report only) | 6 | aucpr (report only) | +0.08 | 4 / 2 | no clear difference | 1.023x | below | +0.21 | — | — | -0.05 | `R/flif-v1-ad-aux-summary.md` |
+| K3 aux - pop LIF (나), no recipe (report only) | 6 | pa_f1 (report only) | +0.28 | 4 / 2 | no clear difference | 1.023x | pass | +0.59 | — | — | -0.03 | `R/flif-v1-ad-aux-summary.md` |
+| K3 aux - pop LIF (나), no recipe (report only) | 6 | aucroc (report only) | +0.06 | 2 / 4 | no clear difference | 1.023x | below | +0.17 | — | — | -0.06 | `R/flif-v1-ad-aux-summary.md` |
+| K3 aux - pop LIF (나), no recipe (report only) | 6 | raw_f1 (report only) | +0.02 | 3 / 3 | no clear difference | 1.023x | below | +0.08 | — | — | -0.03 | `R/flif-v1-ad-aux-summary.md` |
+| K4 aux + recipe - pop LIF (나) no recipe (report only) | 6 | aucpr (report only) | -3.17 | 0 / 6 | worse | 1.115x | below | -2.33 | — | — | -4.02 | `R/flif-v1-ad-aux-summary.md` |
+| K4 aux + recipe - pop LIF (나) no recipe (report only) | 6 | pa_f1 (report only) | +1.27 | 6 / 0 | better | 1.115x | pass | +1.30 | — | — | +1.24 | `R/flif-v1-ad-aux-summary.md` |
+| K4 aux + recipe - pop LIF (나) no recipe (report only) | 6 | aucroc (report only) | -2.52 | 0 / 6 | worse | 1.115x | below | -2.30 | — | — | -2.73 | `R/flif-v1-ad-aux-summary.md` |
+| K4 aux + recipe - pop LIF (나) no recipe (report only) | 6 | raw_f1 (report only) | -1.15 | 0 / 6 | worse | 1.115x | below | -2.05 | — | — | -0.24 | `R/flif-v1-ad-aux-summary.md` |
+| K0 pop LIF (나) + recipe - pop LIF (나) (report only) | 6 | aucpr (report only) | -3.11 | 0 / 6 | worse | 1.097x | below | -2.25 | — | — | -3.98 | `R/flif-v1-ad-aux-summary.md` |
+| K0 pop LIF (나) + recipe - pop LIF (나) (report only) | 6 | pa_f1 (report only) | +1.27 | 6 / 0 | better | 1.097x | pass | +1.30 | — | — | +1.23 | `R/flif-v1-ad-aux-summary.md` |
+| K0 pop LIF (나) + recipe - pop LIF (나) (report only) | 6 | aucroc (report only) | -2.43 | 0 / 6 | worse | 1.097x | below | -2.20 | — | — | -2.67 | `R/flif-v1-ad-aux-summary.md` |
+| K0 pop LIF (나) + recipe - pop LIF (나) (report only) | 6 | raw_f1 (report only) | -1.09 | 0 / 6 | worse | 1.097x | below | -1.95 | — | — | -0.23 | `R/flif-v1-ad-aux-summary.md` |
+| S1 pop LIF (나) - Spikformer(DE), NSMT caps | 12 | aucpr | -0.04 | 6 / 6 | no clear difference | 1.031x | below | -0.14 | +0.02 | +0.01 | -0.04 | `R/flif-v1-ad-sfdecap-summary.md` |
+| S1 pop LIF (나) - Spikformer(DE), NSMT caps | 12 | pa_f1 | -1.45 | 4 / 8 | worse | 1.031x | below | -1.87 | -0.44 | -3.43 | -0.04 | `R/flif-v1-ad-sfdecap-summary.md` |
+| S1 pop LIF (나) - Spikformer(DE), NSMT caps | 12 | aucroc (report only) | +0.05 | 8 / 4 | no clear difference | 1.031x | below | -0.10 | +0.20 | +0.07 | +0.02 | `R/flif-v1-ad-sfdecap-summary.md` |
+| S1 pop LIF (나) - Spikformer(DE), NSMT caps | 12 | raw_f1 (report only) | -0.03 | 5 / 7 | no clear difference | 1.031x | below | -0.06 | +0.06 | -0.04 | -0.07 | `R/flif-v1-ad-sfdecap-summary.md` |
+| S0 pop LIF (나) - Spikformer(DE), cap 10 (stored 12-03; report only) | 12 | aucpr (report only) | -0.01 | 6 / 6 | no clear difference | 1.031x | below | -0.07 | -0.02 | +0.01 | +0.03 | `R/flif-v1-ad-sfdecap-summary.md` |
+| S0 pop LIF (나) - Spikformer(DE), cap 10 (stored 12-03; report only) | 12 | pa_f1 (report only) | -0.64 | 6 / 6 | no clear difference | 1.031x | below | -0.24 | +0.91 | -3.43 | +0.22 | `R/flif-v1-ad-sfdecap-summary.md` |
+| S0 pop LIF (나) - Spikformer(DE), cap 10 (stored 12-03; report only) | 12 | aucroc (report only) | -0.02 | 5 / 7 | no clear difference | 1.031x | below | -0.11 | -0.07 | +0.07 | +0.03 | `R/flif-v1-ad-sfdecap-summary.md` |
+| S0 pop LIF (나) - Spikformer(DE), cap 10 (stored 12-03; report only) | 12 | raw_f1 (report only) | +0.03 | 6 / 6 | no clear difference | 1.031x | below | +0.06 | +0.12 | -0.04 | -0.02 | `R/flif-v1-ad-sfdecap-summary.md` |
+| C1 Spikformer(DE): NSMT caps - cap 10 (report only) | 12 | aucpr (report only) | +0.86 | 7 / 2 | no clear difference | 1.011x | pass | +2.00 | -0.11 | +0.00 | +1.56 | `R/flif-v1-ad-sfdecap-summary.md` |
+| C1 Spikformer(DE): NSMT caps - cap 10 (report only) | 12 | pa_f1 (report only) | +0.04 | 3 / 6 | no clear difference | 1.011x | below | +0.10 | +0.52 | +0.00 | -0.47 | `R/flif-v1-ad-sfdecap-summary.md` |
+| C1 Spikformer(DE): NSMT caps - cap 10 (report only) | 12 | aucroc (report only) | +0.51 | 6 / 3 | no clear difference | 1.011x | pass | +1.92 | -0.48 | +0.00 | +0.58 | `R/flif-v1-ad-sfdecap-summary.md` |
+| C1 Spikformer(DE): NSMT caps - cap 10 (report only) | 12 | raw_f1 (report only) | +0.48 | 8 / 1 | no clear difference | 1.011x | pass | +1.63 | +0.03 | +0.00 | +0.27 | `R/flif-v1-ad-sfdecap-summary.md` |
+| C2 pop LIF (나): NSMT caps - cap 10 (report only) | 12 | aucpr (report only) | +0.84 | 6 / 3 | no clear difference | 1.011x | pass | +1.93 | -0.07 | +0.00 | +1.49 | `R/flif-v1-ad-sfdecap-summary.md` |
+| C2 pop LIF (나): NSMT caps - cap 10 (report only) | 12 | pa_f1 (report only) | -0.77 | 1 / 8 | no clear difference | 1.011x | below | -1.53 | -0.84 | +0.00 | -0.73 | `R/flif-v1-ad-sfdecap-summary.md` |
+| C2 pop LIF (나): NSMT caps - cap 10 (report only) | 12 | aucroc (report only) | +0.57 | 7 / 2 | no clear difference | 1.011x | pass | +1.93 | -0.21 | +0.00 | +0.57 | `R/flif-v1-ad-sfdecap-summary.md` |
+| C2 pop LIF (나): NSMT caps - cap 10 (report only) | 12 | raw_f1 (report only) | +0.42 | 8 / 1 | no clear difference | 1.011x | pass | +1.51 | -0.03 | +0.00 | +0.22 | `R/flif-v1-ad-sfdecap-summary.md` |
+| N1 NSMT aux - accumulation aux (cap 100) | 6 | aucpr | -0.09 | 2 / 4 | no clear difference | 0.998x | below | -0.26 | — | — | +0.08 | `R/flif-v1-ad-nsaux-summary.md` |
+| N1 NSMT aux - accumulation aux (cap 100) | 6 | pa_f1 | -0.08 | 3 / 3 | no clear difference | 0.998x | below | -0.08 | — | — | -0.07 | `R/flif-v1-ad-nsaux-summary.md` |
+| N1 NSMT aux - accumulation aux (cap 100) | 6 | aucroc (report only) | -0.04 | 4 / 2 | no clear difference | 0.998x | below | -0.11 | — | — | +0.03 | `R/flif-v1-ad-nsaux-summary.md` |
+| N1 NSMT aux - accumulation aux (cap 100) | 6 | raw_f1 (report only) | -0.04 | 2 / 4 | no clear difference | 0.998x | below | -0.11 | — | — | +0.03 | `R/flif-v1-ad-nsaux-summary.md` |
+| N2 NSMT aux - no aux (cap 100) | 6 | aucpr | -0.01 | 3 / 3 | no clear difference | 1.020x | below | -0.05 | — | — | +0.03 | `R/flif-v1-ad-nsaux-summary.md` |
+| N2 NSMT aux - no aux (cap 100) | 6 | pa_f1 | +0.20 | 3 / 3 | no clear difference | 1.020x | pass | +0.51 | — | — | -0.11 | `R/flif-v1-ad-nsaux-summary.md` |
+| N2 NSMT aux - no aux (cap 100) | 6 | aucroc (report only) | +0.02 | 3 / 3 | no clear difference | 1.020x | below | +0.06 | — | — | -0.03 | `R/flif-v1-ad-nsaux-summary.md` |
+| N2 NSMT aux - no aux (cap 100) | 6 | raw_f1 (report only) | -0.02 | 2 / 4 | no clear difference | 1.020x | below | -0.03 | — | — | -0.01 | `R/flif-v1-ad-nsaux-summary.md` |
+| N0 accumulation aux - no aux (report only) | 6 | aucpr (report only) | +0.08 | 4 / 2 | no clear difference | 1.023x | below | +0.21 | — | — | -0.05 | `R/flif-v1-ad-nsaux-summary.md` |
+| N0 accumulation aux - no aux (report only) | 6 | pa_f1 (report only) | +0.28 | 4 / 2 | no clear difference | 1.023x | pass | +0.59 | — | — | -0.03 | `R/flif-v1-ad-nsaux-summary.md` |
+| N0 accumulation aux - no aux (report only) | 6 | aucroc (report only) | +0.06 | 2 / 4 | no clear difference | 1.023x | below | +0.17 | — | — | -0.06 | `R/flif-v1-ad-nsaux-summary.md` |
+| N0 accumulation aux - no aux (report only) | 6 | raw_f1 (report only) | +0.02 | 3 / 3 | no clear difference | 1.023x | below | +0.08 | — | — | -0.03 | `R/flif-v1-ad-nsaux-summary.md` |
+
+- \* A1의 dataset별 d는 요약 파일에 없어서 raw.txt에서 계산했다.
+- 같은 비교의 다른 이름: H2(12-09) = C2(12-10); K3(12-10 adaux) = N0(12-10 adnsaux); S1(12-03, cap 10) = S0(12-10).
+- "report only" 행은 사전 등록된 질문이 아니라 보고용이다. 사전 등록된 질문: A1, S1 / S2(12-03), H1, K1, S1(12-10, NSMT caps), N1 / N2, F1 / F2.
+
+#### 4.1 SMD 학습 상한 pilot (`R/flif-v1-adsf-summary.md` 그대로; 보고만, 읽기 규칙: 평균 d ≥ +1 %p이고 3 / 3 seed면 "up", 반대면 "down")
+
+| model | metric | cap 10 (42 / 7 / 2026) | cap 100 (42 / 7 / 2026) | mean d (%p) | seeds d > 0 / < 0 | reading |
+|---|---|---|---|---|---|---|
+| pop LIF (나) | aucpr | 14.88 (14.89 / 14.82 / 14.93) | 16.81 (16.94 / 16.76 / 16.74) | +1.93 | 3 / 0 | up |
+| pop LIF (나) | pa_f1 | 85.82 (85.59 / 85.41 / 86.48) | 84.30 (84.80 / 83.53 / 84.56) | -1.53 | 0 / 3 | down |
+| pop LIF (나) | aucroc | 74.12 (74.13 / 74.11 / 74.11) | 76.05 (76.12 / 76.12 / 75.90) | +1.93 | 3 / 0 | up (report only) |
+| pop LIF (나) | raw_f1 | 10.74 (10.77 / 10.78 / 10.68) | 12.25 (12.23 / 12.08 / 12.44) | +1.51 | 3 / 0 | up (report only) |
+| pop LIF (나) + aux | aucpr | 14.93 (14.94 / 14.84 / 15.01) | 17.02 (17.14 / 16.99 / 16.92) | +2.09 | 3 / 0 | up |
+| pop LIF (나) + aux | pa_f1 | 86.38 (86.43 / 86.25 / 86.47) | 84.89 (84.68 / 84.68 / 85.31) | -1.49 | 0 / 3 | down |
+| pop LIF (나) + aux | aucroc | 74.19 (74.17 / 74.19 / 74.22) | 76.22 (76.54 / 76.22 / 75.90) | +2.03 | 3 / 0 | up (report only) |
+| pop LIF (나) + aux | raw_f1 | 10.74 (10.74 / 10.79 / 10.69) | 12.33 (12.25 / 12.32 / 12.41) | +1.59 | 3 / 0 | up (report only) |
+| Spikformer(DE) (PE off) | aucpr | 14.96 (14.93 / 14.96 / 14.97) | 16.96 (16.84 / 16.98 / 17.05) | +2.00 | 3 / 0 | up |
+| Spikformer(DE) (PE off) | pa_f1 | 86.07 (86.58 / 84.97 / 86.67) | 86.17 (86.54 / 85.16 / 86.80) | +0.10 | 2 / 1 | no clear change |
+| Spikformer(DE) (PE off) | aucroc | 74.23 (74.21 / 74.21 / 74.26) | 76.15 (76.20 / 76.03 / 76.20) | +1.92 | 3 / 0 | up (report only) |
+| Spikformer(DE) (PE off) | raw_f1 | 10.68 (10.68 / 10.63 / 10.74) | 12.31 (12.26 / 12.31 / 12.36) | +1.63 | 3 / 0 | up (report only) |
+
+| model | seed | cap 10: best epoch / run, val MSE | cap 100: best epoch / run, val MSE | energy uJ cap 10 / 100 | time s cap 100 |
+|---|---|---|---|---|---|
+| pop LIF (나) | 42 | 9 / 10, 0.041905 | 62 / 66, 0.010626 | 35.42 / 36.52 | 8204 |
+| pop LIF (나) | 7 | 9 / 10, 0.039417 | 68 / 72, 0.010294 | 35.46 / 36.50 | 10371 |
+| pop LIF (나) | 2026 | 9 / 10, 0.040694 | 72 / 76, 0.009418 | 35.39 / 36.27 | 9227 |
+| pop LIF (나) + aux | 42 | 9 / 10, 0.042544 | 71 / 75, 0.009925 | 35.46 / 37.03 | 9292 |
+| pop LIF (나) + aux | 7 | 9 / 10, 0.039719 | 61 / 65, 0.010585 | 35.55 / 36.73 | 7949 |
+| pop LIF (나) + aux | 2026 | 9 / 10, 0.040819 | 51 / 55, 0.011615 | 35.49 / 36.54 | 7756 |
+| Spikformer(DE) (PE off) | 42 | 9 / 10, 0.041788 | 44 / 48, 0.012671 | 34.78 / 35.86 | 2328 |
+| Spikformer(DE) (PE off) | 7 | 9 / 10, 0.040129 | 61 / 65, 0.009590 | 34.84 / 36.06 | 3341 |
+| Spikformer(DE) (PE off) | 2026 | 9 / 10, 0.038938 | 53 / 57, 0.010611 | 34.86 / 36.05 | 2865 |
+
+| at cap 100 (SMD, 3 pairs) | metric | mean d (%p) | seeds d > 0 / < 0 |
+|---|---|---|---|
+| pop LIF (나) - Spikformer(DE) (PE off) | aucpr | -0.14 | 1 / 2 |
+| pop LIF (나) - Spikformer(DE) (PE off) | pa_f1 | -1.87 | 0 / 3 |
+| pop LIF (나) + aux - Spikformer(DE) (PE off) | aucpr | +0.06 | 2 / 1 |
+| pop LIF (나) + aux - Spikformer(DE) (PE off) | pa_f1 | -1.28 | 0 / 3 |
+
+
+### 5. test 때 Neocortex 변형 (같은 weight; 보고만)
+
+- 변형: **neozero** = Neocortex readout을 0으로(lesion), **memoff** = token마다 Neocortex를 따로 돌림(state가 token을 건너가지 않음), **neoshuf** = Neocortex가 row마다 무작위 순서로 token을 읽음(출력은 제자리로).
+- **drop** = AUC-PR(정상) − AUC-PR(변형), %p. 양수면 변형이 점수를 낮춘다(= model이 그 부분에 기댄다). 읽기 규칙(12-02 A2): "relies" = 평균 drop ≥ 0.5 %p이고 drop > 0이 10 / 12 run 이상, "reversed"는 반대, 그 밖은 "no clear reliance". 의존은 이득이 아니다.
+- fchg = 변형으로 test 점수가 하나라도 바뀐 test 지점의 비율. Spikformer(DE)는 Neocortex가 없어 해당 없음. 출처: 2절 행별 `R/<suite>/raw.txt` (`*_aucpr`, `*_fchg`).
+
+#### 5.1 raw.txt에서 계산 (칸 = 평균 drop (drop > 0인 seed 수 / 3))
+
+| model × cap | 변형 | SMD | MSL | SMAP | PSM | 전체 평균 (drop > 0 / run) | fchg 범위 |
+|---|---|---|---|---|---|---|---|
+| pop LIF (나), cap 10 | neozero | -0.035 (0/3) | -0.070 (2/3) | +0.233 (3/3) | -0.030 (0/3) | +0.024 (5 / 12) | 0.826–1.000 |
+| pop LIF (나), cap 10 | memoff | -0.034 (0/3) | -0.028 (1/3) | +0.130 (3/3) | -0.025 (0/3) | +0.011 (4 / 12) | 0.840–1.000 |
+| pop LIF (나), cap 10 | neoshuf | -0.032 (0/3) | -0.003 (1/3) | +0.269 (3/3) | -0.040 (0/3) | +0.048 (4 / 12) | 0.842–1.000 |
+| pop LIF (나) + aux, cap 10 | neozero | -0.066 (0/3) | +0.077 (3/3) | +0.276 (3/3) | -0.011 (0/3) | +0.069 (6 / 12) | 0.841–1.000 |
+| pop LIF (나) + aux, cap 10 | memoff | -0.050 (0/3) | +0.009 (2/3) | +0.245 (3/3) | +0.007 (1/3) | +0.052 (6 / 12) | 0.842–1.000 |
+| pop LIF (나) + aux, cap 10 | neoshuf | -0.065 (0/3) | +0.091 (2/3) | +0.322 (3/3) | -0.011 (0/3) | +0.084 (5 / 12) | 0.841–1.000 |
+| pop LIF (나), NSMT caps | neozero | -0.056 (0/3) | +0.082 (2/3) | +0.233 (3/3) | +0.641 (3/3) | +0.225 (8 / 12) | 0.840–1.000 |
+| pop LIF (나), NSMT caps | memoff | -0.009 (2/3) | +0.070 (3/3) | +0.130 (3/3) | +0.026 (2/3) | +0.054 (10 / 12) | 0.840–1.000 |
+| pop LIF (나), NSMT caps | neoshuf | +0.124 (2/3) | +0.063 (2/3) | +0.269 (3/3) | +0.204 (3/3) | +0.165 (10 / 12) | 0.842–1.000 |
+| pop LIF (나) + aux, cap 100 | neozero | +0.156 (3/3) | — | — | +0.214 (3/3) | +0.185 (6 / 6) | 1.000–1.000 |
+| pop LIF (나) + aux, cap 100 | memoff | +0.221 (3/3) | — | — | +0.021 (2/3) | +0.121 (5 / 6) | 1.000–1.000 |
+| pop LIF (나) + aux, cap 100 | neoshuf | +0.105 (3/3) | — | — | +0.086 (3/3) | +0.095 (6 / 6) | 1.000–1.000 |
+| pop LIF (나) + recipe, NSMT caps | neozero | -0.020 (1/3) | +0.004 (2/3) | +0.106 (3/3) | -0.446 (0/3) | -0.089 (6 / 12) | 0.542–1.000 |
+| pop LIF (나) + recipe, NSMT caps | memoff | -0.008 (1/3) | +0.006 (2/3) | +0.118 (3/3) | -0.275 (0/3) | -0.040 (6 / 12) | 0.556–1.000 |
+| pop LIF (나) + recipe, NSMT caps | neoshuf | -0.042 (0/3) | +0.026 (2/3) | +0.024 (3/3) | -0.501 (0/3) | -0.123 (5 / 12) | 0.700–1.000 |
+| pop LIF (나) + aux + recipe, cap 100 | neozero | -0.017 (0/3) | — | — | -0.301 (0/3) | -0.159 (0 / 6) | 0.998–1.000 |
+| pop LIF (나) + aux + recipe, cap 100 | memoff | -0.023 (0/3) | — | — | -0.009 (1/3) | -0.016 (1 / 6) | 0.998–1.000 |
+| pop LIF (나) + aux + recipe, cap 100 | neoshuf | -0.059 (0/3) | — | — | -0.204 (0/3) | -0.132 (0 / 6) | 1.000–1.000 |
+| pop LIF (나) + NSMT aux, cap 100 | neozero | +0.306 (3/3) | — | — | +0.092 (3/3) | +0.199 (6 / 6) | 1.000–1.000 |
+| pop LIF (나) + NSMT aux, cap 100 | memoff | +0.178 (3/3) | — | — | +0.013 (2/3) | +0.096 (5 / 6) | 1.000–1.000 |
+| pop LIF (나) + NSMT aux, cap 100 | neoshuf | +0.079 (2/3) | — | — | +0.045 (3/3) | +0.062 (5 / 6) | 1.000–1.000 |
+
+#### 5.2 요약 파일의 표 (그대로)
+
+**A2 (`R/flif-v1-ad-summary.md`, cap 10, 12 run)**
+
+| model | variant | mean drop (%p) | runs drop > 0 / < 0 | reading | runs with any score change |
+|---|---|---|---|---|---|
+| pop LIF (나) | neozero | +0.024 | 5 / 7 | no clear reliance | 12 / 12 |
+| pop LIF (나) | memoff | +0.011 | 4 / 8 | no clear reliance | 12 / 12 |
+| pop LIF (나) | neoshuf | +0.048 | 4 / 8 | no clear reliance | 12 / 12 |
+| pop LIF (나) + aux | neozero | +0.069 | 6 / 6 | no clear reliance | 12 / 12 |
+| pop LIF (나) + aux | memoff | +0.052 | 6 / 6 | no clear reliance | 12 / 12 |
+| pop LIF (나) + aux | neoshuf | +0.084 | 5 / 7 | no clear reliance | 12 / 12 |
+
+**SMD / PSM만, cap 100 (`R/flif-v1-ad-aux-summary.md`)**
+
+| model | neozero | memoff | neoshuf |
+|---|---|---|---|
+| pop LIF (나) + aux + recipe (head wd 10, dropout 0.1), cap 100 | -0.159 (0 / 6) | -0.016 (1 / 6) | -0.132 (0 / 6) |
+| pop LIF (나) + aux, cap 100 | +0.185 (6 / 6) | +0.121 (5 / 6) | +0.095 (6 / 6) |
+| pop LIF (나) + recipe, cap 100 (12-09, stored) | -0.233 (1 / 6) | -0.141 (1 / 6) | -0.271 (0 / 6) |
+| pop LIF (나), cap 100 (stored) | +0.293 (3 / 6) | +0.008 (4 / 6) | +0.164 (5 / 6) |
+
+
+**SMD / PSM만, cap 100 (`R/flif-v1-ad-nsaux-summary.md`)**
+
+| model | neozero | memoff | neoshuf |
+|---|---|---|---|
+| pop LIF (나) + NSMT aux (SMD a 0.2 / keep 0, PSM a 0.9 / keep 0.25) | +0.199 (6 / 6) | +0.096 (5 / 6) | +0.062 (5 / 6) |
+| pop LIF (나) + accumulation aux (w 0.1) | +0.185 (6 / 6) | +0.121 (5 / 6) | +0.095 (6 / 6) |
+| pop LIF (나), no aux | +0.293 (3 / 6) | +0.008 (4 / 6) | +0.164 (5 / 6) |
+
+
+- 대조: 5.1의 cap 10 전체 평균(pop +0.024 / +0.011 / +0.048, aux +0.069 / +0.052 / +0.084)과 SMD·PSM 6 run 평균(pop NSMT caps +0.293 / +0.008 / +0.164, aux +0.185 / +0.121 / +0.095, recipe −0.233 / −0.141 / −0.271, aux + recipe −0.159 / −0.016 / −0.132, NSMT aux +0.199 / +0.096 / +0.062)이 요약 파일과 같다.
+- 12-09 11:35 log의 hd01 4-dataset 값("원래 값 대비" = 변형 − 정상, 부호 반대): no recipe memoff −0.05 (10 / 12), neoshuf −0.17 (10 / 12), neozero −0.23 (8 / 12); recipe +0.04, +0.12, +0.09 → 5.1의 "pop LIF (나), NSMT caps" (+0.054 (10 / 12), +0.165 (10 / 12), +0.225 (8 / 12))와 "+ recipe" (−0.040, −0.123, −0.089)와 같다(반올림·부호만 다름).
+- 읽기: "relies" 기준(평균 0.5 %p)을 넘는 행은 없다. 가장 큰 감소는 pop LIF (나) NSMT caps의 PSM neozero +0.641 %p(3 / 3)다. SMAP에서는 recipe를 포함한 모든 model·모든 변형·모든 run에서 AUC-PR이 내려간다(+0.02 – +0.32 %p). 그러나 SMAP은 model이 random보다 나쁜 dataset이다. pop LIF (나) + recipe는 PSM에서 세 변형 모두 AUC-PR이 오른다(drop −0.275 – −0.501 %p, 0 / 3).
+
+### 6. 프로토콜 메모와 알려진 문제
+
+#### 6.1 평가 방식 (code: `NSMT/nsmt_flif_v1/classification/train_ad.py`, `ad_metrics.py`; log 12-02 18:52)
+
+- **model:** `forecast_wrap.Forecaster`를 pred_len = 입력 길이 = 100으로 쓴다. 출력은 자기 입력 window의 복원이다. channel마다 따로(channel-independent), window마다 정규화(window normalisation, 출력에서 되돌림), patch P / stride P/2(끝 padding), flat head N·D → 100. NSMT 원문 AD model(`_testing`)과 같은 배치.
+- **data:** TSLib AD loader(NSMT와 byte 단위로 같음). StandardScaler는 학습 파일로 맞춤. window 100, step 1(SMD는 100). label은 test 파일에만 있다.
+- **validation:** 학습 파일의 마지막 20 %를 **복사한** 것이다(`data_loader.py` `self.val = self.train[(int)(data_len * 0.8):]`). 학습 window와 겹치므로 early stopping은 독립 검증이 아니다(감사 지적, log 12-09 11:35 한계).
+- **학습:** MSE 복원 손실(+ aux: (1 − w)·MSE + w·aux). AdamW(body wd 0.06, 1-D parameter wd 제외), ReduceLROnPlateau(validation MSE), early stopping patience 3(delta 0), epoch당 validation 1번. **best-validation weight로 test**(NSMT `train.py`는 마지막 epoch weight로 test — 다른 점).
+- **점수:** 시점마다 channel 평균 제곱 복원 오차. test 점수 벡터 = test window를 loader 순서로 이어 붙인 것. MSL / SMAP / PSM은 step 1이라 한 시점이 여러 window에 들어간다(그래서 "test 지점" 수가 window 수 × 100).
+- **threshold:** (학습 점수 + test 점수)의 (100 − anomaly_ratio) 백분위. anomaly_ratio SMD 0.5, MSL / SMAP / PSM 1. 예측 = 점수 > threshold.
+- **PA-F1:** NSMT `adjustment` 글자 그대로 — 이상 구간 안에서 한 점만 맞혀도 그 구간 전체를 맞힌 것으로 바꾼 뒤 P / R / F1. **raw F1** = 바꾸지 않은 F1. **AUC-PR** = average precision(sklearn), **AUC-ROC**. AUC-PR / AUC-ROC는 threshold가 없다. 주 지표 = AUC-PR(PA-F1은 random 점수로도 높게 나오기 때문).
+- **energy:** syops 수로 계산한 synaptic energy(`syn_energy_uJ`), 판정에 이것만 쓴다.
+
+| dataset | channel | patch / stride | token | emb | mlp | Neocortex 층 | lr | batch | anomaly_ratio | test 지점 | 이상 비율 | params pop LIF (나) / SF(DE) |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| SMD | 38 | 8 / 4 | 25 | 32 | 4 | 2 | 5e-4 | 128 | 0.5 | 708,400 | 0.0416 | 95,296 / 93,184 |
+| MSL | 55 | 12 / 6 | 16 | 64 | 4 | 4 | 5e-4 | 128 | 1 | 7,363,000 | 0.1055 | 169,344 / 153,600 |
+| SMAP | 25 | 8 / 4 | 25 | 128 | 2 | 2 | 5e-4 | 64 | 1 | 42,751,800 | 0.1279 | 474,880 / 454,144 |
+| PSM | 25 | 16 / 8 | 12 | 64 | 4 | 4 | 1e-4 | 256 | 1 | 8,774,200 | 0.2774 | 144,512 / 128,256 |
+
+- 출처: log 12-02 18:52 표(channel, batch), run 폴더 이름과 `logargs.txt`(patch, 층, emb, mlp, lr, batch, anomaly_ratio, weight_decay 0.06을 이번에 확인), RESULT 줄(token, test 지점, 이상 비율, params).
+
+#### 6.2 알려진 문제와 정정 (log에 기록된 것)
+
+1. **SMAP은 random보다 나쁘다.** 모든 model의 AUC-ROC 43.4–45.3 %(< 50 %), AUC-PR 11.17–11.88 %(< random 12.79). 이상 지점의 복원 오차가 정상 지점보다 평균적으로 작다(12-03 09:30).
+2. **PA-F1은 random 점수가 이긴다.** random PA-F1: SMD 79.81, MSL 84.57, SMAP 93.82, PSM 95.91(평균 88.53). 모든 model이 MSL / SMAP에서 random보다 낮고, PSM에서는 비슷한 수준이다(95.10–96.45 vs 95.91). SMAP에서는 AUC-ROC < 50 %인데도 PA-F1이 DNN보다 높다. point adjustment가 점수를 부풀린다는 비판(Kim et al., AAAI 2022)이 log에 적혀 있다(12-03 12:20).
+3. **"PA-F1 평균이 DNN 5개보다 높다"는 Spikformer(DE)에도 성립한다**(cap 10 83.64, NSMT caps 83.68 — 우리보다 높음). 우리 model만의 근거가 아니다(12-03 19:02). PA-F1 평균 차이는 SMAP에서 온다(SMAP을 빼면 S1 +0.30 %p, 사후).
+4. **validation = 학습 꼬리의 복사본**(6.1). early stopping과 ReduceLROnPlateau가 독립 data를 보지 않는다.
+5. **cap 10에서 학습이 끝나지 않았다:** 36 run 중 30 run이 10번째 epoch에서 best. SMD / PSM은 NSMT caps에서 AUC-PR이 오르고 PA-F1이 내려간다(H2 / C2: AUC-PR +0.84, PA-F1 −0.77 %p).
+6. **정정 12-02 21:15:** 18:52의 "학습 전에는 Neocortex 경로가 닫혀 있다"는 평가 모드 BatchNorm으로 잰 잘못된 측정이었다. 맞는 서술은 "SMD를 1 epoch(55 step)만 학습한 model은 test 때 attention 출력 neuron이 발화하지 않아 Neocortex가 결과에 닿지 않는다". 사전 예상 P2도 이 판단에 기대 틀렸다. (code docstring `train_ad.py`에도 옛 문장이 남아 있음.)
+7. **정정 12-09 11:35 (사용자 보고):** "cap 10 (12-02, stored)" 행은 12-02 batch(code 416a42457)의 run이다. SMD / PSM run은 자정 뒤 시작해 폴더 날짜가 261203이다(MSL / SMAP은 261202). 감사 NF-008: 판정 script가 symbolic link 폴더를 통과시키던 구멍을 고쳤고, 결과는 오염되지 않았다(요약 / 판정 파일 byte 단위로 같음).
+8. **정정 12-09 19:40:** "NSMT AD aux의 target = 지금 token"은 SMD(keep_ratio 0)에서만 정확하다. MSL / SMAP / PSM은 window 전체 저주파 성분의 patch라 자기 patch가 R² 0.81–0.97을 설명하고 과거가 +0.016 – +0.107을 더한다(`R/aux-target-r2-20261209.txt`). F / N 판정 규칙은 그대로.
+9. **12-10 사고:** 4 run(그중 AD는 NSMT aux PSM 42 / 7)이 disk full 뒤 약 17시간 멈췄고 "진행 중"으로 잘못 보고했다. 같은 명령으로 재실행(1절). 요약 script 두 개의 열 이름 표시 버그(`summarize_adnsaux.py` 세 model이 모두 "pop LIF", `summarize_adaux.py` 이름이 쉼표에서 잘림)를 고쳤다 — 숫자·판정 불변(`-decision.json` byte 단위로 같음).
+10. **NSMT aux는 NSMT 구현 그대로가 아니다:** decoder 입력이 Neocortex spike가 아니라 memd readout(membrane)이고, early stopping은 결합 손실이 아니라 과제 validation MSE다(12-09 17:42 한계).
+11. **recipe 값(head wd 10, dropout 0.1)은 ETT test를 보고 고른 값**이고 AD에서 다시 고르지 않았다. AD head는 재구성 head라 ETT 예측 head와 역할이 다르다.
+12. **다른 code sha의 행을 섞은 비교:** SMD의 NSMT caps 행(pop / aux / SF)은 12-03 `4d01ade9e`(worktree `wt-nsmt-adsf`) run이다. 뒤 batch마다 재현 gate로 기본 경로가 같음을 확인했다(1절 #2, 5, 8, 11).
+13. **seed 3개, 6쌍 비교(K / N / F)는 dataset 2개뿐.** published DNN PA-F1은 그 논문 pipeline의 값이고, 이 workstream에서 DNN을 같은 pipeline으로 돌린 적은 없다.
+14. **이 workstream의 "+ aux"는 모두 accumulation aux다**(NSMT 원래 aux와 다른 손실; log 12-09 16:16 답 1). accumulation aux는 decoder parameter만큼 params가 많지만 추론 구조는 같다.
+
+### 7. 빠진 것 (돌리지 않은 조합)
+
+| model | cap 10 | NSMT caps (cap 100 / SMAP 50) |
+|---|---|---|
+| pop LIF (나) | SMD / MSL / SMAP / PSM | SMD / MSL / SMAP / PSM |
+| pop LIF (나) + aux (accumulation) | SMD / MSL / SMAP / PSM | SMD / PSM만 — **MSL / SMAP not run** |
+| Spikformer(DE) (PE off) | SMD / MSL / SMAP / PSM | SMD / MSL / SMAP / PSM |
+| pop LIF (나) + recipe | **not run** | SMD / MSL / SMAP / PSM |
+| pop LIF (나) + aux + recipe | **not run** | SMD / PSM만 — **MSL / SMAP not run** |
+| pop LIF (나) + NSMT aux | **not run** | SMD / PSM만 — **MSL / SMAP not run** (runner에 α / keep_ratio 값은 있음: MSL 0.5 / 0.25, SMAP 0.1 / 0.1) |
+| Spikformer(DE) + recipe / + aux | **not run** (aux는 Neocortex가 필요해 Spikformer(DE)에서는 거절됨) | **not run** |
+
+- **SWaT:** 사용자 요청으로 처음부터 제외(12-02 "SwaT 제외").
+- **다시 학습한 통제(기억 없는 / 순서 섞은 Neocortex로 학습):** AD에서는 not run. Neocortex contribution 주장에 필요하다고 12-02 / 12-03에 적었다. 지금 있는 것은 test 때 변형(5절)뿐이다.
+- **lr을 키운 시험**(12-09 16:16 답 3의 (b): SMD / PSM pop LIF (나) lr ×3, 6 run): not run(사용자는 (a)를 골랐다).
+- **NSMT식 마지막 epoch weight로 test:** not run(우리는 best-validation weight).
+- **DNN을 같은 pipeline으로:** 이 workstream에서는 not run(published PA-F1만; AUC-PR / AUC-ROC는 DNN 행이 없음). DNN 대비 energy도 not run.
+- **seed 4개 이상 / threshold 다른 방식:** not run.
+- **결정 대기:** AD 표의 cap(NSMT caps vs 10; draft E5, log 12-10 17:12 §8 항목 1). draft §2.2에 AD 설정 "미확정".
+
+### 8. 논문 초안 수치 등록부의 AD 항목 (draft §6)
+
+- **N13** accumulation aux: AD AUC-PR +0.02 %p; SMD Neocortex 발화율 0.052 → 0.245 (cap 100).
+- **N15** NSMT AD aux target R²(위 6.2 항목 8).
+- **N16** AD: neozero AUC-PR −0.02 / −0.07 %p; SMAP AUC-PR 11.88 < random 12.79; vs Spikformer(DE) −0.01 / +0.01 %p; ETT recipe −1.99 %p (0 / 12).
+- **N25** K1 −3.25 %p (worse), PA-F1 +0.99 %p; K2 −0.06 / +0.01; K3 +0.08 / +0.28; energy 1.091배.
+- **N26** S1 (NSMT caps) AUC-PR 21.05 vs 21.09 (−0.04), PA-F1 82.23 vs 83.68 (−1.45, worse); energy 1.031배; S0 −0.01 / −0.64.
+- **N27** F1 rho_neo 4.129배, F2 0.886배, F0 4.659배; N1 −0.09 / −0.08, N2 −0.01 / +0.20 %p; energy 1.020배.
+- 위 값은 모두 이 문서의 2–5절 표와 같다.
+
+## 2026-12-10 19:30 KST — 질문 3 답 (MIT-BIH token 수) + 사전 등록 (학습 7 run, 뒤에 3 run): MIT-BIH에 ETT 설정 적용 — (A) head regularization, (B) patch 8 / stride 4, (C) (A)+(B)는 (A) / (B) 결과를 기록한 뒤 착수 (mitreg)
+
+### 사용자 요청 (원문)
+"3. MIT-BIH에서 patch 32/stride 16으로 하게 된다면, patch 개수 (N)은 몇이 돼?
+- 동시에, 우선 ETT 설정 대로 조정해보고 실험 결과를 분석해보자.
+(A) regularization 적용 후 실험
+(B) patch 8/ slide 4 실험
+(C) (A)와 (B)의 결과를 확인한 뒤에 (A)+(B) 착수"
+
+### 1. 답: MIT-BIH token 수 N
+- 입력 길이는 187이다. 기본 경로(`model.py` 667–670행)는 stride = patch / 2로 두고, 끝에 stride 한 번만큼 복제 padding(`ReplicationPad1d((0, stride))`)을 붙인 뒤 `unfold(patch, stride)`로 자른다.
+- 그래서 N = ⌊(187 − P) / S⌋ + 1 + 1이다. 같은 padding과 unfold를 길이 187 입력에 직접 돌려 확인했다.
+
+| patch / stride | padding 뒤 길이 | N |
+|---|---|---|
+| 32 / 16 (지금 MIT-BIH 기본) | 203 | **11** |
+| 16 / 8 | 195 | 23 |
+| 8 / 4 (ETT 최종 설정과 같은 patch) | 191 | 46 |
+
+### 2. 먼저 밝힐 것: (B)는 이미 한 번 돌린 결과가 있다
+- 12-02 neuron swap batch(`classification/results/flif-v1-mitbih-nswap/raw.txt`, sha e39f0d32d)에 pop LIF (나) patch 8 / stride 4 행이 있다.
+  - macro-F1: 90.19 / 89.28 / 89.57 (seed 42 / 7 / 2026). 평균 89.68이다.
+  - 기준(patch 32, `flif-v1-mitbih-rd`, sha ebcf18399)은 91.96 / 91.67 / 91.51, 평균 91.71이다.
+  - 차이는 −1.77 / −2.40 / −1.94 %p이다. 세 seed 모두 낮다.
+  - energy는 24.56 µJ 대 7.86 µJ이다(3.125배).
+  - 이 값들은 `summarize_mitreg.py`를 심어 둔 test에서 같은 숫자로 다시 나왔다.
+- 그래도 (B)를 다시 돌리는 이유:
+  - (C)와 같은 code, 같은 sha에서 (C) − (B)를 비교하기 위해서다.
+  - 12-02 행과 필드가 모두 같은지 확인하는 재현 점검을 겸한다.
+  - 비용은 3 run이다. GPU 4장이 비어 있다.
+
+### 3. 설계
+**model:** pop LIF (나) `rd_pop_lif_memd`. MIT-BIH 기준 설정은 바꾸지 않는다.
+- lr 0.01, cosine 30 epoch(warm-up 6 epoch; 최고 lr 0.00905, epoch 6), batch 512, emb 384, head 8개.
+- body weight decay 1e-4. 1차원 parameter는 decay에서 뺀다(WDX=1).
+- token 평균 head(head_pool mean), ssa_pe 0.
+
+**(A) ETT recipe** = head weight decay 10 + head dropout 0.1. ETT 최종 recipe와 같은 값이다.
+- head weight decay: `head.weight` [5, 384] 하나만 따로 AdamW group에 넣고 weight decay 10을 준다. lr과 schedule은 다른 group과 같다. head에는 bias가 없다(`--no-bias`).
+- head dropout: token 평균을 낸 feature [T, B, D]가 head로 들어가기 직전에 dropout 0.1을 건다. 학습 때만 작동한다. ETT에서 flat head 입력에 거는 dropout에 해당한다.
+- **위험 (미리 적음):** AdamW는 매 step weight에 (1 − lr × wd)를 곱한다.
+  - MIT-BIH: 최고 lr 0.00905 × 10 ≈ 0.09다. head weight가 한 step에 최대 약 9 % 줄어든다.
+  - ETT(`run_ett_dual.sh` 201–204행): lr은 5e-4(ETTh1 / ETTh2 / ETTm2)와 1e-3(ETTm1)이다. 시작 때 lr × 10 = 0.005–0.01이다.
+  - 따라서 같은 숫자 10이 MIT-BIH에서는 step당 약 9–18배 강하다.
+  - 사용자가 "ETT 설정 대로"라고 했으므로 값은 그대로 쓴다. 결과가 나쁘면 후속 선택지로 lr × wd를 ETT와 맞춘 값(wd 0.5–1)을 제안한다. 이번 등록에는 넣지 않는다.
+
+**(B)** `PATCH=8`: stride 4(runner 기본 = patch / 2), token 46개, recipe 없음.
+
+**(C)** `PATCH=8 HWD=10 DROP=0.1`: (A)와 (B)의 결과를 기록하고 사용자에게 보고한 뒤 `PART=c`로 착수한다. 같은 worktree, 같은 commit에서 돌린다.
+
+**gate G1:** recipe 없는 기준 `rd_pop_lif_memd`, patch 32, seed 42를 새 code로 다시 학습한다. 저장된 `flif-v1-mitbih-rd` 행과 time_s / sha / dir 말고 모든 필드(39개)가 같아야 한다.
+
+**suite와 run 수**
+
+| suite | 내용 | run |
+|---|---|---|
+| `flif-v1-mitbih-hd01` | (A) | 3 |
+| `flif-v1-mitbih-p8` | (B) | 3 |
+| `flif-v1-mitbih-mitreg-repro` | gate G1 | 1 |
+| `flif-v1-mitbih-p8hd01` | (C), 나중에 | 3 |
+
+**실행 방법**
+- `scripts/mitreg_driver.sh`를 쓴다.
+  - `PART=ab`: 7 run을 pool 하나로 돌린다. 긴 run부터 넣는다.
+  - 끝나면 RESULT 3 / 3 / 1과 SKIP 0을 확인한다. 그다음 `summarize_mitreg.py --gate-only`, `--part ab` 순서로 돌린다.
+  - `PART=c`: part ab 판정 파일이 있어야 시작한다.
+- worktree `wt-nsmt-mitreg`에서 돌린다. 이 commit에 detached로 둔다.
+  - 그래서 pool이 도는 동안에도 main checkout은 문서를 commit할 수 있고, run의 sha는 이 commit 하나로 남는다.
+  - DATA는 main checkout의 `NSMT/nsmt_base/classification/ECG/data`다(local, Git 밖).
+- slot은 8개다(GPU당 2개).
+  - smoke 최대 GPU memory: patch 8은 10.7 GB, patch 32는 3.0 GB(nvidia-smi 2초 간격).
+  - 시작 전에 GPU 4장이 비어 있음을 확인했다(12 MiB). disk는 root 13 GB 여유다. 큰 산출물은 checkpoint(run당 수 MB)다.
+
+### 4. 판정 (사전 고정)
+**비교 방식:** d = 비교 model − 기준의 macro-F1(%p)이고, seed끼리 짝을 짓는다. 기준은 저장된 `flif-v1-mitbih-rd` rd_pop_lif_memd 3 run(위 2절 값)이다.
+
+**규칙**
+- 뚜렷한 차이: 평균 d ≥ +0.5 %p이고 d > 0인 seed가 2 / 3 이상이면 "better"다. 반대 방향이면 "worse", 그 밖은 "no clear difference"다.
+- 채택 기준(bar): 평균 d ≥ +0.1 %p이고 energy(syn_energy_uJ 3 run 평균의 비) ≤ 1.5배다.
+- 두 판정을 항상 함께 낸다.
+
+**비교 목록**
+- part ab: **R1** (A) − 기준, **R2** (B) − 기준.
+- part c: **R3** (C) − 기준. (C) − (A)와 (C) − (B)는 보고만 한다.
+
+**보고만 하는 것**
+- overall accuracy, 클래스별 F1(N / S / V / F / Q), energy, rho_neo / rho_hippo, run 시간.
+- (B)의 새 행과 12-02 행의 필드 대조.
+
+**멈추는 경우 (fail-closed):** 아래 중 하나라도 있으면 판정을 내지 않는다.
+- SKIP 줄, 모르는 줄, seed 누락 / 중복, 다른 cond.
+- sha가 둘 이상이거나 gate와 다름.
+- lr / val / pe / wdx / epochs / epochs_run 값이 다름.
+- arm마다 정해진 hwd / hdrop / patch / stride 필드가 다르거나, 있어야 할 것이 없거나, 없어야 할 것이 있음.
+- 유한하지 않은 값, f1이 (0, 1] 밖.
+- run 폴더 문제: 상대 경로, 정규화 안 됨, symbolic link를 거침, suite 밖, tag 불일치, disk에 없음, 두 run이 같은 폴더.
+- gate의 필드가 하나라도 다름.
+
+**채택의 뜻:** (A)가 bar를 넘으면 MIT-BIH 최종 설정(E4)에 recipe를 넣을 수 있다는 근거가 된다. 넣을지는 사용자가 정한다.
+
+### 5. 사전 예상 (결과 전에 고정)
+- **P1:** gate G1이 PASS한다(39필드 같음).
+- **P2:** (B)의 새 3행은 12-02 행과 time_s / sha / dir 말고 40필드가 모두 같다(3 / 3). 근거: 기본 경로 code가 같음을 m1 점검이 보였고, 이전 재현 gate들도 bit 단위로 같았다.
+- **P3:** R2 (B) − 기준은 "worse"다. 평균 약 −2.0 %p이고, bar below, energy 약 3.1배다.
+- **P4:** R1 (A) − 기준은 bar below다(평균 d < +0.1 %p). 뚜렷한 차이 판정은 "no clear difference"(가능성 약 60 %)나 "worse"로 예상한다.
+  - 근거 1: 위 3절의 강한 decay.
+  - 근거 2: 1 epoch smoke F1이 recipe 쪽에서 낮았다.
+    - patch 32: recipe 49.55.
+    - patch 8: recipe 없음 66.89, recipe 46.83.
+    - 1 epoch만 본 것이라 판정 근거는 아니다.
+- **P5:** (A)의 energy는 기준의 0.9–1.1배다. recipe는 head만 바꾸고 spike를 만드는 층은 건드리지 않는다.
+- **P6 (part c, 나중에 채점):** R3 (C) − 기준은 "worse"다. (C) − (B)는 "no clear difference"다.
+
+### 6. code 변경 (모두 opt-in; 값을 주지 않으면 지금과 같음)
+- `classification/model.py`:
+  - `myModel(cls_head_dropout=…)`를 추가했다. 0이면 dropout module을 만들지 않는다. 그래서 state_dict와 RNG 흐름이 같다.
+  - `_pool()` 출력 뒤에 dropout을 건다.
+  - 값은 [0, 1)만 받는다. num_classes ≤ 1인 model(예측 `train_forecast.py:197`과 AD `train_ad.py:239`는 num_classes = 1로 둔다)에는 거절한다. 이 거절은 실행해서 점검하지 않았다(not run).
+- `classification/load_model.py`: `_neo_kwargs`에 `cls_head_dropout`을 넘긴다.
+- `classification/config.py`:
+  - `--cls_head_dropout`(기본 0)을 추가했다. 값을 주면 run 폴더에 `_hdo<값>`이 붙는다.
+  - `--head_wd`는 이미 있었다(예측용). 분류에서는 폴더 이름만 바꾸고 optimizer에는 닿지 않았다.
+- `classification/train.py`: `make_adamw(…, head_wd=args.head_wd)`를 넘긴다. 이제 분류 head에도 head weight decay가 적용된다. None이면 지금과 같다.
+- `classification/scripts/run_mitbih4.sh`: env `HWD`(→ `--head_wd`, WDX=1 필요)와 `DROP`(→ `--cls_head_dropout`, 0.x 꼴)을 추가했다.
+  - 값을 주면 stdout 이름, `--tag`, run 폴더 검색, RESULT(`hwd=` / `hdrop=`)에 붙는다.
+  - 잘못된 값은 python을 부르기 전에 멈춘다.
+- 새 파일:
+  - `classification/summarize_mitreg.py`, `test_summarize_mitreg.py`
+  - `check_mitreg_model.py`
+  - `scripts/check_mitreg_cmd.sh`, `scripts/mitreg_driver.sh`
+- `train_forecast.py`와 `train_ad.py`는 바꾸지 않았다.
+
+### 7. 점검 (모두 통과; 출력 `classification/results/checks-mitreg/*.txt`)
+**명령줄 (`check_mitreg_cmd.sh`, 가짜 python)**
+- 기존 조건 × env 묶음 2453개가 고치기 전 runner와 인자까지 같다(그중 1785개가 python까지 감; 나머지는 양쪽이 같은 메시지로 거절).
+- 새 spec 12개(HWD 10 / 1 / 0.5, DROP 0.1, 둘 다, PATCH=8 + 둘 다; × rd_pop_lif_memd, spkall_lif)는 의도한 인자와 tag 접미사만 더한다.
+- 잘못된 값 10개는 모두 거절된다.
+- 대기열 10줄(ab 7 + c 3)은 (tag, seed)가 서로 다르다.
+
+**model (`check_mitreg_model.py`)**: train.train()을 runner와 같은 인자로 scheduler까지 돌렸다. 고치기 전 code 사본과 비교했다(사본 sha256 = HEAD 파일, `orig-sha256.txt`).
+- m1: 옵션 없이는 patch 32와 8 모두 고치기 전과 같다.
+  - state_dict 84개 tensor, parameter group, RNG 상태(CPU / CUDA / numpy / random), epoch 0–29의 lr, test 첫 batch의 eval / training 출력이 모두 같다.
+- m2: HWD 10 + DROP 0.1에서 확인한 것:
+  - 초기값과 RNG가 같다.
+  - `Dropout(0.1)`이 생긴다.
+  - `head.weight`만 마지막 group(wd 10, 같은 lr)으로 옮겨진다. 나머지 group은 그대로다.
+  - 이 group의 lr이 epoch 0–29 동안 다른 group과 같다.
+  - eval 출력은 옵션 없을 때와 같고, training 출력은 다르다(dropout 작동).
+  - patch 32((A))와 patch 8((C)) 모두 확인했다.
+- m3: HWD만 주면 m2와 같은 group이고 dropout이 없다. DROP만 주면 m1과 같은 group이고 dropout이 있다.
+- m4: `head.*`는 `head.weight` [5, 384] 하나뿐이다.
+
+**요약 script test (`test_summarize_mitreg.py`)**: 51 / 51 통과.
+- 심어 둔 값으로 판정과 bar(1.5배 경계 포함)를 확인했다.
+- 멈춰야 하는 경우마다 모두 멈췄다(SKIP, seed, sha, 필드, NaN, 폴더 symbolic link / 밖 / 없음 / 정규화, gate 필드 차이 등).
+
+**1 epoch smoke (seed 42, `smoke-20261210.txt`)**
+- 3 / 3에서 RESULT 필드(`hwd=10 hdrop=0.1`, `patch=8`)가 나왔다.
+- run 폴더 tag와 이름에 `_hwd10_hdo0.1` / `_p8`이 붙었다.
+- logargs에 `head_wd 10.0`, `cls_head_dropout 0.1`이 찍혔다.
+- params: patch 32는 1083264, patch 8은 1055616으로 저장 run과 같다.
+
+### 8. commit / tag
+- branch `exp/nsmt-flif-neo`. 이 항목과 code, 점검 출력은 사전 등록 commit에 함께 넣는다.
+- snapshot tag: `exp/nsmt-flif-neo-20261210-mitreg-prereg`. 사전 등록 snapshot이며, 학습을 마친 run이 아니다.
+- 이 항목은 자기 commit을 tag로 가리킨다.

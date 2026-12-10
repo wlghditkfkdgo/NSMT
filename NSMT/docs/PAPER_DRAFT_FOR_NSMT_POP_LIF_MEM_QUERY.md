@@ -1,6 +1,6 @@
 # 논문 초안 — NSMT 개정판 (population LIF Neocortex + membrane query)
 
-- 문서 버전: v0.3 (2026-12-09 생성, 2026-12-10 E1 / E2 결과 반영, 2026-12-10 17:12 E3 / AD 결과 반영)
+- 문서 버전: v0.3.1 (2026-12-09 생성, 2026-12-10 E1 / E2 결과 반영, 2026-12-10 17:12 E3 / AD 결과 반영, 2026-12-10 19:30 E4 상태)
 - 원 논문: NSMT preprint "Fast Spikes, Slow Trends: Neuro-Inspired Spiking Memory Transformer for Time-Series Analysis".
   - 사용자 본인의 논문이고 아직 출판되지 않았다. 파일은 main checkout의 `NSMT/papers/NSMT.pdf`다(local 파일, Git에 없음).
 - 이 문서의 목적: NSMT를 고쳐 더 완성된 논문을 쓰기 위해, 논문 전체를 관통하는 **주장**과 그 **근거 상태**를 한곳에 모은다.
@@ -242,7 +242,7 @@
 | E1 | 최종 예측 설정의 ETTh1 / ETTm1 순서 / 기억 대조 (O1 F − 순서 섞은 대조, O2 F − 기억 없는 대조, O3 F − Spikformer(DE)) + test 때 순서 섞기 | C1, C2 | **완료**: 셋 다 not shown, test 때 의존 relies [N19]–[N21] | 사전 등록 2026-12-09 19:40 (tag `exp/nsmt-flif-neo-20261209-ordctl-prereg`); 결과 2026-12-10 04:38 (tag `exp/nsmt-flif-neo-20261210-ordctl`) |
 | E2 | frozen-state recall probe (Neocortex state → t − d 원 token, ridge, R²) | C1, C7 | **완료**: d = 2–4 shown, 기억 범위 4 token [N22] | 같음 |
 | E3 | ETTh2 / ETTm2 입력 336 Neocortex 제거 ablation | C3 | **완료**: ETTh2 / ETTm2만 not supported(E1), 4 dataset 평균 supported(E2) [N24] | 사전 등록 2026-12-09 16:16 (6a4e891da); 결과 2026-12-10 17:12 (tag `exp/nsmt-flif-neo-20261210-abl336b`) |
-| E4 | 분류 최종 설정에서 순서 / 기억 대조 + readout / neuron 비교 | C1, C4, C5, C6 | 미시작 (분류 최종 설정 결정 필요) | — |
+| E4 | 분류 최종 설정에서 순서 / 기억 대조 + readout / neuron 비교 | C1, C4, C5, C6 | 준비 중: 분류 최종 설정을 정하기 위한 MIT-BIH 시험 (ETT recipe (A), patch 8 / stride 4 (B), 뒤에 (A)+(B)) 사전 등록 2026-12-10 19:30, 학습 중. 순서 / 기억 대조는 미시작 | — |
 | E5 | AD 최종 설정 (학습 상한, aux) | C6 | 일부 완료: recipe 채택 안 함 [N25], aux 효과 없음 [N27], NSMT 상한에서 Spikformer(DE)와 AUC-PR 같음 [N26]. 남은 것: 학습 상한 결정(사용자) | 사전 등록 2026-12-09 16:16, 17:42; 결과 2026-12-10 17:12 (tag `exp/nsmt-flif-neo-20261210-adaux`, `-adnsaux`) |
 
 ---
@@ -304,3 +304,4 @@
 | 2026-12-09 | 문서 생성 (v0.1): T0, C1–C7, X1–X5, E1–E5, N01–N18 | — | 2026-12-09 19:40 (사전 등록 E1 / E2와 같은 commit) |
 | 2026-12-10 | v0.2: E1 / E2 결과 반영. N19–N23 추가. C1 상태 partial 유지, 등급 C → B(담음·씀) / C(이득), 근거·한계 갱신(정확도 이득을 주장하지 않음). C2 한계에 N19 / N20 추가. C7 등급 C → B, 근거에 N20–N22 추가. E1 / E2 완료. T0 남은 실험 E1–E5 → E3–E5 | C1 등급 C, 근거 N06–N09 → 위와 같음 (문장 v1은 그대로) | 2026-12-10 04:38 |
 | 2026-12-10 | v0.3: E3 / AD 결과 반영. N24–N27 추가. C3 근거에 N24, 등급 B → A (입력 336, 4 dataset 평균) / not supported (ETTh2 / ETTm2만), 한계에 문장 범위 문제. C2 근거에 N24. C6 AD 근거에 N25–N27 (등급 D 유지). C7 근거에 N27. X3 / X4 근거 추가. 2.2 AD 행 갱신. E3 완료, E5 일부 완료. T0 남은 실험 E3–E5 → E4, E5 | C3 등급 B (ETTh1 / ETTm1, 입력 336만), 남은 실험 E3 → 위와 같음 (문장 v1은 모두 그대로) | 2026-12-10 17:12 |
+| 2026-12-10 | v0.3.1: E4 상태만 갱신 (MIT-BIH ETT recipe / patch 8 시험 사전 등록). 주장 문장과 N 항목은 그대로 | 미시작 → 준비 중 | 2026-12-10 19:30 (사전 등록 mitreg) |

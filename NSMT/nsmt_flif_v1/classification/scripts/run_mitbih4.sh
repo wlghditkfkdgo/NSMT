@@ -1,4 +1,8 @@
 #!/usr/bin/env bash
+# MODI 2026-12-10 (MIT-BIH with the ETT recipe, user 12-10 "(A) regularization 적용 후 실험 (B) patch 8/ slide 4 실험"): env HWD =
+#   --head_wd HWD (weight decay of the classification head weight head.weight only; a number >= 0; needs WDX=1) and DROP =
+#   --cls_head_dropout DROP (dropout on the pooled feature in front of the head; a number in (0, 1)). Set: stdout name, --tag and the
+#   run folder lookup gain _hwd<HWD> / _hdo<DROP> (after every other component), RESULT gains hwd= / hdrop=. Unset: unchanged.
 # MODI 2026-12-02 (Neocortex neuron swap, plan 1-snuggly-galaxy.md; user decisions 12-01 / 12-02): three more rd_* Neocortex neurons,
 #   rd_dh_memd = official DH-SNN layers in the Neocortex (--neo_dh 1 on the pop LIF memd query model, DH tau lr 0.02 = --tau_lr 0.02;
 #   memd only, no suffix), rd_selflif_<r> = memory+f-LIF (non-population SelectiveFLIF, q 0.5, pearson, shared, alpha 0.7), rd_flif7_<r> =
@@ -212,6 +216,11 @@ if [ -n "$TAULR" ]; then [[ $TAULR =~ ^[0-9]*\.?[0-9]+([eE]-?[0-9]+)?$ ]] && awk
   [[ $CF == *"--neo_learn_tau 1"* ]] || { echo "TAULR: _ltau conditions only"; exit 1; }; fi
 if [[ $CF == *"--tau_lr"* || -n "$TAULR" ]] && [ "$WDX" != 1 ]; then echo "--tau_lr needs WDX=1 (no weight decay on the time constants)"; exit 1; fi
 NX="${PATCH:+_p$PATCH}${STRIDE:+_s$STRIDE}${TAULR:+_tlr$TAULR}"; NXF="${PATCH:+--patch_size $PATCH}${STRIDE:+ --token_step $STRIDE --token_pad 1}${TAULR:+ --tau_lr $TAULR}"
+HWD=${HWD:-}; DROP=${DROP:-}            # MODI 2026-12-10 (MIT-BIH with the ETT recipe): unset = unchanged
+if [ -n "$HWD" ]; then [[ $HWD =~ ^(0|[1-9][0-9]*)(\.[0-9]+)?$ ]] || { echo "HWD: head weight decay, a number >= 0 (e.g. 10)"; exit 1; }
+  [ "$WDX" = 1 ] || { echo "HWD needs WDX=1"; exit 1; }; fi
+if [ -n "$DROP" ]; then [[ $DROP =~ ^0\.[0-9]*[1-9]$ ]] || { echo "DROP: head dropout, a number in (0, 1) written as 0.x (e.g. 0.1)"; exit 1; }; fi
+NX="$NX${HWD:+_hwd$HWD}${DROP:+_hdo$DROP}"; NXF="$NXF${HWD:+ --head_wd $HWD}${DROP:+ --cls_head_dropout $DROP}"
 TG=${COND}_lr${LR}_v${VAL}${AUXS:+_s$AUXS}$WXT${BS:+_b$BS}${WU:+_w$WU}$NX
 RES=${RES:-$W/results/$SUITE}; LOG=${LOG:-$W/log/$SUITE}
 DATA=${DATA:-$R/nsmt_base/classification/ECG/data}          # 5class_mitbih_{train_7,test_3}_187.csv (local, not in Git)
@@ -257,4 +266,4 @@ fi
 LRS=$(grep -aoE '^epoch +[0-9]+ \(lr=[0-9.e-]+\)' "$OUT" | grep -oE 'lr=[0-9.e-]+' | cut -d= -f2)
 EP=$(echo "$LRS" | grep -c .); LR_FINAL=$(echo "$LRS" | tail -1)
 PAR=$(grep -a 'number of parameters' "$OUT" | grep -oE '[0-9]+' | tail -1); t1=$(date +%s)
-echo "RESULT exp=nsmt_flif_v1_cls cond=$COND dataset=MITBIH seed=$S lr=$LR val=$VAL $VV $VALS epochs=$EPOCHS epochs_run=$EP lr_final=$LR_FINAL params=$PAR time_s=$((t1-t0)) pe=$PE${AUXS:+ auxs=$AUXS} wdx=$WDX${BS:+ bs=$BS}${WU:+ wu=$WU}${PATCH:+ patch=$PATCH}${STRIDE:+ stride=$STRIDE}${TAULR:+ taulr=$TAULR} sha=$SHA alpha=$ALPHA aux=$AUX dir=$D" | tee -a "$RES/raw.txt"
+echo "RESULT exp=nsmt_flif_v1_cls cond=$COND dataset=MITBIH seed=$S lr=$LR val=$VAL $VV $VALS epochs=$EPOCHS epochs_run=$EP lr_final=$LR_FINAL params=$PAR time_s=$((t1-t0)) pe=$PE${AUXS:+ auxs=$AUXS} wdx=$WDX${BS:+ bs=$BS}${WU:+ wu=$WU}${PATCH:+ patch=$PATCH}${STRIDE:+ stride=$STRIDE}${TAULR:+ taulr=$TAULR}${HWD:+ hwd=$HWD}${DROP:+ hdrop=$DROP} sha=$SHA alpha=$ALPHA aux=$AUX dir=$D" | tee -a "$RES/raw.txt"

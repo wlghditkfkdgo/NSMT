@@ -986,6 +986,16 @@ class myModel(nn.Module):
             with torch.random.fork_rng(devices=[]):
                 self.head_score = nn.Linear(embed_dim, 1, bias=False)
             nn.init.zeros_(self.head_score.weight)
+        # MODI 2026-12-10 (MIT-BIH with the ETT recipe, user 12-10 "(A) regularization 적용 후 실험"): dropout on the pooled feature
+        # [T, B, D] that enters the classification head (the analogue of the forecasting Forecaster head_dropout on the flat head
+        # input). Training only (identity at evaluation); no parameters, no buffers, built only when > 0, so 0 (default) leaves the
+        # model, its state_dict and the RNG stream unchanged. Classification heads only (num_classes > 1).
+        _chd = float(kwargs.get('cls_head_dropout', 0.0) or 0.0)
+        if not (0.0 <= _chd < 1.0):
+            raise ValueError(f'cls_head_dropout in [0, 1) (got {_chd})')
+        if _chd > 0 and num_classes <= 1:
+            raise ValueError('cls_head_dropout: classification heads only (num_classes > 1)')
+        self.cls_head_drop = nn.Dropout(_chd) if _chd > 0 else None
 
         # MODI 2026-11-21 (4-2 coupling placement, user decision 11-20 "(가) + (나)"). neo_current 1 = (가): the Neocortex output
         # spikes x_neo [N, B, 1, D] (gradient share neo_grad), times a learned per-channel alpha [D] (init neo_current_init, a constant:
@@ -1096,11 +1106,14 @@ class myModel(nn.Module):
     def _pool(self, x):
         """x [T, B, N, D] -> [T, B, D]: token mean (default), the H2 attention pooling, or the last token (MODI 2026-11-26)."""
         if self.head_pool == 'mean':
-            return x.mean(2)
-        if self.head_pool == 'last':
-            return x[:, :, -1]
-        a = torch.softmax(self.head_score(x).squeeze(-1) / x.shape[-1] ** 0.5, dim=2)   # [T, B, N]
-        return (a.unsqueeze(-1) * x).sum(2)
+            p = x.mean(2)
+        elif self.head_pool == 'last':
+            p = x[:, :, -1]
+        else:
+            a = torch.softmax(self.head_score(x).squeeze(-1) / x.shape[-1] ** 0.5, dim=2)   # [T, B, N]
+            p = (a.unsqueeze(-1) * x).sum(2)
+        cd = getattr(self, 'cls_head_drop', None)                    # MODI 2026-12-10: None (default) = unchanged
+        return p if cd is None else cd(p)
 
     @torch.jit.ignore
     def _get_pos_embed(self, pos_embed, patch_embed, N):

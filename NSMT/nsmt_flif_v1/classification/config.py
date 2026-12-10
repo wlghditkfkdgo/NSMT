@@ -86,6 +86,10 @@ def parse_arguments():
     # train_forecast.py; utils.make_adamw), end-to-end; needs --wd_exclude_1d 1. Unset (None): the head decays with --weight_decay,
     # as before. Set: the run folder gains _hwd<value>.
     train_arg.add_argument('--head_wd', type=float, default=None)
+    # MODI 2026-12-10 (MIT-BIH with the ETT recipe): dropout on the pooled feature in front of the classification head (train.py,
+    # model.myModel._pool); 0 (default) = unchanged. Set: the run folder gains _hdo<value>. train_forecast.py / train_ad.py refuse it
+    # (they have their own --head_dropout for the forecasting head).
+    train_arg.add_argument('--cls_head_dropout', type=float, default=0.0)
     train_arg.add_argument('--num_workers', dest='num_workers', nargs='?', type=int, default=8)
 
     model_arg = parser.add_argument_group("Transformer parameters")
@@ -416,6 +420,8 @@ class Config():
             _iso += "_wdx"
         if getattr(args, 'head_wd', None) is not None:                     # MODI 2026-12-05 (head weight decay)
             _iso += f"_hwd{float(args.head_wd):g}"
+        if float(getattr(args, 'cls_head_dropout', 0.0) or 0.0) != 0.0:    # MODI 2026-12-10 (MIT-BIH recipe)
+            _iso += f"_hdo{float(args.cls_head_dropout):g}"
         if int(getattr(args, 'val_per_epoch', 1)) != 1:
             _iso += f"_vpe{int(args.val_per_epoch)}"
         if float(getattr(args, 'lr_warmup', -1.0)) >= 0:                  # MODI 2026-11-23 (hyperparameter range 2)

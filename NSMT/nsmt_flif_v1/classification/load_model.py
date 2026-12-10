@@ -27,6 +27,7 @@ def _neo_kwargs(args):
                 neo_shuffle=getattr(args, 'neo_shuffle', False),                                   # MODI 2026-11-02
                 aux_shift=int(getattr(args, 'aux_shift', 0)),                                      # MODI 2026-11-20 (aux-target memory check)
                 head_pool=getattr(args, 'head_pool', 'mean'),                                      # MODI 2026-11-04 (H2)
+                cls_head_dropout=float(getattr(args, 'cls_head_dropout', 0.0) or 0.0),            # MODI 2026-12-10 (MIT-BIH recipe)
                 token_step=int(getattr(args, 'token_step', 0) or 0),                               # MODI 2026-11-26 (Sleep-EDF)
                 token_pad=int(getattr(args, 'token_pad', 0) or 0),                                 # MODI 2026-11-29 (patch x stride grid)
                 neo_readout=getattr(args, 'neo_readout', 'spike'), aux_past=getattr(args, 'aux_past', 'none'),   # MODI 2026-11-27
