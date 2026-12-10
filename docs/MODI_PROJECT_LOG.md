@@ -21043,3 +21043,56 @@ class별 F1 (N / S / V / F / Q, 3 seed 평균):
 - 이 commit에서 worktree `wt-nsmt-mitwd`를 만들어 거기서 돌린다. main checkout은 commit을 계속할 수 있다.
 - 다른 pool: 없음(22:5x 확인). GPU 4장 비어 있음. root 여유 약 12 GB(run 하나 약 4–5 MB).
 - 끝나는 시각은 어림하지 않는다.
+
+## 2026-12-10 23:07 KST — 사전 등록 (학습 없음, 평가 9개): 요청 2 — MIT-BIH pop LIF (나)의 Neocortex spike가 의미 있게 쓰이는가 (token 11 / 23 / 46)
+
+### 사용자 요청 (원문, 22:57 항목에 전문)
+"2. MIT-BH에서 patch32/slide16 설정, 그리고 patch 개수 11개는 너무 적은 것 아니야? Neocortex의 발화율이 유의미한지 측정해줘."
+
+### 먼저 밝힐 것 (내 실수)
+- 이 등록 전에 측정 code의 smoke(1 epoch 학습이 아니라 평가 1개: N11 seed 42, rand / swap 반복 R = 1)를 돌려 결과를 봤다. 그래서 **N11 seed 42 칸의 예상은 사전 예상이 아니다.** 본 결과 그대로 적는다.
+  - normal macro-F1 0.919580(log의 0.919580과 같음).
+  - 발화율: embedding LIF 0.0268, Mem.0 0.0494, Mem.1 0.1527(평균 0.0763 = log의 rho_neo 0.076269와 맞음). embedding LIF channel의 40.6 %, Mem.0의 36.7 %는 test set 전체에서 한 번도 발화하지 않았다.
+  - query stream 분산 중 spike가 만든 몫(아래 2.) 0.657, embedding 전류 u0의 몫 0.296.
+  - test 중 개입 drop(%p, 양수 = 나빠짐): zero_all +24.43, mean_all +18.02, rand_all +17.14, swap_all +20.21, mean_emb +4.73, mean_mem0 +14.53. 점검 모두 통과, 83 s.
+- smoke 출력은 `results/flif-v1-mitbih-neofire/smoke.jsonl`로 함께 commit한다. 요약 code는 이 파일을 읽지 않는다(`shard*.jsonl`만 읽음).
+
+### 무엇을 재는가 (`classification/neo_fire_eval.py`, 이 commit)
+- 대상: 저장된 pop LIF (나) `rd_pop_lif_memd`의 test 때 weight(`model_state/best+model.pt`). 학습하지 않는다.
+
+| 묶음 | patch / stride | token 수 | suite | log macro-F1 (seed 42 / 7 / 2026) | log rho_neo |
+|---|---|---|---|---|---|
+| N11 | 32 / 16 | 11 | `flif-v1-mitbih-rd` (sha ebcf18399) | 0.919580 / 0.916718 / 0.915101 | 0.076 / 0.083 / 0.087 |
+| N23 | 16 / 8 | 23 | `flif-v1-mitbih-nswap` patch 16 (sha e39f0d32d) | 0.901790 / 0.906476 / 0.900152 | 0.112 / 0.099 / 0.104 |
+| N46 | 8 / 4 | 46 | `flif-v1-mitbih-nswap` patch 8 (sha e39f0d32d) | 0.901908 / 0.892765 / 0.895682 | 0.132 / 0.120 / 0.119 |
+
+- Neocortex가 넘기는 것(code 확인): stream은 u0 = BN(emb_linear(token))에서 시작하고, layer i가 c_i = BN_i(W_i s_i)를 더한다(s_0 = embedding LIF spike, s_1 = Mem.0 spike). query는 u = u0 + c_0 + c_1로 움직이는 Mem.1 soma membrane potential(reset 전)이다. **Mem.1 spike는 아무 데도 쓰이지 않는다.**
+1. **발화:** layer별(embedding LIF, Mem.0, Mem.1) 발화율, token 위치별 발화율, 한 번도 발화하지 않은 channel 비율, 0.5 넘게 발화하는 channel 비율.
+2. **spike가 만드는 query stream의 몫:** test의 모든 token에서 channel별 분산을 구해 더한다. ΣVar(c_0 + c_1) / ΣVar(u)와 ΣVar(u0) / ΣVar(u). (둘의 합이 1이 아닌 것은 c와 u0의 공분산 때문이다.)
+3. **test 중 개입:** Neocortex가 실제로 쓰는 spike(s_0, s_1)를 바꾸고 macro-F1을 다시 잰다.
+   - zero_all: 둘 다 0(0 입력에도 BN의 상수항은 남는다).
+   - mean_all: 둘 다 test 전체의 (token 위치, channel)별 평균으로 바꾼다(실수값; 평균 구동은 남기고 sample 사이 차이만 없앤다).
+   - rand_all: 그 평균 확률의 Bernoulli spike(0/1; generator seed 1000 + r).
+   - swap_all: 같은 batch의 다른 sample spike(batch를 r + 1만큼 돌림).
+   - mean_emb / mean_mem0: 한 layer만 평균으로 바꾼다.
+   - rand / swap은 R = 3번 반복해 평균한다.
+   - drop = normal − 개입 macro-F1(%p, 양수 = 나빠짐).
+- **점검(하나라도 실패하면 멈춤):** normal이 log f1과 1e-6 안에서 같다. config가 pop_lif / memd / neo_res ms / memoryless 아님 / shuffle 없음 / ssa_pe 0이다. 쓰이지 않는 Mem.1 spike를 0으로 바꿔도 예측이 하나도 바뀌지 않는다. 개입 뒤 normal의 점수와 예측이 그대로 돌아온다. 모든 값이 유한하다. 9개 행이 빠짐·중복 없이 있다. 고른 run이 lr 0.01 / val 0 / pe 0 / wdx / 30 epoch이고 stride·hwd·hdrop 꼬리표가 없다.
+
+### 읽는 규칙 (사전 고정; MIT-BIH 뚜렷한 차이 기준을 그대로 씀)
+- 개입마다 "의존함(relies)" = 평균 drop ≥ 0.5 %p이고 3 seed 중 2개 이상에서 drop > 0. 아니면 "거의 의존하지 않음".
+- 이것은 **학습된 model이 test 때 그 spike를 쓰는가**를 묻는다. "spike가 없어도 다시 학습하면 같은 정확도가 나오는가"(재학습 필요성)는 묻지 않는다. 후자는 이미 있는 대조가 답한다: MIT-BIH memoryless 대조 M(token마다 따로 1 step)은 91.28 / 91.51 / 91.29로 F보다 평균 −0.35 %p(뚜렷한 차이 없음)다(`flif-v1-mitbih-ctl`, rho_neo 약 0.0026).
+- "token 11개가 너무 적은가"는 이 측정이 직접 답하지 못한다. 직접 근거는 이미 학습한 N23 / N46의 정확도(위 표, N11보다 평균 −1.43 / −2.03 %p)다. 이 측정은 token 수가 달라질 때 spike 사용 양상이 어떻게 바뀌는지를 보탠다.
+
+### 사전 예상 (N11 seed 42는 위에서 본 값; 나머지 8칸이 예상 대상)
+- Q1: 9개 모두 점검 통과.
+- Q2: 세 묶음 모두 zero_all / mean_all / rand_all / swap_all이 "의존함"이다.
+- Q3: 세 묶음 모두 mean_mem0 drop이 mean_emb drop보다 크다.
+- Q4: 세 묶음 모두 spike 몫(ΣVar(c) / ΣVar(u))이 0.5 이상이다.
+- Q5: Mem.0, Mem.1의 token 위치별 발화율이 뒤 위치로 갈수록 높아진다(세 묶음 모두; 앞쪽 몇 위치만 봐도 됨). 묶음 평균 발화율이 N11 < N23, N46인 것은 log rho_neo로 이미 알려져 있어 예상에 넣지 않는다.
+- Q6: 세 묶음 모두 embedding LIF의 침묵 channel이 20 % 이상이다.
+
+### 실행
+- `cd NSMT/nsmt_flif_v1/classification; CUDA_VISIBLE_DEVICES=3 LD_LIBRARY_PATH=/home/yschoi/.conda/envs/snn_recall/lib /home/yschoi/.conda/envs/snn_recall/bin/python neo_fire_eval.py --shard i/3` (i = 0, 1, 2, 동시에) → `--summarize` → `results/flif-v1-mitbih-neofire.{md,json}`.
+- GPU 3에는 mitwd(22:57 등록) run 하나가 함께 돈다. 평가는 결정적이라 결과에는 영향이 없고, 속도만 느려질 수 있다.
+- 이 commit은 main checkout에서 한다. mitwd pool은 worktree `wt-nsmt-mitwd`(ef5ac6bc6, detached)에서 돌므로 그 run들의 sha는 바뀌지 않는다.
