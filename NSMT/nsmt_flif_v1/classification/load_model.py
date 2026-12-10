@@ -24,6 +24,7 @@ def _neo_kwargs(args):
                 stream_rev=getattr(args, 'stream_rev', False), neo_stream_fuse=getattr(args, 'neo_stream_fuse', 'none'),   # MODI 2026-10-24
                 hippo_xattn_mode=getattr(args, 'hippo_xattn_mode', 'replace'), neo_grad=float(getattr(args, 'neo_grad', 0.5)),   # MODI 2026-10-26
                 neo_memoryless=getattr(args, 'neo_memoryless', False),
+                neo_query_u0=int(getattr(args, 'neo_query_u0', 0) or 0),                          # MODI 2026-12-10 (condition U)
                 neo_shuffle=getattr(args, 'neo_shuffle', False),                                   # MODI 2026-11-02
                 aux_shift=int(getattr(args, 'aux_shift', 0)),                                      # MODI 2026-11-20 (aux-target memory check)
                 head_pool=getattr(args, 'head_pool', 'mean'),                                      # MODI 2026-11-04 (H2)

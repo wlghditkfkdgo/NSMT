@@ -1,4 +1,7 @@
 #!/usr/bin/env bash
+# MODI 2026-12-10 (condition U, user request 12-10 item 6): the rd_* family also takes a last suffix _nqu (--neo_query_u0 1: no
+#   Neocortex neuron / layer runs, the memd queries are q_bn(u0) with u0 = the Neocortex embedding input current), rd_pop_lif_memd_nqu
+#   only (checked before python). The stdout name and the run folder carry COND (folder _nqu). Every other condition: unchanged.
 # MODI 2026-12-10 (MIT-BIH with the ETT recipe, user 12-10 "(A) regularization 적용 후 실험 (B) patch 8/ slide 4 실험"): env HWD =
 #   --head_wd HWD (weight decay of the classification head weight head.weight only; a number >= 0; needs WDX=1) and DROP =
 #   --cls_head_dropout DROP (dropout on the pooled feature in front of the head; a number in (0, 1)). Set: stdout name, --tag and the
@@ -172,7 +175,7 @@ case $COND in
   rd_*)                                                               # MODI 2026-11-27 (approved plan 1-snuggly-galaxy.md):
     RB=${COND#rd_}; RX=""; AUX=0                                      # rd_<lif|flif|pop_lif>_<spk|mem|memd>[_acc] = the msn SpikeDE
     CX=""; case $RB in *_nml) RB=${RB%_nml}; CX="--neo_memoryless" ;; *_nshuf) RB=${RB%_nshuf}; CX="--neo_shuffle" ;; *_bdmean|*_bdsum|*_bdbnsum|*_bdhalf|*_bdgate) BM=${RB##*_bd}; RB=${RB%_bd*}; CX="--neo_bidir_merge $BM" ;;
-      *_ltau) RB=${RB%_ltau}; CX="--neo_learn_tau 1" ;; esac   # MODI 2026-11-30 (bidirectional / learnable tau)   # MODI 2026-11-30
+      *_ltau) RB=${RB%_ltau}; CX="--neo_learn_tau 1" ;; *_nqu) RB=${RB%_nqu}; CX="--neo_query_u0 1" ;; esac   # MODI 2026-11-30 (bidirectional / learnable tau)   # MODI 2026-11-30
     [[ $RB == *_acc ]] && { RB=${RB%_acc}; RX="--aux_past rand"; AUX=0.1; }   # base (rd_pop_lif_spk = nsmt4q_pop_lif_msn_sde) with that
     RR=${RB##*_}; RN=${RB%_*}                                         # Neocortex neuron and readout; _acc = accumulation aux, 0.9 CE + 0.1 MSE
     case $RN in lif) NF="--neo_neuron lif --neo_where both" ;; flif) NF="--neo_neuron flif --neo_where both --neo_alpha $ALPHA" ;;
@@ -185,6 +188,7 @@ case $COND in
     if [ "$RN" = dh ] && { [ "$RR" != memd ] || [ -n "$CX" ] || [ "$RX" != "--neo_readout memd" ]; }; then echo "bad cond $COND: rd_dh_memd only"; exit 1; fi   # MODI 2026-12-02
     if [[ $CX == --neo_bidir_merge* ]] && { [ "$RR" != memd ] || [[ $RX == *aux_past* ]]; }; then echo "bad cond $COND: _bd<m> needs the memd readout without _acc"; exit 1; fi   # MODI 2026-11-30
     if [ "$CX" = "--neo_learn_tau 1" ] && [ "$RN" != lif ] && [ "$RN" != pop_lif ]; then echo "bad cond $COND: _ltau for lif / pop_lif only"; exit 1; fi   # MODI 2026-11-30
+    if [ "$CX" = "--neo_query_u0 1" ] && { [ "$RN" != pop_lif ] || [ "$RR" != memd ] || [ "$RX" != "--neo_readout memd" ]; }; then echo "bad cond $COND: _nqu for rd_pop_lif_memd only"; exit 1; fi   # MODI 2026-12-10
     CF="--model myModel $NF --hippo_T 4 --hippo_xattn --hippo_xattn_mode query --neo_grad 1.0 --neo_res ms --neuron_all lif${RX:+ $RX}${CX:+ $CX}" ;;
   *) echo "bad cond $COND"; exit 1 ;;
 esac

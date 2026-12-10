@@ -159,6 +159,9 @@ def parse_arguments():
     snn_arg.add_argument('--neo_grad', type=float, default=0.5, help='task-gradient share to the neocortex (0.5 = the ECG code)')
     snn_arg.add_argument('--neo_memoryless', action='store_true', default=False,
                          help='every token runs through the neocortex as its own 1-step sequence (no state crosses tokens)')
+    snn_arg.add_argument('--neo_query_u0', type=int, choices=[0, 1], default=0,
+                         help='MODI 2026-12-10 (condition U): 1 = no Neocortex neuron / layer runs; the memd queries are q_bn(u0), u0 = the '
+                              'Neocortex embedding input current BN(emb_linear(token)) (pop LIF memd query model only); 0 = unchanged')
     snn_arg.add_argument('--neo_shuffle', action='store_true', default=False,
                          help='MODI 2026-11-02 order control: the Neocortex runs the tokens in a shuffled order and its outputs go back to the '
                               'original positions (hippocampus order unchanged)')
@@ -356,6 +359,8 @@ class Config():
             _iso += f"_ng{float(args.neo_grad):g}"
         if getattr(args, 'neo_memoryless', False):
             _iso += "_nomem"
+        if int(getattr(args, 'neo_query_u0', 0) or 0):                     # MODI 2026-12-10 (condition U)
+            _iso += "_nqu"
         if getattr(args, 'token_shuffle', False):                         # MODI 2026-10-28
             _iso += "_tshuf"
         if getattr(args, 'neo_shuffle', False):                           # MODI 2026-11-02

@@ -1,4 +1,7 @@
 #!/usr/bin/env bash
+# MODI 2026-12-10 (condition U, user request 12-10 item 6): the rd_* family also takes a last suffix _nqu (--neo_query_u0 1: no
+#   Neocortex neuron / layer runs, the memd queries are q_bn(u0) with u0 = the Neocortex embedding input current), rd_pop_lif_memd_nqu
+#   only (checked before python). The stdout name and the run folder carry COND (folder _nqu). Every other condition: unchanged.
 # MODI 2026-12-05 (head weight decay, user decision 12-05 "body와 head의 weight decay를 따로 설정하고 전체 end-to-end 학습", head wd
 #   candidates 0.3 / 1 / 3): env HWD = --head_wd <v> (weight decay of the flat head's weights only; body keeps WD). Checked before
 #   python: a plain decimal >= 0 (no exponent, so always finite; 12-06), WDX=1, flat head (HEAD unset). Set: stdout name, --tag and the run folder lookup gain _hwd<HWD> (after every
@@ -181,7 +184,7 @@ case $COND in                     # MODI 2026-10-29: dual-path models, B-form se
   rd_*)                           # MODI 2026-11-27 (approved plan 1-snuggly-galaxy.md): rd_<lif|flif|pop_lif>_<spk|mem|memd>[_acc] = the
     RB=${COND#rd_}; RX=""           # msn SpikeDE base (rd_pop_lif_spk = nsmt4q_pop_lif_msn_sde) with that Neocortex neuron, Neocortex readout
     CX=""; case $RB in *_nml) RB=${RB%_nml}; CX="--neo_memoryless" ;; *_nshuf) RB=${RB%_nshuf}; CX="--neo_shuffle" ;; *_bdmean|*_bdsum|*_bdbnsum|*_bdhalf|*_bdgate) BM=${RB##*_bd}; RB=${RB%_bd*}; CX="--neo_bidir_merge $BM" ;;
-      *_ltau) RB=${RB%_ltau}; CX="--neo_learn_tau 1" ;; esac   # MODI 2026-11-30 (bidirectional / learnable tau)   # MODI 2026-11-29
+      *_ltau) RB=${RB%_ltau}; CX="--neo_learn_tau 1" ;; *_nqu) RB=${RB%_nqu}; CX="--neo_query_u0 1" ;; esac   # MODI 2026-11-30 (bidirectional / learnable tau)   # MODI 2026-11-29
     [[ $RB == *_acc ]] && { RB=${RB%_acc}; RX="--aux_past rand --past_aux_w 0.1"; }   # (spikes / membrane via q_linear / membrane as the
     RR=${RB##*_}; RN=${RB%_*}                                                          # queries) and, with _acc, the accumulation aux
     case $RN in lif) NF="--neo_neuron lif --neo_where both" ;; flif) NF="--neo_neuron flif --neo_where both --neo_alpha 0.5" ;;
@@ -194,6 +197,7 @@ case $COND in                     # MODI 2026-10-29: dual-path models, B-form se
     if [ "$RN" = dh ] && { [ "$RR" != memd ] || [ -n "$CX" ] || [ "$RX" != "--neo_readout memd" ]; }; then echo "bad cond $COND: rd_dh_memd only"; exit 1; fi   # MODI 2026-12-02
     if [[ $CX == --neo_bidir_merge* ]] && { [ "$RR" != memd ] || [[ $RX == *aux_past* ]]; }; then echo "bad cond $COND: _bd<m> needs the memd readout without _acc"; exit 1; fi   # MODI 2026-11-30
     if [ "$CX" = "--neo_learn_tau 1" ] && [ "$RN" != lif ] && [ "$RN" != pop_lif ]; then echo "bad cond $COND: _ltau for lif / pop_lif only"; exit 1; fi   # MODI 2026-11-30
+    if [ "$CX" = "--neo_query_u0 1" ] && { [ "$RN" != pop_lif ] || [ "$RR" != memd ] || [ "$RX" != "--neo_readout memd" ]; }; then echo "bad cond $COND: _nqu for rd_pop_lif_memd only"; exit 1; fi   # MODI 2026-12-10
     CF="--model myModel $NF --hippo_T 4 --hippo_xattn --hippo_xattn_mode query --neo_grad 1.0 --neo_res ms --neuron_all lif${RX:+ $RX}${CX:+ $CX}" ;;
   *) echo "bad cond $COND"; exit 1 ;;
 esac

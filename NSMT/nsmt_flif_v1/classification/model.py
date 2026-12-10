@@ -1098,6 +1098,23 @@ class myModel(nn.Module):
                 self.encoding_neo = DHEmbedding(self.tok_dim, embed_dim, self.dh_tau_init)
                 self.time_block = DHTemporalBlock(embed_dim, time_num_layers, self.dh_tau_init)
 
+        # MODI 2026-12-10 (user request 12-10 item 6, "Neocortex만 제거하는 ablation에서 query layer의 입력이 'membrane potential' 혹은
+        # 'continuous emb'"; condition U, pre-registered in docs/MODI_PROJECT_LOG.md): neo_query_u0 1 = the Neocortex dynamics and layers
+        # are removed but the query interface is kept: the queries are q_bn(u0), u0 = encoding_neo.current(token) = BN(emb_linear(token))
+        # (the real-valued input current the Neocortex stream starts from), instead of q_bn(last Neocortex soma membrane). Neither the
+        # embedding neuron nor any time_block layer runs. Every module is still built (no change in construction or RNG use), so every
+        # parameter starts as in the pop LIF memd query model; the unused ones get no gradient. 0 (default): no change.
+        self.neo_query_u0 = bool(int(kwargs.get('neo_query_u0', 0)))
+        if self.neo_query_u0:
+            if not (neo_neuron == 'pop_lif' and neo_where == 'both' and self.neo_readout == 'memd' and self.neo_res == 'ms'
+                    and self.hippo_xattn and self.hippo_xattn_mode == 'query' and not self.neo_learn_tau and not self.neo_memoryless
+                    and self.neo_shuffle is None and self.token_shuffle is None and self.neo_bidir_merge == 'none' and not self.neo_bidir
+                    and not self.neo_streams and self.neo_band == 'none' and not self.neo_current and not self.neo_dh
+                    and self.aux_past == 'none' and self.encoding_neo.pos is None):
+                raise NotImplementedError('neo_query_u0: on the pop LIF memd query model only (neo_neuron pop_lif, neo_res ms, neo_readout '
+                                          'memd, query form; no learnable tau, controls, bidirectional / band / current / DH Neocortex, '
+                                          'aux_past or position embedding)')
+
         if ((self.train_mode != 'training') and (self.train_mode != 'pre_training')):
             for module in self.modules():
                 if isinstance(module, nn.BatchNorm1d):
@@ -1319,6 +1336,9 @@ class myModel(nn.Module):
         """Neocortex path on neo_in [N, B, 1, P] (token axis first). Returns (embedding spikes, output spikes), both
         [N, B, 1, D]. stage 6 bidirectional: the reversed token sequence goes through its own embedding + time_block,
         the result is flipped back and fused with the forward output by OR (torch.maximum)."""
+        if getattr(self, 'neo_query_u0', False):                       # MODI 2026-12-10 (condition U): no Neocortex neuron runs; the
+            u0 = self.encoding_neo.current(neo_in)                      # query source is the input current u0 [N, B, D, 1] -> [N, B, 1, D]
+            return None, u0.transpose(-1, -2).contiguous()              # (no embedding spikes: None)
         if getattr(self, 'neo_memoryless', False):                     # MODI 2026-10-26 (B control): each token alone, 1 step
             N, B = neo_in.shape[0], neo_in.shape[1]
             if getattr(self, 'neo_res', 'none') == 'ms':                   # MODI 2026-11-16: the msn path on 1-step sequences

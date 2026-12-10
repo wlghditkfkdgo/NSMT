@@ -1,6 +1,6 @@
 # 논문 초안 — NSMT 개정판 (population LIF Neocortex + membrane query)
 
-- 문서 버전: v0.3.6 (2026-12-09 생성, 2026-12-10 E1 / E2 결과 반영, 2026-12-10 17:12 E3 / AD 결과 반영, 2026-12-10 19:30 E4 상태, 2026-12-10 20:42 MIT-BIH ETT recipe / patch 8 결과, 2026-12-10 21:40 MIT-BIH (A)+(B) 결과, 2026-12-10 23:11 C3 등급 정정, 2026-12-10 23:18 MIT-BIH 약한 head 정규화 결과, 2026-12-10 23:36 MIT-BIH Neocortex 발화 / 의존도 측정)
+- 문서 버전: v0.3.7 (2026-12-09 생성, 2026-12-10 E1 / E2 결과 반영, 2026-12-10 17:12 E3 / AD 결과 반영, 2026-12-10 19:30 E4 상태, 2026-12-10 20:42 MIT-BIH ETT recipe / patch 8 결과, 2026-12-10 21:40 MIT-BIH (A)+(B) 결과, 2026-12-10 23:11 C3 등급 정정, 2026-12-10 23:18 MIT-BIH 약한 head 정규화 결과, 2026-12-10 23:36 MIT-BIH Neocortex 발화 / 의존도 측정, 2026-12-10 23:41 E6 사전 등록)
 - 원 논문: NSMT preprint "Fast Spikes, Slow Trends: Neuro-Inspired Spiking Memory Transformer for Time-Series Analysis".
   - 사용자 본인의 논문이고 아직 출판되지 않았다. 파일은 main checkout의 `NSMT/papers/NSMT.pdf`다(local 파일, Git에 없음).
 - 이 문서의 목적: NSMT를 고쳐 더 완성된 논문을 쓰기 위해, 논문 전체를 관통하는 **주장**과 그 **근거 상태**를 한곳에 모은다.
@@ -103,11 +103,11 @@
 | ID | 짧은 이름 | 상태 | 등급 | 핵심 근거 | 남은 실험 |
 |---|---|---|---|---|---|
 | T0 | 전체 주장 | partial | C | C1–C6 | E4, E5 |
-| C1 | token 시간 축 spiking memory | partial (담음·씀 supported, 정확도 이득 not shown) | B (담음·씀) / C (이득) | N19, N20, N21, N22, N06, N07, N08, N09 | E4 |
+| C1 | token 시간 축 spiking memory | partial (담음·씀 supported, 정확도 이득 not shown) | B (담음·씀) / C (이득) | N19, N20, N21, N22, N06, N07, N08, N09 | E4, E6 |
 | C2 | CLS = spiking 시간의 두 쓰임 | partial | B | N03, N04, N06, N19, N20, N24 | — |
-| C3 | 문맥 길이에 따라 커지는 Neocortex 기여 | partial (입력 336, 4 dataset 평균 supported; ETTh2 / ETTm2만 not supported; 입력 720 성립 안 함) | C (입력 336, 4 dataset 평균; E2는 12쌍 중 6쌍이 등록 전에 본 결과라 집계) / not supported (ETTh2 / ETTm2만; E1) | N04, N05, N24, N30, N31 | — (철회 또는 축소 권고: log 2026-12-10 19:48, 23:11; 사용자 결정 대기) |
+| C3 | 문맥 길이에 따라 커지는 Neocortex 기여 | partial (입력 336, 4 dataset 평균 supported; ETTh2 / ETTm2만 not supported; 입력 720 성립 안 함) | C (입력 336, 4 dataset 평균; E2는 12쌍 중 6쌍이 등록 전에 본 결과라 집계) / not supported (ETTh2 / ETTm2만; E1) | N04, N05, N24, N30, N31 | E6 (원인 분리); 철회 또는 축소 권고: log 2026-12-10 19:48, 23:11; 사용자 결정 대기 |
 | C4 | 다중 시간척도 population neuron | partial | C | N11, N12 | E4 |
-| C5 | sub-threshold membrane query | partial | C | N10 | E4 |
+| C5 | sub-threshold membrane query | partial | C | N10 | E4, E6 |
 | C6 | 저전력 + 과제 범용 | partial (예측 supported, AD는 Spikformer(DE) 대비 이점 없음) | A (예측) / C (분류) / D (AD) | N01, N02, N06, N16, N18, N25, N26, N27 | E4, E5 |
 | C7 | 기억 주장을 반증하는 절차 (분석 기여) | partial | B | N09, N15, N16, N20, N21, N22, N27 | — |
 
@@ -136,7 +136,7 @@
   - ETTh1의 이득 [N20]은 dataset별 보고이고, 사전 등록한 결정 규칙이 아니다.
   - 분류 근거 [N06], [N07]은 구 설정(patch 32 / stride 16, head regularization 없음)이다.
   - probe의 긴 lag는 주기성의 영향을 받는다(ETTh1 하루 = 6 token) [N22].
-- **남은 실험:** E4(분류 최종 설정).
+- **남은 실험:** E4(분류 최종 설정), E6(Neocortex 동역학과 query 인터페이스의 몫 분리).
 
 ### C2. Complementary learning systems as two uses of spiking time
 
@@ -170,7 +170,7 @@
   - [N30] 같은 checkpoint의 validation과 마지막 epoch에서는 방향이 반대다(사후). "선택된 checkpoint의 test 이득이 validation과 마지막 checkpoint에서 유지되지 않았다"까지만 말할 수 있다. checkpoint 선택이 원인이라고 단정하지 않는다.
   - [N31] 입력 96에서는 기억 없는 대조 M도 Spikformer(DE)보다 비슷한 만큼 낫다(사후). D와의 차이 일부는 기억이 아니라 query 경로 몫일 수 있다. 입력 336의 M은 아직 없다(not run).
   - "does not rely on enlarging the attention window"는 검증되지 않았다. 입력이 길면 token 수와 attention 행렬이 함께 커진다.
-- **남은 실험:** 없음(E3 완료). 원인 분리용 대조(Neocortex만 빼고 query 인터페이스는 유지한 U, 입력 336의 M)는 log 2026-12-10 23:11 4절, 사전 등록 예정.
+- **남은 실험:** 없음(E3 완료). 원인 분리용 대조(Neocortex만 빼고 query 인터페이스는 유지한 U, 입력 336의 M)는 E6으로 사전 등록했다(log 2026-12-10 23:41), 진행 중.
 
 ### C4. Multi-timescale population neuron
 
@@ -191,6 +191,7 @@
 
 - **근거:** [N10] MIT-BIH에서 memd는 spike readout보다 macro-F1 평균이 높고(뚜렷한 차이는 아님) energy가 낮다(7.86 vs 8.85 µJ).
 - **한계:** "더 정확하다"고 쓰지 않는다(MIT-BIH, ETT 모두 no clear difference; ETT는 spike 쪽이 낮은 쌍이 더 많다). 구 설정의 근거다.
+- **남은 실험:** E6. query를 membrane 대신 Neocortex 입력 전류 u0에서 받는 U와 비교한다(F − U = membrane query가 u0 query 위에 더하는 몫).
 
 ### C6. Efficiency with task generality
 
@@ -253,6 +254,7 @@
 | E3 | ETTh2 / ETTm2 입력 336 Neocortex 제거 ablation | C3 | **완료**: ETTh2 / ETTm2만 not supported(E1), 4 dataset 평균 supported(E2) [N24]; E2는 등록 전에 본 결과를 포함한 집계라 등급 C (v0.3.4) | 사전 등록 2026-12-09 16:16 (6a4e891da); 결과 2026-12-10 17:12 (tag `exp/nsmt-flif-neo-20261210-abl336b`) |
 | E4 | 분류 최종 설정에서 순서 / 기억 대조 + readout / neuron 비교 | C1, C4, C5, C6 | 준비 중: 분류 최종 설정을 정하기 위한 MIT-BIH 시험. (A) ETT recipe, (B) patch 8 / stride 4는 둘 다 worse로 채택 안 함 [N28]. (A)+(B)도 worse로 채택 안 함 [N29]. 약한 head 정규화(wd 0.5 / 1 + dropout 0.1)도 채택 안 함 [N32]; 같은 정규화 + patch 8은 진행 중. 분류 설정 확정(사용자)과 순서 / 기억 대조는 미시작. 순서 / 기억 대조는 미시작 | 사전 등록 2026-12-10 19:30; 결과 (A) / (B) 2026-12-10 20:42 (tag `exp/nsmt-flif-neo-20261210-mitreg-ab`), (A)+(B) 2026-12-10 21:40 (tag `exp/nsmt-flif-neo-20261210-mitreg-c`) |
 | E5 | AD 최종 설정 (학습 상한, aux) | C6 | 일부 완료: recipe 채택 안 함 [N25], aux 효과 없음 [N27], NSMT 상한에서 Spikformer(DE)와 AUC-PR 같음 [N26]. 남은 것: 학습 상한 결정(사용자) | 사전 등록 2026-12-09 16:16, 17:42; 결과 2026-12-10 17:12 (tag `exp/nsmt-flif-neo-20261210-adaux`, `-adnsaux`) |
+| E6 | Neocortex 제거의 원인 분리: U(Neocortex neuron / layer 없음, query = q_bn(u0)), 입력 336 기억 없는 대조 M; ETT 입력 96 / 336 H720 + MIT-BIH. F − U(동역학 몫), U − Spikformer(DE)(인터페이스 몫), M − U | C1, C3, C5 | 사전 등록, 진행 중 (학습 53 run) | 사전 등록 2026-12-10 23:41 (tag `exp/nsmt-flif-neo-20261210-nqu-prereg`) |
 
 ---
 
@@ -325,3 +327,4 @@
 | 2026-12-10 | v0.3.4: C3 근거 등급 정정과 한계 추가(학습 없음). E2는 등록 전에 본 결과를 포함한 집계라 등급 A → C(내 17:12 실수; 19:48 검토와 Codex 23:03 검토가 같은 판단). C3 한계에 N30(validation 반전), N31(입력 96 M − D), attention window 문구 미검증을 더함. C1 근거에 "기억 범위 4 token은 상한이 아니다"를 더함. N30, N31 추가(둘 다 사후). E3 행 보충. 주장 문장과 상태는 그대로(C3 철회 또는 축소는 사용자 결정) | C3 등급 A (E2) / not supported (E1) → C (E2) / not supported (E1) | 2026-12-10 23:11 |
 | 2026-12-10 | v0.3.5: MIT-BIH 약한 head 정규화(mitwd 1단계) 결과. N32 추가. 2.2 분류 행, C6 한계, E4 상태에 N32. 주장 문장, 상태, 등급은 그대로 | E4 약한 정규화 사전 등록 → 1단계 채택 안 함, 2단계(patch 8) 진행 중 | 2026-12-10 23:18 |
 | 2026-12-10 | v0.3.6: MIT-BIH Neocortex 발화 / 의존도 측정(요청 2, 학습 없음). N33 추가. C1 근거에 분류 후보 설정의 "쓴다" 근거(N33)와 한계. 주장 문장, 상태, 등급은 그대로 | 없음 | 2026-12-10 23:36 |
+| 2026-12-10 | v0.3.7: E6(U 조건 원인 분리) 사전 등록. 5절 E6 행, C1 / C3 / C5 남은 실험에 E6. 주장 문장, 상태, 등급, N 항목은 그대로 | C3 남은 실험: 사전 등록 예정 → E6 진행 중 | 2026-12-10 23:41 |

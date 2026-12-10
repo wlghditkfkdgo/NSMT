@@ -21936,3 +21936,131 @@ energy는 module 이름이 아니라 실제 입력의 spike 여부로 집계해�
 - PAPER_DRAFT v0.3.6: 6절 N33 추가, C1 근거에 N33("쓴다"의 분류 근거, 한계: 분포 이동), 변경 이력. 주장 문장, 상태, 등급은 그대로.
 - commit 파일: 이 항목, PAPER_DRAFT, `classification/results/flif-v1-mitbih-neofire/shard{0,1,2}of3.jsonl`, `classification/results/flif-v1-mitbih-neofire.{md,json}`.
 - U 조건 code(요청 6)는 아직 점검 중이라 이 commit에 넣지 않는다. mitwd 2단계는 worktree `wt-nsmt-mitwd`에서 계속 돈다.
+
+## 2026-12-10 23:41 KST — 사전 등록 (nqu: 요청 6, Neocortex만 빼고 query 인터페이스는 남긴 U 조건; 학습 53개)
+
+사용자 원문(12-10): "6. Exp A: 그렇다면 Neocortex만 제거하는 ablation에서 query layer의 입력이 'memberane potential' 혹은 'continuous emb'이어야 한다는 것이지? 이부분에 대해서도 실험을 진행해서 기존의 Neo 제거(즉, Spikformer(DE)) 실험과 어떻게 양상이 달라지는지 점검해줘."
+
+### 1. 질문에 대한 짧은 답과 이 실험이 재는 것
+- **그렇다.** pop LIF (나)에서 hippocampus attention의 query는 Neocortex 마지막 layer(Mem.1)의 reset 전 soma membrane potential을 q_bn에 넣은 실수값이다(q_linear도 query LIF도 없음).
+- 지금까지의 "Neocortex 제거" 비교 대상 Spikformer(DE)(`spkall_lif`)는 Neocortex만 없는 것이 아니다. query를 받는 이 인터페이스(실수값 query를 받는 cross-attention)도 없다. 그래서 F − Spikformer(DE)는 두 변화가 섞인 값이다.
+  1. Neocortex의 시간 동역학(neuron, layer, token 사이 기억)
+  2. query 인터페이스(따로 embedding한 실수값 query를 쓰는 attention)
+- **U 조건(새로 만듦):** Neocortex neuron과 layer를 하나도 돌리지 않는다. query만 u0 = BN(emb_linear(token))에서 받는다. u0는 Neocortex stream이 시작하는 입력 전류(연속값 embedding)다.
+  - query = q_bn(u0)이다. 나머지(hippocampus, head, 학습 recipe)는 F와 같다.
+  - 이것으로 두 변화를 나눈다: F − U = 1번(Neocortex 동역학)의 몫, U − D = 2번(인터페이스)의 몫. 같은 쌍에서 ln(F/D) = ln(F/U) + ln(U/D)가 정확히 성립한다.
+- **M(기억 없는 대조, 기존 condition):** Neocortex layer는 있고 token 사이 기억만 없다. M − U는 "기억 없는 Neocortex layer가 u0 위에 더하는 것"이다.
+  - 내 23:11 실수를 다시 적는다: M은 u0에 BN(W s)를 더하므로 u0와 비례하지 않는다.
+- **입력 96과 336 둘 다 본다.** C3("입력이 길수록 Neocortex 기여가 커진다")에서 입력 336의 이득 [N24]이 동역학에서 오는지 인터페이스에서 오는지를 가른다.
+
+### 2. 구현 (이 commit)
+- `classification/model.py`:
+  - `--neo_query_u0 1`이면 `neo_forward`가 `encoding_neo.current(neo_in)`(emb_linear → BN, neuron 없음)을 [N, B, 1, D]로 돌려준다. 이것이 F의 ms 경로가 time_block에 넘기는 u0와 같은 tensor다.
+  - 모든 module은 그대로 만든다. 그래서 초기값과 RNG가 F와 같다.
+  - 쓰이지 않는 parameter(embedding LIF, time_block)는 gradient가 None이다. AdamW는 이 parameter를 건너뛰므로 weight decay도 받지 않는다.
+  - pop LIF memd query model(neo_res ms, memd, query 형식, 다른 대조 option 없음)에서만 허용하고, 아니면 NotImplementedError.
+- `config.py` `--neo_query_u0`(0 / 1, 기본 0)와 폴더 접미사 `_nqu`; `load_model.py` 전달.
+- runner `forecasting/scripts/run_ett_dual.sh`, `classification/scripts/run_mitbih4.sh`:
+  - condition 접미사 `_nqu`(`rd_pop_lif_memd_nqu`만 허용, python 전에 거절).
+  - 다른 condition은 그대로다(runner diff는 case 한 줄과 점검 한 줄).
+- 쓰임 확인: ETT 예측(`forecast_wrap`)은 weak_decoder를 부르지 않는다. MIT-BIH의 복원 보조 손실은 `--alpha 0`이라 loss = CE다. 따라서 U에서 Neocortex 출력 자리(u0)가 쓰이는 곳은 query 하나다.
+- energy(syops)는 실제로 호출된 module만 센다. U에는 Neocortex neuron과 layer 연산이 없다. U의 `rho_neo`는 `None`이다(smoke에서 확인).
+
+### 3. 실행 계획 (`forecasting/scripts/nqu_driver.sh`, worktree `wt-nsmt-nqu`, 이 commit)
+- **1단계 재현 gate(8 run, seed 42):** 하나라도 저장 행과 다르면(time_s, sha, dir 외 모든 field 글자 그대로) 멈춘다.
+  - ETT ETTh1 H720(main recipe: HWD=10 DROP=0.1, patch 8 / stride 4):
+    - suite `flif-v1-ett-nqu-repro`: G1 F 입력 96(저장 `flif-v1-ett-hdrop0.1`), G3 D 입력 96(`flif-v1-ett-hd01-wo96`), G5 M 입력 96(`flif-v1-ett-ordctl`).
+    - suite `flif-v1-ett-nqu-repro336`: G2 F 입력 336(`flif-v1-ett-hd01-full336`), G4 D 입력 336(`flif-v1-ett-hd01-wo336`).
+  - MIT-BIH(저장 protocol: patch 32 / stride 16, lr 0.01, 30 epoch, head 정규화 없음), suite `flif-v1-mitbih-nqu-repro`: G6 F(`flif-v1-mitbih-rd`), G7 D(`flif-v1-mitbih-r1`), G8 M(`flif-v1-mitbih-ctl`).
+  - `summarize_nqu.py --gate-only`가 통과해야 2단계로 간다.
+- **2단계(45 run, 긴 것부터):**
+
+| suite | 내용 | run |
+|---|---|---|
+| `flif-v1-ett-nml336` | M, 입력 336, H720 × ETTh1 / ETTh2 / ETTm1 / ETTm2 × seed 3 | 12 |
+| `flif-v1-ett-nqu336` | U, 입력 336, 같은 칸 | 12 |
+| `flif-v1-mitbih-nqu` | U, MIT-BIH, seed 3 | 3 |
+| `flif-v1-ett-nml96b` | M, 입력 96, H720 × ETTh2 / ETTm2 × seed 3 (ETTh1 / ETTm1은 저장 ordctl) | 6 |
+| `flif-v1-ett-nqu96` | U, 입력 96, H720 × 4 dataset × seed 3 | 12 |
+
+- 비교에 쓰는 저장 run(새로 돌리지 않음): F 입력 96 `hdrop0.1`; D 입력 96 `hd01-wo96`; M 입력 96 ETTh1 / ETTm1 `ordctl`(그 condition의 H720 행만); F 입력 336 `hd01-full336`(ETTh1 / ETTm1) + `abl336b-full`(ETTh2 / ETTm2); D 입력 336 `hd01-wo336` + `abl336b-wo`; MIT-BIH F `rd`, D `r1`, M `ctl`(그 condition만).
+- seed 42, 7, 2026. GPU slot `0,1,2,3,0,1,2,3`(GPU당 2개). 최대 GPU memory는 smoke에서 U 입력 96 0.20 GB, U 336 1.70 GB, M 336 1.90 GB였다.
+- 명령(worktree NSMT/에서): `tmux new-session -d -s flif_nqu "DATA=<main>/NSMT/nsmt_base/classification/ECG/data bash nsmt_flif_v1/forecasting/scripts/nqu_driver.sh 0,1,2,3,0,1,2,3"`. pool log는 `forecasting/results/flif-v1-nqu-pool.log`(local).
+- worktree 준비: `git worktree add --detach /home/yschoi/CLS_spiking_transformer/wt-nsmt-nqu <이 commit>`, 그리고 ETT data를 main의 `NSMT/forecasting/dataset`에 절대 경로 symlink로 잇는다(ordctl worktree와 같은 방식).
+
+### 4. 판정 규칙 (사전 고정; `forecasting/summarize_nqu.py`)
+- **ETT** (12쌍 = 4 dataset × seed 3, H720):
+  - R = 쌍별 (MSE_A / MSE_B − 1)의 평균(%). R ≤ −1 %이고 12쌍 중 8쌍 이상 낮으면 "better", 반대면 "worse", 그 밖은 "no clear difference".
+  - 채택 기준(bar): 4 dataset 평균 MSE와 MAE 모두 0.001 이상 낮고 energy 1.5배 이하.
+  - 길이 변화 g = r(336) − r(96)(쌍별, %p). 평균 ≤ −1이고 8쌍 이상 음수면 "grows"(입력이 길수록 A 쪽 이득이 커짐), 반대면 "shrinks", 그 밖은 "no change".
+- **판정할 비교:**
+  - N1(L) F − U, L = 96, 336: Neocortex 동역학이 자기 입력 전류를 query로 쓰는 것보다 나은가.
+  - N2(L) U − D: Neocortex 없이 query 인터페이스만 남긴 model이 Spikformer(DE)보다 나은가.
+  - N3(L) M − U: 기억 없는 Neocortex layer가 u0 위에 더하는 것.
+  - N4: F − U의 길이 변화 g.
+- **보고만:** F − M(L), F − D(L)(저장 run끼리, 이미 알려진 값의 재계산), F − M / U − D / F − D / M − U의 g, dataset별 R, ln(F/D) = ln(F/U) + ln(U/D) 분해, 칸별 MSE / MAE / energy / best epoch.
+- **MIT-BIH** (seed 3쌍): macro-F1 평균 차이 ≥ +0.5 %p이고 2 seed 이상 같은 방향이면 "better", 반대면 "worse", 그 밖은 "no clear difference". bar: +0.1 %p 이상이고 energy 1.5배 이하. 판정: N5 F − U, N6 U − D, N7 M − U. 보고: F − M, F − D.
+- **멈추는 경우(판정 없음):** gate 불일치, SKIP, 빠진 칸, 중복, NaN, 예상 밖 condition이나 field(override, seq_len, H720 아님), 새 suite 안에서 sha 둘 또는 gate와 다른 sha, run 폴더가 suite 밖이거나 model tag가 없거나 disk에 없거나 symbolic link이거나 다른 run과 같은 폴더, 저장 비교 행의 grid 불완전.
+- 읽는 방법(결과를 보기 전에 정함):
+  - N1 no clear difference이고 N2 better → 그 길이에서 F가 Spikformer(DE)보다 나은 몫은 Neocortex 동역학이 아니라 query 인터페이스에서 온다. C1 / C3 / C5 문장을 그에 맞게 줄여야 한다.
+  - N1 better → Neocortex 동역학이 인터페이스 위에 더하는 몫이 있다. N4 grows면 그 몫이 입력 336에서 더 크다(C3의 원인 분리 근거).
+  - N1 worse → u0 query가 membrane query보다 낫다. Neocortex가 오히려 해가 된다.
+
+### 5. 점검 (모두 통과; 하나라도 실패했으면 시작하지 않음)
+- **명령줄** `forecasting/scripts/check_nqu_cmd.sh`(가짜 python, 저장 설정 6개를 reference로): ALL PASS.
+  - gate 8줄은 reference와 같다(입력 336 줄은 `--seq_len 336`만 다름).
+  - 새 45줄은 dataset HP / seed / tag / `--seq_len`과 `--neo_query_u0 1`(_nqu) 또는 `--neo_memoryless`(_nml)만 다르다.
+  - ETT 모든 줄에 `--head_wd 10 --head_dropout 0.1 --pred_len 720`이 있고, MIT-BIH 줄에는 head 정규화가 없다.
+  - 53줄의 (stdout 이름, suite)와 (tag, suite, data, horizon, seq_len, seed)가 모두 다르다.
+  - `_nqu`를 다른 model에 붙이면 runner가 python 전에 거절한다(6가지).
+  - **처음 돌렸을 때 실패 3개를 고쳤다.**
+    - (a) gate 입력 96과 336 run이 같은 suite에서 stdout 이름이 겹쳤다. runner가 SEQ를 stdout 이름에 넣지 않기 때문이다. driver에서 입력 336 gate를 suite `flif-v1-ett-nqu-repro336`으로 옮겼다.
+    - (b) (c) gate M 줄을 F reference와 비교한 점검 쪽 실수였다. M reference 2개를 추가했다.
+- **model** `classification/check_nqu.py`(실제 학습 경로를 scheduler 직전까지 돌림; 고치기 전 code = HEAD의 model.py / config.py / load_model.py 사본): ALL PASS(31개).
+  - u1: F와 M(ETT 입력 96, MIT-BIH)의 초기 state_dict, parameter group, RNG, eval 출력이 고치기 전과 같다.
+  - u2: U의 초기 state_dict(84 tensor), group, RNG가 F와 같다(ETT 96 / 336, MIT-BIH).
+  - u3: U forward에서 Neocortex neuron / layer module 호출 0번(F는 83 / 263 / 44번), emb_linear와 emb_bn은 호출된다.
+  - u4: U의 Neocortex 출력 = 같은 weight·입력에서 F 경로의 u0(token 24 / 84 / 11). F의 출력은 u0와 다르다(최대 차이 0.26 / 0.32 / 0.29).
+  - u5: U 한 step에서 emb_linear / emb_bn gradient > 0이다. embedding LIF와 time_block parameter 9개는 gradient None이고 AdamW step 뒤에도 그대로다(F는 9개 모두 gradient를 받음).
+  - u6: U의 run 폴더에만 `_nqu`가 있다.
+  - **내 실수 2개(점검 쪽):** 처음에 초기 상태를 학습 step 뒤의 BN 통계로 비교해 u2가 실패했다(초기 snapshot을 make_adamw 직후로 옮김). scratch 경로 이름 `chk_nqu_model`에 `_nqu`가 들어 있어 u6이 실패했다(scratch 아래 상대 경로로 검사).
+- **요약** `forecasting/test_summarize_nqu.py`(심어 둔 답 + 멈춰야 하는 25가지): ALL PASS(40개).
+  - 처음 실패 1개는 fixture 실수였다(한 suite인 입력 96 저장 행에 sha 둘).
+- **실제 저장 행:** 새 loader가 저장 비교 행 63개(ETT 54, MIT-BIH 9)를 모두 받아들였다. 폴더 63개가 모두 다르다.
+- **RESULT field 목록:** 지금 runner의 field 목록이 gate 저장 행(hdrop0.1, ordctl, hd01-full336, mitbih-rd / r1 / ctl)과 같다.
+- **smoke(1 epoch, GPU 1, `/dev/shm` 아래, 결과는 commit하지 않음):**
+
+| 대상 | token | 1 epoch 결과 | energy | 최대 GPU memory |
+|---|---|---|---|---|
+| U ETTh1 H720 입력 96 | 24 | MSE 0.487001 | 20.47 µJ | 0.20 GB |
+| U ETTm1 H720 입력 336 | 84 | MSE 0.435685 | 145.36 µJ | 1.70 GB |
+| M ETTm1 H720 입력 336 | 84 | MSE 0.427260 (Neocortex 발화 0.000023) | 145.31 µJ | 1.90 GB |
+| U MIT-BIH | 11 | macro-F1 0.647772 | 6.54 µJ | (미측정; F보다 작음) |
+
+  - U는 4개 모두 `rho_neo=None`, 폴더 `_nqu`, energy 유한. smoke 값은 1 epoch라 아래 예상의 근거로 쓰지 않았다.
+- 저장 비교 행 이후 바뀐 학습 code는 mitreg의 MIT-BIH head 정규화 추가(6d891801d)뿐이다. 기본 경로가 같다는 것은 그때 `check_mitreg_model.py`가 확인했다. gate가 다시 확인한다.
+
+### 6. 사전 예상
+- P1: gate 8개 모두 통과.
+- P2: N1(96) F − U no clear difference.
+- P3: N2(96) U − D no clear difference, bar pass(기억 없는 대조 M − D가 입력 96에서 그랬다 [N31]).
+- P4: N3(96) M − U no clear difference.
+- P5: N1(336) F − U no clear difference.
+- P6: N2(336) U − D better. 즉 입력 336의 F − D 이득 [N24]은 대부분 인터페이스 몫이다.
+- P7: N4 no change.
+- P8: N3(336) M − U no clear difference.
+- P9: MIT-BIH N5 F − U, N6 U − D, N7 M − U 모두 no clear difference.
+- P10: U의 energy는 F보다 낮다(ETT 두 길이, MIT-BIH 모두).
+- 보고 예상: F − M(336) no clear difference.
+
+### 7. 한계
+- U는 Neocortex를 뺀 것 외에 학습 중 쓰이지 않는 parameter도 남긴다(weight decay 없음, energy에 안 셈). parameter 수 보고는 F와 같다.
+- seed 3개. 입력 336의 F / D 저장 run은 두 batch(12-08, 12-09)에서 돌았다. 같은 code 경로는 그때 gate로 확인했다.
+- MIT-BIH는 분류 후보 설정(patch 32)만 본다.
+- U-spike(u0에 query LIF를 단 대조, Codex 제안)는 이 등록에 없다(사용자 결정 대기).
+
+### 8. commit
+- code: `classification/{model.py, config.py, load_model.py, check_nqu.py}`, `classification/scripts/run_mitbih4.sh`, `forecasting/scripts/{run_ett_dual.sh, nqu_driver.sh, check_nqu_cmd.sh}`, `forecasting/{summarize_nqu.py, test_summarize_nqu.py}`.
+- PAPER_DRAFT v0.3.7: 5절 E6 추가, C1 / C3 / C5 남은 실험에 E6, 변경 이력.
+- tag `exp/nsmt-flif-neo-20261210-nqu-prereg`(사전 등록 snapshot이며 학습 결과가 아님).
+- 이 commit에서 worktree `wt-nsmt-nqu`를 만들어 pool을 돌린다. pool이 도는 동안 그 worktree에서는 commit하지 않고 code를 고치지 않는다. main checkout에서는 log만 쓴다.
