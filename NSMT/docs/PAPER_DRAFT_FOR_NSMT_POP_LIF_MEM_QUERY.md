@@ -1,6 +1,6 @@
 # 논문 초안 — NSMT 개정판 (population LIF Neocortex + membrane query)
 
-- 문서 버전: v0.3.8 (2026-12-09 생성, 2026-12-10 E1 / E2 결과 반영, 2026-12-10 17:12 E3 / AD 결과 반영, 2026-12-10 19:30 E4 상태, 2026-12-10 20:42 MIT-BIH ETT recipe / patch 8 결과, 2026-12-10 21:40 MIT-BIH (A)+(B) 결과, 2026-12-10 23:11 C3 등급 정정, 2026-12-10 23:18 MIT-BIH 약한 head 정규화 결과, 2026-12-10 23:36 MIT-BIH Neocortex 발화 / 의존도 측정, 2026-12-10 23:41 E6 사전 등록, 2026-12-11 00:56 E7 / E8 사전 등록)
+- 문서 버전: v0.3.9 (2026-12-09 생성, 2026-12-10 E1 / E2 결과 반영, 2026-12-10 17:12 E3 / AD 결과 반영, 2026-12-10 19:30 E4 상태, 2026-12-10 20:42 MIT-BIH ETT recipe / patch 8 결과, 2026-12-10 21:40 MIT-BIH (A)+(B) 결과, 2026-12-10 23:11 C3 등급 정정, 2026-12-10 23:18 MIT-BIH 약한 head 정규화 결과, 2026-12-10 23:36 MIT-BIH Neocortex 발화 / 의존도 측정, 2026-12-10 23:41 E6 사전 등록, 2026-12-11 00:56 E7 / E8 사전 등록, 2026-12-11 01:37 E8 (a) 결과)
 - 원 논문: NSMT preprint "Fast Spikes, Slow Trends: Neuro-Inspired Spiking Memory Transformer for Time-Series Analysis".
   - 사용자 본인의 논문이고 아직 출판되지 않았다. 파일은 main checkout의 `NSMT/papers/NSMT.pdf`다(local 파일, Git에 없음).
 - 이 문서의 목적: NSMT를 고쳐 더 완성된 논문을 쓰기 위해, 논문 전체를 관통하는 **주장**과 그 **근거 상태**를 한곳에 모은다.
@@ -128,6 +128,9 @@
   - [N07] Sleep-EDF: test 때 순서를 섞으면 5 fold 모두 떨어진다. 다시 학습한 대조는 뚜렷한 차이가 없다.
   - [N08] ETT(구 설정): 순서 이득은 채택 기준만 넘었다(ETTm1이 만든 이득).
   - [N09] head가 순서를 볼 수 없게 막으면 Neocortex가 순서를 실어 나르는 몫이 뚜렷하다.
+- **근거 (최종 설정, 학습 없는 대조, 사전 등록; v0.3.9):**
+  - [N34] 담는 과거의 대부분은 학습 전부터 있다: 같은 seed의 학습 안 한 weight에서도 2–4 token 전 원 token이 현재 token보다 훨씬 잘 읽히고(12 / 12), 그 몫은 token 사이 state를 끊으면 사라진다. 학습은 2–3 token 전에서 조금 더 늘린다(+0.07 / +0.05, 12 / 12). 즉 "담는다"는 주로 LIF 동역학(구조)의 성질이다.
+    - 한계: ETTh1 / ETTm1, 입력 96만. BatchNorm 통계를 다시 잰 것은 설계 선택이다(기본 통계 변형도 비슷하다). "쓴다"와 "정확도 이득"과는 별개다.
 - **근거 (분류 후보 설정, 학습 없는 측정; v0.3.6):**
   - [N33] MIT-BIH(patch 32 / stride 16, token 11개): Neocortex가 넘기는 spike의 발화율은 낮지만, test 때 그 spike의 sample별 내용을 지우면 3 seed 모두 크게 떨어진다. query stream 변동의 대부분이 spike에서 온다. "쓴다"의 분류 근거다.
     - 한계: 바꾼 spike는 학습 때 없던 입력이라 drop에 분포 이동의 몫이 섞인다. 정확도 이득의 근거가 아니다.
@@ -256,7 +259,7 @@
 | E5 | AD 최종 설정 (학습 상한, aux) | C6 | 일부 완료: recipe 채택 안 함 [N25], aux 효과 없음 [N27], NSMT 상한에서 Spikformer(DE)와 AUC-PR 같음 [N26]. 남은 것: 학습 상한 결정(사용자) | 사전 등록 2026-12-09 16:16, 17:42; 결과 2026-12-10 17:12 (tag `exp/nsmt-flif-neo-20261210-adaux`, `-adnsaux`) |
 | E6 | Neocortex 제거의 원인 분리: U(Neocortex neuron / layer 없음, query = q_bn(u0)), 입력 336 기억 없는 대조 M; ETT 입력 96 / 336 H720 + MIT-BIH. F − U(동역학 몫), U − Spikformer(DE)(인터페이스 몫), M − U | C1, C3, C5 | 사전 등록, 진행 중 (학습 53 run) | 사전 등록 2026-12-10 23:41 (tag `exp/nsmt-flif-neo-20261210-nqu-prereg`) |
 | E7 | MIT-BIH head dropout 0.1만 / head wd 0.5만 / head wd 1만 (patch 32, 함께 적용한 [N32]을 성분별로 분리) | C6 | 사전 등록, 진행 중 (학습 10 run) | 사전 등록 2026-12-11 00:56 (tag `exp/nsmt-flif-neo-20261211-mitsep-prereg`) |
-| E8 | recall probe 보강 (학습 없음): (a) 같은 seed의 학습 안 한 weight 대조, (b) probe가 과거를 읽는 방향을 query에서 지우기(LEACE 방식) vs 무작위 방향; 뚜렷한 결과가 없으면 (c) 입력 336 / MIT-BIH 확장 | C1, C7 | 사전 등록, 진행 중 (평가 24개) | 같음 |
+| E8 | recall probe 보강 (학습 없음): (a) 같은 seed의 학습 안 한 weight 대조, (b) probe가 과거를 읽는 방향을 query에서 지우기(LEACE 방식) vs 무작위 방향; 뚜렷한 결과가 없으면 (c) 입력 336 / MIT-BIH 확장 | C1, C7 | (a) **완료**: 학습 전 동역학이 담는 과거 shown, 학습이 늘린 몫 d = 2, 3 shown / d = 4 not shown [N34]; (b) 진행 중 | 같음 |
 
 ---
 
@@ -299,6 +302,7 @@
 | N31 | 기억 없는 대조 M − Spikformer(DE), 입력 96 (ETTh1 / ETTm1 × H96 / H720 × seed 3 = 12쌍; 저장 run을 사후에 짝지음) | R −0.572 %, M 우세 8 / 12, no clear difference; margin MSE +0.002726 / MAE +0.001332 (채택 기준 pass); energy 0.9956배. 같은 12쌍의 F − M은 R +0.08 % [N19] | 최종 (사후) | 2026-12-10 19:48, 23:11; `forecasting/c3audit_20261210/ordpairs.py`; `forecasting/results/flif-v1-ett-{ordctl,hd01-wo96,hdrop0.1,hdrop0.1h96}/raw.txt` |
 | N32 | MIT-BIH: head 정규화를 ETT와 같은 step당 세기로 (head wd 0.5 / 1 + head dropout 0.1), patch 32 / stride 16, pop LIF (나), seed 3쌍 (기준 N28과 같음) | (A05) wd 0.5: macro-F1 91.17 %, d −0.55 %p (0 / 3, worse), energy 1.251배, 기준 below; (A1) wd 1: 91.33 %, d −0.39 %p (0 / 3, no clear difference), energy 1.360배, 기준 below; (A05) − (A10) +0.03, (A1) − (A10) +0.19 %p (보고, 둘 다 no clear difference); head 평균 |w| 기준 0.37–0.39 → wd 0.5 0.11, wd 1 0.086, wd 10 0.036; hippocampus 입력 LIF 발화 0.19 → 0.30 / 0.35 | 분류 후보 | 2026-12-10 23:18; `classification/results/flif-v1-mitbih-mitwd-s1-summary.md`, `-s1-decision.json`; tag `exp/nsmt-flif-neo-20261210-mitwd-s1` |
 | N33 | MIT-BIH Neocortex 발화와 test 중 개입 (저장된 pop LIF (나), 학습 없음; token 11 / 23 / 46 = patch 32 / 16 / 8, seed 3개씩) | token 11: 발화율 embedding LIF 0.0239, Mem.0 0.0518 (Mem.1 0.1706은 안 쓰임); 침묵 channel embedding 43.8 %, Mem.0 36.3 %; query stream 분산의 spike 몫 0.6564, u0 몫 0.2875; macro-F1 drop(%p, 3 seed 모두 > 0): 평균값 대체 +14.53, 무작위 spike +14.83, sample 교환 +21.90, 0 대체 +24.46, embedding만 평균 +5.99, Mem.0만 평균 +9.01. token 23 / 46: Mem.0 발화 0.0835 / 0.1085, 평균값 대체 drop +27.09 / +41.42, normal macro-F1 90.28 / 89.68 (token 11: 91.71) | 분류 후보 (측정) | 2026-12-10 23:36; `classification/results/flif-v1-mitbih-neofire.md`, `.json`; `classification/neo_fire_eval.py` |
+| N34 | E8 (a) 학습 안 한 weight 대조: recall probe R² (최종 설정, ETTh1 / ETTm1 × H96 / H720 × seed 3 = 12 run, 입력 96, 학습 없음, 사전 등록) | d = 2 / 3 / 4: 학습 model 0.549 / 0.497 / 0.429, 학습 전(같은 seed 초기 weight, BatchNorm 통계만 다시 잼) 0.480 / 0.446 / 0.388, 학습 전 + token 사이 state 없음 0.352 / 0.165 / 0.113, 현재 token만 0.351 / 0.164 / 0.112; 학습 전 동역학의 몫(학습 전 − state 없음) +0.129 / +0.282 / +0.276 (모두 12 / 12, shown); 학습이 늘린 몫(학습 model − 학습 전) +0.069 / +0.051 / +0.041 (모두 12 / 12; d = 2, 3 shown, d = 4 not shown, 기준 0.05); 학습 model이 현재 token보다 더 담는 몫 중 학습 전에 이미 있는 비율 65 / 85 / 87 %; 기본 BatchNorm 통계 변형 0.461 / 0.436 / 0.411; 학습 전 test MSE 0.70–0.76 (학습 model 0.31–0.47) | 최종 | 2026-12-11 01:37; `forecasting/results/flif-v1-ett-probeinit.md`, `.json`; `classification/probe_ab.py` |
 
 ---
 
@@ -331,3 +335,4 @@
 | 2026-12-10 | v0.3.6: MIT-BIH Neocortex 발화 / 의존도 측정(요청 2, 학습 없음). N33 추가. C1 근거에 분류 후보 설정의 "쓴다" 근거(N33)와 한계. 주장 문장, 상태, 등급은 그대로 | 없음 | 2026-12-10 23:36 |
 | 2026-12-10 | v0.3.7: E6(U 조건 원인 분리) 사전 등록. 5절 E6 행, C1 / C3 / C5 남은 실험에 E6. 주장 문장, 상태, 등급, N 항목은 그대로 | C3 남은 실험: 사전 등록 예정 → E6 진행 중 | 2026-12-10 23:41 |
 | 2026-12-11 | v0.3.8: E7(MIT-BIH head dropout / wd 분리), E8(recall probe 보강 (a) / (b)) 사전 등록. 5절 E7 / E8 행. 주장 문장, 상태, 등급, N 항목은 그대로 | 없음 | 2026-12-11 00:56 |
+| 2026-12-11 | v0.3.9: E8 (a) 결과. N34 추가. C1 근거에 "담는 과거의 대부분은 학습 전 LIF 동역학이 준다"(N34)와 한계. 주장 문장, 상태, 등급은 그대로 | 없음 | 2026-12-11 01:37 |

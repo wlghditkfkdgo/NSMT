@@ -3,7 +3,8 @@
 # 2026-12-11): the two no-training add-ons to the Neocortex recall probe, classification/probe_ab.py.
 #   part a (untrained-weights control): 4 shards (12 runs) -> probe_ab.py --part a --summarize
 #   part b (amnesic probe):             4 shards (12 runs) -> probe_ab.py --part b --summarize
-# A shard or summary failure stops the driver. Run from NSMT/ of the worktree that holds the pre-registration commit:
+# A shard or summary failure stops the driver. Env PARTS (default "a b"): the parts to run (12-11 fix: "b" after part a was
+# summarised separately). Run from NSMT/ of the worktree that holds the pre-registration commit:
 #   tmux new-session -d -s flif_probeab "bash nsmt_flif_v1/forecasting/scripts/probeab_driver.sh 0,1,2,3"
 # Every line goes to forecasting/results/flif-v1-ett-probeab-pool.log (local). No commits and no code edits in this checkout while it runs.
 set -u
@@ -12,10 +13,12 @@ export LD_LIBRARY_PATH="$(dirname "$(dirname "$PY")")/lib${LD_LIBRARY_PATH:+:$LD
 [ -f scripts/gpu_pool2.sh ] || { echo "run from NSMT/"; exit 1; }
 F=$PWD/nsmt_flif_v1/forecasting; CL=$PWD/nsmt_flif_v1/classification; PL=$F/results/flif-v1-ett-probeab-pool.log
 say() { echo "[probeab $(date '+%F %T')] $*" | tee -a "$PL"; }
-for s in flif-v1-ett-probeinit flif-v1-ett-probeamn; do [ -e "$F/results/$s" ] && { say "STOP: $F/results/$s exists"; exit 1; }; done
-say "start: gpus $GPUS, sha $(git rev-parse --short HEAD)"
+PARTS=${PARTS:-a b}
+for part in $PARTS; do s=$([ $part = a ] && echo flif-v1-ett-probeinit || echo flif-v1-ett-probeamn)
+  [ -e "$F/results/$s" ] && { say "STOP: $F/results/$s exists"; exit 1; }; done
+say "start: parts $PARTS, gpus $GPUS, sha $(git rev-parse --short HEAD)"
 G4=$(echo "$GPUS" | tr , '\n' | awk '!s[$0]++' | head -4 | tr '\n' ' ')
-for part in a b; do
+for part in $PARTS; do
   say "part $part: 4 shards on GPUs $G4"
   i=0; pids=""
   for g in $G4 $G4; do [ $i -ge 4 ] && break

@@ -442,9 +442,13 @@ def load_rows(part):
             raise RuntimeError(f'unfinished shard {fn}')
         if fn.endswith('.jsonl'):
             rows += [json.loads(ln) for ln in open(os.path.join(OUT[part], fn))]
-    shas = {r['sha'] for r in rows}
-    if len(shas) != 1:
-        raise RuntimeError(f'stored model shas {shas}')
+    # MODI 2026-12-11 01:4x fix: the stored F models come from two suites trained at two code shas (H96 8b386324b, H720
+    # 1bc86ed99); each row must carry the sha of its own stored RESULT row (the first version demanded one sha for all rows)
+    want = {(ds, pl, seed): d.get('sha') for _, ds, pl, seed, d in runs_f()}
+    for r in rows:
+        k = (r['ds'], r['pl'], r['seed'])
+        if k not in want or r['sha'] != want[k]:
+            raise RuntimeError(f'{k}: row sha {r.get("sha")} != stored RESULT sha {want.get(k)}')
     return rows
 
 
@@ -507,7 +511,7 @@ def summarize(part):
         res, clear = readings_b(rows)
         L = md_b(res, clear)
     name = os.path.basename(OUT[part])
-    json.dump(dict(readings=res, clear=clear, keys=KEYS, sha=rows[0]['sha']), open(os.path.join(OE.FC, name + '.json'), 'w'), indent=1)
+    json.dump(dict(readings=res, clear=clear, keys=KEYS, model_shas=sorted({r['sha'] for r in rows})), open(os.path.join(OE.FC, name + '.json'), 'w'), indent=1)
     open(os.path.join(OE.FC, name + '.md'), 'w').write('\n'.join(L) + '\n')
     print('\n'.join(L))
     print('all checks passed')

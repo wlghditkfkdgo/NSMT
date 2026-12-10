@@ -135,6 +135,25 @@ check('md_b renders', '| MSE | +3.00% | +0.00% | +3.00% (12/12) | shown |' in md
 md = '\n'.join(PA.md_a(*PA.readings_a(rows_a([0.06] * 12, [0.] * 12)), rows_a([0.06] * 12, [0.] * 12)))
 check('md_a renders', '| 2 | 0.2000 | 0.2600 |' in md and 'Clear result for the (c) trigger (a1 or a2 shown at d = 2): **yes**' in md, md[:1200])
 
+# ---------------------------------------------------------------- (3) load_rows sha check (real stored RESULT rows; 12-11 fix)
+import json as _json, tempfile  # noqa: E401
+want_sha = {(ds, pl, sd): d.get('sha') for _, ds, pl, sd, d in PA.runs_f()}
+check('stored F models carry two shas', len(set(want_sha.values())) == 2, str(set(want_sha.values())))
+with tempfile.TemporaryDirectory() as td:
+    PA.OUT['a'] = td
+    open(os.path.join(td, 'shard0of1.jsonl'), 'w').write('\n'.join(_json.dumps(dict(ds=k[0], pl=k[1], seed=k[2], sha=v)) for k, v in want_sha.items()) + '\n')
+    try:
+        check('load_rows accepts per-run shas', len(PA.load_rows('a')) == 12)
+    except RuntimeError as e:
+        check('load_rows accepts per-run shas', False, str(e))
+    k0 = next(iter(want_sha))
+    bad = dict(want_sha); bad[k0] = 'zzz9999'
+    open(os.path.join(td, 'shard0of1.jsonl'), 'w').write('\n'.join(_json.dumps(dict(ds=k[0], pl=k[1], seed=k[2], sha=v)) for k, v in bad.items()) + '\n')
+    try:
+        PA.load_rows('a'); check('load_rows stops on a wrong sha', False, 'no stop')
+    except RuntimeError:
+        check('load_rows stops on a wrong sha', True)
+
 print(f'{npass} passed, {len(fails)} failed')
 print('ALL PASS' if not fails else 'FAIL')
 sys.exit(1 if fails else 0)

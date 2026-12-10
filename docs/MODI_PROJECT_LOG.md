@@ -22222,3 +22222,55 @@ energy는 module 이름이 아니라 실제 입력의 spike 여부로 집계해�
 - PAPER_DRAFT v0.3.8: 5절 E7 / E8, 변경 이력.
 - tag `exp/nsmt-flif-neo-20261211-mitsep-prereg`(사전 등록 snapshot이며 학습 결과가 아님).
 - 이 commit에서 worktree `wt-nsmt-mitsep`을 만들어 두 pool(tmux `flif_mitsep`, `flif_probeab`)을 돌린다. 그 worktree에서는 commit하지 않고 code를 고치지 않는다.
+
+## 2026-12-11 01:37 KST — 결과 (probeab (a), 사전 등록 2026-12-11 00:56 / 9dd9f6553): 학습 전 LIF 동역학이 이미 과거 token을 담는다 (12 / 12); 학습은 2–3 token 전에서 조금 늘린다 + 요약 code 점검 수정 (내 실수)
+
+### 0. 내 실수 (먼저)
+- (a)의 shard 4개(12 run)는 00:59–01:36에 모든 점검을 통과하고 끝났다. 그런데 `probe_ab.py --part a --summarize`가 `stored model shas {'8b386324b', '1bc86ed99'}`로 멈췄다. driver는 STOP했고 (b)는 시작하지 않았다.
+- 원인: 내가 쓴 요약 code가 "모든 행의 저장 model sha는 하나여야 한다"고 요구했다. 저장된 최종 설정 model은 두 suite에서 서로 다른 code로 학습됐다. H96 6개(`flif-v1-ett-hdrop0.1h96`)는 sha 8b386324b, H720 6개(`flif-v1-ett-hdrop0.1`)는 1bc86ed99다. 그래서 이 점검은 처음부터 맞지 않았다. `test_probe_ab.py`는 판정 함수만 시험하고 행 불러오기는 시험하지 않아 이것을 놓쳤다.
+- 수정(main checkout, 이 commit):
+  - `load_rows`: 행마다 그 run의 저장 RESULT 행 sha와 같아야 한다(다르면 멈춤).
+  - json의 `sha`를 `model_shas`(목록)로 바꿨다.
+  - `test_probe_ab.py`에 3개를 더했다: 저장 model sha가 둘임, run별 sha를 받음, 틀린 sha에서 멈춤. 27 passed, ALL PASS.
+  - 측정 code(`run_a`, `run_b`)와 판정 규칙은 그대로다. shard 행은 고치지 않았다.
+- `probeab_driver.sh`에 env `PARTS`(기본 "a b")를 더했다. (b)만 돌리기 위한 것이다.
+- (a) shard는 worktree `wt-nsmt-mitsep`(sha 9dd9f6553)에서 main checkout으로 복사해 요약했다. mitsep pool이 그 worktree에서 돌고 있어 거기서는 고치지 않았다.
+- (b)는 이 commit에서 새 worktree를 만들어 돌린다(아래 4절).
+
+### 1. 결과 (12 run 평균; R² = test window에서 probe가 맞춘 정도)
+
+| d (token 전) | 현재 token만 | 학습 model | 학습 model, state 끊음 | 학습 전 | 학습 전, state 끊음 | 학습 전, 기본 BN 통계 |
+|---|---|---|---|---|---|---|
+| 2 | 0.3514 | 0.5493 | 0.3519 | 0.4801 | 0.3515 | 0.4606 |
+| 3 | 0.1644 | 0.4970 | 0.1652 | 0.4463 | 0.1645 | 0.4358 |
+| 4 | 0.1122 | 0.4288 | 0.1131 | 0.3883 | 0.1125 | 0.4113 |
+
+- **a2 학습 전 동역학이 과거를 담는가 (학습 전 − 학습 전 state 끊음):** +0.1286 / +0.2817 / +0.2758, 모두 12 / 12 → d = 2, 3, 4 **보임**.
+- **a1 학습이 담는 과거를 늘리는가 (학습 model − 학습 전):**
+  - d = 2: +0.0693, 12 / 12 → **보임**.
+  - d = 3: +0.0507, 12 / 12 → **보임**(기준 0.05를 0.0007 넘음).
+  - d = 4: +0.0405, 12 / 12 양수이나 평균이 0.05 미만 → **보이지 않음**.
+- 학습 model이 현재 token보다 더 담는 몫 중 학습 전에 이미 있는 비율: d = 2 / 3 / 4에서 65 / 85 / 87 %.
+- 보고만 하는 lag:
+  - d = 0(현재 token): 학습 model 0.616, 학습 전 0.540, 학습 전 state 끊음 1.000. state가 있으면 현재 token은 과거와 섞인다.
+  - d = 6–20: 학습 model − 학습 전은 모두 12 / 12 양수(+0.058..+0.119). 학습 전 − state 끊음은 6–8 / 12(ETTh1의 주기성 영향 가능).
+- 학습 안 한 model의 test MSE는 0.70–0.76이다(학습 model 0.31–0.47). 학습 전 state 표준편차는 BN 통계를 다시 재면 0.75–0.87, 기본 통계면 0.018–0.037이다.
+- 점검: 저장 행과의 차이 0.0(12 run 모두), 학습 전 weight = 학습 code 초기 weight(00:56 점검), 기억 끄기가 state를 바꿈, 정상 지표 복원, 모든 값 유한.
+
+### 2. 사전 예상 채점
+- Pa1(a2가 d = 2, 3, 4 모두 보임): **맞음**.
+- Pa2(a1이 d = 3, 4에서 보이지 않음): **반만 맞음**. d = 4는 맞았고, d = 3은 +0.0507로 기준을 아주 조금 넘어 보임이 됐다. d = 2는 예상하지 않았다(결과는 보임).
+
+### 3. 해석과 범위
+- **주장할 수 있는 것:** "Neocortex state가 과거 token을 담는 것은 대부분 학습 전 LIF 동역학(시간 상수와 membrane 누적) 자체의 성질이다. 학습은 가까운 과거(2–3 token 전)를 조금 더 읽기 쉽게 만든다." 담는 몫의 65–87 %가 학습 전에 이미 있다.
+- **말하지 않는 것:** model이 그 정보를 쓰는지((b)가 본다), 정확도 이득. 범위는 ETTh1 / ETTm1, 입력 96뿐이다.
+- BN 통계를 다시 재지 않은 변형도 거의 같다(0.461 / 0.436 / 0.411). 그래서 이 결론은 그 선택에 기대지 않는다.
+- (c) 조건: (a)는 "뚜렷한 결과 있음"(d = 2에서 a1, a2 모두 보임). (c)를 할지는 (b) 결과로 정한다.
+
+### 4. 다음 — (b) 시작
+- 이 commit에서 worktree `wt-nsmt-probeb`를 만들고 `PARTS=b`로 driver를 돌린다(tmux `flif_probeb`). 측정 code는 사전 등록 때와 같다(바뀐 것은 요약의 sha 점검과 driver의 PARTS뿐).
+
+### 5. commit
+- `classification/{probe_ab.py, test_probe_ab.py}`(sha 점검 수정과 시험), `forecasting/scripts/probeab_driver.sh`(PARTS).
+- 결과: `forecasting/results/flif-v1-ett-probeinit/shard{0..3}of4.jsonl`, `flif-v1-ett-probeinit.{md,json}`.
+- PAPER_DRAFT v0.3.9: N34, C1 근거, E8 행, 변경 이력.
