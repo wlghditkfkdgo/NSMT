@@ -20823,3 +20823,81 @@ SKIP, 빠진 / 중복 행, sha 둘, 새 suite와 gate의 sha 불일치, 다른 �
 
 ### 6. commit
 - 이 항목은 다음 commit에 들어간다. PAPER_DRAFT의 주장 문장과 등급은 사용자 결정 전이라 바꾸지 않았다.
+
+## 2026-12-10 20:42 KST — 결과 (mitreg part ab, 사전 등록 2026-12-10 19:30): MIT-BIH에 ETT 설정 — (A) head wd 10 + head dropout 0.1, (B) patch 8 / stride 4 → 둘 다 기준보다 뚜렷하게 낮음(worse), 채택하지 않음; (C) (A)+(B) 착수
+
+### 0. 한 줄 결론 (나쁜 결과 먼저)
+- **(A) ETT recipe:** macro-F1 −0.57 %p(3 seed 모두 낮음, worse), energy **1.955배**. 채택 기준 below.
+- **(B) patch 8 / stride 4:** −2.03 %p(3 / 3 낮음, worse), energy 3.125배. 채택 기준 below. 12-02 행과 bit 단위로 같게 재현됐다.
+- **내 예상 P5가 틀렸다:** (A)는 head만 바꾸므로 energy가 0.9–1.1배일 것이라 적었으나 1.955배였다(아래 4절).
+- 사용자 지시 (C) "(A)와 (B)의 결과를 확인한 뒤에 (A)+(B) 착수"에 따라 (C)를 같은 worktree, 같은 commit 6d891801d로 이 commit 뒤에 시작한다. 판정 규칙과 예상(P6)은 19:30 사전 등록 그대로다.
+
+### 1. 실행
+- code: commit 6d891801d (worktree `/home/yschoi/CLS_spiking_transformer/wt-nsmt-mitreg`, detached HEAD). 모든 새 run의 sha = 6d891801d.
+- 명령: `cd wt-nsmt-mitreg/NSMT && PART=ab DATA=<main>/NSMT/nsmt_base/classification/ECG/data bash nsmt_flif_v1/classification/scripts/mitreg_driver.sh 0,1,2,3,0,1,2,3` (tmux `flif_mitreg`).
+- pool: 19:34:35 시작, 20:39:12 ALL DONE. slot 8개(GPU 0–3 × 2). RESULT p8 3 / hd01 3 / gate 1, SKIP 0.
+- gate G1 (`rd_pop_lif_memd` seed 42, patch 32, recipe 없음) vs 저장 행(`flif-v1-mitbih-rd`, sha ebcf18399): **PASS**, 39필드 같음.
+- 요약: `summarize_mitreg.py --gate-only` 다음 `--part ab` (driver가 실행).
+
+### 2. 판정 (사전 고정 규칙; d = 비교 model − 기준, macro-F1 %p, seed 쌍)
+
+| 비교 | 평균 d | seed별 d (42 / 7 / 2026) | d > 0 / d < 0 | 뚜렷한 차이 (±0.5 %p, 2 / 3) | energy 배율 | 채택 기준 (+0.1 %p, ≤ 1.5배) |
+|---|---|---|---|---|---|---|
+| R1 (A) − 기준 | −0.57 | −0.97 / −0.16 / −0.59 | 0 / 3 | **worse** | 1.955배 | below |
+| R2 (B) − 기준 | −2.03 | −1.77 / −2.40 / −1.94 | 0 / 3 | **worse** | 3.125배 | below |
+
+### 3. 칸별 값 (평균 (42 / 7 / 2026))
+
+| model | macro-F1 | accuracy | energy (µJ) | Neocortex 발화율 | hippocampus 발화율 | 시간 (s) |
+|---|---|---|---|---|---|---|
+| 기준: pop LIF (나), patch 32 / stride 16 (token 11), recipe 없음 (저장 11-28) | 91.71 (91.96 / 91.67 / 91.51) | 98.42 | 7.86 | 0.0821 | 0.1039 | 1100 |
+| (A) + head wd 10 + head dropout 0.1, patch 32 / stride 16 | 91.14 (90.99 / 91.51 / 90.92) | 98.33 | 15.36 | 0.0621 | 0.1905 | 1367 |
+| (B) patch 8 / stride 4 (token 46), recipe 없음 | 89.68 (90.19 / 89.28 / 89.57) | 97.92 | 24.56 | 0.1236 | 0.0975 | 3679 |
+
+class별 F1 (N / S / V / F / Q, 3 seed 평균):
+
+| model | N | S | V | F | Q |
+|---|---|---|---|---|---|
+| 기준 | 99.18 | 84.25 | 95.92 | 80.54 | 98.67 |
+| (A) | 99.12 | 83.50 | 95.62 | 78.75 | 98.70 |
+| (B) | 98.90 | 77.81 | 95.00 | 78.38 | 98.31 |
+
+- (B)는 class S(심실상성 조기 박동)에서 가장 많이 떨어진다(−6.44 %p). (A)는 class F(융합 박동)에서 가장 많이 떨어진다(−1.79 %p).
+- (B) 새 3행 vs 12-02 저장 행(`flif-v1-mitbih-nswap`, sha e39f0d32d): seed 3개 모두 40필드 같음.
+
+### 4. 보고만 (판정 아님): (A)의 energy가 두 배가 된 곳
+- 층별 발화율(`log/neuron_energy.csv`의 `rho`, seed 42 / 7 / 2026)을 기준과 (A)에서 비교했다.
+
+| 층 | 기준 | (A) |
+|---|---|---|
+| hippocampus 입력 LIF (`encoding.emb_lif`) | 0.177 / 0.189 / 0.194 | **0.608 / 0.612 / 0.617** |
+| hippocampus MLP fc2 LIF (`data_block.0.mlp.fc2.lif`) | 0.140 / 0.136 / 0.132 | 0.291 / 0.285 / 0.302 |
+| Neocortex 입력 LIF (`encoding_neo.emb_lif`, seed 42) | 0.0268 | 0.0192 |
+| Neocortex Mem.1 (seed 42) | 0.153 | 0.120 |
+
+- 즉 energy 증가는 hippocampus 쪽, 특히 입력 LIF의 발화가 약 3.3배로 오른 데서 온다(입력 LIF의 spike는 바로 뒤 q / k / v Linear 세 개의 synapse 연산 수를 정한다). Neocortex 발화는 오히려 내려갔다.
+- 해석(검증 안 함, 사후): head weight decay가 head weight를 줄이자, 같은 크기의 logit을 내기 위해 body가 더 많이 발화하는 쪽으로 학습됐을 수 있다. AD에서도 같은 recipe가 energy를 1.40배로 올렸다(2026-12-09 11:35 항목).
+- 사후 계산(검증 안 함): AdamW의 decoupled decay는 step마다 weight를 (lr × wd)만큼 줄인다. MIT-BIH의 최고 lr 0.00905에서 wd 10이면 step당 약 0.09다. ETT에서 wd 10은 lr 5e-4 / 1e-3에서 0.005 / 0.01이다. **같은 "wd 10"이 MIT-BIH에서는 ETT보다 step당 약 9–18배 강하다.** 그래서 이번 (A)는 "ETT와 같은 세기의 regularization"이 아니다. ETT와 같은 세기는 MIT-BIH에서 wd 약 0.5–1이다. 이 시험은 사전 등록하지 않았고 돌리지 않았다(사용자 결정 필요).
+- 0번 결론을 바꾸지 않는다: 사전 등록한 (A) = wd 10 + dropout 0.1은 worse다.
+
+### 5. 사전 예상 채점
+- **P1 (gate PASS):** 맞음.
+- **P2 ((B) 40필드 같음 3 / 3):** 맞음.
+- **P3 (R2 worse, 약 −2.0 %p, bar below, 약 3.1배):** 맞음(−2.03, 3.125배).
+- **P4 (R1 bar below; "no clear difference" 약 60 % 또는 "worse"):** 반만 맞음. bar below는 맞았고 판정은 덜 예상한 쪽("worse")이었다.
+- **P5 ((A) energy 0.9–1.1배):** 틀림(1.955배). 4절.
+- **P6 (part c):** (C) 결과 뒤에 채점.
+
+### 6. 결론
+- MIT-BIH에서 ETT 최종 설정의 두 요소는 **어느 쪽도 채택하지 않는다.** 두 판정 모두 기준보다 낮다(뚜렷한 차이 규칙: worse, 채택 기준: below).
+- 분류 최종 설정 후보는 지금 기준(patch 32 / stride 16, recipe 없음)이다. (C) 결과와 사용자 결정 뒤에 정한다.
+- 한계: seed 3개. (A)는 wd와 dropout을 함께 넣어 둘을 나눌 수 없다. (A)의 decay 세기는 ETT와 같지 않다(4절). MIT-BIH는 validation split이 없는 기존 설정(val 0)을 그대로 쓴다.
+
+### 7. 파일과 commit
+- Git(이 commit): `NSMT/nsmt_flif_v1/classification/results/flif-v1-mitbih-{hd01,p8,mitreg-repro}/raw.txt`, `results/flif-v1-mitbih-mitreg-summary.md`, `-decision.json`(worktree에서 그대로 복사).
+- local만: run 폴더(`wt-nsmt-mitreg/NSMT/nsmt_flif_v1/classification/log/flif-v1-mitbih-{hd01,p8,mitreg-repro}/MITBIH/…`의 checkpoint, TensorBoard event), stdout, `results/flif-v1-mitbih-mitreg-pool.log`, queue 파일.
+- 이 항목을 담은 commit은 tag `exp/nsmt-flif-neo-20261210-mitreg-ab`로 가리킨다.
+- PAPER_DRAFT 갱신: v0.3.2. N28 추가. 2.2 분류 행, C6 한계, E4 상태, 8절 이력. 주장 문장은 그대로.
+
+### 8. 사용자 결정이 필요한 것 (새로 생긴 것)
+- **MIT-BIH decay 세기 맞춘 시험을 할지:** head wd를 ETT와 같은 step당 세기(MIT-BIH에서 wd 약 0.5–1)로 둔 3 run(dropout 없음 또는 0.1). 비용 약 run 3개(patch 32는 run당 약 20분). 내 추천: (C)를 본 뒤 정한다. ETT recipe 자체는 MIT-BIH에서 이미 두 판정 모두 실패했으므로, 이 시험은 "세기를 맞추면 달라지는가"만 답한다.

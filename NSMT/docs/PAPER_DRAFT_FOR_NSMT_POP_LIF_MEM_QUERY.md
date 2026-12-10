@@ -1,6 +1,6 @@
 # 논문 초안 — NSMT 개정판 (population LIF Neocortex + membrane query)
 
-- 문서 버전: v0.3.1 (2026-12-09 생성, 2026-12-10 E1 / E2 결과 반영, 2026-12-10 17:12 E3 / AD 결과 반영, 2026-12-10 19:30 E4 상태)
+- 문서 버전: v0.3.2 (2026-12-09 생성, 2026-12-10 E1 / E2 결과 반영, 2026-12-10 17:12 E3 / AD 결과 반영, 2026-12-10 19:30 E4 상태, 2026-12-10 20:42 MIT-BIH ETT recipe / patch 8 결과)
 - 원 논문: NSMT preprint "Fast Spikes, Slow Trends: Neuro-Inspired Spiking Memory Transformer for Time-Series Analysis".
   - 사용자 본인의 논문이고 아직 출판되지 않았다. 파일은 main checkout의 `NSMT/papers/NSMT.pdf`다(local 파일, Git에 없음).
 - 이 문서의 목적: NSMT를 고쳐 더 완성된 논문을 쓰기 위해, 논문 전체를 관통하는 **주장**과 그 **근거 상태**를 한곳에 모은다.
@@ -93,7 +93,7 @@
 | 과제 | 설정 | 상태 |
 |---|---|---|
 | 예측 (ETT) | 입력 96, patch 8 / stride 4 (token 24), end-to-end, head weight decay 10 + head dropout 0.1. dataset별 emb / head / lr은 runner 값 | **확정** (log 2026-12-08 17:35 사용자 결정; dropout 0.1은 test로 고른 값) |
-| 분류 (MIT-BIH, Sleep-EDF) | 지금 근거는 patch 32 / stride 16, MIT-BIH lr 0.01, 30 epoch cosine | **미확정** (최종 설정으로 다시 돌릴지 정해야 함) |
+| 분류 (MIT-BIH, Sleep-EDF) | 지금 근거는 patch 32 / stride 16, MIT-BIH lr 0.01, 30 epoch cosine. ETT 설정의 두 요소(head wd 10 + dropout 0.1, patch 8 / stride 4)는 MIT-BIH에서 둘 다 기준보다 낮아 채택하지 않음 [N28]. (A)+(B)는 이 결과 기록 직후 시작 | **미확정** (최종 설정으로 다시 돌릴지 정해야 함) |
 | 이상 탐지 (SMD / MSL / SMAP / PSM) | 학습 상한(NSMT 값 vs 10) 미정. ETT recipe는 AD에 채택하지 않음 [N16], [N25]. aux(accumulation, NSMT)는 정확도 효과 없음 [N25], [N27]. NSMT 상한에서 Spikformer(DE)와 AUC-PR 같음, PA-F1 낮음 [N26] | **미확정** |
 
 ---
@@ -199,6 +199,7 @@
   - [N26] NSMT 상한 AD에서 Spikformer(DE)와 AUC-PR이 같고 PA-F1은 뚜렷하게 낮다(worse). AD에서 우리 구조의 이점은 보이지 않는다.
   - [N25] ETT recipe는 aux model에서도 AD AUC-PR을 낮춘다. [N27] aux(accumulation, NSMT)는 AD 정확도를 바꾸지 않는다.
   - [N18] NSMT preprint의 ETT 값보다 4개 dataset 모두 MSE가 높다(우리는 3 seed 평균, NSMT는 seed 한 번).
+  - [N28] ETT 최종 설정(head regularization, patch 8 / stride 4)을 MIT-BIH에 옮기면 둘 다 macro-F1이 뚜렷하게 낮고 energy가 오른다. 과제마다 설정이 다르다.
 - **남은 실험:** E4(분류 최종 설정), E5(AD 설정).
 
 ### C7. A falsification protocol for memory claims (분석 기여)
@@ -242,7 +243,7 @@
 | E1 | 최종 예측 설정의 ETTh1 / ETTm1 순서 / 기억 대조 (O1 F − 순서 섞은 대조, O2 F − 기억 없는 대조, O3 F − Spikformer(DE)) + test 때 순서 섞기 | C1, C2 | **완료**: 셋 다 not shown, test 때 의존 relies [N19]–[N21] | 사전 등록 2026-12-09 19:40 (tag `exp/nsmt-flif-neo-20261209-ordctl-prereg`); 결과 2026-12-10 04:38 (tag `exp/nsmt-flif-neo-20261210-ordctl`) |
 | E2 | frozen-state recall probe (Neocortex state → t − d 원 token, ridge, R²) | C1, C7 | **완료**: d = 2–4 shown, 기억 범위 4 token [N22] | 같음 |
 | E3 | ETTh2 / ETTm2 입력 336 Neocortex 제거 ablation | C3 | **완료**: ETTh2 / ETTm2만 not supported(E1), 4 dataset 평균 supported(E2) [N24] | 사전 등록 2026-12-09 16:16 (6a4e891da); 결과 2026-12-10 17:12 (tag `exp/nsmt-flif-neo-20261210-abl336b`) |
-| E4 | 분류 최종 설정에서 순서 / 기억 대조 + readout / neuron 비교 | C1, C4, C5, C6 | 준비 중: 분류 최종 설정을 정하기 위한 MIT-BIH 시험 (ETT recipe (A), patch 8 / stride 4 (B), 뒤에 (A)+(B)) 사전 등록 2026-12-10 19:30, 학습 중. 순서 / 기억 대조는 미시작 | — |
+| E4 | 분류 최종 설정에서 순서 / 기억 대조 + readout / neuron 비교 | C1, C4, C5, C6 | 준비 중: 분류 최종 설정을 정하기 위한 MIT-BIH 시험. (A) ETT recipe, (B) patch 8 / stride 4는 둘 다 worse로 채택 안 함 [N28]. (A)+(B)는 이 결과 기록 직후 시작. 순서 / 기억 대조는 미시작 | 사전 등록 2026-12-10 19:30; 결과 (A) / (B) 2026-12-10 20:42 (tag `exp/nsmt-flif-neo-20261210-mitreg-ab`) |
 | E5 | AD 최종 설정 (학습 상한, aux) | C6 | 일부 완료: recipe 채택 안 함 [N25], aux 효과 없음 [N27], NSMT 상한에서 Spikformer(DE)와 AUC-PR 같음 [N26]. 남은 것: 학습 상한 결정(사용자) | 사전 등록 2026-12-09 16:16, 17:42; 결과 2026-12-10 17:12 (tag `exp/nsmt-flif-neo-20261210-adaux`, `-adnsaux`) |
 
 ---
@@ -280,6 +281,7 @@
 | N25 | AD: ETT recipe를 aux model에 (SMD / PSM, 상한 100, 6쌍) | K1 aux + recipe − aux: AUC-PR −3.25 %p (0 / 6, **worse**, 기준 below), PA-F1 +0.99 %p (6 / 0, no clear difference, 기준 pass), energy 1.091배; K2 aux + recipe − pop LIF (나) + recipe: −0.06 / +0.01 %p; K3 aux − pop LIF (나): +0.08 / +0.28 %p (둘 다 no clear difference); recipe를 넣으면 validation MSE 약 6배, test 때 Neocortex 출력을 0으로 해도 AUC-PR이 내려가지 않음 (감소 0 / 6) | AD 후보 (상한 100) | 2026-12-10 17:12; `anomaly_detection/results/flif-v1-ad-aux-summary.md`, `-decision.json`; tag `exp/nsmt-flif-neo-20261210-adaux` |
 | N26 | AD: pop LIF (나) − Spikformer(DE), NSMT 상한 (4 dataset × 3 seed = 12쌍; S1) | AUC-PR 21.05 vs 21.09, d −0.04 %p (6 / 6, no clear difference, 기준 below); PA-F1 82.23 vs 83.68, d −1.45 %p (4 / 8, **worse**; SMD −1.87, MSL −0.44, SMAP −3.43, PSM −0.04); energy 1.031배; 무작위 점수 AUC-PR 13.81, PA-F1 88.53; 상한 10 (S0): −0.01 / −0.64 %p (둘 다 no clear difference) | NSMT 상한 | 2026-12-10 17:12; `anomaly_detection/results/flif-v1-ad-sfdecap-summary.md`, `-decision.json`; tag `exp/nsmt-flif-neo-20261210-adnsaux` |
 | N27 | AD: NSMT AD aux (SMD α 0.2 / keep 0, PSM α 0.9 / keep 0.25)를 pop LIF (나)에, 상한 100, 6쌍 | Neocortex 발화율 NSMT aux / aux 없음 4.129배 (6 / 0, higher; SMD 0.052 → 0.227, PSM 0.096 → 0.377), hippocampus 0.944배 (no clear change); NSMT aux / accumulation aux: Neocortex 0.886배 (1 / 5), hippocampus 1.031배 (둘 다 no clear change); accumulation aux / aux 없음 Neocortex 4.659배; 정확도 N1 (− accumulation aux) AUC-PR −0.09, PA-F1 −0.08 %p; N2 (− aux 없음) −0.01 / +0.20 %p (모두 no clear difference); energy 1.020배 (aux 없음 대비) | AD 후보 (상한 100) | 2026-12-10 17:12; `anomaly_detection/results/flif-v1-ad-nsaux-summary.md`, `-decision.json`, `-firing.md`; tag `exp/nsmt-flif-neo-20261210-adnsaux` |
+| N28 | MIT-BIH: ETT 최종 설정 요소를 pop LIF (나)에 (기준 patch 32 / stride 16, recipe 없음, 91.71 %), seed 3쌍 | (A) head wd 10 + head dropout 0.1: macro-F1 91.14 %, d −0.57 %p (0 / 3, worse), energy 15.36 µJ = 1.955배 (hippocampus 입력 LIF 발화 약 0.18–0.19 → 0.61–0.62); (B) patch 8 / stride 4 (token 46): 89.68 %, d −2.03 %p (0 / 3, worse), energy 24.56 µJ = 3.125배, class S F1 −6.44 %p; 둘 다 채택 기준 below | 분류 후보 | 2026-12-10 20:42; `classification/results/flif-v1-mitbih-mitreg-summary.md`, `-decision.json`; tag `exp/nsmt-flif-neo-20261210-mitreg-ab` |
 
 ---
 
@@ -305,3 +307,4 @@
 | 2026-12-10 | v0.2: E1 / E2 결과 반영. N19–N23 추가. C1 상태 partial 유지, 등급 C → B(담음·씀) / C(이득), 근거·한계 갱신(정확도 이득을 주장하지 않음). C2 한계에 N19 / N20 추가. C7 등급 C → B, 근거에 N20–N22 추가. E1 / E2 완료. T0 남은 실험 E1–E5 → E3–E5 | C1 등급 C, 근거 N06–N09 → 위와 같음 (문장 v1은 그대로) | 2026-12-10 04:38 |
 | 2026-12-10 | v0.3: E3 / AD 결과 반영. N24–N27 추가. C3 근거에 N24, 등급 B → A (입력 336, 4 dataset 평균) / not supported (ETTh2 / ETTm2만), 한계에 문장 범위 문제. C2 근거에 N24. C6 AD 근거에 N25–N27 (등급 D 유지). C7 근거에 N27. X3 / X4 근거 추가. 2.2 AD 행 갱신. E3 완료, E5 일부 완료. T0 남은 실험 E3–E5 → E4, E5 | C3 등급 B (ETTh1 / ETTm1, 입력 336만), 남은 실험 E3 → 위와 같음 (문장 v1은 모두 그대로) | 2026-12-10 17:12 |
 | 2026-12-10 | v0.3.1: E4 상태만 갱신 (MIT-BIH ETT recipe / patch 8 시험 사전 등록). 주장 문장과 N 항목은 그대로 | 미시작 → 준비 중 | 2026-12-10 19:30 (사전 등록 mitreg) |
+| 2026-12-10 | v0.3.2: MIT-BIH (A) / (B) 결과. N28 추가. 2.2 분류 행, C6 한계에 N28, E4 상태 갱신. 주장 문장, 상태, 등급은 그대로 | E4 (A) / (B) 학습 중 → 둘 다 채택 안 함, (A)+(B) 시작 직전 | 2026-12-10 20:42 |
