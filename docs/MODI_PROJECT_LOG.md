@@ -22064,3 +22064,161 @@ energy는 module 이름이 아니라 실제 입력의 spike 여부로 집계해�
 - PAPER_DRAFT v0.3.7: 5절 E6 추가, C1 / C3 / C5 남은 실험에 E6, 변경 이력.
 - tag `exp/nsmt-flif-neo-20261210-nqu-prereg`(사전 등록 snapshot이며 학습 결과가 아님).
 - 이 commit에서 worktree `wt-nsmt-nqu`를 만들어 pool을 돌린다. pool이 도는 동안 그 worktree에서는 commit하지 않고 code를 고치지 않는다. main checkout에서는 log만 쓴다.
+
+## 2026-12-11 00:56 KST — 정정 (2026-12-10 23:36 항목과 사용자 답변): "MIT-BIH 기억 없는 대조 −1.85 %p"는 다른 작업의 수치
+
+- **틀린 것:** 23:36 항목(요청 2 결과)의 두 곳(L21874 "다시 학습한 대조(MIT-BIH 기억 없는 대조 −1.85 %p, 11-28)", L21932 "MIT-BIH 기억 없는 대조는 −1.85 %p였다(11-28)")과 그 뒤 사용자에게 보낸 답에서 같은 수치를 썼다.
+- **왜 틀렸나:** −1.85 %p는 f_lif_pop_v3 작업(SpkMixer, `exp/f-lif-pop-v3`)의 11-28 MIT-BIH 기억 없는 대조다. 이 작업(pop LIF (나))의 수치가 아니다. 내가 두 작업의 기억을 섞었다.
+- **이 작업의 맞는 수치:** pop LIF (나) MIT-BIH, 기억 없는 대조(Neocortex를 token마다 따로 1 step씩 돌리고 다시 학습, `flif-v1-mitbih-ctl`, 11-30 10:58, N06 / Q4-09): 기준 − 기억 없는 대조 = **+0.35 %p (3 seed 모두 양수, ±0.5 %p 기준에 못 미쳐 "뚜렷한 차이 없음")**, macro-F1 91.71 vs 91.36.
+- **결론이 바뀌는 곳:** 23:36 항목의 "개입 drop(+14.53 %p)은 다시 학습한 대조보다 훨씬 크다"는 그대로다(+0.35 %p와 비교하면 차이가 더 크다). "Neocortex가 정확도를 높이는지는 다시 학습한 대조로만 말할 수 있다"도 그대로다. 다만 MIT-BIH 기억 없는 대조는 "뚜렷한 차이 없음"이므로, 기억이 MIT-BIH 정확도를 뚜렷하게 높인다는 근거는 지금 없다.
+- PAPER_DRAFT에는 −1.85가 들어가지 않았다(grep 확인).
+
+## 2026-12-11 00:56 KST — 사용자 요청 기록 + 사전 등록: (1) MIT-BIH head dropout / head wd 따로 적용 (mitsep, 학습 10 run), (2) recall probe 보강 (a) 학습 안 한 weight 대조, (b) 과거 정보 방향 지우기 (probeab, 학습 없음, 평가 24개)
+
+### 0. 사용자 메시지 (12-11, 원문)
+
+> 1. MIT-BIH 에 대해서 dropout 0.1과 weighte decay를 각각 적용한 실험을 진행해줘.
+> 2. [요청 2] 에 대한 너의 답변을 바탕으로 했을 때, 적은 token 개수와 Neocortex contribution간의 연결고리는 어떻게 설명할 수 있어?
+> - `Mem.0.spike`가 뭐야?
+> 3. [요청 5]에 대해서:
+> - 입력 336과 입력 720에서의 patch size와 slide는 몇으로 설정한 것이야?
+> - [③ 다른 위치 정보 경로가 Neocortex 이득을 대신하는가.] [⑤ token을 잘게 쪼갤 때 F와 Spikformer(DE)가 떨어지는 정도가 다르다.] [⑥ 과거 내용의 기억과 "몇 번째 token인가"라는 위치 신호를 나눈다.]를 어떻게 확인해볼 수 있어? 구체적인 실험 방법과 실험이 긍정적일 때 우리가 논문에서 주장할 수 있는 contribution을 정리해서 제시해줘.
+> - `F`, 'M' 가 뭐야? 과거 내가 강조했던 브리핑 규칙을 어기고 있어. 에이전트끼리 소통할 때 사용하는 notation을 나한테도 설명없이 쓰지마. 전체를 다시 설명해.
+> ---
+> ## 정해 주실 것
+> 2. (a)와 (b) 진행 후 뚜렷한 결과가 안보인다면 (c) 진행
+> 이 밖의 사항들은 너가 다시 브리핑 규칙에 맞게 "이해할 수 있는 notation들로" 설명하고 난 뒤 다시 이야기할게.
+
+- **내 잘못(먼저 적음):** 직전 답에서 F / M / U / D, N1–N7, R, C3, u0 같은 내부 약어를 풀지 않고 썼다. 사용자의 브리핑 규칙(설명 없는 용어 금지) 위반이다. 이번 답은 약어 없이 다시 쓴다.
+- 이 항목은 1과 "정해 주실 것 2"를 사전 등록한다. 질문 2, 3에 대한 답은 사용자에게 보내는 글에서 하고, 새 실험(③ / ⑤ / ⑥)은 사용자 결정 뒤에 등록한다.
+
+### 1. 사실 확인: 입력 336 / 720의 patch 길이와 보폭 (학습 없음)
+- ETT 주 설정은 입력 길이와 관계없이 **patch 8 / stride(보폭) 4**다. runner 기본값이 `--patch_size 8`이고, 보폭은 patch의 절반이다(`--token_step` 0 = patch / 2). 끝에 한 보폭만큼 복제 padding을 붙인다.
+- token 수: 입력 96 → 24개, 336 → 84개, 720 → 180개. 저장된 run의 `log/model+info+per+layer.txt`의 Neocortex embedding 연산 수(채널 7개 × token 수 × 8 × D)로 확인했다. 예를 들어 `flif-v1-ett-hd01-full720` ETTh1은 322.56 K / (8 × 32) = 1260 = 7 × 180이다.
+- 주의: logargs의 `stride 9`는 예전 option(`--patch_stride`)의 값이다. token 보폭과는 관계없다(config.py L209 주석).
+
+### 2. (1) mitsep — MIT-BIH head dropout과 head weight decay를 따로 적용
+- **목적:** 12-10 mitwd 1단계는 둘을 함께 넣었다. head wd 0.5 + dropout 0.1은 −0.55 %p(worse), wd 1 + dropout 0.1은 −0.39 %p(뚜렷한 차이 없음)이었고 energy는 1.25 / 1.36배였다 [N32]. 어느 쪽이 정확도를 낮추고 energy를 올리는지 나눈다.
+- **model과 설정:** pop LIF (나)(`rd_pop_lif_memd`). patch 32 / stride 16(token 11개), lr 0.01, cosine 30 epoch, batch 512, seed 42 / 7 / 2026. 저장된 기준 protocol과 같다.
+- **run (10개, 한 pool):**
+
+| 이름 | 설정 | suite | run |
+|---|---|---|---|
+| 재현 점검 G3 | 아무 env 없음, seed 42 | `flif-v1-mitbih-mitsep-repro` | 1 |
+| (D) dropout만 | `DROP=0.1` (head 앞 pooled feature에 dropout 0.1) | `flif-v1-mitbih-d01` | 3 |
+| (W05) wd 0.5만 | `HWD=0.5` (head weight에만 weight decay 0.5) | `flif-v1-mitbih-w05` | 3 |
+| (W1) wd 1만 | `HWD=1` | `flif-v1-mitbih-w1` | 3 |
+
+- **비교 대상(저장):** 기준 `flif-v1-mitbih-rd`(sha ebcf18399). 함께 적용한 (A05) `flif-v1-mitbih-w05d01`, (A1) `flif-v1-mitbih-w1d01`(sha ef5ac6bc6, run 폴더는 worktree `wt-nsmt-mitwd`).
+- **판정 (두 판정을 항상 함께; d = 비교 − 기준, macro-F1 %p, seed 짝):**
+  - 뚜렷한 차이: 평균 d ≥ +0.5 %p이고 3 seed 중 2개 이상 양수면 better, 반대면 worse, 그 밖은 "뚜렷한 차이 없음".
+  - 채택 기준: 평균 d ≥ +0.1 %p, energy(syops) 평균 ≤ 1.5배.
+  - S1 (D) − 기준, S2 (W05) − 기준, S3 (W1) − 기준.
+  - 보고만: (A05) − (W05)(wd 0.5에 dropout을 더한 효과), (A05) − (D), (A1) − (W1), (A1) − (D), (W1) − (W05). 상호작용 I = (A) − (D) − (W) + 기준(0이면 두 효과가 단순히 더해진다).
+  - 보고 열: hippocampus 입력 LIF 발화(`encoding.emb_lif`), class별 F1, 시간.
+- **멈추는 경우:** G3가 저장 기준 seed 42 행과 time_s / sha / dir 말고 한 글자라도 다르면 요약하지 않는다. SKIP, 빠진 seed, 중복, sha 둘, 설정 field 불일치, NaN도 같다.
+- **사전 예상:**
+  - P1: G3 통과.
+  - P2: S1 (D) − 기준은 뚜렷한 차이 없음.
+  - P3: S2, S3의 평균 d는 둘 다 음수다(함께 적용했을 때의 하락은 주로 wd 몫).
+  - P4: energy는 (W05) / (W1)이 기준의 1.15배 이상, (D)는 1.05배 이하다(함께 적용했을 때 hippocampus 입력 발화가 올랐다 [N32]).
+  - P5: 상호작용 |I| < 0.5 %p (I05, I1 둘 다).
+- **점검 (모두 통과):**
+  - `check_mitsep_cmd.sh`: 대기열 10줄이 runner에서 의도한 option을 받는다(`--head_wd`, `--cls_head_dropout` 유무, patch 32, tag, seed). stdout 이름과 (tag, seed)가 모두 다르다. ALL PASS.
+  - `test_summarize_mitsep.py`: 심어 둔 값으로 S1–S3 판정, 채택 기준 경계(1.5배 바로 위), 보고 행, 상호작용, 발화 열, 멈추는 경우 22가지. 37 passed, ALL PASS.
+  - runner(`run_mitbih4.sh`)는 고치지 않았다. `DROP`만, `HWD`만 주는 것은 12-10 등록 때 runner가 이미 받게 했다(HWD는 WDX=1 필요, 기본값 1).
+- **GPU:** MIT-BIH patch 32는 run당 최대 약 3.0 GB(12-10 19:30 smoke). slot `0,1,2,3`(GPU당 1개). 시작 전 GPU memory 사용량 8.2–29.5 GB / 49 GB(nqu, mitwd pool이 돌고 있음). root 여유 9.9 GB.
+
+### 3. (2) probeab — recall probe 보강 (학습 없음)
+- **배경:** 12-10 04:38 recall probe(PAPER_DRAFT N22)는 "Neocortex 출력(= hippocampus가 받는 attention query)에서 2–4 token 전의 원 token을 선형으로 읽을 수 있고, 그 몫은 token 사이에 이어지는 state에서 온다"를 보였다. 사용자 결정: "(a)와 (b) 진행 후 뚜렷한 결과가 안보인다면 (c) 진행".
+- **대상:** 최종 예측 설정의 pop LIF (나)(head wd 10, head dropout 0.1, patch 8 / stride 4, 입력 96 = token 24개). ETTh1 / ETTm1 × H96 / H720 × seed 42 / 7 / 2026 = 12 run. 저장 checkpoint만 쓴다.
+- **probe:** `probe_recall.py` 그대로다. 학습 구간 window 2048개로 ridge(λ = 1e-2 × n)를 맞추고 test window 2048개에서 R²를 잰다. 입력은 token t의 Neocortex 출력, 목표는 token t − d의 원 값(8개)이다. 채널마다 따로 센다.
+- **(a) 학습 안 한 weight 대조:**
+  - 같은 seed로 학습 code와 똑같이 만든 network를 학습하지 않고 쓴다.
+  - `check_probe_ab_init.py`로 12 run 모두 학습 code(runner → `train_forecast.main`)가 첫 optimizer를 만들 때의 weight와 sha256이 같음을 확인했다(ALL PASS 12).
+  - 변형:
+    - init(주): 초기 weight 그대로. BatchNorm 통계(running mean / var)만 학습 구간 window 2048개로 다시 잰다(gradient 없음, parameter가 그대로인지 확인). 학습 첫 step에서 layer가 보는 정규화와 같게 하려는 것이다.
+    - initmem(주): init에서 Neocortex를 token마다 따로 돌린다(token 사이 state 없음).
+    - initraw(보고): 기본 BatchNorm 통계(평균 0, 분산 1) 그대로.
+    - 학습된 model(이하 "학습 model")과 그 state를 끊은 변형은 다시 계산한다. 저장 행과의 차이는 1e-4 이하여야 한다.
+  - 판정(12 run, lag d = 2, 3, 4; "보임" = 평균 ≥ 0.05이고 12개 중 10개 이상 양수; 12-09 등록 규칙과 같음):
+    - a1 = 학습 model R² − init R²: 학습이 "담는 과거"를 늘리는가.
+    - a2 = init R² − initmem R²: 학습 전 neuron 동역학만으로 이미 과거를 담는가.
+    - 보고: init − 현재 token만 넣은 probe, initraw, 학습 안 한 model의 test MSE, 모든 lag.
+- **(b) 과거 정보 방향 지우기 (amnesic probe):**
+  - 학습 model의 query에서, 과거 token에 대한 선형 정보를 가장 많이 담은 k개 방향을 test 때 모든 token에서 지운다. 무작위 k개 방향을 지운 것과 test MSE를 비교한다.
+  - 공간: state를 학습 구간 평균 / 표준편차로 표준화하고 (공분산 + 1e-2 I)^−1/2로 whitening한다. 그러면 모든 방향의 분산이 같아서, 무작위 대조가 지우는 양과 맞는다.
+  - 방향: whitening한 state와 d = 2, 3, 4 token 전 원 값 사이 cross-covariance의 위 k개 singular vector. 지우는 식은 LEACE(Belrose et al. 2023)의 rank 제한판이다. 상수 feature는 그대로 둔다.
+  - 대조: 같은 공간의 무작위 k차원 5개(numpy default_rng 0–4). 보고: 현재 token(d = 0) 정보 방향(k ≤ 8).
+  - k = 8(주; token 하나의 값 8개), 4와 16(보고).
+  - 판정: run마다 A = 지운 MSE / 원래 MSE − 1, Rn = 무작위 5개의 평균, G = A − Rn.
+    - b1 "model이 probe가 읽는 과거 정보를 쓴다" = 평균 G ≥ +1 %이고 12개 중 8개 이상 양수면 "보임".
+    - 평균 G ≤ −1 %이고 8개 이상 음수면 "반대", 그 밖은 "보이지 않음". MAE도 같은 식으로 보고한다.
+  - 점검(멈춤): 지운 뒤 다시 맞춘 probe의 R²(d = 2–4 평균)가 지우기 전보다 낮아야 한다. k = 0(아무것도 안 지움)은 원래 MSE와 상대 1e-5 안에서 같아야 한다.
+- **(c) 조건(출발 전 고정):** (a)에서 d = 2의 a1도 a2도 "보임"이 아니거나, (b)의 b1(k = 8)이 "보이지 않음"이면 (c)(입력 336 / MIT-BIH로 확장)를 설계해 따로 등록한다. 입력 336의 기억 없는 대조 checkpoint는 nqu 2단계가 끝나야 생긴다.
+- **등록 전에 본 것 (공개):**
+  - (b)의 첫 설계는 다른 방향 선택이었다. 표준화 공간에서 ridge weight의 위 k개 singular vector를 썼다. ETTh1 H96 seed 42 smoke에서 k = 8:
+    - 지운 방향은 분산의 5.5 %만 담았다.
+    - 다시 맞춘 probe가 여전히 과거를 읽었다(R² d = 2: 0.338 → 0.282).
+    - MSE는 −0.18 %, 무작위 2개는 +0.46 / +0.20 %였다.
+    - 지우기가 약해서 질문에 답하지 못한다고 보고, 위의 whitening + cross-covariance 방식으로 바꿨다. 이 변경은 결과를 본 뒤의 설계 변경이다.
+  - 바꾼 설계의 smoke(같은 run):
+
+    | k | 지운 방향 | MSE 변화 | 지운 표준화 분산 | 다시 맞춘 R² (d = 2 / 3 / 4) |
+    |---|---|---|---|---|
+    | 8 | probe | −0.37 % | 0.320 | 0.000 / 0.000 / 0.000 |
+    | 8 | 무작위 0 | +1.05 % | 0.194 | 0.209 / 0.158 / 0.112 |
+    | 8 | 무작위 1 | +0.25 % | 0.252 | 0.228 / 0.171 / 0.116 |
+    | 8 | 현재 token | −0.19 % | — | — |
+    | 4 | probe | −0.06 % | — | — |
+    | 16 | probe | +1.25 % | — | — |
+    | 16 | 무작위 0 / 1 | +2.52 / +1.74 % | — | — |
+
+    - 지우기 전 R²: 0.338 / 0.267 / 0.177.
+  - (a) smoke(같은 run, d = 2 / 3 / 4):
+
+    | 대상 | R² (d = 2 / 3 / 4) |
+    |---|---|
+    | 학습 model | 0.338 / 0.267 / 0.177 |
+    | init | 0.274 / 0.229 / 0.148 |
+    | initmem | 0.195 / 0.047 / 0.080 |
+    | 현재 token만 | 0.195 / 0.047 / 0.080 |
+    | initraw | 0.286 / 0.247 / 0.207 |
+
+    - 학습 안 한 model의 test MSE: 0.703(init), 0.701(initraw). 학습 model은 0.379.
+    - 저장 행과의 차이: 0.0.
+  - 그래서 아래 예상은 이 smoke를 본 뒤의 예상이다. 판정 집계에는 이 run도 들어간다.
+- **사전 예상:**
+  - Pa1: a2(학습 전 동역학이 과거를 담음)는 d = 2, 3, 4 모두 "보임".
+  - Pa2: a1(학습이 담는 과거를 늘림)은 d = 3, 4에서 "보이지 않음". d = 2는 예상하지 않는다(smoke +0.064, 기준선 0.05 근처).
+  - Pb1: b1(k = 8)은 "보임"이 아니다("보이지 않음" 또는 "반대").
+  - Pb2: 지운 뒤 다시 맞춘 R²(d = 2–4 평균)는 k = 8에서 0.05 이하다.
+- **결과가 뜻하는 것 (미리 적음):**
+  - a2 보임 + a1 보이지 않음: Neocortex가 과거 token을 담는 것은 LIF 동역학(시간 상수, membrane shortcut) 자체의 성질이고, 학습이 늘리지는 않는다.
+  - b1 "보이지 않음 / 반대" + test 때 기억 끄기 +7.66 % [N21]: model은 Neocortex state에 의존하지만, 선형으로 읽히는 "과거 token 내용"을 통해서가 아니다. 그러면 다른 통로(예: "몇 번째 token인가"라는 위치 신호)를 의심하게 되고, 사용자 질문 ⑥의 실험이 그것을 직접 본다. 이것은 가설이다.
+  - b1 보임: "담음"과 "씀"이 직접 이어진다(C1). 범위는 ETTh1 / ETTm1, 입력 96뿐이다.
+- **점검 (모두 통과):**
+  - `check_probe_ab_init.py`: 12 run 모두 init weight가 학습 code의 초기 weight와 같다. ALL PASS (12).
+  - `test_probe_ab.py`(CPU, model 없음): 지우기 식(k = 0은 항등, 상수 feature 불변, 전체 rank 지우기 뒤 cross-covariance가 원래의 5 % 미만, 심은 신호에서 probe 방향 지우기가 무작위보다 R²를 더 낮춤, 정규직교), 판정 경계(0.05, 10 / 12, 1 %, 8 / 12, 반대), (c) 조건 표시, 빠진 행 / 중복 멈춤, 표 출력. 24 passed, ALL PASS. 처음 실행에서 1개가 실패했다. 내가 심은 값의 평균이 0.0483으로 기준 아래였다(test 쪽 실수). 값을 고쳐 통과했고 판정 code는 고치지 않았다.
+  - smoke 두 개 모두 "all checks passed"(위 수치). 처음 (a) smoke는 학습 안 한 model을 만들 때 `set_random_seed`가 deterministic 연산을 켜서 cuBLAS 오류로 멈췄다. 만든 직후 원래 상태로 되돌리게 고쳤다(constructor는 CPU에서 돈다).
+- **실행:** `forecasting/scripts/probeab_driver.sh`. GPU 4개에 shard 4개씩 (a) → 요약 → (b) → 요약. 출력은 `forecasting/results/flif-v1-ett-probeinit/`, `flif-v1-ett-probeamn/`와 각 `.md` / `.json`.
+
+### 4. 지금 도는 것 (기록만)
+- nqu(요청 6, 사전 등록 486de068d): **1단계 재현 점검 8개 모두 통과**(00:30:14). ETT 입력 96 / 336의 기준 model, Spikformer(DE), 기억 없는 대조, MIT-BIH 세 model이 저장 행과 34 / 39 field 모두 같았다. 2단계 45 run이 00:30:14에 자동으로 시작했다(worktree `wt-nsmt-nqu`). 판정은 2단계가 끝난 뒤 한다.
+- mitwd 2단계(patch 8 + wd 0.5 / 1 + dropout 0.1): 6 run 중 1개 끝남(00:30). worktree `wt-nsmt-mitwd`.
+
+### 5. 한계
+- seed 3개. probe는 ETTh1 / ETTm1, 입력 96만 본다.
+- (a)의 BatchNorm 통계를 다시 재는 것은 내 선택이다. 기본 통계 변형(initraw)을 함께 보고한다.
+- (b)는 선형 정보만 지운다. 비선형으로 남은 과거 정보는 지우지 못한다. 무작위 대조는 whitening 공간에서 지우는 분산을 맞춘다. 표준화 공간에서 지운 분산은 다를 수 있어 함께 보고한다.
+- (b)는 등록 전에 설계를 한 번 바꿨다(위 공개).
+
+### 6. commit
+- code:
+  - `classification/{probe_ab.py, check_probe_ab_init.py, test_probe_ab.py, summarize_mitsep.py, test_summarize_mitsep.py}`
+  - `classification/scripts/{mitsep_driver.sh, check_mitsep_cmd.sh}`
+  - `forecasting/scripts/probeab_driver.sh`
+- 학습 code와 runner는 고치지 않았다.
+- PAPER_DRAFT v0.3.8: 5절 E7 / E8, 변경 이력.
+- tag `exp/nsmt-flif-neo-20261211-mitsep-prereg`(사전 등록 snapshot이며 학습 결과가 아님).
+- 이 commit에서 worktree `wt-nsmt-mitsep`을 만들어 두 pool(tmux `flif_mitsep`, `flif_probeab`)을 돌린다. 그 worktree에서는 commit하지 않고 code를 고치지 않는다.

@@ -1,6 +1,6 @@
 # 논문 초안 — NSMT 개정판 (population LIF Neocortex + membrane query)
 
-- 문서 버전: v0.3.7 (2026-12-09 생성, 2026-12-10 E1 / E2 결과 반영, 2026-12-10 17:12 E3 / AD 결과 반영, 2026-12-10 19:30 E4 상태, 2026-12-10 20:42 MIT-BIH ETT recipe / patch 8 결과, 2026-12-10 21:40 MIT-BIH (A)+(B) 결과, 2026-12-10 23:11 C3 등급 정정, 2026-12-10 23:18 MIT-BIH 약한 head 정규화 결과, 2026-12-10 23:36 MIT-BIH Neocortex 발화 / 의존도 측정, 2026-12-10 23:41 E6 사전 등록)
+- 문서 버전: v0.3.8 (2026-12-09 생성, 2026-12-10 E1 / E2 결과 반영, 2026-12-10 17:12 E3 / AD 결과 반영, 2026-12-10 19:30 E4 상태, 2026-12-10 20:42 MIT-BIH ETT recipe / patch 8 결과, 2026-12-10 21:40 MIT-BIH (A)+(B) 결과, 2026-12-10 23:11 C3 등급 정정, 2026-12-10 23:18 MIT-BIH 약한 head 정규화 결과, 2026-12-10 23:36 MIT-BIH Neocortex 발화 / 의존도 측정, 2026-12-10 23:41 E6 사전 등록, 2026-12-11 00:56 E7 / E8 사전 등록)
 - 원 논문: NSMT preprint "Fast Spikes, Slow Trends: Neuro-Inspired Spiking Memory Transformer for Time-Series Analysis".
   - 사용자 본인의 논문이고 아직 출판되지 않았다. 파일은 main checkout의 `NSMT/papers/NSMT.pdf`다(local 파일, Git에 없음).
 - 이 문서의 목적: NSMT를 고쳐 더 완성된 논문을 쓰기 위해, 논문 전체를 관통하는 **주장**과 그 **근거 상태**를 한곳에 모은다.
@@ -255,6 +255,8 @@
 | E4 | 분류 최종 설정에서 순서 / 기억 대조 + readout / neuron 비교 | C1, C4, C5, C6 | 준비 중: 분류 최종 설정을 정하기 위한 MIT-BIH 시험. (A) ETT recipe, (B) patch 8 / stride 4는 둘 다 worse로 채택 안 함 [N28]. (A)+(B)도 worse로 채택 안 함 [N29]. 약한 head 정규화(wd 0.5 / 1 + dropout 0.1)도 채택 안 함 [N32]; 같은 정규화 + patch 8은 진행 중. 분류 설정 확정(사용자)과 순서 / 기억 대조는 미시작. 순서 / 기억 대조는 미시작 | 사전 등록 2026-12-10 19:30; 결과 (A) / (B) 2026-12-10 20:42 (tag `exp/nsmt-flif-neo-20261210-mitreg-ab`), (A)+(B) 2026-12-10 21:40 (tag `exp/nsmt-flif-neo-20261210-mitreg-c`) |
 | E5 | AD 최종 설정 (학습 상한, aux) | C6 | 일부 완료: recipe 채택 안 함 [N25], aux 효과 없음 [N27], NSMT 상한에서 Spikformer(DE)와 AUC-PR 같음 [N26]. 남은 것: 학습 상한 결정(사용자) | 사전 등록 2026-12-09 16:16, 17:42; 결과 2026-12-10 17:12 (tag `exp/nsmt-flif-neo-20261210-adaux`, `-adnsaux`) |
 | E6 | Neocortex 제거의 원인 분리: U(Neocortex neuron / layer 없음, query = q_bn(u0)), 입력 336 기억 없는 대조 M; ETT 입력 96 / 336 H720 + MIT-BIH. F − U(동역학 몫), U − Spikformer(DE)(인터페이스 몫), M − U | C1, C3, C5 | 사전 등록, 진행 중 (학습 53 run) | 사전 등록 2026-12-10 23:41 (tag `exp/nsmt-flif-neo-20261210-nqu-prereg`) |
+| E7 | MIT-BIH head dropout 0.1만 / head wd 0.5만 / head wd 1만 (patch 32, 함께 적용한 [N32]을 성분별로 분리) | C6 | 사전 등록, 진행 중 (학습 10 run) | 사전 등록 2026-12-11 00:56 (tag `exp/nsmt-flif-neo-20261211-mitsep-prereg`) |
+| E8 | recall probe 보강 (학습 없음): (a) 같은 seed의 학습 안 한 weight 대조, (b) probe가 과거를 읽는 방향을 query에서 지우기(LEACE 방식) vs 무작위 방향; 뚜렷한 결과가 없으면 (c) 입력 336 / MIT-BIH 확장 | C1, C7 | 사전 등록, 진행 중 (평가 24개) | 같음 |
 
 ---
 
@@ -328,3 +330,4 @@
 | 2026-12-10 | v0.3.5: MIT-BIH 약한 head 정규화(mitwd 1단계) 결과. N32 추가. 2.2 분류 행, C6 한계, E4 상태에 N32. 주장 문장, 상태, 등급은 그대로 | E4 약한 정규화 사전 등록 → 1단계 채택 안 함, 2단계(patch 8) 진행 중 | 2026-12-10 23:18 |
 | 2026-12-10 | v0.3.6: MIT-BIH Neocortex 발화 / 의존도 측정(요청 2, 학습 없음). N33 추가. C1 근거에 분류 후보 설정의 "쓴다" 근거(N33)와 한계. 주장 문장, 상태, 등급은 그대로 | 없음 | 2026-12-10 23:36 |
 | 2026-12-10 | v0.3.7: E6(U 조건 원인 분리) 사전 등록. 5절 E6 행, C1 / C3 / C5 남은 실험에 E6. 주장 문장, 상태, 등급, N 항목은 그대로 | C3 남은 실험: 사전 등록 예정 → E6 진행 중 | 2026-12-10 23:41 |
+| 2026-12-11 | v0.3.8: E7(MIT-BIH head dropout / wd 분리), E8(recall probe 보강 (a) / (b)) 사전 등록. 5절 E7 / E8 행. 주장 문장, 상태, 등급, N 항목은 그대로 | 없음 | 2026-12-11 00:56 |
