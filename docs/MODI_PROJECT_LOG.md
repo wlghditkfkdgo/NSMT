@@ -21785,3 +21785,76 @@ energy는 module 이름이 아니라 실제 입력의 spike 여부로 집계해�
 - 제안한 기준 run 재사용의 적격성: 실제 실험 시작 전 metadata 대조와 재현 점검이 필요합니다.
 
 </details>
+
+## 2026-12-10 23:18 KST — 결과 (mitwd 1단계, 사전 등록 2026-12-10 22:57): MIT-BIH head wd 0.5 / 1 + dropout 0.1 (patch 32) → (A05) −0.55 %p (worse), (A1) −0.39 %p (뚜렷한 차이 없음), 둘 다 채택 기준 미달; 2단계(patch 8) 자동 시작
+
+### 0. 먼저 밝힐 것 (나쁜 결과와 내 실수)
+- **둘 다 채택하지 않는다.** 세기를 ETT와 맞춘 약한 head 정규화도 MIT-BIH 기준 model보다 낮다. 3 seed 모두 낮다(0 / 3).
+- **내 실수 (사전 등록 1절의 계산):** "wd 1은 |w| 약 1, wd 0.5는 약 2에서 멈추므로 거의 누르지 않는다"고 썼다. 틀렸다. 실제 head weight(아래 3절)는 wd 0.5에서 평균 0.112, wd 1에서 0.086으로, 기준 평균 0.37–0.39의 약 1/3–1/4다.
+  - 1/wd는 Adam 한 step의 크기가 lr일 때의 상한이다. 실제 step은 gradient가 흔들려 lr보다 작으므로, 멈추는 크기도 1/wd보다 훨씬 작다.
+  - 그래서 P2의 근거("head 크기 제한이 필요하지 않으니 차이가 없다")도 무너진다. 약한 wd도 head를 크게 줄였다.
+- 2단계(patch 8 / stride 4 + wd 0.5 / 1 + dropout 0.1, 6 run)는 driver가 23:17:15에 자동으로 시작했다. 사용자가 정한 순서("(A) reg 만 적용 -> (A)+(B)=(C)")와 사전 등록대로다. (A)가 채택되지 않았어도 멈추는 규칙은 없었다.
+
+### 1. 무엇을 돌렸나 (사전 등록 그대로)
+- model: pop LIF (나) `rd_pop_lif_memd`, MIT-BIH 기존 절차(lr 0.01, cosine 30 epoch, batch 512, emb 384, patch 32 / stride 16, token 11), seed 42 / 7 / 2026.
+- (A05): `HWD=0.5 DROP=0.1`, suite `flif-v1-mitbih-w05d01`. (A1): `HWD=1 DROP=0.1`, suite `flif-v1-mitbih-w1d01`.
+- 재현 gate G2: 기준 seed 42 다시 학습, suite `flif-v1-mitbih-mitwd-repro`.
+- 코드: worktree `wt-nsmt-mitwd`, commit ef5ac6bc6(detached). tmux `flif_mitwd`, 22:58:22 시작, 23:17:15 끝(1단계).
+- 명령: `bash nsmt_flif_v1/classification/scripts/mitwd_driver.sh` (NSMT/에서; 대기열 7줄 → `summarize_mitwd.py --gate-only` → `--stage 1`).
+
+### 2. 결과 (`classification/results/flif-v1-mitbih-mitwd-s1-summary.md`, `-s1-decision.json`)
+- **gate G2: PASS.** 39 필드가 저장 run(sha ebcf18399)과 같다(time_s / sha / dir 제외).
+- RESULT 7 / 7, SKIP 0, sha ef5ac6bc6 하나.
+
+| 비교 (macro-F1 %p, seed 42 / 7 / 2026) | 평균 d | seed별 | 뚜렷한 차이 (±0.5 %p, 2 / 3) | energy 배율 | 채택 기준 (+0.1 %p, ≤ 1.5배) |
+|---|---|---|---|---|---|
+| **R4** (A05) − 기준 | −0.55 | −0.96 / −0.04 / −0.63 | **worse** (0 / 3) | 1.251 | below |
+| **R5** (A1) − 기준 | −0.39 | −0.47 / −0.25 / −0.44 | no clear difference (0 / 3) | 1.360 | below |
+| 보고 (A05) − (A10) | +0.03 | +0.01 / +0.11 / −0.04 | no clear difference | 0.640 | below |
+| 보고 (A1) − (A10) | +0.19 | +0.50 / −0.10 / +0.16 | no clear difference | 0.696 | pass |
+| 보고 (A1) − (A05) | +0.16 | +0.49 / −0.21 / +0.20 | no clear difference | 1.087 | pass |
+
+| model | macro-F1 % | energy µJ | rho_neo | rho_hippo | hippocampus 입력 LIF 발화율 |
+|---|---|---|---|---|---|
+| 기준 (patch 32, 정규화 없음) | 91.71 (91.96 / 91.67 / 91.51) | 7.86 | 0.0821 | 0.1039 | 0.1867 |
+| (A10) wd 10 + dropout 0.1 (12-10 20:42) | 91.14 | 15.36 | 0.0621 | 0.1905 | 0.6123 |
+| **(A05) wd 0.5 + dropout 0.1** | 91.17 (91.00 / 91.63 / 90.88) | 9.84 | 0.0696 | 0.1315 | 0.3005 |
+| **(A1) wd 1 + dropout 0.1** | 91.33 (91.49 / 91.42 / 91.07) | 10.69 | 0.0711 | 0.1411 | 0.3470 |
+
+- class별 F1(N / S / V / F / Q, 3 seed 평균): 기준 99.18 / 84.25 / 95.92 / 80.54 / 98.67; (A05) 99.12 / 83.59 / 95.57 / 78.84 / 98.71; (A1) 99.13 / 83.94 / 95.69 / 79.08 / 98.79. class F와 S가 주로 낮다.
+
+### 3. head weight 크기 (이 항목을 쓰기 전에 잼; `model_state/best+model.pt`의 `head.weight` [5, 384], 보고만)
+
+| model | 최대 \|w\| (seed 42 / 7 / 2026) | 평균 \|w\| |
+|---|---|---|
+| 기준 (wd 1e-4) | 1.930 / 2.503 / 1.674 | 0.391 / 0.366 / 0.385 |
+| (A05) wd 0.5 | 0.522 / 0.397 / 0.400 | 0.116 / 0.112 / 0.112 |
+| (A1) wd 1 | 0.310 / 0.292 / 0.303 | 0.087 / 0.086 / 0.086 |
+| (A10) wd 10 | 0.100 / 0.131 / 0.110 | 0.036 / 0.036 / 0.036 |
+
+- 측정 명령: worktree classification 폴더에서 snn_recall python, CPU로 `torch.load(dir/model_state/best+model.pt)` → `head.weight`의 abs max / mean.
+
+### 4. 사전 예상 채점
+
+| 예상 | 내용 | 결과 |
+|---|---|---|
+| P1 | gate PASS | **맞음** |
+| P2 | R4, R5 모두 no clear difference, 채택 기준 below | **반만 맞음**: R5와 두 기준 below는 맞음, R4는 worse(−0.55 %p). 근거(약한 wd는 head를 거의 누르지 않음)는 틀림(3절) |
+| P3 | energy 0.9–1.3배, hippocampus 입력 LIF 발화율 ≤ 0.25 | **틀림**: energy (A05) 1.251배는 범위 안, (A1) 1.360배는 밖. 발화율은 0.30 / 0.35로 둘 다 0.25 초과 |
+
+### 5. 해석 (사후, 원인은 시험하지 않음)
+- wd 세기를 20배 바꿔도(0.5 → 10) macro-F1은 거의 같다((A05) − (A10) +0.03 %p, (A1) − (A10) +0.19 %p, 둘 다 뚜렷한 차이 없음). 세 model 모두 기준보다 0.4–0.6 %p 낮다.
+  - 세 model의 공통점은 head dropout 0.1과 "head weight가 기준보다 작음"이다. 둘 중 무엇이 낮춤의 원인인지는 이 설계로 가를 수 없다(dropout만, wd만 대조가 없음).
+- energy와 hippocampus 입력 LIF 발화율은 wd가 셀수록 커진다(발화율 0.19 → 0.30 / 0.35 / 0.61). head가 작아지면 body가 더 많이 발화한다는 12-10 20:42의 관찰과 같은 방향이다.
+- 결론: MIT-BIH에서는 ETT와 같은 step당 세기로 맞춘 head 정규화도 채택하지 않는다. 분류 설정 후보는 그대로 patch 32 / stride 16, head 정규화 없음이다(사용자 결정 대기).
+
+### 6. 다음
+- 2단계(C05, C1: patch 8 / stride 4 + wd 0.5 / 1 + dropout 0.1, 6 run)가 같은 worktree에서 돌고 있다. 끝나면 R6 / R7과 P4를 기록한다.
+
+### 7. PAPER_DRAFT 갱신 (v0.3.5, 이 commit)
+- N32 추가(1단계 결과). 2.2 분류 행, C6 한계, E4 상태에 N32. 주장 문장, 상태, 등급은 그대로.
+
+### 8. commit
+- 결과 파일: `classification/results/flif-v1-mitbih-{w05d01,w1d01,mitwd-repro}/raw.txt`, `flif-v1-mitbih-mitwd-s1-summary.md`, `-s1-decision.json`(worktree에서 복사, 내용 그대로).
+- tag `exp/nsmt-flif-neo-20261210-mitwd-s1`(1단계 결과; 2단계는 진행 중).
+- main checkout에는 요청 6(U 조건)의 구현 중인 code 변경(`classification/model.py`)이 commit되지 않은 채 있다. 이 commit에는 넣지 않는다.
