@@ -21858,3 +21858,81 @@ energy는 module 이름이 아니라 실제 입력의 spike 여부로 집계해�
 - 결과 파일: `classification/results/flif-v1-mitbih-{w05d01,w1d01,mitwd-repro}/raw.txt`, `flif-v1-mitbih-mitwd-s1-summary.md`, `-s1-decision.json`(worktree에서 복사, 내용 그대로).
 - tag `exp/nsmt-flif-neo-20261210-mitwd-s1`(1단계 결과; 2단계는 진행 중).
 - main checkout에는 요청 6(U 조건)의 구현 중인 code 변경(`classification/model.py`)이 commit되지 않은 채 있다. 이 commit에는 넣지 않는다.
+
+## 2026-12-10 23:36 KST — 결과 (요청 2: MIT-BIH Neocortex 발화율과 의존도; 학습 없음, 평가 9개; 사전 등록 a0cdd1f35)
+
+사용자 원문(12-10): "2. MIT-BH에서 patch32/slide16 설정, 그리고 patch 개수 11개는 너무 적은 것 아니야? Neocortex의 발화율이 유의미한지 측정해줘."
+
+### 1. 나쁜 소식과 내 실수 먼저
+- **사전 예상 Q3은 틀렸다.** "세 묶음 모두 Mem.0 spike를 평균으로 바꿀 때가 embedding spike를 바꿀 때보다 많이 떨어진다"고 했지만, 맞은 것은 N11 하나다. N23, N46에서는 embedding spike 쪽이 더 크다(아래 4.).
+- N11 seed 42 칸은 등록 전에 smoke로 본 값이다(23:07 항목에 공개). 예상 채점은 나머지 8칸 기준이다. 8칸만 봐도 결론은 같다.
+- **평가가 도는 동안 main checkout에서 일이 있었다.**
+  - commit 2개(0045b0c01, dd01cbd38): log, 문서, 결과 파일만 바뀌었다.
+  - 요청 6(U 조건) code를 고쳤다(`classification/model.py`, `config.py`, `load_model.py`; 기본값은 꺼짐). 아직 commit하지 않았다.
+  - 세 shard는 23:08에 한꺼번에 시작했고, 각 process는 시작할 때 code를 한 번 읽은 뒤 묶음 3개를 같은 process에서 돌렸다.
+  - 기본 경로(F, M)가 고친 code와 고치기 전 code에서 같다는 것은 `classification/check_nqu.py` u1이 확인했다(아래 요청 6 사전 등록 항목).
+- 개입 drop은 "그 spike 내용 없이 학습했다면 얼마나 나빴을까"가 아니다. 바꾼 spike는 학습 때 없던 입력이라, drop에는 분포가 바뀐 몫이 섞인다. 다시 학습한 대조(MIT-BIH 기억 없는 대조 −1.85 %p, 11-28)보다 훨씬 크게 나오는 이유다.
+
+### 2. 실행
+- 명령(classification 폴더, snn_recall env, GPU 3, sha a0cdd1f35):
+  - `CUDA_VISIBLE_DEVICES=3 python -B neo_fire_eval.py --shard {0,1,2}/3` (세 개를 동시에; seed별 shard, 23:08 시작)
+  - `python -B neo_fire_eval.py --summarize` → `results/flif-v1-mitbih-neofire.md`, `.json`
+- 걸린 시간: 묶음당 N11 169–172 s, N23 313–318 s, N46 1136–1139 s.
+- 점검: 9개 모두 "all checks passed"(normal = log f1, Mem.1 spike는 안 쓰임 — 0으로 바꿔도 예측 그대로, 개입 뒤 복원, 유한값, config).
+
+### 3. 발화율과 query stream에서 spike의 몫 (seed 42, 7, 2026 순서)
+
+| token 수 | normal macro-F1 | embedding LIF | Mem.0 | Mem.1 (안 쓰임) | 침묵 channel emb / Mem.0 / Mem.1 | spike 몫 | u0 몫 |
+|---|---|---|---|---|---|---|---|
+| 11 | 91.71 (91.96 / 91.67 / 91.51) | 0.0239 | 0.0518 | 0.1706 | 43.8 % / 36.3 % / 5.5 % | 0.6564 | 0.2875 |
+| 23 | 90.28 (90.18 / 90.65 / 90.02) | 0.0315 | 0.0835 | 0.2000 | 41.2 % / 19.3 % / 1.9 % | 0.7279 | 0.2990 |
+| 46 | 89.68 (90.19 / 89.28 / 89.57) | 0.0441 | 0.1085 | 0.2182 | 27.3 % / 9.2 % / 1.0 % | 0.7256 | 0.2937 |
+
+- 침묵 channel = test set 전체에서 한 번도 발화하지 않은 channel.
+- spike 몫 = query stream u의 channel별 분산 합 중 spike가 만든 부분(c_0 + c_1)의 분산 합 비율. u0 몫 = 입력 전류 u0의 비율. 둘의 합이 1이 아닌 것은 공분산 때문이다.
+- token 위치별 발화율(3 seed 평균, N11): embedding 0.002 → 0.036(6번째) → 0.023(11번째); Mem.0 0.004 → 0.078; Mem.1 0.012 → 0.252. 첫 token은 거의 발화하지 않고, state가 쌓이며 올라간다. N23, N46도 같은 모양이고, N46의 Mem.0은 30번째 token 근처부터 0.125–0.129에서 평평해진다(전체 목록은 `results/flif-v1-mitbih-neofire.md`).
+
+### 4. test 중 개입 (drop = normal − 개입 macro-F1, %p; 양수 = 나빠짐; seed 42 / 7 / 2026)
+
+| token 수 | 개입 | drop | 평균 | 판독 | 예측이 바뀐 비율 |
+|---|---|---|---|---|---|
+| 11 | zero_all | +24.43 / +22.63 / +26.31 | +24.46 | relies | 8.83 % |
+| 11 | mean_all | +18.02 / +11.50 / +14.07 | +14.53 | relies | 5.20 % |
+| 11 | rand_all | +17.30 / +11.86 / +15.32 | +14.83 | relies | 5.46 % |
+| 11 | swap_all | +20.52 / +19.69 / +25.50 | +21.90 | relies | 8.84 % |
+| 11 | mean_emb | +4.73 / +4.11 / +9.13 | +5.99 | relies | 3.32 % |
+| 11 | mean_mem0 | +14.53 / +6.00 / +6.51 | +9.01 | relies | 2.65 % |
+| 23 | zero_all | +40.95 / +51.43 / +42.77 | +45.05 | relies | 20.94 % |
+| 23 | mean_all | +20.06 / +35.07 / +26.16 | +27.09 | relies | 10.23 % |
+| 23 | rand_all | +20.87 / +36.29 / +27.17 | +28.11 | relies | 10.45 % |
+| 23 | swap_all | +30.14 / +42.56 / +39.60 | +37.43 | relies | 14.62 % |
+| 23 | mean_emb | +13.11 / +30.99 / +21.66 | +21.92 | relies | 7.59 % |
+| 23 | mean_mem0 | +12.62 / +20.36 / +8.63 | +13.87 | relies | 4.87 % |
+| 46 | zero_all | +57.23 / +67.50 / +47.28 | +57.34 | relies | 39.20 % |
+| 46 | mean_all | +44.51 / +45.43 / +34.32 | +41.42 | relies | 12.64 % |
+| 46 | rand_all | +43.19 / +44.60 / +34.92 | +40.90 | relies | 12.68 % |
+| 46 | swap_all | +48.99 / +48.64 / +44.78 | +47.47 | relies | 25.52 % |
+| 46 | mean_emb | +34.83 / +28.31 / +33.94 | +32.36 | relies | 12.57 % |
+| 46 | mean_mem0 | +25.97 / +30.27 / +20.47 | +25.57 | relies | 6.61 % |
+
+- macro-F1은 class 5개(N, S, V, F, Q)의 F1 평균이다. 예측이 5 % 바뀌어도 수가 적은 class(S, F)의 F1이 크게 무너지면 macro-F1이 10 %p 넘게 떨어진다.
+
+### 5. 사전 예상 채점 (N11 seed 42 제외 8칸 기준)
+- Q1 (9개 모두 점검 통과): **맞음.**
+- Q2 (세 묶음 모두 zero / mean / rand / swap가 relies): **맞음**(12개 모두, 3 seed 모두 drop > 0).
+- Q3 (세 묶음 모두 mean_mem0 drop > mean_emb drop): **틀림.** N11 +9.01 > +5.99는 맞지만, N23 +13.87 < +21.92, N46 +25.57 < +32.36이다.
+- Q4 (spike 몫 ≥ 0.5): **맞음**(0.6564 / 0.7279 / 0.7256).
+- Q5 (Mem.0, Mem.1 발화율이 뒤 위치로 갈수록 오름): **맞음**(세 묶음 모두; N46 Mem.0은 뒤쪽에서 평평해짐).
+- Q6 (embedding LIF 침묵 channel ≥ 20 %): **맞음**(43.8 / 41.2 / 27.3 %).
+
+### 6. 질문에 대한 답
+- **발화율 자체는 낮다.** token 11개에서 Neocortex가 실제로 넘기는 spike의 발화율은 embedding LIF 2.4 %, Mem.0 5.2 %다. embedding channel의 44 %, Mem.0 channel의 36 %는 test 전체에서 한 번도 발화하지 않는다. 첫 token에서는 거의 0이고 뒤로 갈수록 오른다. token이 적으면 state가 쌓일 시간이 짧은 것과 맞다.
+- **그래도 "의미 없는 spike"는 아니다.** 같은 model에서 그 spike의 sample별 내용만 지우면(평균값이나 같은 확률의 무작위 spike로 바꿈) macro-F1이 평균 14.5–14.8 %p 떨어지고 3 seed 모두 떨어진다. query stream이 sample마다 움직이는 폭의 66 %가 spike에서 온다. model은 이 적은 spike를 실제로 쓴다.
+- **token을 늘리면 Neocortex는 더 활발해지지만 정확도는 낮아진다.** 23, 46개에서 발화율이 오르고(Mem.0 8.4 %, 10.9 %), 침묵 channel이 줄고(Mem.0 19 %, 9 %), 의존도도 커진다. 그런데 같은 학습 설정의 macro-F1은 91.71 → 90.28 → 89.68 %다(저장된 nswap run). 그러니 "11개라서 Neocortex가 제 역할을 못 한다"는 이 측정으로 지지되지 않는다.
+- **이 측정이 말하지 않는 것:** Neocortex가 정확도를 높이는지는 다시 학습한 대조로만 말할 수 있다. MIT-BIH 기억 없는 대조는 −1.85 %p였다(11-28). Neocortex를 아예 빼고 query만 u0로 둔 U 조건(요청 6)이 이 질문에 직접 답한다.
+- patch 32 / stride 16(token 11개)은 NSMT 원 설정이고, 지금 분류 후보다. beat 하나(187 sample) 안에서 token 하나가 32 sample을 덮고, 이웃 token과 16 sample씩 겹친다.
+
+### 7. 문서와 commit
+- PAPER_DRAFT v0.3.6: 6절 N33 추가, C1 근거에 N33("쓴다"의 분류 근거, 한계: 분포 이동), 변경 이력. 주장 문장, 상태, 등급은 그대로.
+- commit 파일: 이 항목, PAPER_DRAFT, `classification/results/flif-v1-mitbih-neofire/shard{0,1,2}of3.jsonl`, `classification/results/flif-v1-mitbih-neofire.{md,json}`.
+- U 조건 code(요청 6)는 아직 점검 중이라 이 commit에 넣지 않는다. mitwd 2단계는 worktree `wt-nsmt-mitwd`에서 계속 돈다.

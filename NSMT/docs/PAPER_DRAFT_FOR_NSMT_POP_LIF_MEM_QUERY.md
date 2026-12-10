@@ -1,6 +1,6 @@
 # 논문 초안 — NSMT 개정판 (population LIF Neocortex + membrane query)
 
-- 문서 버전: v0.3.5 (2026-12-09 생성, 2026-12-10 E1 / E2 결과 반영, 2026-12-10 17:12 E3 / AD 결과 반영, 2026-12-10 19:30 E4 상태, 2026-12-10 20:42 MIT-BIH ETT recipe / patch 8 결과, 2026-12-10 21:40 MIT-BIH (A)+(B) 결과, 2026-12-10 23:11 C3 등급 정정, 2026-12-10 23:18 MIT-BIH 약한 head 정규화 결과)
+- 문서 버전: v0.3.6 (2026-12-09 생성, 2026-12-10 E1 / E2 결과 반영, 2026-12-10 17:12 E3 / AD 결과 반영, 2026-12-10 19:30 E4 상태, 2026-12-10 20:42 MIT-BIH ETT recipe / patch 8 결과, 2026-12-10 21:40 MIT-BIH (A)+(B) 결과, 2026-12-10 23:11 C3 등급 정정, 2026-12-10 23:18 MIT-BIH 약한 head 정규화 결과, 2026-12-10 23:36 MIT-BIH Neocortex 발화 / 의존도 측정)
 - 원 논문: NSMT preprint "Fast Spikes, Slow Trends: Neuro-Inspired Spiking Memory Transformer for Time-Series Analysis".
   - 사용자 본인의 논문이고 아직 출판되지 않았다. 파일은 main checkout의 `NSMT/papers/NSMT.pdf`다(local 파일, Git에 없음).
 - 이 문서의 목적: NSMT를 고쳐 더 완성된 논문을 쓰기 위해, 논문 전체를 관통하는 **주장**과 그 **근거 상태**를 한곳에 모은다.
@@ -128,6 +128,9 @@
   - [N07] Sleep-EDF: test 때 순서를 섞으면 5 fold 모두 떨어진다. 다시 학습한 대조는 뚜렷한 차이가 없다.
   - [N08] ETT(구 설정): 순서 이득은 채택 기준만 넘었다(ETTm1이 만든 이득).
   - [N09] head가 순서를 볼 수 없게 막으면 Neocortex가 순서를 실어 나르는 몫이 뚜렷하다.
+- **근거 (분류 후보 설정, 학습 없는 측정; v0.3.6):**
+  - [N33] MIT-BIH(patch 32 / stride 16, token 11개): Neocortex가 넘기는 spike의 발화율은 낮지만, test 때 그 spike의 sample별 내용을 지우면 3 seed 모두 크게 떨어진다. query stream 변동의 대부분이 spike에서 온다. "쓴다"의 분류 근거다.
+    - 한계: 바꾼 spike는 학습 때 없던 입력이라 drop에 분포 이동의 몫이 섞인다. 정확도 이득의 근거가 아니다.
 - **한계:**
   - **정확도 이득을 주장하지 않는다.** 최종 설정 ETT 두 dataset 평균에서 순서 이득, 기억 이득 모두 not shown이다 [N19]. "쓴다"와 "필요하다"가 갈리는 과제는 ETT(최종 설정)와 Sleep이다.
   - ETTh1의 이득 [N20]은 dataset별 보고이고, 사전 등록한 결정 규칙이 아니다.
@@ -291,6 +294,7 @@
 | N30 | E2(입력 336 H720, 4 dataset × seed 3 = 12쌍, F − Spikformer(DE))의 같은 checkpoint validation과 마지막 epoch (사후) | 선택 checkpoint의 validation L1 R +0.469 % (F 우세 2 / 12), validation MSE R +0.649 % (3 / 12; Codex 재계산), 마지막 epoch test MSE R +0.902 % (3 / 12); 선택 epoch 0인 run: F 10 / 12, D 5 / 12; 같은 checkpoint test MSE R −2.441 % (9 / 12, [N24]와 같음) | 최종 (사후) | 2026-12-10 19:48, 23:11; `forecasting/c3audit_20261210/` (`valcurve.py`, `becorr.py`) |
 | N31 | 기억 없는 대조 M − Spikformer(DE), 입력 96 (ETTh1 / ETTm1 × H96 / H720 × seed 3 = 12쌍; 저장 run을 사후에 짝지음) | R −0.572 %, M 우세 8 / 12, no clear difference; margin MSE +0.002726 / MAE +0.001332 (채택 기준 pass); energy 0.9956배. 같은 12쌍의 F − M은 R +0.08 % [N19] | 최종 (사후) | 2026-12-10 19:48, 23:11; `forecasting/c3audit_20261210/ordpairs.py`; `forecasting/results/flif-v1-ett-{ordctl,hd01-wo96,hdrop0.1,hdrop0.1h96}/raw.txt` |
 | N32 | MIT-BIH: head 정규화를 ETT와 같은 step당 세기로 (head wd 0.5 / 1 + head dropout 0.1), patch 32 / stride 16, pop LIF (나), seed 3쌍 (기준 N28과 같음) | (A05) wd 0.5: macro-F1 91.17 %, d −0.55 %p (0 / 3, worse), energy 1.251배, 기준 below; (A1) wd 1: 91.33 %, d −0.39 %p (0 / 3, no clear difference), energy 1.360배, 기준 below; (A05) − (A10) +0.03, (A1) − (A10) +0.19 %p (보고, 둘 다 no clear difference); head 평균 |w| 기준 0.37–0.39 → wd 0.5 0.11, wd 1 0.086, wd 10 0.036; hippocampus 입력 LIF 발화 0.19 → 0.30 / 0.35 | 분류 후보 | 2026-12-10 23:18; `classification/results/flif-v1-mitbih-mitwd-s1-summary.md`, `-s1-decision.json`; tag `exp/nsmt-flif-neo-20261210-mitwd-s1` |
+| N33 | MIT-BIH Neocortex 발화와 test 중 개입 (저장된 pop LIF (나), 학습 없음; token 11 / 23 / 46 = patch 32 / 16 / 8, seed 3개씩) | token 11: 발화율 embedding LIF 0.0239, Mem.0 0.0518 (Mem.1 0.1706은 안 쓰임); 침묵 channel embedding 43.8 %, Mem.0 36.3 %; query stream 분산의 spike 몫 0.6564, u0 몫 0.2875; macro-F1 drop(%p, 3 seed 모두 > 0): 평균값 대체 +14.53, 무작위 spike +14.83, sample 교환 +21.90, 0 대체 +24.46, embedding만 평균 +5.99, Mem.0만 평균 +9.01. token 23 / 46: Mem.0 발화 0.0835 / 0.1085, 평균값 대체 drop +27.09 / +41.42, normal macro-F1 90.28 / 89.68 (token 11: 91.71) | 분류 후보 (측정) | 2026-12-10 23:36; `classification/results/flif-v1-mitbih-neofire.md`, `.json`; `classification/neo_fire_eval.py` |
 
 ---
 
@@ -320,3 +324,4 @@
 | 2026-12-10 | v0.3.3: MIT-BIH (A)+(B) 결과. N29 추가. 2.2 분류 행, C6 한계에 N29, E4 상태 갱신. 주장 문장, 상태, 등급은 그대로 | E4 (A)+(B) 시작 직전 → 채택 안 함, 분류 설정 후보 = 지금 기준 | 2026-12-10 21:40 |
 | 2026-12-10 | v0.3.4: C3 근거 등급 정정과 한계 추가(학습 없음). E2는 등록 전에 본 결과를 포함한 집계라 등급 A → C(내 17:12 실수; 19:48 검토와 Codex 23:03 검토가 같은 판단). C3 한계에 N30(validation 반전), N31(입력 96 M − D), attention window 문구 미검증을 더함. C1 근거에 "기억 범위 4 token은 상한이 아니다"를 더함. N30, N31 추가(둘 다 사후). E3 행 보충. 주장 문장과 상태는 그대로(C3 철회 또는 축소는 사용자 결정) | C3 등급 A (E2) / not supported (E1) → C (E2) / not supported (E1) | 2026-12-10 23:11 |
 | 2026-12-10 | v0.3.5: MIT-BIH 약한 head 정규화(mitwd 1단계) 결과. N32 추가. 2.2 분류 행, C6 한계, E4 상태에 N32. 주장 문장, 상태, 등급은 그대로 | E4 약한 정규화 사전 등록 → 1단계 채택 안 함, 2단계(patch 8) 진행 중 | 2026-12-10 23:18 |
+| 2026-12-10 | v0.3.6: MIT-BIH Neocortex 발화 / 의존도 측정(요청 2, 학습 없음). N33 추가. C1 근거에 분류 후보 설정의 "쓴다" 근거(N33)와 한계. 주장 문장, 상태, 등급은 그대로 | 없음 | 2026-12-10 23:36 |
