@@ -20279,3 +20279,547 @@ SKIP, 빠진 / 중복 행, sha 둘, 새 suite와 gate의 sha 불일치, 다른 �
 - branch `exp/nsmt-flif-neo`. 이 항목과 code, 점검 출력은 사전 등록 commit에 함께 넣는다.
 - snapshot tag: `exp/nsmt-flif-neo-20261210-mitreg-prereg`. 사전 등록 snapshot이며, 학습을 마친 run이 아니다.
 - 이 항목은 자기 commit을 tag로 가리킨다.
+
+## 2026-12-10 19:48 KST — ★ 사용자 요청 4: "입력이 길수록 Neocortex 기여가 커진다"(C3) 대신 무엇을 주장할 수 있나 — 감사 역할 검토와 실험 계획 (학습 없음; 계획은 사전 등록 전, 사용자 결정 대기)
+
+### 사용자 요청 (원문)
+"4. "입력이 길수록 Neocortex 기여가 커진다" 대신에 다르게 주장할 수 있는 내용 혹은 가설이 무엇이 있을지 감사에이전트와 논의하고 그에 대한 실험을 계획해줘."
+
+### 1. 감사 agent 상황 (먼저 밝힘)
+- 정규 감사 agent(Codex thread, cron 10분마다 `NSMT/scripts/watch_f_lif_pop_v3.py`)는 12-09 19:21(audit391) 뒤로 새 감사를 쓰지 않았다.
+  - 12-09 19:30에 보낸 audit `20261209T103006Z-45f09a6d`가 처리되지 않고 있다. cron은 10분마다 "audit_already_pending"만 남긴다(12-10 19:20 확인).
+  - watcher 설정의 codex 실행 파일 경로도 더 이상 없다. watcher는 glob으로 대신 찾는다.
+- 그래서 같은 감사 규칙(`NSMT/docs/ASSESSMENT_WATCH_PROMPT.md`)을 따르라고 지시한 읽기 전용 독립 검토 agent에게 논의를 맡겼다. Codex thread에는 아무것도 보내지 않았다.
+- 검토 agent의 본문은 아래 4절에 그대로 옮겼다. 저장소, git, GPU는 건드리지 않았다.
+
+### 2. 내가 결과 파일에서 다시 계산한 숫자 (모두 검토 agent의 값과 같았다)
+- **입력 336, H720, 4 dataset 12쌍** (`forecasting/results/flif-v1-ett-hd01-full336`·`-wo336` + `flif-v1-ett-abl336b-full`·`-wo`)
+  - test MSE: R −2.441 % (F 낮음 9/12).
+  - 고른 checkpoint의 validation L1(`val_loss_best`): R **+0.469 %** (F 낮음 2/12).
+  - 마지막 epoch test MSE(`last_mse`): R **+0.902 %** (F 낮음 3/12).
+  - best epoch이 0인 쌍: F 10/12, D 5/12.
+- **입력 96, ETTh1 / ETTm1 × H96 / H720, 12쌍:** 기억 없는 대조 M과 D를 비교했다.
+  - M: `flif-v1-ett-ordctl` `rd_pop_lif_memd_nml`.
+  - D: ordctl `spkall_lif` H96 + `flif-v1-ett-hd01-wo96` H720. ordctl 판정과 같은 출처다.
+  - M − D: R −0.57 % (M 낮음 8/12), margin MSE +0.00273 / MAE +0.00133. **채택 기준 통과.**
+- **ETT data 겹침:** ETTh1 시간 행 17,420개 중 13,145개(75 %)가 같은 시각의 ETTm1 행과 글자 그대로 같다. ETTh2 / ETTm2는 15,718개(90 %)다.
+- **MIT-BIH N 경향:** F − D는 +0.51 / +0.77 / +1.37 %p다(N = 11 / 23 / 46). 저장 raw 값으로 산수를 확인했다.
+- **MIT-BIH position bias를 켠 Spikformer(DE):** 91.94 ± 0.49 %다(11-19 항목 L9927, 당시 설정과 commit).
+- **다시 계산하지 않은 값:** 아래 본문의 "(계산)" 값 중 위에 없는 것. 예: P-5 head 처리별 표, P-7 구간·검정 값, H4 수치, S − M.
+
+### 3. 내 검토 (검토 agent 결론에 대한 의견)
+
+**나쁜 소식과 내 실수 먼저**
+- 12-10 17:12 항목에서 나는 C3 등급을 A(입력 336, 4 dataset 평균)로 올렸다. 그러나 그 4 dataset 평균(E2)은 확인 실험이 아니었다.
+  - 12쌍 중 6쌍(ETTh1 / ETTm1)은 12-08에 이미 본 결과다. 사전 예상 P8도 그 결과를 알고 썼다.
+  - 새 data만 본 E1(ETTh2 / ETTm2)은 지지되지 않았다.
+  - 내가 이 점을 놓쳤다.
+- 같은 차이가 validation(+0.47 %)과 마지막 epoch(+0.90 %)에서는 반대 방향이다. test 차이는 F가 거의 첫 epoch에서 고른 checkpoint에 달려 있다.
+
+**C3 scaling 문장**
+- 검토 agent와 같은 결론이다. 이 문장은 방어할 수 없다.
+
+**가장 중요한 새 사실 (사후 재분석, 등급 C)**
+- 입력 96에서 기억 없는 Neocortex(M)도 Spikformer(DE)를 F와 같은 크기로 이긴다.
+- 따라서 "Neocortex를 빼면 나빠진다"(N03, C2 근거)를 token 축 기억 덕분이라고 말할 수 없다. Neocortex를 거친 실수값 membrane query 경로 덕분일 가능성이 크다(NF004를 처음 수치로 잰 것).
+- 이 해석이 맞다면 C5(membrane query) 쪽 근거가 된다. Exp A의 V2로 확인한다.
+
+**순서 제안**
+1. Exp A: 입력 336에서 M 12 run + gate 2. 비용이 가장 작고 C3 처리를 정한다.
+2. Exp C: MIT-BIH. 지금 도는 mitreg 결과로 분류 설정(E4)이 정해진 뒤에 돌린다.
+3. D0-2: 입력 336 checkpoint의 기억 범위. 추론만 하지만 script 사본이 필요하다.
+4. Exp B: A가 "기억 몫 있음"일 때만 돌린다.
+
+**규칙 제안**
+- "논문 문장으로 쓰려면 validation 방향도 test와 같아야 한다"는 새 규칙이다. 사용자가 정한다. 나는 보고 항목(validation R, last-epoch R, best epoch)을 앞으로 모든 비교에 붙이는 것에 찬성한다.
+
+**보충 의견**
+- H3 MIT-BIH 표는 P32 행(11-28, sha ebcf18399)과 P16 / P8 행(12-02, sha e39f0d32d)이 다른 commit이다.
+- 지금 도는 mitreg의 (B) 재실행과 gate가 같은 code에서 F의 P32 / P8 값을 다시 준다. 그래서 F 쪽 commit 차이는 일부 보완된다. D 쪽은 보완되지 않는다.
+
+**GPU**
+- mitreg pool이 GPU 4장을 쓰고 있다(slot 8개 중 7개).
+- Exp A는 사용자가 정하면 사전 등록과 gate를 거쳐 mitreg (A) / (B) 뒤에 돌리는 것을 기본으로 한다. 병행하려면 memory를 먼저 잰다.
+
+### 4. 검토 agent 본문 (그대로; 읽기 전용 agent가 썼다. 줄 번호 "L"은 이 log 기준)
+
+- 작성 2026-12-10 (KST). 정규 감사자(Codex)가 하루째 응답이 없어 대신 쓴 감사다.
+- 읽기만 했다. 저장소 파일 수정, git 상태 변경, GPU 사용, 학습은 하지 않았다.
+- 기준: `NSMT/docs/ASSESSMENT_WATCH_PROMPT.md`의 원칙을 따랐다. 주장은 결과 파일과 대조하고, 탐색(결과를 보고 고른 분석)과 확인(미리 정한 판정)을 나누고, 결과를 대신 설명할 수 있는 다른 차이(confound)를 표시하고, 판정할 수 없으면 판정하지 않는다.
+- 출처 표기
+  - "L숫자" = `docs/MODI_PROJECT_LOG.md`의 줄 번호다(2026-12-10 저녁 기준 20,281줄, append-only라 앞 줄 번호는 바뀌지 않는다).
+  - "N숫자" = `NSMT/docs/PAPER_DRAFT_FOR_NSMT_POP_LIF_MEM_QUERY.md` §6 registry다.
+  - 결과 파일 경로는 `NSMT/nsmt_flif_v1/` 기준이다.
+- "(계산)"은 이 문서에서 처음 계산한 값이다. 모두 사후 분석이다(결과를 보고 나서 정한 분석이라 사전 등록 판정이 아니다).
+  - 계산 script: `NSMT/nsmt_flif_v1/forecasting/c3audit_20261210/` (`parse.py`, `pairs.py`, `ordpairs.py`, `stats.py`, `becorr.py`, `valcurve.py`). 이 script들은 `raw.txt`의 RESULT 줄과 run 폴더의 `log/val_inner.csv`만 읽는다.
+  - raw에서 다시 계산한 R, 쌍 수, margin은 summary 파일 값과 모두 같았다(B, A(96), A(336), A(720), E1, E2, O1–O3).
+- 용어
+  - R = 쌍마다 (A의 MSE / B의 MSE − 1)을 구해 평균한 값이다. 음수면 A가 낮다(좋다).
+  - 쌍 = 같은 dataset · horizon · seed의 두 run이다.
+  - F = pop LIF (나) `rd_pop_lif_memd`다. D = w/o Neocortex = Spikformer(DE) `spkall_lif`다.
+  - M = 기억 없는 Neocortex로 다시 학습한 대조 `_nml`다. S = 순서를 섞은 Neocortex로 다시 학습한 대조 `_nshuf`다.
+  - 판정 규칙(ETT)
+    - 뚜렷한 차이: R ≤ −1 %이고 2/3 이상의 쌍에서 낮다.
+    - 채택 기준: 평균 MSE와 MAE가 모두 0.001 이상 낮고 energy ≤ 1.5배다.
+
+---
+
+#### 0. 결론 먼저
+
+1. **C3 v1("grows with the context length")은 어떤 형태로도 방어하기 어렵다.**
+   - 결과 파일이 지지하는 사실은 하나뿐이다. 입력 336, H720, 4 dataset 평균에서 F의 test MSE가 D보다 낮았다(R −2.441 %, 9/12, N24).
+   - 이 사실에도 다음 문제가 겹쳐 있다(1.3절).
+     - (a) 그 근거의 절반(ETTh1 / ETTm1 6쌍, −4.386 %)은 사전 등록 전에 이미 본 결과다. 새 data만 쓴 질문 E1(ETTh2 / ETTm2)은 not supported였다.
+     - (b) validation loss는 반대 방향이다. D가 12쌍 중 10쌍에서 낮다(계산).
+     - (c) 마지막 epoch 기준으로 비교하면 부호가 뒤집힌다(R +0.90 %, 계산).
+     - (d) F의 선택된 checkpoint는 12쌍 중 10쌍이 첫 epoch 안이다(계산).
+     - (e) 입력 96에서는 기억 없는 대조 M이 D를 F와 같은 크기로 이긴다(M − D R −0.57 %, 채택 기준 통과, 계산). 그래서 "w/o 대비 차이"는 기억이 아니라 query 경로 몫일 수 있다(NF004의 크기를 처음 잰 값).
+     - (f) 어느 입력 길이에서 차이가 나는지가 head 처리 방식마다 다르다.
+     - (g) 입력 720 비교는 쌍별 흩어짐(표준편차)이 9.9 %라 정보가 없다. "720에서 이득 없음"도 "단조롭지 않다"도 이 data로는 말할 수 없다.
+2. **추천 C3 처리 (지금 근거만으로)**
+   - C3 v1을 `withdrawn`으로 바꾼다.
+   - 등급 A 표시를 없앤다. E2는 사전 등록 형식은 갖췄지만, 새 data 부분(E1)이 실패했으므로 확인(confirmation)이 아니다.
+   - 사실 문장 하나를 한계(limitation)로 옮긴다(5절 문구).
+3. **더 유망한 대안 두 개**
+   - **H1:** w/o 대비 차이는 token 축 기억이 아니라, Neocortex membrane(실수값)을 query로 쓰는 경로에서 온다. 맞으면 C5의 최종 설정 근거가 된다.
+   - **H2:** Neocortex는 readout이 token 위치를 볼 수 없을 때만 필요하다. 이때 순서를 실어 나르는 통로가 Neocortex뿐이기 때문이다. "쓰지만 필요하지 않다"가 언제 뒤집히는지를 한 문장으로 설명한다.
+4. **실험 제안** (4절)
+   - A: 입력 336에서 M 12 run(+ 선택 S 12) + gate 2 → H1과 C3의 운명을 정한다.
+   - C: MIT-BIH, 입력 고정 token 11 / 23 / 46 × {M, S, D+PE} 21 run + gate 1 → H2와 H3. mitreg(L20116) 결과로 E4 recipe가 정해진 뒤에 돌린다.
+   - B: 입력 336을 token 24개(patch 28)로 돌리는 F / D 24 run → 입력 길이와 token 수를 떼어 본다. A가 "기억 몫 있음"일 때만 권한다.
+   - D0: 학습 없는 검사. 이미 계산한 것은 기록만 하면 되고, 입력 336 probe와 의존 평가는 GPU 추론만 필요하다(새 script 필요).
+
+---
+
+#### 1. C3 감사
+
+##### 1.1 C3가 지금 말하는 것
+- 문장 v1: "The contribution of the neocortical pathway grows with the context length, suggesting a route to long-context benefit that does not rely on enlarging the attention window." (PAPER_DRAFT L155)
+- 상태 partial이다. 등급은 "A (입력 336, 4 dataset 평균; E2) / not supported (ETTh2 / ETTm2만; E1)"이다(PAPER_DRAFT L108).
+
+##### 1.2 결과 파일과 대조한 사실
+설정은 H720, 둘 다 head wd 10 + head dropout 0.1, P8 / S4이다. token 수는 입력 96 → 24, 336 → 84, 720 → 180개다(L17872).
+
+| 비교 | 쌍 | F MSE / MAE | D MSE / MAE | R | F 낮음 | 판정 | margin (D − F) | 출처 |
+|---|---|---|---|---|---|---|---|---|
+| 입력 96, 4 dataset (B) | 12 | 0.43641 / 0.42910 | 0.43964 / 0.43014 | −0.708 % | 10/12 | no clear difference | +0.00323 / +0.00104 (pass) | `forecasting/results/flif-v1-ett-hd01-summary.md`, N03 |
+| 입력 336, ETTh1 / ETTm1 (A(336)) | 6 | 0.44609 / 0.44302 | 0.46639 / 0.45096 | −4.386 % | 5/6 | better | +0.02030 / +0.00793 (pass) | 같음, N04 |
+| 입력 336, ETTh2 / ETTm2 (E1) | 6 | 0.37874 / 0.40243 | 0.38053 / 0.40199 | −0.495 % | 4/6 | no clear difference | +0.00179 / −0.00044 (fail) | `flif-v1-ett-abl336b-summary.md`, N24 |
+| 입력 336, 4 dataset (E2) | 12 | 0.41241 / 0.42273 | 0.42346 / 0.42647 | −2.441 % | 9/12 | better | +0.01105 / +0.00375 (pass) | 같음, N24 |
+| 입력 720, ETTh1 / ETTm1 (A(720)) | 6 | 0.48600 / 0.45909 | 0.48795 / 0.46024 | +0.089 % | 3/6 | no clear difference | +0.00196 / +0.00115 | hd01 summary, N05 |
+
+- dataset별 R(입력 336): ETTh1 −3.87, ETTh2 **+1.07**, ETTm1 −4.90, ETTm2 −2.06 %다(N24).
+- 입력 336 − 96(ETTh2 / ETTm2)은 F −7.657 %, D −7.621 %다. 긴 입력의 이득은 두 model에 거의 같다(N24).
+
+##### 1.3 문제점 (혼입 요인과 절차)
+
+**P-1. 탐색과 확인이 섞였다 (가장 중요).**
+- 12-08 사전 등록의 주장 규칙은 "L = 336 **또는** 720에서 better + 기준 통과 + grows"였다(L17846 항목 판정 절). 기회가 두 번이다.
+- 사전 예상은 "336 no clear difference, 720 better"였고 둘 다 틀렸다(P4, P5: L18004–18005). 결국 예상하지 않은 길이에서 "supported"가 나왔다.
+- E2(12-09 16:16 등록)의 12쌍 중 6쌍은 12-08에 이미 본 ETTh1 / ETTm1 결과다. 사전 예상 P8은 "ETTh1 / ETTm1(−4.39 %, 5 / 1)이 평균을 끈다"고 미리 적었다(L18358).
+- 새 data만 쓴 질문 E1은 not supported였다(L19054 부근 표).
+- 따라서 E2 "supported"는 확인이 아니다. 이미 본 탐색 결과에 새 data를 섞어 평균한 값이다.
+
+**P-2. validation은 반대 방향이다 (계산).**
+- 각 run이 고른 checkpoint의 validation L1(`val_loss_best`)을 같은 쌍끼리 비교했다.
+
+| 입력 | 쌍 | test MSE R (F 낮음) | validation L1 R (F 낮음) | 최소 validation MSE R (F 낮음) |
+|---|---|---|---|---|
+| 96 | 12 | −0.708 % (10/12) | +0.151 % (3/12) | +0.25 % (4/12) |
+| 336 | 12 | −2.441 % (9/12) | +0.469 % (2/12) | +0.65 % (3/12) |
+| 720 | 6 | +0.089 % (3/6) | +0.077 % (3/6) | — |
+
+- 학습 data 바로 뒤 기간(validation)에서는 D가 더 잘 맞는다. 그런데 test 기간에서는 F가 낫다.
+- 즉 C3의 근거는 test 기간에서만 보인다.
+- ordctl(입력 96, ETTh1 / ETTm1)에서도 F − D는 dataset별로 validation과 test가 반대다(계산).
+  - ETTh1: test −1.23 %(6/6), validation +0.10 %(1/6).
+  - ETTm1: test +0.23 %, validation −0.41 %(6/6).
+
+**P-3. checkpoint 선택 시점이 두 model에서 다르다 (계산, `best_epoch_val_epochs` 필드).**
+- 입력 336에서 F는 12쌍 중 10쌍의 checkpoint가 첫 epoch 안이다(예: ETTm1 seed 42는 524 step 중 262 step). D는 12쌍 중 5쌍이다.
+- 이득이 난 ETTh1 / ETTm1만 보면 F의 best epoch 평균은 0.5, D는 4.5다.
+- 마지막 epoch(best + patience 10) 값으로 비교하면 결과가 뒤집힌다.
+  - 입력 336: R **+0.902 %**(F 낮음 3/12).
+  - 입력 96: +0.271 %(6/12).
+- 쌍 단위로 보면 "D가 더 오래 학습한 정도"와 test R의 상관은 약하다(Spearman −0.19, n = 12). 그래서 원인이라고 말할 수는 없다. 다만 결론이 checkpoint 규칙 하나에 달려 있다는 것은 분명하다.
+- 정규 감사도 epoch 0 best를 지적했다(ASSESMENT.md L11762 부근). validation 쌍 비교와 last-epoch 쌍 비교는 그 문서에서 찾지 못했다(grep 기준).
+
+**P-4. NF004: w/o는 query 경로도 바꾼다. 입력 96에서 그 몫을 처음 재 보았다 (계산, ordctl 저장 run).**
+- 대상: ETTh1 / ETTm1 × H96 / H720 × seed 3 = 12쌍.
+
+| 비교 | R | A 낮음 | margin MSE / MAE | 채택 기준 |
+|---|---|---|---|---|
+| F − D (N19의 O3) | −0.50 % | 9/12 | +0.00243 / +0.00036 | below |
+| **M − D** (기억 없는 Neocortex query vs Spikformer query) | **−0.57 %** | 8/12 | **+0.00273 / +0.00133** | **pass** |
+| F − M (N19의 O2) | +0.08 % | 6/12 | −0.00029 / −0.00097 | below |
+
+- 기억이 없는 M도 D를 F와 같은 크기로 이긴다. 그러므로 입력 96에서 "Neocortex 기여"로 잰 차이는 token 축 기억이 아니라 query 경로 몫으로 설명된다.
+  - F의 query: Neocortex 마지막 soma의 reset 전 membrane(실수값) → BN.
+  - D의 query: Linear → BN → LIF(spike).
+  - 정의는 L18017에 있다.
+- dataset별로는 ETTh1 F − M −0.61 %(4/6)라 기억 몫이 일부 있을 수 있다(N20).
+- M의 Neocortex는 거의 발화하지 않는다(rho_neo 0.0005, N23). 그래서 M의 query가 실제로 무엇을 담는지(현재 token의 선형 변환에 가까운지)는 **확인 못 함**.
+- 이 비교는 사전 등록 비교가 아니다. 저장된 사전 등록 run을 사후에 다시 짝지었다.
+
+**P-5. 어느 입력 길이에서 차이가 나는지가 head 처리 방식마다 다르다.**
+- 같은 ETTh1 / ETTm1 H720 ablation을 세 가지 head 처리로 보면 다음과 같다.
+
+| head 처리 | 입력 96 | 336 | 720 | 출처 |
+|---|---|---|---|---|
+| end-to-end, head 정규화 없음 (lenp8, H96 + H720 12쌍) | −0.01 % | +0.17 % | −4.28 % (better) | L16664 부근; `flif-v1-ett-lenp8-summary.md` |
+| wd3 head refit (abllen, H720 6쌍) | +0.153 % | −1.085 % (경계) | −4.553 % | L17031 표 |
+| head wd 10 + dropout 0.1 end-to-end (hd01, H720 6쌍) | −0.979 % | −4.386 % | +0.089 % | N04, N05 |
+
+- ETTm1 H720 칸만 보면 부호가 처리 방식마다 바뀐다(계산, 칸 평균 비).
+  - lenp8: +1.28 / +3.18 / −1.95 %.
+  - hd01: +0.01 / −4.90 / +4.53 %.
+- 같은 방향을 유지하는 것은 ETTh1 H720뿐이다(lenp8: −1.74 / −3.10 / −9.79 %, hd01: −1.97 / −3.87 / −4.35 %).
+- lenp8과 abllen은 같은 학습 run에 head만 다시 맞춘 것이다. 서로 독립된 학습 묶음은 둘(lenp8, hd01)뿐이다.
+
+**P-6. 입력 길이를 바꾸면 다른 것도 함께 바뀐다.**
+- flat head 크기가 커진다. parameter는 ETTh1 96 → 336 → 720에서 0.56 M → 1.94 M → 4.16 M, ETTm1은 1.14 M → 3.90 M → 8.33 M이다(raw `params`; L17952).
+- recipe(head wd 10, dropout 0.1)는 입력 96에서 test를 보고 골랐다. 긴 입력에서는 다시 고르지 않았다(L18028 한계).
+- 지금 근거는 모두 H720뿐이다. abllen에서 입력 336 H96은 반대 방향이었다(+1.026 %, 1/5; L17060).
+
+**P-7. 통계적으로 약하다 (계산, 쌍을 독립으로 가정한 참고값).**
+
+| 비교 | 쌍별 R 표준편차 | 95 % 구간(t) | 부호 검정 p | 부호 뒤집기 검정 p |
+|---|---|---|---|---|
+| 입력 336, 4 dataset, MSE | 3.33 %p | [−4.55, −0.33] % | 0.146 | 0.029 |
+| 입력 336, 4 dataset, MAE | 1.46 %p | [−1.78, +0.08] % | 0.146 | 0.073 |
+| G(336) (336 − 96 차이), 4 dataset | 3.37 %p | [−3.87, +0.41] %p | — | 0.106 |
+| 입력 720, ETTh1 / ETTm1, MSE | **9.89 %p** | [−10.3, +10.5] % | 1.0 | 0.94 |
+
+- 부호 뒤집기 검정은 쌍별 부호를 무작위로 뒤집어 평균이 우연히 이만큼 나올 확률을 센 것이다.
+- 쌍은 실제로는 독립이 아니다. ETTh1의 시간별 행 17,420개 중 13,145개(75 %)가 같은 시각의 ETTm1 행과 글자 그대로 같다. ETTh2 / ETTm2는 15,718개(90 %)다(계산, `forecasting/dataset/ETT-small`). 4 dataset은 변압기 두 대의 data다. 따라서 위 p값은 낙관적이다.
+- 입력 720은 구간이 ±10 %라 "이득 없음"이 아니라 "판단할 정보 없음"이다. ETTh1 720 seed 42의 F는 MSE 0.5798로 다른 두 seed(0.4795 / 0.4810)보다 크게 나쁜 불안정한 run이다(L17998; validation L1도 이 쌍에서 F가 +3.42 % 높음, 부록 A).
+
+**P-8. 기억 범위와 token 수가 맞지 않는다.**
+- 입력 96 probe에서 사전 규칙의 기억 범위는 4 token(16 sample)이다(N22).
+- 그러나 이 4는 ETTh1의 d = 6, 12가 하루 주기 때문에 떨어져서 나온 값이다. ETTm1은 d = 20에서도 R² 0.559(입력 0.049)로 남는다(L18848–18868).
+- 입력 336(84 token)에서 probe는 돌리지 않았다(not run).
+- 기억 범위가 4–20 token이라면 84 token 중 5–24 %만 덮는다. "긴 문맥을 담아서 기여가 커진다"는 설명은 이 측정과 맞지 않는다. 커진 것은 query를 받는 token 자리의 수다.
+
+##### 1.4 판정
+- **"입력이 길수록 커진다"(scaling): 방어할 수 없다.**
+  - 입력 3점 중 정보가 있는 비교는 96과 336 둘뿐이다.
+  - 336의 차이는 validation과 last-epoch 기준에서 사라지거나 뒤집힌다.
+  - 새 data 부분(E1)은 실패했다.
+  - query 경로 몫과 기억 몫을 나눌 수 없다.
+- **방어할 수 있는 최소 문장:** 사실 기술(descriptive)만 가능하다(5절). 이것은 기여(contribution) 주장이 아니라 한계 문장이다.
+- **등급:** A를 유지할 근거가 없다. 0절 규칙의 등급 정의는 형식(사전 등록, seed 3, 두 판정 통과)만 본다. 하지만 P-1 때문에 E2는 확인 실험이 아니다. C(사후 / 탐색)로 내리거나 C3를 철회하는 것을 권한다.
+
+---
+
+#### 2. 대안 가설 (7개 + 반증용 기본 가설 1개)
+
+요약표 (상태: 지지 / 부분 / 미시험 / 반박)
+
+| ID | 한 문장 | 지금 상태 | 필요한 것 |
+|---|---|---|---|
+| H1 | w/o 대비 차이는 기억이 아니라 Neocortex membrane query 경로에서 온다 | 입력 96에서 사후 지지 | Exp A (입력 336) |
+| H2 | Neocortex는 readout이 token 위치를 못 볼 때만 필요하다(유일한 순서 통로) | 구 설정에서 지지(등급 C) | Exp C (최종 recipe + PE 대조) |
+| H3 | 기여는 입력 길이가 아니라 token 수 N을 따른다 | MIT-BIH에서 사후 부분 지지 | Exp B / C |
+| H4 | 정확도 이득이 아니라 어려운 조건에서 덜 나빠지는 것(robustness)이다 | ETTh1 한 dataset에서만 일관 | 한계 문장으로 충분 |
+| H5 | dataset의 순서 민감도가 기여를 정한다 | 이 data로 시험 불가(변압기 2대) | 새 dataset(범위 밖) |
+| H6 | "쓰지만 필요하지 않다"와 그것이 뒤집히는 조건 | 이미 C7 등급 B | 뒤집히는 조건 = H2 |
+| H7 | energy 비용 없이 순서 정보를 더한다 | 성질로는 맞음, 차별점 아님 | 없음 |
+| H0 | (반증용 기본 가설) 336 차이는 checkpoint 선택과 test 기간 차이에서 생긴다 | 지금 data와 맞음 | Exp A / B의 보고 항목 |
+
+##### H1. query 경로이지 기억이 아니다
+- **주장:** 최종 설정에서 Neocortex를 뺄 때 생기는 차이는 Neocortex를 거친 실수값 membrane query(memd)가 spike query를 대신하는 데서 온다. token 축 기억에서 오는 것이 아니다.
+- **지지**
+  - P-4 표(계산): M − D −0.57 %, 8/12, margin +0.00273 / +0.00133(채택 기준 통과). F − M은 +0.08 %(N19).
+  - energy는 M 20.17, D 20.26 µJ다(N23).
+  - 구 설정 readout 비교에서 memd는 spike readout과 정확도가 같고 energy가 낮았다(N10).
+- **반대**
+  - ETTh1 F − M −0.61 %(4/6, N20).
+  - MIT-BIH 구 설정: 순서 섞은 대조 대비 +0.67 %p(better), 기억 없는 대조 대비 +0.35 %p(3/3, no clear difference)(N06). 분류에서는 기억 / 순서 몫이 있다.
+- **혼입 요인:** M은 거의 침묵한다(rho 0.0005). 그래서 M − D는 "membrane query 대 spike query"와 "Neocortex 층의 parameter"가 섞인 비교다. 다만 parameter 차이는 작다(ETTh1 입력 96 F 561,920 vs D 559,808, raw `params`).
+- **상태:** 입력 96은 저장 run 재분석으로 지지된다(사후). 입력 336은 M run이 없다 → Exp A.
+- **논문 가치:** 높다. C3의 운명을 정하고, C5("sub-threshold membrane readout as the attention query", 지금 구 설정 등급 C)에 최종 설정 근거를 준다. C2의 N03 해석("Neocortex를 빼면 나빠진다")도 "query 경로를 바꾸면"으로 바로잡는다.
+
+##### H2. readout이 위치를 못 볼 때만 필요하다
+- **주장:** Neocortex의 순서 / 기억은 readout(head)이 token 위치를 볼 수 없고 attention에 position encoding이 없을 때만 필요하다. head가 위치를 읽으면(flat head) Neocortex는 쓰이지만 필요하지 않다.
+- **지지**
+  - ETT token 평균 head(구 P32): 순서 섞은 대조 대비 ETTm1 −11.92 %, ETTm2 −3.27 %(둘 다 6/6, better). SF(DE) 대비 −12.65 / −2.84 %(N09, L14765–14767).
+  - 같은 model에서 test 때 순서를 섞으면 +66.76 %다(N09). Neocortex 발화는 flat head 0.51 %에서 mean head 22.98 %로 오른다(L14817 부근; compilation Q5-03).
+  - MIT-BIH(head = token 평균, L5663, L9829; PE 끔): 순서 섞은 대조 대비 +0.67 %p(3/3, better), D 대비 +0.51 %p(better). test 때 섞기 −18.93 %p, 기억 끄기 −41.34 %p(N06).
+  - flat head 과제에서는 필요하지 않다.
+    - ETT 예측: 의존은 있지만 필요는 없다(N19, N21).
+    - AD 복원(flat head N·D → 100, 이 log의 AD ★ 정리(2026-12-10 19:30) 6.1절): 의존 자체가 없다(N16).
+- **반대**
+  - mean head model은 flat head model보다 나쁘다(+3.41 / +2.41 %, 0/6, L14768). 이득이 약한 model 안에서만 나타난다.
+  - Sleep-EDF(마지막 token만 읽는 head, L11997; PE 끔): 순서 섞은 대조 대비 +0.45 %p(2/5, no clear difference, N07).
+  - MIT-BIH에서 position bias를 켠 SF(DE)는 91.94 %다(L9929, 11-19, 다른 commit). 지금 pop LIF (나) 91.71 %(PE 끔, N06)보다 높다. 같은 일을 position bias가 할 수 있을 가능성이 있다.
+- **혼입 요인:** D는 순서를 전혀 못 받는 대조다. 그래서 지금 비교는 "순서 통로 있음 대 없음"이다. "Neocortex가 다른 순서 통로보다 낫다"는 아직 근거가 없다. 또 모두 구 설정(P32, head 정규화 없음)이다.
+- **상태:** 구 설정에서 지지된다(등급 C). 최종 설정 확인과 PE 대조가 필요하다 → Exp C.
+- **논문 가치:** 높다. "언제 Neocortex가 필요한가"를 한 문장으로 정리하고, C1(담는다 · 쓴다)과 C7(쓴다 ≠ 필요하다)을 잇는다.
+
+##### H3. 입력 길이가 아니라 token 수 N
+- **주장:** Neocortex와 w/o의 차이는 입력 길이가 아니라 Neocortex가 읽는 token 수와 함께 커진다.
+- **지지 (계산, `classification/results/flif-v1-nswap-summary.md` L62–71; 입력 187 고정, N = 11 / 23 / 46, L20132–20136)**
+
+| patch / stride (N) | F macro-F1 (42 / 7 / 2026) | D macro-F1 | F − D (seed별) | energy F / D |
+|---|---|---|---|---|
+| 32 / 16 (11) | 91.71 (91.96 / 91.67 / 91.51) | 91.20 (91.45 / 91.26 / 90.89) | +0.51 (+0.51 / +0.41 / +0.62) | 1.04 |
+| 16 / 8 (23) | 90.28 (90.18 / 90.65 / 90.02) | 89.51 (89.88 / 89.26 / 89.41) | +0.77 (+0.30 / +1.39 / +0.61) | 0.95 |
+| 8 / 4 (46) | 89.68 (90.19 / 89.28 / 89.57) | 88.31 (87.89 / 88.29 / 88.75) | +1.37 (+2.30 / +0.99 / +0.82) | 0.92 |
+
+  - 세 지점 모두 MIT-BIH 규칙으로 "better"다(평균 ≥ +0.5 %p, 3/3).
+  - 차이의 증가 G(46) = +0.86 %p(3/3 양수), G(23) = +0.25 %p(1/3)다.
+  - ETT에서도 test 때 의존이 token 수와 함께 커진다. P32(6 token) body −0.07 %, memoff +0.10 %; P8(24 token) +1.67 %, +2.34 %(L13297).
+- **반대**
+  - 두 model 모두 N이 커지면 나빠진다. MIT-BIH F 46 − 11 = −2.03 %p, D −2.89 %p(nswap summary L42, L44).
+  - ETT에서도 pop LIF (나)는 token이 적을수록 좋다. 4 token 0.3192, 46 token 0.3255(`flif-v1-ett-tokens-vs-spikf.md`).
+  - 따라서 "N이 클 때 덜 나빠진다"이지 "N을 늘리면 좋아진다"가 아니다. 입력 720(180 token)은 정보가 없어 ETT에서 N 경향을 확인할 수 없다.
+- **혼입 요인**
+  - MIT-BIH에서 N을 늘리면 patch가 작아진다. token 하나의 정보가 줄고 순서가 더 중요해진다(H2와 겹침).
+  - P32 행은 다른 commit의 저장 run이다(`flif-v1-mitbih-rd`, sha ebcf18399, L20138). P16 / P8 행은 sha e39f0d32d이고 lr 0.01, 30 epoch, pe 0, val 0으로 같다(raw 확인).
+- **상태:** MIT-BIH에서 사후로 부분 지지된다(구 설정). ETT에서 입력을 고정하고 N만 바꾼 F / D 비교는 없다.
+
+##### H4. robustness (덜 나빠짐)
+- **주장:** Neocortex의 정확도 몫은 평균 이득이 아니라 어려운 조건에서 덜 나빠지는 것이다. 어려운 조건은 학습 data가 짧은 dataset에서 긴 입력을 줄 때, 또는 token이 많을 때다.
+- **지지**
+  - hd01 칸, ETTh1 H720(계산): 입력 96 → 336 → 720에서 F +1.0 / +10.9 %, D +3.0 / +13.7 % 나빠진다.
+  - lenp8 학습 head, ETTh1 H720 칸(계산): pop − SF −1.74 / −3.10 / −9.79 %.
+  - lenp8 결론은 이미 "robustness로 쓸 수 있다"였다(L16620 항목 결론).
+  - MIT-BIH N 경향(H3)도 같은 방향이다.
+- **반대**
+  - ETTm1 H720은 처리 방식마다 부호가 바뀐다(P-5).
+  - ETTh2 336은 +1.07 %다.
+  - 720은 정보가 없다(P-7).
+- **혼입 요인:** P-2(validation 반대)와 P-3(checkpoint가 첫 epoch)이다. "덜 나빠짐"이 일찍 멈춘 checkpoint의 효과일 수 있다.
+- **상태:** ETTh1 한 dataset(두 학습 묶음)에서만 일관된다. 주장보다는 한계 / 관찰 문장으로 적절하다.
+
+##### H5. dataset 순서 민감도
+- **주장:** 순서에 민감한 dataset일수록 Neocortex 기여가 크다.
+- **지지**
+  - 입력 336에서 변압기 1(ETTh1 / ETTm1)이 −3.87 / −4.90 %다. 변압기 2(ETTh2 / ETTm2)는 +1.07 / −2.06 %다(N24).
+  - mean head에서 순서 필요는 ETTm1(−11.92 %)이 ETTm2(−3.27 %)보다 크다(N09).
+- **반대**
+  - 최종 입력 96에서 ETTm1은 test 때 의존이 가장 크다(+10.6–12.2 %). 그런데 재학습 이득과 D 대비 이득이 없다. ETTh1은 반대다(N20, N21).
+  - 구 P32에서 순서 이득을 만든 것은 ETTm1이었고, 최종 설정에서는 ETTh1이다(N08 vs N20).
+  - validation에서는 F − D가 ETTm1에서 6/6 낮고 ETTh1에서 1/6 낮다(P-2). test와 반대다.
+- **혼입 요인:** 4 dataset은 변압기 두 대다(P-7). dataset 수준 비교는 사실상 n = 2다.
+- **상태:** 이 data로는 시험할 수 없다. 새 dataset이 필요한데 ETT 범위 결정(사용자 결정 12) 밖이다. 우선순위 낮음.
+
+##### H6. "쓰지만 필요하지 않다"와 뒤집히는 조건
+- 이미 C7(등급 B)의 근거다(N19–N21). C3를 대신할 새 주장은 아니다.
+- "언제 뒤집히는가"의 답은 H2다. flat head(ETT, AD)에서는 필요하지 않고, 위치를 못 보는 head(MIT-BIH, ETT mean head)에서는 필요하다.
+
+##### H7. energy 비용 없는 순서 정보
+- **지지:** F / D energy는 0.997–1.010배(hd01 ablation), 1.001–1.003배(abl336b), MIT-BIH 1.04 / 0.95 / 0.92배(계산, H3 표)다.
+- **반대**
+  - position bias를 켜도 energy는 거의 같다(L9908 항목, "bias를 빼도 energy는 거의 같다").
+  - syops는 모든 model에서 attention 곱(q kᵀ, A v)을 세지 않는다. memd query는 실수값이다(`classification/attn_ops.py` docstring). 그래서 "energy 비용 없음"은 syops 규칙 안에서만 맞다.
+- **상태:** 성질 문장(property)으로만 쓴다. PE에 대한 차별점은 아니다.
+
+##### H0. 반증용 기본 가설: checkpoint와 test 기간의 산물
+- **주장:** 입력 336의 F < D는 Neocortex의 능력이 아니라, F가 첫 epoch 안의 checkpoint를 고르고 그 checkpoint가 test 기간에 우연히 더 잘 맞은 결과다.
+- **지지:** P-2(validation 반대 10/12), P-3(첫 epoch 10/12, last-epoch에서 부호 뒤집힘)이다.
+- **반대:** 쌍 단위 상관이 약하다(Spearman −0.19). ETTm2처럼 두 model 모두 epoch 0에서 멈춘 dataset에서도 F가 낮다(−2.06 %, 3/3).
+- **상태:** 지금 data와 맞는다. 배제되기 전에는 C3류 문장을 쓰면 안 된다. Exp A / B에 validation과 last-epoch 보고를 붙여 계속 확인한다.
+
+---
+
+#### 3. 실험 설계 (판정 규칙은 기존 것 그대로; 새 run은 사전 등록 → gate → pool 순서)
+
+공통
+- seed는 42 / 7 / 2026이다.
+- ETT 규칙: 뚜렷한 차이는 R ≤ −1 %이고 ⌈2n/3⌉쌍 이상(12쌍이면 8쌍)이다. 채택 기준은 MSE와 MAE 모두 0.001 이상, energy ≤ 1.5배다.
+- MIT-BIH 규칙: 평균 ±0.5 %p이고 2/3 seed 이상이다. 채택 기준은 +0.1 %p, energy ≤ 1.5배다.
+- 두 판정을 늘 함께 보고한다.
+- **새 보고 항목 (판정 변경 아님):** 모든 비교에 아래 셋을 함께 낸다.
+  - validation L1의 쌍별 R과 낮은 쌍 수
+  - last-epoch MSE의 쌍별 R
+  - best epoch 분포
+- **사용자에게 물을 규칙 제안:** "논문 문장으로 쓰려면 validation 방향도 같아야 한다"는 조건을 둘지 묻는다. 새 규칙이므로 사용자가 정한다.
+- 코드 상태 주의
+  - ETT runner는 `classification/train_forecast.py`와 `model.py`를 부른다.
+  - mitreg 사전 등록(L20116)이 `classification/model.py`, `train.py`, `config.py`, `run_mitbih4.sh`를 고쳤다(opt-in).
+  - 그래서 새 ETT run 전에 저장 행 재현 gate가 꼭 필요하다. pool이 도는 동안 code를 고치거나 commit하지 않는다.
+
+##### Exp A — 입력 336에서 기억 대 query 경로 (H1; C3 결정용) — 권장 1순위
+- **arm (새 run):** M = `rd_pop_lif_memd_nml`, `SEQ=336 HWD=10 DROP=0.1`, P8 / S4, H720, 4 dataset × 3 seed = **12 run (필수)**. S = `_nshuf` 같은 조건 12 run은 선택이다.
+  - S는 중립 대조가 아니다. 입력 96 ETTh1에서 S가 M보다 나빴다(S − M +0.98 %, 1/6, 계산). 섞인 순서 자체가 해가 된다. 그래서 필수에서 뺐다.
+- **저장 run 재사용:** F(`flif-v1-ett-hd01-full336`, `-abl336b-full`), D(`-hd01-wo336`, `-abl336b-wo`).
+- **gate 2 run:** 둘 다 time_s / sha / dir 말고 모든 field가 같아야 한다.
+  - (g1) F `SEQ=336` ETTh1 H720 seed 42 → `flif-v1-ett-hd01-full336` 행.
+  - (g2) M `SEQ=96` ETTh1 H720 seed 42 → `flif-v1-ett-ordctl` 행.
+- **판정 (미리 고정)**
+  - V1 = F − M(12쌍): 입력 336에서의 기억 몫.
+  - V2 = M − D(12쌍): 입력 336에서의 query 경로 몫.
+  - V3 = F − S: S를 돌렸을 때만, 보고.
+  - dataset별 값과 위 새 보고 항목을 함께 낸다.
+- **결과별 허용 문장**
+
+| 결과 | 허용 문장 | C3 처리 |
+|---|---|---|
+| V1 better + 기준 통과, V2 no clear difference | "At input 336 (H720) the token-axis memory itself lowers the four-dataset mean error" (validation 방향 함께 보고) | scaling이 아닌 "입력 336의 기억 이득" 문장으로 좁혀 새 ID로 다시 등록할 수 있다. 그 뒤 Exp B로 입력 길이 대 N을 가린다 |
+| V1 no clear difference, V2 better 또는 기준 통과 | "The gap to the model without the neocortical pathway comes from using the graded membrane as the attention query, not from token-axis memory" | C3 withdrawn. 근거는 C5로 옮긴다(최종 설정 C5 근거) |
+| 둘 다 no clear difference | "기억 몫과 query 경로 몫을 나눌 수 없다" | C3 withdrawn |
+| V1 worse | 기억이 손해 | C3 withdrawn, 한계에 적음 |
+
+- **예상 (확신도)**
+  - V1 |R| < 1 %(no clear difference): 55 %.
+  - V2 R ≤ −1 %: 45 %.
+  - |F − M| < |M − D|: 60 %.
+  - 근거: 입력 96에서 F ≈ M이고 M − D ≈ F − D다(P-4). 반대 근거는 ETTh1 F − M −0.61 %다.
+- **비용**
+  - 입력 336 pop LIF (나) run 시간은 raw `time_s` 기준 ETTh 1,052–1,548 s, ETTm 2,937–7,130 s다(GPU 공유 영향 있음).
+  - 12 + 2 run이면 slot 8개로 약 2–3시간이다(추정).
+  - GPU memory는 smoke에서 1.5–3.0 GB였다(L17846 항목 smoke).
+
+##### Exp B — 입력 336, token 24개 (H3 대 C3; head 크기 통제) — 조건부
+- **설정:** `SEQ=336 PATCH=28`(stride 14 = runner 기본 patch / 2). N = ⌊(336 − 28) / 14⌋ + 2 = 24다(계산, L20126의 식; smoke에서 확인 필요).
+  - flat head 입력 N·D가 입력 96과 같다. 그래서 P-6의 head 크기 증가가 사라진다.
+- **arm:** F, D × 4 dataset × 3 seed = **24 run**이다. 최소안은 ETTh1 / ETTm1만 12 run이다. gate는 Exp A와 공유한다.
+- **판정:** A336@24 = F − D(12쌍), 같은 규칙이다. 보고로 A96@24(−0.708 %)와 A336@84(−2.441 %)를 쌍별로 대조한다.
+- **결과별 허용 문장**
+  - A336@24가 better + 기준 통과면: "token 수를 같게 두어도 입력 창이 길면 차이가 난다" → "입력 창 길이" 문장으로 좁혀 다시 등록할 수 있다(720은 계속 미해결).
+  - no clear difference면: "336의 차이는 token 수(와 그에 따른 head 크기)를 따른다" → C3 withdrawn, H3 / H4로 간다.
+- **혼입 요인:** patch 28은 token 내용을 바꾼다. 입력 96에서 patch 32로 바꾸자 차이가 사라졌다(+0.20 %, L13297). 두 arm이 같은 patch를 쓰므로 ablation 자체는 공정하다.
+- **예상:** no clear difference 55 %.
+- **권고:** Exp A가 첫 행(기억 몫 있음)일 때만 돌린다. A가 둘째 행이면 C3 문제는 끝나므로 B는 C3에 필요 없다.
+
+##### Exp C — readout이 위치를 못 볼 때 (H2, H3) — MIT-BIH, E4 안에서
+- **위치:** mitreg(L20116; head regularization과 P8 / S4를 MIT-BIH에 적용)의 결과로 E4의 MIT-BIH recipe가 정해진 뒤 그 recipe로 돌린다. 지금 구 설정으로 돌리면 등급 C 근거만 늘어난다.
+- **설정:** 입력 187 고정, N = 11 / 23 / 46(P32 / S16, P16 / S8, P8 / S4; L20132–20136), `run_mitbih4.sh`의 `PATCH` env.
+- **arm (seed 3)**
+  - F `rd_pop_lif_memd`(PE 끔)
+  - D `spkall_lif`(PE 끔)
+  - **D+PE** `spkall_lif` + `PE=1`(relative position bias 켬)
+  - M `_nml`
+  - S `_nshuf`
+- **run 수**
+  - E4 recipe가 구 설정 그대로면 저장 run을 재사용한다. F / D는 세 N 모두, M / S는 P32(`flif-v1-cls-ctl`)가 있다. 새 run은 D+PE 9 + M 6(P16, P8) + S 6 = **21 run + gate 1**이다.
+  - recipe가 바뀌면 5 arm × 3 N × 3 seed = 45가 된다. N을 11과 46 두 점으로 줄여 **30 run + gate 1**로 한다.
+- **판정 (미리 고정)**
+  - C-need: N마다 F − S와 F − M.
+  - C-PE: N마다 F(PE 끔) − D+PE.
+  - C-trend(보고): seed별 (F − D)(N) − (F − D)(11).
+- **결과별 허용 문장**
+  - F − S가 N = 46에서 better이고 C-PE가 no clear difference 또는 better면: "When the readout cannot see token positions, the neocortical pathway carries the token order; its share grows with the number of tokens and matches a learned position bias at about the same synaptic-operation energy." (새 ID로 등록. C3 ID는 재사용하지 않는다: PAPER_DRAFT 0절 규칙 2)
+  - F − S는 better인데 C-PE가 worse면: "position encoding이 없는 spiking Transformer에서만 필요하다"로 좁힌다. "PE를 대신한다"고 쓰지 않는다.
+  - F − S가 no clear difference면: H2는 MIT-BIH에서 기각된다.
+- **예상 (확신도)**
+  - F − S가 N = 46에서 better: 70 %.
+  - F − M이 N = 46에서 better: 50 %.
+  - C-PE가 N = 11에서 no clear difference: 60 %.
+  - N = 46에서 D+PE ≥ F: 50 %.
+- **비용**
+  - nswap raw `time_s`: pop P8 4,109–4,158 s, P16 1,607–2,646 s; spkall P8 1,392–1,453 s, P16 769–798 s.
+  - 21 run이면 slot 8개로 약 2–3시간이다(추정).
+  - P8 GPU memory는 10.7 GB다(L20166 부근 smoke). 다른 pool과 같이 돌리기 전에 memory를 확인한다.
+- **ETT mean head로 하지 않는 이유**
+  - runner가 `HEAD=mean`과 `DROP`을 함께 받지 않는다. `HWD`는 flat head 전용이다(`run_ett_dual.sh` L244, L261). 그래서 최종 recipe로 mean head를 돌릴 수 없다.
+  - ETTh1 / ETTm1 또는 ETTm1 / ETTm2 사용은 ETT 범위 결정의 예외라 사용자 승인이 필요하다.
+
+##### Exp D0 — 학습 없는 것
+- **D0-1 (이미 이 문서에서 계산함; log에 사후 분석으로 기록할지 사용자 결정):** 다음 다섯 가지다.
+  - validation과 last-epoch 쌍 비교(P-2, P-3)
+  - M − D(P-4)
+  - MIT-BIH N 경향(H3 표)
+  - 구간 · 검정(P-7)
+  - ETTh / ETTm 행 일치(P-7)
+- **D0-2 (GPU 추론만):** 저장된 F 입력 336 checkpoint 12개(hd01-full336 6, abl336b-full 6; `checkpoint.pth` 12개 있음을 확인)로 두 가지를 본다.
+  - (i) recall probe: lag를 2, 4, 8, 16, 32, 64 token까지 넓힌다.
+  - (ii) test 때 의존: body 섞기, 기억 끄기.
+  - `classification/probe_recall.py`는 24 token을 강제한다(L127: `num_patches != 24`면 멈춤). 그래서 사본 script가 필요하다. pool 중 수정 금지 규칙에 따라 scratchpad에서 만든 뒤 넣는다.
+  - 읽기: 입력 336의 기억 범위가 96과 같으면(≤ 8 token) "긴 문맥을 담아서 생긴 이득"이라는 설명은 성립하지 않는다.
+  - 예상: 기억 범위 ≤ 8 token, 65 %.
+
+---
+
+#### 4. 순위: (데이터가 지지할 가능성) × (논문 가치) / (비용)
+
+| 순위 | 가설 | 지지 가능성 | 논문 가치 | 비용 | 다음 행동 |
+|---|---|---|---|---|---|
+| 1 | H1 query 경로 | 약 0.6 | 높음 (C3 결정, C5 최종 근거, C2 해석 바로잡기) | 12 run + gate 2 | Exp A |
+| 2 | H2 위치를 못 보는 readout | 필요성 0.7 / PE 이상 0.4 | 높음 (언제 필요한지 한 문장, C1 · C7 연결) | 21–30 run, E4 뒤 | Exp C |
+| — | H0 기본 가설 (반증 대상) | 지금 data와 맞음 | 논문 문장은 아니지만 한계로 필수 | 0 run | D0-1 기록 |
+| 3 | H3 token 수 | 약 0.5 | 중간 ("finer tokenization에서 덜 나빠짐") | MIT-BIH 0 run, ETT 24 run | Exp C 안에서 + Exp B(조건부) |
+| 4 | H4 robustness | 약 0.4 | 낮음–중간 | 0 run | 한계 / 관찰 문장 |
+| 5 | H7 energy 성질 | 성질로는 맞음 | 낮음 (PE도 비용 없음) | 0 run | 성질 문장 |
+| 6 | H6 쓰지만 필요하지 않다 | 이미 지지 (C7) | — (C3 대체 아님) | 0 | H2로 흡수 |
+| 7 | H5 dataset 순서 민감도 | 시험 불가 | 낮음 | 새 dataset | 보류 |
+
+---
+
+#### 5. 추천 C3 처리와 문구 (지금 근거만으로)
+
+- **상태:** C3 v1 → `withdrawn`(scaling 주장). 이유를 기록한다.
+  - E1(새 data) not supported.
+  - E2의 지지 절반은 등록 전에 본 결과다.
+  - validation과 last-epoch 기준에서 차이가 사라지거나 뒤집힌다.
+  - 입력 720은 정보가 없다.
+  - w/o 비교는 query 경로 변경을 포함하고, 입력 96에서는 그 몫으로 설명된다.
+- **한계(limitation) 문장 (영어 초안):**
+  > "In an input-length ablation at horizon 720 (three seeds), removing the neocortical pathway, which also replaces its membrane query, raised the test MSE at input 336 on the four-dataset mean (R = −2.4 %, 9 of 12 pairs). The difference did not hold on the newly run ETTh2/ETTm2 pairs alone, was not seen at input 96 or 720, and was not reflected in validation loss. We therefore do not claim that the neocortical contribution grows with context length."
+- **한국어 요지:** 입력 336에서 test 오차 차이는 관찰되었다. 그러나 새 data, validation, 다른 입력 길이에서 재현되지 않았다. 그래서 문맥 길이에 따라 커진다고 주장하지 않는다.
+- **C2 / C5 연쇄 수정 제안**
+  - C2 근거 N03(입력 96 채택 기준 통과)은 기억 없는 대조 M에서도 같은 크기로 나온다(P-4). 그래서 "Neocortex의 기억이 hippocampus를 돕는다"로 읽지 않는다. 대신 "Neocortex가 query를 공급한다"로 읽는다.
+  - 이 재분석은 C5 근거 후보다. 사후 분석이므로 등급 C로 적고, Exp A의 V2로 확인한다.
+- **양의 주장이 지금 필요하면:** C3 자리를 재사용하지 말고 새 ID(예: C8)를 둔다. "readout이 위치를 못 볼 때의 순서 통로(H2)"를 `partial`, 등급 C(구 설정)로 등록하고 Exp C에 연결한다.
+
+---
+
+#### 6. 확인 못 한 것 / 이 감사의 한계
+
+- M의 query가 실제로 무엇을 담는지(거의 침묵하는 Neocortex의 membrane이 현재 token의 선형 변환에 가까운지): 확인 못 함. code를 따라가 보지 않았다.
+- 입력 336 + patch 28의 token 수 24: 식으로 계산했다. smoke 확인은 not run.
+- 입력 336 probe가 memory 안에 들어가는지, 사본 script의 수정 범위: 확인 못 함.
+- MIT-BIH P32 행과 P16 / P8 행은 commit이 다르다(ebcf18399 vs e39f0d32d). 설정 동일성은 log(L20138)와 P16 / P8 raw 필드로만 확인했다.
+- ETTh1과 ETTm1의 나머지 25 % 행이 왜 다른지(집계 방식 등): 확인 못 함.
+- run 시간은 GPU를 나눠 쓴 run의 값이라 비용 추정은 대략이다.
+- p값과 구간은 쌍을 독립으로 본 참고값이다. 실제로는 쌍이 독립이 아니다(P-7).
+- 정규 감사 문서는 `docs/ASSESMENT.md`에서 관련 grep(336, NF004, validation 비교)만 했다. 열린 이슈 목록 전체를 다시 감사하지는 않았다. NF004-ABLNEO-QUERY는 OPEN 상태 그대로다(ASSESMENT.md L11720 등).
+- PAPER_DRAFT와 log는 고치지 않았다. 위 문구와 상태 변경은 제안이다. 사용자 결정 뒤 main agent가 log → registry → claim 순서(PAPER_DRAFT 0절 4항)로 반영해야 한다.
+
+---
+
+#### 부록 A. 쌍별 값 (H720; r = F / D − 1, %; ΔBE = D best epoch − F best epoch; r_val = validation L1 비) (계산)
+
+| 입력 | dataset | seed | r test | ΔBE | r val |
+|---|---|---|---|---|---|
+| 96 | ETTh1 | 42 / 7 / 2026 | −3.11 / −0.34 / −2.46 | +1 / +7 / +1 | +0.16 / +0.12 / +0.06 |
+| 96 | ETTh2 | 42 / 7 / 2026 | +0.86 / −0.21 / −2.27 | +1 / 0 / −1 | +0.35 / +0.49 / +0.14 |
+| 96 | ETTm1 | 42 / 7 / 2026 | −0.46 / +0.50 / −0.01 | 0 / +7 / 0 | −0.05 / −0.04 / −0.14 |
+| 96 | ETTm2 | 42 / 7 / 2026 | −0.19 / −0.69 / −0.13 | 0 / +1 / +1 | +0.23 / +0.22 / +0.27 |
+| 336 | ETTh1 | 42 / 7 / 2026 | −6.30 / −0.77 / −4.56 | +4 / +9 / 0 | −0.40 / +1.72 / +0.48 |
+| 336 | ETTh2 | 42 / 7 / 2026 | +0.77 / −0.31 / +2.76 | 0 / +1 / 0 | +0.03 / +1.22 / +0.28 |
+| 336 | ETTm1 | 42 / 7 / 2026 | −7.29 / −7.52 / +0.11 | +2 / +2 / +7 | −0.28 / +0.13 / +0.73 |
+| 336 | ETTm2 | 42 / 7 / 2026 | −2.04 / −2.94 / −1.22 | 0 / 0 / 0 | +0.16 / +0.40 / +1.15 |
+| 720 | ETTh1 | 42 / 7 / 2026 | +8.02 / −7.76 / −13.31 | −8 / −1 / 0 | +3.42 / −0.94 / −4.35 |
+| 720 | ETTm1 | 42 / 7 / 2026 | +13.60 / −1.13 / +1.12 | −3 / 0 / +2 | −0.06 / +0.35 / +2.05 |
+
+- 출처: `forecasting/results/flif-v1-ett-{hdrop0.1,hd01-wo96,hd01-full336,hd01-wo336,abl336b-full,abl336b-wo,hd01-full720,hd01-wo720}/raw.txt`의 `mse`, `val_loss_best`, `best_epoch_val_epochs`.
+- 입력 336 F의 best epoch: ETTh1 1 / 0 / 2(42 / 7 / 2026), 나머지 9 run은 모두 0이다. D: ETTh1 5 / 9 / 2, ETTm1 2 / 2 / 7, ETTh2 0 / 1 / 0, ETTm2 0 / 0 / 0이다.
+
+#### 부록 B. ordctl 저장 run의 추가 짝 (입력 96, ETTh1 / ETTm1 × H96 / H720, 12쌍) (계산)
+
+| 비교 | R | 낮은 쌍 | margin MSE / MAE | validation L1 R (낮은 쌍) |
+|---|---|---|---|---|
+| F − D | −0.50 % | 9/12 | +0.00243 / +0.00036 | −0.154 % (7/12) |
+| M − D | −0.57 % | 8/12 | +0.00273 / +0.00133 | −0.064 % (7/12) |
+| S − D | −0.12 % | 6/12 | +0.00054 / +0.00015 | −0.115 % (7/12) |
+| F − M | +0.08 % | 6/12 | −0.00029 / −0.00097 | −0.090 % (6/12) |
+| F − S | −0.37 % | 8/12 | +0.00189 / +0.00021 | −0.039 % (5/12) |
+| S − M | +0.46 % | 5/12 | −0.00218 / −0.00118 | −0.051 % (6/12) |
+| dataset별 M − D | ETTh1 −0.62 % (4/6), ETTm1 −0.52 % (4/6) | | ETTh1 +0.00285 / +0.00224, ETTm1 +0.00260 / +0.00042 | |
+
+- 출처: F `flif-v1-ett-hdrop0.1h96`, `flif-v1-ett-hdrop0.1`; S / M / D(H96) `flif-v1-ett-ordctl`; D(H720) `flif-v1-ett-hd01-wo96`. 모두 `raw.txt`다. F − D, F − M, F − S는 N19 / N20과 같은 값으로 다시 나왔다.
+
+### 5. 결정 필요 (사용자)
+1. **C3 처리**
+   - (a) withdrawn + 한계 문장(검토 agent 추천, 나도 추천)
+   - (b) "입력 336, 4 dataset 평균" 문장으로 좁혀 유지(12-10 17:12의 내 추천). 위 3절 이유로 지금은 추천하지 않는다.
+   - (c) Exp A 결과를 본 뒤 정한다.
+2. **Exp A 실행 여부:** 입력 336 기억 없는 대조 M 12 run + gate 2. 선택으로 순서 섞은 대조 S 12 run을 더할 수 있다.
+3. **Exp C (MIT-BIH, E4 뒤), D0-2 (입력 336 probe, 추론만), Exp B (조건부) 진행 여부.**
+4. **validation 방향 규칙** 도입 여부.
+5. **C2의 N03 해석:** "query 공급"으로 고쳐 PAPER_DRAFT에 반영할지(사후 재분석, 등급 C).
+
+### 6. commit
+- 이 항목은 다음 commit에 들어간다. PAPER_DRAFT의 주장 문장과 등급은 사용자 결정 전이라 바꾸지 않았다.
