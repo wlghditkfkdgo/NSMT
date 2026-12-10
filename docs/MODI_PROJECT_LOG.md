@@ -21096,3 +21096,692 @@ class별 F1 (N / S / V / F / Q, 3 seed 평균):
 - `cd NSMT/nsmt_flif_v1/classification; CUDA_VISIBLE_DEVICES=3 LD_LIBRARY_PATH=/home/yschoi/.conda/envs/snn_recall/lib /home/yschoi/.conda/envs/snn_recall/bin/python neo_fire_eval.py --shard i/3` (i = 0, 1, 2, 동시에) → `--summarize` → `results/flif-v1-mitbih-neofire.{md,json}`.
 - GPU 3에는 mitwd(22:57 등록) run 하나가 함께 돈다. 평가는 결정적이라 결과에는 영향이 없고, 속도만 느려질 수 있다.
 - 이 commit은 main checkout에서 한다. mitwd pool은 worktree `wt-nsmt-mitwd`(ef5ac6bc6, detached)에서 돌므로 그 run들의 sha는 바뀌지 않는다.
+
+## 2026-12-10 23:11 KST — ★ 사용자 요청 3 / 4 / 5 — 답과 Codex 감사 검토 (학습 없음): accumulation aux probe가 뒷받침하는 범위, Linear → Conv1d, C3 대안 재검토
+
+### 사용자 요청 (전문은 22:57 항목)
+- "3. acuumulation aux를 probe로 하는 ablation은 주장을 뒷받침하는 실험이 될 수 있어?"
+- "4. 만약, 현재 'linear layer'를 'Conv1d layer'로 바꿔보면 어떨까? 이 부분에 대해서 감사 에이전트와 논의해줘."
+- "5. 이전 프롬프트의 " "입력이 길수록 Neocortex 기여가 커진다" 대신에 다르게 주장할 수 있는 내용 혹은 가설이 무엇이 있을지 감사에이전트와 논의하고 그에 대한 실험을 계획해줘."에 대해서 다시 감사에이전트(Codex)와 검토해서 알려줘."
+
+### 0. 먼저 밝힐 것 (내 실수와 나쁜 소식)
+1. **내 실수 (요청 5의 Codex 요청문):** 요청 6 설계 초안에 "'membrane potential' 쪽은 M이 맡는다. 기억이 없으면 Neocortex 없는 membrane은 BN 뒤에 u0와 같아진다(scale만 다름)"라고 썼다. M에 대해서는 틀렸다.
+   - M도 층마다 u ← u + BN(W s)를 더한다. s는 embedding LIF spike와 Mem.0 spike다. 그래서 M의 query는 u0 + c_0 + c_1에서 나온다.
+   - u0만 neuron에 한 번 넣은 membrane이라면 BN 뒤 u0와 같아질 수 있다. 하지만 그것은 M이 아니다. 이 등가는 요청 6 구현 때 수치로 확인한다(4절).
+   - Codex가 이것을 바로잡았다.
+2. **내 실수 (19:48 검토에서 내가 받아들인 추론):** "기억 범위가 4–20 token이면 84 token 중 5–24 %만 덮으므로 '긴 문맥을 담아서 기여가 커진다'는 설명은 맞지 않는다"(19:48 항목 3절)는 지나쳤다.
+   - 4 token은 "2..d의 모든 lag에서 연속 통과"라는 사전 규칙의 값이다. 상한이 아니다. d = 8, 16, 20에서도 shown(12 / 11 / 11쌍)이다.
+   - 입력 96 probe는 20 token 넘어서는 재지 않았고, 입력 336 probe는 돌리지 않았다. 그래서 "더 길게는 못 담는다"도 말할 수 없다.
+3. **19:48 검토의 다른 지나친 점 (Codex 지적, 받아들임):**
+   - 12-08 길이 실험은 판정 규칙을 실행 전에 정했다. 예상이 빗나갔다고 그 실험 전체가 사후 분석이 되지는 않는다. 문제는 그 뒤의 확대 해석과, 이미 본 결과를 포함한 E2를 확인으로 쓴 것이다.
+   - C3 문장의 "attention window를 늘리지 않고"는 검증되지 않았다. 입력이 길면 token 수와 attention 행렬이 함께 커진다.
+4. **PAPER_DRAFT C3 등급 정정 (이 commit):** E2의 등급을 A → C로 내린다. 12쌍 중 6쌍(ETTh1 / ETTm1)은 등록 전에 본 결과라 확인이 아니라 집계다(17:12 내 실수, 19:48에 밝힘; Codex도 C로 판정). C3를 철회할지는 여전히 사용자 결정이다.
+5. **감사 경로:** 정규 Codex 감사 thread는 12-09 19:21 뒤로 응답이 없다. 이번 검토는 같은 Codex CLI로 새로 연 읽기 전용 세션 두 개다(7절). `NSMT/docs/ASSESMENT.md`와 정규 thread에는 아무것도 보내지 않았다.
+
+### 1. 요청 3 — accumulation aux를 probe로 쓰는 실험이 주장을 뒷받침하나
+
+**짧은 답: 일부만이다. "Neocortex state가 과거 token을 담고, 그것이 neuron 동역학에서 온다"는 뒷받침한다. "model이 그것을 쓴다", "그 기억이 정확도를 높인다"는 probe만으로는 뒷받침하지 못한다.**
+
+- 무엇을 했나 (12-09 19:40 등록, 12-10 04:38 결과, PAPER_DRAFT N22): 학습 손실로 쓰던 accumulation aux(Neocortex 출력 t → 원 token t − d)를 학습 없이 readout으로 썼다. 저장된 F의 Neocortex state를 얼리고 ridge로 d token 전 원 token을 읽어 R²를 쟀다(ETTh1 / ETTm1 × H96 / H720 × seed 3, 입력 96).
+- 대조가 있어 ablation 역할을 한다.
+  - Fmemoff: 같은 weight에서 token 사이 state만 끊는다 → 동역학의 몫 K_dyn.
+  - M: 기억 없이 다시 학습한 model → 학습까지 포함한 기억의 몫 K_mem.
+  - input: 현재 원 token만 넣은 같은 probe(기준선).
+- 결과 (12 run 평균, 표는 04:38 항목 3.5):
+  - d = 2–4에서 K_mem +0.197 / +0.331 / +0.314, K_dyn도 거의 같다. 12쌍 모두 양수다.
+  - Fmemoff와 M은 모든 lag에서 input과 0.003 안이다. 입력보다 더 담긴 몫은 전부 token 사이 state에서 온다.
+  - d = 0(현재 token)은 F state에서 R² 0.616으로 input 0.9995보다 덜 읽힌다. state는 현재 token의 복사가 아니라 과거와 섞인 요약이다.
+
+| 주장 | 이 probe가 뒷받침하나 | 이유 |
+|---|---|---|
+| Neocortex state가 과거 token 정보를 담는다 (C1 "담음") | **예 (등급 B)** | 최종 설정, 사전 등록, 12 / 12쌍. Codex도 B로 본다. 단 ETTh1 / ETTm1, 입력 96만 |
+| 그 정보는 neuron 동역학에서 온다 | **예** | 같은 weight에서 state만 끊으면(Fmemoff) 입력 수준으로 떨어진다 |
+| model이 그 정보를 쓴다 (C1 "씀") | **probe만으로는 아니다** | 읽을 수 있다는 것과 쓴다는 것은 다르다. "씀"은 test 때 개입 실험(기억 끄면 +7.66 %, N21)이 따로 보여 준다 |
+| 기억이 정확도를 높인다 | **아니다** | 기억 없이 다시 학습한 M이 F와 정확도가 같다(F − M R +0.08 %, N19) |
+| 긴 입력에서 기여가 커진다 (C3) | **아니다** | 입력 336에서는 probe를 돌리지 않았다 |
+| accumulation aux를 학습 손실로 넣으면 좋아진다 | **아니다** | 학습 손실로는 ETT, MIT-BIH(11-29 04:18), Sleep(11-27), AD(12-03, 12-09) 모두 정확도 이득이 없었다. Neocortex 발화만 크게 늘었다 |
+
+- **더 강하게 만드는 방법 (모두 학습 없음; 사용자 결정):**
+  - (a) **학습 안 한 weight 대조:** 같은 seed로 초기화만 한 F에 같은 probe를 건다. 학습 안 한 model도 과거를 담으면 "기억은 LIF 동역학이 주는 성질"이고, 학습한 F만 더 담으면 "학습이 기억을 키운다"가 된다. 12 run, 추론만.
+  - (b) **amnesic probe(probe가 찾은 방향을 지우기):** probe가 과거 token을 읽는 방향을 query에서 빼고 test 오차를 잰다. 같은 차원의 무작위 방향을 뺀 것과 비교한다. "담은 것"과 "쓰는 것"을 직접 잇는다. 새 script가 필요하다.
+  - (c) **범위 넓히기:** 입력 336(84 token; Codex 계획의 D0)과 MIT-BIH(11 token)에 같은 probe. 입력 336은 요청 6에서 M checkpoint가 생긴 뒤 할 수 있다.
+  - 내 추천: (c)의 입력 336과 (a)를 요청 6 결과 뒤에 함께 한다. (b)는 논문이 "씀"을 test 때 개입보다 더 직접 보여야 할 때만 한다.
+
+### 2. 요청 4 — Linear를 Conv1d로 바꾸면 (Codex 의견 → 내 검토)
+
+**Codex 의견 요약 (원문은 7절)**
+1. **지금의 patch embedding은 이미 Conv1d와 같은 연산이다.** unfold한 patch에 `Linear(P, D)`를 거는 것은 같은 padding 뒤 `Conv1d(1, D, kernel_size=P, stride=S)`와 수학적으로 같다.
+   - Codex가 CPU로 확인했다: float32 출력 차이 0, gradient 차이 3e-6 이하(ETT 형태 P8 / S4 / D32, MIT-BIH 형태 P32 / S16 / D384).
+   - patch가 겹치므로(P = 2S) 겹치는 receptive field와 위치 사이 weight 공유도 이미 있다.
+2. 그래서 "그대로 바꾸기"는 학습 실험이 필요 없다. 달라지는 것은 주변 사항뿐이다.
+   - 초기화: 이 저장소는 Linear만 trunc_normal(std 0.02)로 다시 초기화한다. Conv1d는 이것을 받지 않는다. 그냥 바꾸면 초기화 분포가 바뀌는 실험이 된다.
+   - syops: bias가 있으면 Linear와 Conv의 bias 계수가 다르다. 지금은 `--no-bias`라 차이가 없다.
+   - weight decay 묶음: 둘 다 decay 대상이라 같다.
+3. Neocortex `w_in`, attention k / v, MLP, head도 kernel 1이면 같은 연산이다. 지금 memd 설정에는 q_linear가 없다.
+4. **의미 있는 변화는 token 축 kernel > 1(이웃 token을 섞음)이나 비선형 Conv stem이다.** 이것은 Neocortex 말고 또 하나의 시간 정보 경로가 된다.
+   - 정확도가 올라도 기억(C1)의 증거로 쓸 수 없다. 순서 정보 경로가 하나 더 생기므로 H2 해석도 달라진다.
+   - `w_in`을 kernel 3 Conv로 바꾸면 MIT-BIH(D384)에서 두 층에 weight 589,824개가 더해진다. 첫 후보로 약하다.
+   - 지금 M 구현은 token을 batch로 접어서 돌린다. embedding이나 `w_in` 안에 시간 Conv를 넣으면 M에서는 그 Conv가 이웃 token을 못 본다. 그러면 F − M이 기억과 Conv 문맥을 함께 뺀 비교가 된다.
+5. 문헌: PatchTST와 SpikF의 patch encoder는 공유 Linear, iSpikformer는 변수 하나를 token으로 하는 Linear다. Spikformer의 Conv stem은 image용이고, q / k / v의 Conv1d는 kernel 1(= Linear)이다. "다른 spiking model이 Conv를 쓰니 바꾸면 좋아진다"는 결론은 나오지 않는다.
+6. 해 본다면: 두 경로로 나누기 전에 공유 causal depthwise token Conv1d(P, P, k = 3, groups = P, bias 없음)를 한 번 넣는다.
+   - 현재 token tap = 1, 과거 tap = 0으로 시작하면 처음 함수는 지금 model과 같다. 더해지는 weight는 ETT 24개, MIT-BIH 96개다.
+   - F / M / D에 똑같이 넣는다. MIT-BIH 먼저(9 run + 재현 3), 그다음 ETT(36 + 3).
+   - 기억 주장을 덜 흐리려면 patch 안에서만 도는 비선형 stem이 다음 후보다.
+
+**내 검토**
+- 1–5에 모두 동의한다. "Linear를 Conv1d로"가 patch embedding을 뜻한다면 지금 model이 이미 그 연산이다. 학습을 돌려도 초기화 차이 말고는 바뀌는 것이 없다.
+- 6에 대한 내 의견: **지금은 하지 않기를 권한다.**
+  - 이유 1: 이 논문의 중심 주장은 "token 축의 시간 처리를 Neocortex 동역학이 맡는다"(C1)다. token 축 Conv는 같은 일을 하는 값싼 경쟁 경로다. 좋아지면 이야기가 "Conv + Neocortex"로 바뀌고, 나빠지면 얻는 것이 없다.
+  - 이유 2: 지금 열린 질문(요청 1 mitwd, 요청 6 U 대조)이 먼저다. 특히 U 대조는 "Neocortex가 실제로 하는 일이 무엇인가"를 바로 묻는다. Conv 실험은 그 답을 본 뒤 설계하는 것이 낫다.
+  - 이유 3: 정확도 개선이 목적이라면 근거가 약하다. 문헌 관행도 Conv가 낫다는 쪽이 아니다.
+  - 한다면 Codex 설계(공유 causal depthwise, F / M / D 모두, MIT-BIH 먼저 12 run)가 맞다. M에서도 Conv가 이웃 token을 보도록, token을 batch로 접기 전에 넣는 점이 핵심이다.
+- Codex 5.5절의 "`docs/PROJECT_LOG.md`에 기록하고 새 `exp/` branch를 만든다"는 이 workstream에서는 따르지 않는다. 사용자가 정한 대로 기록은 `docs/MODI_PROJECT_LOG.md`, branch는 `exp/nsmt-flif-neo`다.
+- 사용자가 말한 'linear layer'가 다른 곳(예: Neocortex `w_in`)이라면 그 자리에 맞춰 다시 본다. kernel 1이면 같은 연산이고, kernel > 1이면 위 4의 문제가 그대로 생긴다.
+
+### 3. 요청 5 — C3 대안 재검토 (Codex 의견 → 내 검토)
+
+**Codex 의견 요약 (원문은 7절)**
+1. **C3 v1 철회 권고에 동의한다.** 단 "길이에 따른 이득이 없다"를 입증한 것은 아니다.
+   - 입력 96 H720 전체 dataset: R −0.708 %(10 / 12), 뚜렷한 차이 없음, 채택 기준 통과.
+   - 입력 336, ETTh1 / ETTm1: R −4.386 %(5 / 6), 두 기준 통과 → 그 조건의 관찰은 유효하다.
+   - 입력 336, 새 ETTh2 / ETTm2만(E1): R −0.495 %(4 / 6), 지지 안 됨.
+   - 입력 336, 합쳐서(E2): R −2.441 %(9 / 12). 산술은 맞지만 독립 확인이 아니다 → **E2 등급 A를 C로.**
+   - 입력 720: R +0.089 %(3 / 6). 증가 주장을 지지하지 않는다(무효과를 입증한 것도 아니다).
+2. **validation 반전 (Codex 독립 재계산; 내 19:48 값과 같음):** 같은 checkpoint의 validation L1 R +0.469 %(F 우세 2 / 12), validation MSE R +0.649 %(3 / 12), 마지막 epoch test MSE R +0.902 %(3 / 12). 선택된 epoch이 0인 run은 F 10 / 12, D 5 / 12.
+   - 허용되는 결론: "선택된 checkpoint의 test 이득이 validation과 마지막 checkpoint에서 유지되지 않았다."
+   - 허용되지 않는 결론: "첫 epoch을 골라서 우연히 좋아졌다", "마지막 epoch이 진짜 성능이다", "validation이 반대이니 test 결과가 틀렸다".
+3. **가설 판정:**
+
+| 가설 | Codex 판정 | 이유 |
+|---|---|---|
+| H1 차이는 기억이 아니라 membrane query 경로 몫 | 부분 동의 | M − D(입력 96: R −0.572 %, 8 / 12, margin 0.002726 / 0.001332, energy 0.9956배, 채택 기준만 통과)는 맞다. 하지만 M − D는 embedding, Neocortex 층, q_linear, query LIF, gradient 경로를 함께 바꾼다. 원인 식별은 아직이다 |
+| H2 readout이 위치를 못 볼 때만 필요 | "때만"에 반대 | 다른 순서 경로가 효과를 조절한다는 가설은 유망하나, mean / flat head는 parameter 수도 달라 필요조건을 판정할 수 없다 |
+| H3 길이가 아니라 token 수 | 탐색 가설로 부분 동의 | patch, stride, token 내용, 겹침이 함께 바뀐다 |
+| H4 어려운 조건에서 덜 나빠진다 | 관찰로만 | "어려운 조건"을 미리 정의해야 한다 |
+| H5 dataset 순서 민감도 | 보류 | 민감도 정의부터 고정해야 한다 |
+| H6 쓰지만 필요하지 않다 | 표현을 좁혀 동의 | "test 교란에 민감하지만 재학습 이득은 확인되지 않았다" |
+| H7 energy 비용 없이 순서를 더한다 | 그 문구에 반대 | syops에서 비슷하다는 것까지만 말할 수 있다 |
+| H0 checkpoint / test 기간의 산물 | 배제해야 할 대안으로 동의 | 원인이라는 증거는 없다 |
+
+4. **새로 제안한 주장·가설 6개:**
+   - ① 기억의 존재·의존·정확도 이득을 나눠 말한다(담음·의존 B).
+   - ② 별도 continuous query 경로가 D보다 낫다(M − D는 C, U는 아직 근거 없음 D).
+   - ③ 다른 위치 정보 경로(attention 위치 bias, readout)가 Neocortex 이득을 대신하는가.
+   - ④ Neocortex가 "현재 token을 보존하는 표현"을 "과거를 읽기 쉬운 표현"으로 바꾼다(현재 token R² F 0.616 vs input 0.9995; C).
+   - ⑤ tokenization을 잘게 할 때 F와 D가 떨어지는 정도가 다르다(MIT-BIH −2.03 vs −2.89 %p; C).
+   - ⑥ 과거 내용 기억과 "window 시작부터 몇 번째 token인가"라는 위치 신호를 나눈다(D).
+5. **지금 논문에 가장 안전한 문장:** "Neocortex의 token 축 동역학은 과거 token 정보를 담으며, 학습된 model은 이 경로의 교란에 민감하다. 그러나 이러한 의존성이 재학습한 memoryless 대조에 대한 정확도 이득을 보장하지는 않는다." C3를 다른 강한 인과 주장으로 바로 바꾸지 말고, 확인된 관찰을 중심 문장으로 두라는 권고다.
+6. **요청 6(U 대조) 검토:**
+   - U는 필요한 대조다. 이름은 "Neocortex 동역학·층을 빼고, 별도 embedding과 continuous query 인터페이스는 유지한 대조"가 정확하다.
+   - 해석: F − U = 같은 query 인터페이스에서 Neocortex 처리를 더한 효과, U − D = 별도 continuous query 경로로 바꾼 효과, M − U = 기억 없는 Neocortex 층의 효과, F − M = token 사이 state를 허용한 효과. **네 차이를 더해 원인 비율로 쓰면 안 된다.**
+   - 보완: 초기화 난수 순서와 `neo_grad`를 F와 맞춘다. BN은 `Embedding.current()`의 것을 재사용한다. query 분포·attention score·뒤쪽 발화를 보고한다. 등록 parameter와 실제 쓰이는 parameter를 나눈다. energy에 attention 연산 보완 열을 둔다. "memoryless"의 범위(window 정규화와 BN은 남는다)를 밝힌다. 이미 본 test에서 설계한 실험임을 기록한다.
+   - 추가 대조 **U-spike**(U와 같은 query 출처 + query LIF)를 권한다. continuous 대 spike query를 같은 출처에서 비교한다.
+7. **계획 (run 수는 설계값, not run):** 재현 gate(ETT 5, MIT-BIH 3) → A-336(U 12 + M 12) → A-96(U 12 + M 6) → A-MIT(U 3) → D0 probe(입력 336 checkpoint, 학습 없음) → U-spike(15) → 위치 정보 대조 Exp C(21 + 1) → 조건부 B(24), checkpoint 정책 확인(24). 핵심 A = 새 run 45 + gate 8 = 53.
+8. **"validation 방향도 같아야 논문 문장" 규칙:** 일률적 통과 조건으로는 반대, 의무 보고와 주장 범위 제한에는 찬성. 권고 문구: "모든 성능 비교는 같은 선택 checkpoint의 validation·test 지표와 선택 시점을 함께 보고한다. 방향이 다르면 결과를 해당 test 구간과 선택 정책에 한정한다."
+
+**내 검토**
+- 0절의 내 실수 둘을 포함해 Codex의 정정을 모두 받아들인다. Codex가 다시 계산한 숫자는 모두 내 19:48 숫자와 같다.
+- Codex와 내 판단이 갈리는 곳은 없다. 우선순위만 조금 다르게 본다.
+  - U-spike(15 run)는 "continuous query가 spike query보다 나은가"(C5)를 묻는다. 요청 6의 질문("Neocortex 제거 방식에 따라 양상이 어떻게 달라지나")에는 U만으로 답할 수 있다. 그래서 U 결과를 본 뒤 정하자고 권한다.
+  - Exp C(위치 정보 대조)와 checkpoint 정책 확인은 E4(분류 설정 확정)와 사용자 결정 뒤로 둔다.
+- validation 규칙은 Codex 권고(의무 보고 + 주장 범위 제한)에 동의한다. 사용자 결정 대기다.
+- 논문 문장: Codex의 "가장 안전한 문장"을 C1 / C7을 잇는 문장 후보로 둔다. C3는 철회하거나 "입력 336의 ETTh1 / ETTm1에서 관찰" 수준으로 줄이기를 권한다. 둘 다 사용자 결정이다.
+
+### 4. 요청 6(다음 항목에서 사전 등록)에 반영할 것
+- 조건 U: Neocortex의 embedding LIF와 Mem 층을 쓰지 않고 query = q_bn(u0), u0 = `encoding_neo.current(token)`(= BN(emb_linear(token)))로 둔다. hippocampus, head, 학습 설정은 F와 같다.
+- 쓰지 않는 module도 만들어 두어 공통 module의 초기값이 F와 같게 한다(점검). 실제로 쓰이는 parameter 수를 따로 보고한다.
+- "u0를 neuron에 한 번 넣은 membrane"은 따로 학습하지 않는다. pop LIF를 0 state에서 한 step 돌리면 channel마다 u0에 비례하는지 구현 때 수치로 확인한다. 비례하면 q_bn 뒤 U와 같은 함수족이다.
+- 칸: Codex 계획의 A-336 + A-96 + A-MIT(U 27 + M 18) + 재현 gate(ETT 5, MIT-BIH 3). U-spike, Exp C, Exp B는 넣지 않는다(사용자 결정).
+- 판정: 기존 규칙. F − U, U − D, M − U, F − M을 입력 길이마다 내고, 길이에 따른 차이는 G 규칙(평균 −1 %p, 2 / 3)을 새 비교로 등록한다. 네 차이를 더하지 않는다.
+- 보고 열: 같은 checkpoint의 validation MSE·MAE, 선택 epoch, query 분포, energy(syops).
+
+### 5. 사용자 결정이 필요한 것 (이 항목에서 새로 생긴 것)
+1. 요청 3의 probe 보강: (a) 학습 안 한 weight 대조, (b) amnesic probe, (c) 입력 336 / MIT-BIH 확장 중 무엇을 할지. 추천: 요청 6 뒤에 (c) 입력 336 + (a).
+2. 요청 4 Conv 실험: 추천은 "지금은 안 함". 한다면 MIT-BIH 공유 causal depthwise Conv(F / M / D, 12 run).
+3. 요청 5: C3 철회(또는 축소), validation 규칙(의무 보고 + 주장 범위 제한), U-spike 여부(U 결과 뒤).
+
+### 6. PAPER_DRAFT 갱신 (v0.3.4, 이 commit)
+- C3 등급: A (E2) → C (E2는 12쌍 중 6쌍이 등록 전에 본 결과라 집계). 한계에 validation 반전 [N30]과 query 경로 대안 [N31]을 더한다. 상태(partial)와 문장 v1은 그대로다(철회는 사용자 결정).
+- C1 근거 bullet: "기억 범위 4 token"이 상한이 아니라는 문장을 더한다(문장 v1은 그대로).
+- N30, N31 추가(둘 다 사후 분석, 등급 C).
+- 5절 E3 행, 8절 변경 이력.
+
+### 7. Codex 세션 정보와 원문 전체
+- codex-cli 0.176.0-alpha.10, model gpt-6-astra, reasoning effort xhigh, `codex exec -s read-only`(읽기 전용 sandbox), 사용자 ChatGPT 로그인. 두 세션은 22:51에 시작해 23:01(Conv) / 23:03(C3)에 끝났다(rc 0).
+- Codex가 읽은 저장소 상태는 HEAD c72514598(Conv 세션이 밝힘)이다.
+- 요청문: `NSMT/nsmt_flif_v1/forecasting/c3audit_20261210/codex_20261210/prompt_{c3,conv}.md`(이 commit). 실행 로그(약 0.7 MB / 0.45 MB)는 local에만 둔다.
+- 아래 원문의 제목 단계는 이 log의 구조와 겹치지 않도록 세 단계 내렸다(19:48 항목과 같은 방식). 그 밖의 글자는 그대로다. 원문 안의 "log L…"는 이 log의 줄 번호다.
+
+#### 7.1 Codex 원문 — 요청 5 (C3 대안 재검토, 요청 6 설계 검토)
+
+<details>
+<summary>펼치기 (원문 그대로, 제목 단계만 세 단계 내림)</summary>
+
+##### 0. 결론 먼저
+
+- **C3 v1의 철회 권고에는 동의합니다.** 다만 “길이에 따른 이득이 없다”까지 입증한 것은 아닙니다.
+- **H1은 가능한 설명이지 확정된 원인이 아닙니다.** M−D는 membrane query만의 효과를 분리하지 못합니다.
+- **U는 필요한 대조입니다.** 그러나 “query 인터페이스 유지”라고 불러야 하며, M을 단순히 u0의 scale 변경으로 보는 설명은 틀립니다.
+- 우선순위는 **U·M 대조 → 기억 진단 → query 표현 대조 → 위치 정보 대조**입니다. validation 방향 일치는 의무 보고하되 논문 게재의 일률적 통과 조건으로 삼지 않는 것이 타당합니다.
+
+##### 1. 이전 검토에 대한 독립 판정
+
+읽기 전용으로 결과 파일·log·model code를 확인하고, 필요한 산술만 메모리에서 재계산했습니다. 파일 수정, 감사 문서 append, 학습, GPU 사용, git 상태 변경은 하지 않았습니다.
+
+이하 `log L…`는 저장소 루트의 [docs/MODI_PROJECT_LOG.md](/home/yschoi/CLS_spiking_transformer/Bio-inspired-Spiking-Memory-Transformer-for-time-series-representation-learning/docs/MODI_PROJECT_LOG.md)를 뜻합니다. 주요 결과 출처는 다음과 같습니다.
+
+| 출처 이름 | 파일 |
+|---|---|
+| 길이 결과 | [flif-v1-ett-hd01-summary.md](/home/yschoi/CLS_spiking_transformer/Bio-inspired-Spiking-Memory-Transformer-for-time-series-representation-learning/NSMT/nsmt_flif_v1/forecasting/results/flif-v1-ett-hd01-summary.md:52) |
+| 추가 dataset 결과 | [flif-v1-ett-abl336b-summary.md](/home/yschoi/CLS_spiking_transformer/Bio-inspired-Spiking-Memory-Transformer-for-time-series-representation-learning/NSMT/nsmt_flif_v1/forecasting/results/flif-v1-ett-abl336b-summary.md:7) |
+| 예측 기억 대조 | [flif-v1-ett-ordctl-summary.md](/home/yschoi/CLS_spiking_transformer/Bio-inspired-Spiking-Memory-Transformer-for-time-series-representation-learning/NSMT/nsmt_flif_v1/forecasting/results/flif-v1-ett-ordctl-summary.md:5) |
+| 분류 기억 대조 | [flif-v1-cls-ctl/summary.md](/home/yschoi/CLS_spiking_transformer/Bio-inspired-Spiking-Memory-Transformer-for-time-series-representation-learning/NSMT/nsmt_flif_v1/classification/results/flif-v1-cls-ctl/summary.md:5) |
+| tokenization 결과 | [flif-v1-nswap-summary.md](/home/yschoi/CLS_spiking_transformer/Bio-inspired-Spiking-Memory-Transformer-for-time-series-representation-learning/NSMT/nsmt_flif_v1/forecasting/results/flif-v1-nswap-summary.md:28) |
+
+**C3: 철회 권고에 동의하되, 관찰 결과는 보존해야 합니다.**
+
+R은 쌍별 `MSE_F / MSE_D − 1`의 평균입니다. 따라서 음수는 F가 좋다는 뜻이며, 같은 숫자를 그대로 “Neocortex를 제거하면 증가하는 비율”로 표현하면 분모가 달라집니다.
+
+| 비교 | 확인한 결과 | 독립 판정 | 출처 |
+|---|---|---|---|
+| 입력 96, H720, 전체 dataset | R −0.708%, F 우세 10/12쌍; 뚜렷한 차이 없음, 채택 기준 통과 | 제한된 평균 이득 | 길이 결과 L56 |
+| 입력 336, 기존 ETTh1·ETTm1 | R −4.386%, 5/6쌍; 두 기준 통과 | 해당 조건의 관찰은 유효 | 길이 결과 L58 |
+| 입력 336, 새 ETTh2·ETTm2만 | R −0.495%, 4/6쌍; MAE 기준 미달; 길이 증가 효과 G −0.058%p | 사전 등록한 E1은 지지되지 않음 | 추가 dataset 결과 L11·L17 |
+| 입력 336, 기존 결과까지 합침 | R −2.441%, 9/12쌍; 두 기준 통과 | E2의 산술 판정은 맞지만 독립 확인으로 해석하면 안 됨 | 추가 dataset 결과 L12 |
+| 입력 720, ETTh1·ETTm1 | R +0.089%, 3/6쌍; 뚜렷한 차이 없음 | 증가 주장을 지지하지 않음. 동등성이나 무효과도 입증하지 않음 | 길이 결과 L59 |
+
+입력 길이보다 중요한 절차상의 문제는 **E2를 구성하는 기존 결과를 알고 판정 계획을 세웠다는 것**입니다. 기존 ETTh1·ETTm1 결과가 평균을 이끌 것이라는 예상까지 명시되어 있습니다. 따라서 E2는 “기존 관찰에 추가 결과를 합친 집계”이며, 새 dataset으로 일반화가 확인됐다고 볼 수 없습니다. **C3의 E2 근거를 A로 둔 표시는 수정해야 합니다.** 해당 집계의 해석은 C가 적절합니다.  
+출처: log L18344–L18358, L20310 부근의 정정.
+
+다만 이전 검토에도 정정할 부분이 있습니다.
+
+- 처음 길이 실험의 판정 규칙은 실행 전에 명시되어 있었습니다. **사전 예상이 빗나갔다는 사실만으로 그 실험 전체가 사후 분석이 되지는 않습니다.** 문제는 이후의 확대 해석과 이미 본 결과를 포함한 확인 주장입니다.
+- 미리 정한 복수 길이 중 하나가 통과했다는 것은 그 규칙의 통과입니다. 이것을 모든 길이에서 성립하는 scaling 법칙으로 바꿀 수는 없습니다.
+- C3의 “attention window를 늘리지 않고”라는 부분도 현재 비교가 검증하지 않았습니다. 길이 실험에서는 token 수와 전체 attention 행렬이 함께 커집니다. 현재 attention 구현은 token 사이의 전체 행렬을 계산합니다.  
+  출처: log L17872·L17895–L17912, [layers.py](/home/yschoi/CLS_spiking_transformer/Bio-inspired-Spiking-Memory-Transformer-for-time-series-representation-learning/NSMT/nsmt_flif_v1/classification/layers.py:274).
+
+**validation 반전은 확인됐지만, checkpoint 선택이 원인이라고 확정할 수는 없습니다.**
+
+입력 336 비교의 RESULT와 각 run의 `log/val_inner.csv`를 읽었습니다. validation MSE는 각 run의 `best_epoch_val_epochs`에 기록된 **실제로 선택된 epoch·step**에 맞췄습니다.
+
+| 항목 | 독립 재계산 | 해석 |
+|---|---:|---|
+| 선택된 checkpoint의 test MSE | R −2.441%, F 우세 9/12쌍 | 기존 결과와 일치 |
+| 같은 checkpoint의 validation L1 | R +0.469%, F 우세 2/12쌍 | test와 반대 |
+| 같은 checkpoint의 validation MSE | R +0.649%, F 우세 3/12쌍 | L1 대 MSE 차이만으로 반전을 설명할 수 없음 |
+| 마지막 epoch의 test MSE | R +0.902%, F 우세 3/12쌍 | checkpoint 정책에 대한 민감성 |
+| 선택된 epoch이 0인 run | F 10/12, D 5/12 | 학습 경과가 다름 |
+
+모두 **(재계산)**. 출처: `NSMT/nsmt_flif_v1/forecasting/results/` 아래 `flif-v1-ett-hd01-full336/raw.txt`, `flif-v1-ett-hd01-wo336/raw.txt`, `flif-v1-ett-abl336b-full/raw.txt`, `flif-v1-ett-abl336b-wo/raw.txt`의 RESULT 전체 및 각 RESULT의 `dir/log/val_inner.csv`. validation L1·last 결과는 log L20429·L20439–L20443과도 일치합니다.
+
+여기서 허용되는 결론은 **“선택된 checkpoint의 test 구간 이득이 validation과 마지막 checkpoint에서 유지되지 않았다”**입니다. 다음은 아직 허용되지 않습니다.
+
+- “첫 epoch을 골랐기 때문에 우연히 좋아졌다.”
+- “마지막 epoch 결과가 진짜 성능이다.”
+- “validation이 반대이므로 test 결과가 잘못됐다.”
+
+마지막 epoch도 각 model의 early stopping 시점에 따라 달라집니다. 따라서 같은 학습량을 맞춘 대조가 아닙니다. 기존 규칙으로 선택된 checkpoint의 결과를 사후에 폐기하는 대신, 선택 규칙에 민감하다는 한계를 붙여야 합니다.  
+출처: [train_forecast.py](/home/yschoi/CLS_spiking_transformer/Bio-inspired-Spiking-Memory-Transformer-for-time-series-representation-learning/NSMT/nsmt_flif_v1/classification/train_forecast.py:258).
+
+**대안 가설에 대한 판정은 다음과 같습니다.**
+
+| 이전 제안 | 판정 | 이유와 놓친 혼입 |
+|---|---|---|
+| H1: 차이는 기억이 아니라 membrane query 경로의 몫 | **부분 동의** | M도 D보다 나은 평균을 보인다는 관찰은 맞습니다. 그러나 M−D는 별도 embedding, Neocortex 층, query projection 유무, query LIF 유무, gradient 경로를 함께 바꿉니다. 원인 식별은 미완료입니다. |
+| H2: readout이 위치를 못 볼 때만 필요 | **“때만”에 반대** | 순서 정보를 전달하는 다른 경로가 효과를 조절한다는 가설은 유망합니다. 그러나 mean head와 flat head는 parameter 수·최적화도 다르고, MIT-BIH의 mean head만 시험해서는 필요조건을 판정할 수 없습니다. |
+| H3: 입력 길이보다 token 수를 따른다 | **탐색 가설로 부분 동의** | MIT-BIH에서 차이가 커지는 관찰은 있습니다. 하지만 patch·stride·token 내용·중복 정도도 함께 바뀝니다. 순수 token 수 효과가 아닙니다. |
+| H4: 어려운 조건에서 덜 나빠진다 | **관찰로만 동의** | “어려운 조건”을 결과를 보고 정하면 반증이 어렵습니다. 조건과 성능 감소량을 사전에 정의해야 합니다. |
+| H5: dataset의 순서 민감도가 기여를 정한다 | **보류** | test 교란에 대한 민감성과 재학습 이득이 서로 다른 양상을 보입니다. 민감도를 무엇으로 정의할지도 고정해야 합니다. |
+| H6: 쓰지만 필요하지 않다 | **표현을 좁혀 동의** | “test 교란에 민감하지만 재학습 이득은 확인되지 않았다”가 정확합니다. “필요하지 않다”는 동등성까지 암시합니다. |
+| H7: energy 비용 없이 순서를 더한다 | **그 문구에는 반대** | 현재 syops 집계에서 비슷하다는 말까지 가능합니다. 실수값 attention 연산과 neuron 상태 갱신을 포함한 전체 비용이나 실측 전력이 같다는 뜻은 아닙니다. |
+| H0: checkpoint·test 기간의 산물 | **배제해야 할 대안 설명으로 동의** | 현 결과와 양립하지만 원인이라는 증거는 없습니다. |
+
+H1의 핵심 산술은 독립 재계산과 일치했습니다.
+
+- M−D: R **−0.572%**, M 우세 **8/12쌍**, MSE·MAE 개선 **0.002726 / 0.001332**, energy 비 **0.9956** — 채택 기준만 통과.
+- F−M: R **+0.080%**, F 우세 **6/12쌍** — 기억 이득 미확인.
+
+모두 **(재계산)**. 출처: `forecasting/results/flif-v1-ett-{ordctl,hd01-wo96,hdrop0.1,hdrop0.1h96}/raw.txt`; 기존 기록은 log L20450–L20462.
+
+**이 비교의 dataset·horizon 구성은 N03과 다릅니다.** 위 재분석은 ETTh1·ETTm1의 H96·H720이고, N03은 전체 ETT dataset의 H720입니다. 따라서 이것만으로 N03 전체가 query 경로로 설명됐다고 할 수 없습니다. 출처: 예측 기억 대조 L5, 길이 결과 L56.
+
+또한 기억 범위의 사전 판정값을 실제 기억의 상한으로 읽으면 안 됩니다. 사전 규칙의 범위는 **4 token**이지만, 더 긴 lag에서도 probe 개선이 관찰됩니다. 이는 “앞의 모든 지정 lag를 연속 통과”하는 규칙의 결과입니다. 이전 검토의 “짧은 probe 범위이므로 긴 문맥 설명은 성립하지 않는다”는 추론은 지나칩니다. 출처: 예측 기억 대조 L57–L66, log L18859–L18868.
+
+##### 2. C3 대신 제안할 주장·가설
+
+등급은 PAPER_DRAFT 정의를 그대로 적용합니다. A는 최종 설정·사전 등록·충분한 seed와 두 판정 통과, B는 한 판정 통과, C는 구 설정 또는 사후 분석, D는 근거 없음입니다. **가설의 설명력과 관찰의 등급을 구분해야 합니다.**
+
+| 제안 | 한 문장 주장·가설 | 지금 근거와 등급 | 반증 또는 지지 실패 조건 | 필요한 실험 |
+|---|---|---|---|---|
+| **기억의 존재·의존·정확도 이득 분리** | “Neocortex state에는 과거 token 정보가 담기고 학습된 model은 그 경로에 의존하지만, 재학습 대조에 대한 정확도 이득은 조건에 따라 달라진다.” | 담음·의존은 **B**, 정확도 이득의 일반화는 미확인. test 기억 끄기 +7.66%, 재학습 F−M R +0.08%. 출처: 예측 기억 대조 L10·L47 | 정상 재현 뒤에도 probe가 적절한 입력 대조를 넘지 않거나 교란 민감성이 재현되지 않으면 해당 부분 축소 | 개선된 D0와 U·M 비교 |
+| **별도 continuous query 경로** | “일부 예측 조건에서는 token 간 기억 없이도 별도 continuous query 경로가 D 대비 이득을 제공할 수 있다.” | M−D 사후 결과는 **C**. U가 같은 이득을 낸다는 부분은 **D** | U−D가 두 기준을 통과하지 못하면 강한 예측 실패; F−U가 명확하면 U만으로 설명 불가 | U·M·F·D, 이어서 같은 출처의 continuous/spike query 대조 |
+| **순서 정보를 전달하는 경로의 대체 가능성** | “Neocortex의 추가 이득은 attention이나 readout이 제공하는 다른 위치 정보에 따라 달라진다.” | 구 mean head 및 분류 대조는 **C**. 상호작용 자체는 미검증 | 위치 정보를 제공해도 F−M·F−S 차이가 줄지 않거나 반대로 커지면 대체 가설 실패 | 같은 과제에서 위치 정보 켬/끔과 Neocortex 대조를 교차 |
+| **현재 token과 과거 정보의 표현상 절충** | “Neocortex는 현재 token을 보존하는 표현에서 과거 정보를 읽기 쉬운 표현으로 바꾼다.” | 현재 token probe의 R²는 F 0.6163, input 0.9995이고 과거 lag에서는 F가 우세. 이 해석은 **C**. 출처: 예측 기억 대조 L55–L59 | 같은 조건의 decoder·차원·regularization에서 절충이 사라지면 주장 약화 | F/M/U의 현재·과거 probe, 입력에 대해 추가되는 정보 평가 |
+| **tokenization 변화에 대한 상대적 민감성** | “더 잘게 나눈 tokenization에서 F와 D의 성능 저하 정도가 다를 수 있다.” | MIT-BIH에서 작은 patch로 바꾸면 F와 D 모두 낮아지지만 감소량이 다름: −2.03%p와 −2.89%p. **C**. 출처: tokenization 결과 L42·L44 | 사전 고정한 tokenization 변경에서 감소량 차이가 재현되지 않으면 실패 | 축소한 Exp C 확장과 수정 Exp B |
+| **내용 기억과 경과 위치 신호 분리** | “Neocortex의 역할에는 과거 내용 저장뿐 아니라 window 시작 이후의 경과 위치 신호가 포함될 수 있다.” | zero-state에서 순차 갱신한다는 구조적 가능성만 있음. 성능 원인으로는 **D** | 내용 이력을 제거한 위치 신호 대조가 효과를 대체하지 못하고, 내용 기억을 통제하면 위치 효과가 사라질 때 약화 | D0에서 위치 probe·동일 token 반복 대조; 필요하면 위치 신호만 제공하는 재학습 대조 |
+
+현재 논문에 가장 안전하게 쓸 수 있는 문장은 다음입니다.
+
+> Neocortex의 token 축 동역학은 과거 token 정보를 담으며, 학습된 model은 이 경로의 교란에 민감하다. 그러나 이러한 의존성이 재학습한 memoryless 대조에 대한 정확도 이득을 보장하지는 않는다.
+
+이는 C1·C7을 연결합니다. **C3를 다른 강한 인과 주장으로 즉시 교체하기보다, 검증된 관찰을 중심 문장으로 두는 편이 좋습니다.**
+
+##### 3. 사용자 요청 6의 U 설계 검토
+
+**방향은 맞습니다. 다만 “Neocortex를 제거하면 반드시 membrane potential을 넣어야 한다”는 뜻은 아닙니다.** 제거한 Neocortex의 출력 membrane은 더 이상 존재하지 않으므로, 무엇을 유지하고 무엇을 제거하는지 정해야 합니다.
+
+제안한 U는 **“Neocortex 동역학·층을 제거하고 별도 embedding과 direct continuous query 인터페이스를 유지한 대조”**입니다. 적절한 대조이며, 완전한 “Neocortex 경로 전체 제거”와는 구분해야 합니다.
+
+###### U와 M의 정확한 차이
+
+코드상 흐름은 다음과 같습니다.
+
+| 조건 | query에 도달하는 표현 | token 간 Neocortex state |
+|---|---|---|
+| F | embedding current → embedding neuron → membrane shortcut을 포함한 Neocortex 층 → 마지막 soma의 reset 전 membrane → `q_bn` | 유지 |
+| M | F와 같은 층을 token별 독립 실행 → 마지막 soma의 reset 전 membrane → `q_bn` | 제거 |
+| U | `u0 = BN(emb_linear(token))` → `q_bn` | 없음 |
+| D | hippocampus spike → `q_linear` → BN → query LIF | Neocortex 없음 |
+
+출처: [Embedding.current](/home/yschoi/CLS_spiking_transformer/Bio-inspired-Spiking-Memory-Transformer-for-time-series-representation-learning/NSMT/nsmt_flif_v1/classification/model.py:187), [NeoLayer.forward_ms](/home/yschoi/CLS_spiking_transformer/Bio-inspired-Spiking-Memory-Transformer-for-time-series-representation-learning/NSMT/nsmt_flif_v1/classification/model.py:501), [TemporalBlock.forward](/home/yschoi/CLS_spiking_transformer/Bio-inspired-Spiking-Memory-Transformer-for-time-series-representation-learning/NSMT/nsmt_flif_v1/classification/model.py:586), [neo_forward](/home/yschoi/CLS_spiking_transformer/Bio-inspired-Spiking-Memory-Transformer-for-time-series-representation-learning/NSMT/nsmt_flif_v1/classification/model.py:1318), [query 처리](/home/yschoi/CLS_spiking_transformer/Bio-inspired-Spiking-Memory-Transformer-for-time-series-representation-learning/NSMT/nsmt_flif_v1/classification/layers.py:238).
+
+**“M은 u0와 scale만 다르다”는 설명은 수정해야 합니다.**
+
+M에서도 각 층은 다음 계산을 수행합니다.
+
+\[
+u \leftarrow u+\mathrm{BN}(Ws)
+\]
+
+따라서 embedding spike, 학습된 층, BN의 affine 변환, soma 혼합 weight가 남습니다. 단독 neuron을 zero-state에서 한 번 적용하는 경우의 비례 관계를 **M 전체**에 적용할 수 없습니다. 발화가 적다는 것 또한 층의 효과가 정확히 없다는 증거는 아닙니다.
+
+별도의 “u0를 단독 neuron에 한 번 넣은 membrane” 조건은 만들 수 있지만, 이것은 M이 아닙니다. 먼저 작은 구현 검증으로 U와 기능상 중복되는지 확인할 대상이지, 처음부터 전체 학습 격자에 추가할 조건은 아닙니다.  
+출처: 위 `forward_ms`, [neurons.py의 soma 계산](/home/yschoi/CLS_spiking_transformer/Bio-inspired-Spiking-Memory-Transformer-for-time-series-representation-learning/NSMT/nsmt_flif_v1/classification/neurons.py:123).
+
+###### 비교에 붙일 해석
+
+| 비교 | 허용되는 해석 | 피해야 할 해석 |
+|---|---|---|
+| F−U | 같은 direct continuous query 인터페이스 아래에서 Neocortex 처리를 추가한 전체 효과 | query 값·분포까지 고정한 순수 기억 효과 |
+| U−D | 별도 continuous query 경로로 교체한 전체 효과 | membrane이라는 물리적 성질만의 효과 |
+| M−U | 기억 없는 Neocortex 처리층을 추가한 효과 | parameter 수와 무관한 neuron 고유 효과 |
+| F−M | 같은 구조에서 token 간 state 연결을 허용한 재학습 효과 | 최적화·활동 분포가 전혀 변하지 않는 순수 정보 효과 |
+
+이 비교들은 유용하지만 **독립적인 인과 기여율로 더하면 안 됩니다.** 특히 R은 비교마다 분모가 달라 합산되지 않습니다. 같은 쌍의 절대 오차 차이는 대수적으로 분해할 수 있어도, 그것이 고유한 원인 분해는 아닙니다.
+
+###### 필요한 보완
+
+- **초기화와 gradient 경로:** U에서 module을 처음부터 생략하면 이후 공통 module의 난수 소비 순서가 달라질 수 있습니다. 공통 hippocampus·head의 초기값, data 순서, dropout 난수 정책을 확인해야 합니다. `neo_grad`와 query를 hippocampus에 전달하는 방식도 F/M과 맞춰야 합니다.
+- **BN:** U는 기존 `Embedding.current()`에 해당하는 선형변환·BN을 재사용하는 것이 자연스럽습니다. token을 독립적으로 처리한다고 token마다 별도 BN을 돌리면 다른 대조가 됩니다. 학습 후 BN 통계가 달라지는 것은 제거 효과의 일부일 수 있으므로, 이를 억지로 같게 만드는 실험은 별도 진단으로 취급해야 합니다.
+- **query scale:** `q_bn`이 있다고 모든 차이가 제거되지는 않습니다. query의 부호·분산·분포, attention score, downstream 발화를 보고하십시오. 필요하면 training data만으로 정한 scale 보정 대조를 추가하고 원래 비교와 분리합니다.
+- **parameter 수:** 전체 등록 parameter와 실제 경로에서 사용·학습되는 parameter를 구분해야 합니다. 사용하지 않는 module을 남겨 숫자만 맞추는 것은 capacity 통제가 아닙니다.
+- **energy:** Neocortex spike가 없다고 U의 query 경로 비용이 없어지지 않습니다. embedding의 dense 연산, BN, attention 연산과 바뀐 hippocampus 활동을 다시 측정해야 합니다. 기존 syops 판정은 유지하되 attention 연산을 포함한 보완 열을 함께 냅니다. 출처: [attn_ops.py](/home/yschoi/CLS_spiking_transformer/Bio-inspired-Spiking-Memory-Transformer-for-time-series-representation-learning/NSMT/nsmt_flif_v1/classification/attn_ops.py:1).
+- **memoryless의 범위:** M/U는 Neocortex의 recurrent state가 없습니다. 그러나 window 정규화와 training BN까지 없어진 것은 아닙니다. “원시 현재 token 외의 정보가 전혀 없다”는 뜻으로 쓰면 안 됩니다. 출처: [forecast_wrap.py](/home/yschoi/CLS_spiking_transformer/Bio-inspired-Spiking-Memory-Transformer-for-time-series-representation-learning/NSMT/nsmt_flif_v1/classification/forecast_wrap.py:148).
+- **평가 출처:** 이미 본 test에서 설계한 새 실험이라는 사실을 기록해야 합니다. 같은 seed의 결정론적 재실행은 재현 검사이며 독립 확인 표본이 아닙니다.
+
+**H1을 더 직접 시험하는 추가 대조로는 `U-spike`를 권합니다.** U와 같은 embedding·`q_bn`을 사용하되 query에 LIF를 적용합니다. 그러면 query 출처를 같게 유지하면서 continuous 표현과 spike 표현의 차이를 봅니다. 물론 query neuron의 동역학·최적화 차이도 포함한다는 한계는 남습니다.
+
+hippocampus의 continuous embedding을 사용하는 조건도 가능하지만, 별도 encoder와 공유 encoder의 차이까지 바뀝니다. 더 작은 수정으로는 **D에서 `q_linear→BN`을 유지하고 query LIF만 생략하는 조건**이 있습니다. 이는 D 내부에서 query LIF의 영향을 묻는 대조이며, U와 같은 질문은 아닙니다.
+
+##### 4. 통합한 최종 실험 계획
+
+아래 run 수는 **새 설계의 산출값이며 측정 결과가 아닙니다.** `not run`입니다. 사용자 요청의 격자와 기존 결과 재사용 가능 여부를 기준으로 재계산했습니다.
+
+###### 공통 판정과 재현 조건
+
+- **ETT:** R ≤ −1%이고 최소 2/3쌍에서 개선하면 `better`; 채택은 평균 MSE·MAE가 각각 0.001 이상 개선되고 energy ≤ 1.5배. 출처: log L18347–L18351.
+- **MIT-BIH:** macro-F1 평균 차이가 ±0.5%p이고 최소 2/3 seed가 같은 방향이면 뚜렷한 차이; 채택은 +0.1%p 이상이고 energy ≤ 1.5배. 출처: 분류 기억 대조 L3.
+- **각 비교의 두 판정을 모두 보고합니다.** `no clear difference`를 동등성으로 해석하지 않습니다.
+- 길이·head·위치 정보에 따른 차이를 주장하려면 **효과 차이 자체**를 판정해야 합니다. 한 조건에서 통과하고 다른 조건에서 실패했다는 사실만으로 상호작용을 주장하지 않습니다.
+- 모든 비교에 선택된 checkpoint의 validation MSE·MAE·L1, test MSE·MAE, last 결과, 선택 epoch·step, energy, query·발화 분포를 붙입니다.
+- 새 code는 결과를 보기 전에 고정하고, 사용한 설정·data split·전처리·source hash·기존 결과 출처를 manifest로 고정합니다. gate 실패 시 기존 run 재사용을 중단하고 불일치를 먼저 해결합니다.
+
+재현 gate 제안은 다음과 같습니다.
+
+| 대상 | 최소 gate 구성 | 수 |
+|---|---|---:|
+| ETT | ETTh1 H720에서 F/D 각각 입력 96·336, M 입력 96; 기존 seed 42 행 재현 | **5 run — 설계 재계산** |
+| MIT-BIH | patch 32/stride 16, 기존 설정의 F/D/M, seed 42 재현 | **3 run — 설계 재계산** |
+
+gate의 기존 비교 필드는 시간·source hash·경로를 제외하고 일치해야 합니다. 새 진단 필드는 별도로 검사합니다. 이 gate는 전체 격자의 재현을 보증하지 않으므로 다른 embedding 차원·dataset 설정은 configuration과 공통 초기값 검사로 추가 확인합니다. 기존 gate 방식의 출처: log L17885·L18343, 분류 기억 대조 L7.
+
+###### 우선순위별 실행안
+
+| 순위·실험 | 질문과 조건 | 새 학습 run 수 | 비교·사전 예상·주장 영향 |
+|---|---|---:|---|
+| **먼저: D0 기록 재검토·구현 검사** | 결과 출처, 선택 checkpoint, U 경로·BN·parameter·연산 집계를 확인 | **학습 0 — 계획** | 기존 수치를 보존하고 E2의 탐색 성격을 명시. C3 등급 수정 근거. U 성능 판정은 하지 않음 |
+| **최우선 A-336** | 전체 ETT dataset, 입력 336, H720, 사용자 recipe에서 U와 M | U 12 + M 12 = **24 — 재계산** | 주 비교 F−U·F−M, 보조 M−U·U−D. 예상: F−M은 뚜렷한 이득 미확인, U−D는 채택 기준 통과. 예상이 틀리면 그대로 실패 기록. C2·C5의 해석을 분리 |
+| **다음 A-96** | 같은 dataset·H720·recipe, 입력 96 | U 12 + 부족한 M 6 = **18 — 재계산** | 기존 M은 ETTh1·ETTm1만 재사용. A-336과 효과 차이 비교. 예상: query 교체 효과가 긴 입력에만 국한되지 않음. C3 대신 길이별 조건부 결과 제공 |
+| **다음 A-MIT** | MIT-BIH, patch 32/stride 16, 기존 head 설정에서 U | **3 — 재계산** | M은 기존 결과와 gate 사용. 예상: F가 U보다 높음. 두 기준을 통과하면 ETT와 다른 조건부 이득으로 C1·C2 보완. U가 F를 대체하면 해당 해석 약화 |
+| **다음 D0 기억 진단** | A-336의 F/M checkpoint, 같은 weight의 F-memory-off, 입력 대조 | 신경망 재학습 **0**; F/M 각 12개, **24 checkpoint — 재계산** | probe와 test 교란을 분리. 예상: F가 사전 지정 lag에서 M·F-memory-off보다 과거 정보를 더 담음. C1·C7 보완; 정확도 이득의 증거로 전용하지 않음 |
+| **H1을 논문 원인으로 쓸 때: query 표현 대조** | A-336 전체 ETT와 A-MIT에 U-spike 추가 | ETT 12 + MIT-BIH 3 = **15 — 재계산** | U−U-spike에 과제별 두 기준 적용. 예상: U 우세. 통과 시 continuous query에 대한 C5 근거 강화. 실패하면 U−D의 원인을 다른 경로 차이까지 열어 둠 |
+| **그다음 C: 위치 정보 대조** | 아래 설명의 MIT-BIH 위치 정보·readout 실험 | **21 + S gate 1 — 재계산** | “다른 위치 경로가 Neocortex의 추가 이득을 줄인다”를 시험. C1·C2·C7의 조건을 명확히 함 |
+| **조건부 B: tokenization 민감성** | 입력 336에서 patch 28/stride 14, F/M, 전체 ETT dataset | **24 — 재계산** | 같은 patch 안의 F−M을 판정하고 기존 patch와 효과 차이 보고. C3 부활 근거가 아니라 tokenization 조건부 근거 |
+| **조건부 checkpoint 확인** | 동일 학습 예산과 checkpoint 정책을 사전에 고정한 입력 336 F/D 전체 격자 | **24 — 재계산; 기존 gate와 중복되면 공제** | 예상: F−D의 test 우세가 정책에 따라 달라짐. 반대 결과면 H0 약화. C2·C3 해석의 안정성 평가 |
+
+ETT의 전체 dataset·입력 길이·seed·recipe는 사용자 요청 6과 log L17872–L17882에 따릅니다. MIT-BIH의 후보 설정은 log L20911·L20975에 따릅니다.
+
+**핵심 A의 규모는 새 과학 비교 45 run과 gate 8 run, 합계 53 run입니다(재계산).** ETT는 사용자 초안의 U·M 격자를 그대로 완성합니다. MIT-BIH M은 이미 존재하므로 전부 다시 돌리는 대신 gate를 거쳐 재사용하는 안입니다. 해당 결과는 새 독립 확인으로 세지 않습니다. 출처: 사용자 요청 6의 격자, 분류 기억 대조 L11–L14.
+
+MIT-BIH에는 ETT head recipe를 붙이지 않습니다. 확인된 mitreg 결과에서 head recipe, 작은 patch, 둘의 조합이 모두 채택 기준을 통과하지 못했습니다. 출처: [mitreg 결과](/home/yschoi/CLS_spiking_transformer/Bio-inspired-Spiking-Memory-Transformer-for-time-series-representation-learning/NSMT/nsmt_flif_v1/classification/results/flif-v1-mitbih-mitreg-summary.md:9), [조합 결과](/home/yschoi/CLS_spiking_transformer/Bio-inspired-Spiking-Memory-Transformer-for-time-series-representation-learning/NSMT/nsmt_flif_v1/classification/results/flif-v1-mitbih-mitreg-c-summary.md:9).
+
+###### A의 판정 문구를 사전에 고정하는 방법
+
+| 결과 | 허용 문장 |
+|---|---|
+| F−M이 두 기준 통과 | “이 설정에서 token 간 state를 연결한 재학습 model이 memoryless 대조보다 좋았다.” |
+| M−U가 두 기준 통과 | “기억 없는 Neocortex 처리층도 단순 continuous embedding query보다 이득을 제공했다.” |
+| U−D가 통과하고 F−U·M−U는 뚜렷한 차이 없음 | “U가 D 대비 이득을 보였고, U 위에 Neocortex 처리를 더한 이득은 확인되지 않았다.” |
+| U−U-spike도 두 기준 통과 | “동일한 query 출처에서 continuous 표현이 해당 spike query 대조보다 좋았다.” |
+| 모든 차이가 불명확 | “현재 정밀도로 원인을 분리하지 못했다.” |
+| F−M과 M−U가 모두 통과 | 기억과 기억 없는 처리층의 효과가 함께 존재한다는 조건부 근거 |
+
+세 번째 경우에도 **“차이는 전부 query에서 온다”라고 쓰면 안 됩니다.** 그러려면 F·M·U 사이에 실용적으로 중요한 차이가 없다는 동등성 근거가 추가로 필요합니다. 현재 저장소의 판정에는 그 규칙이 없습니다.
+
+길이 비교에서는 F−U와 F−M 각각의 쌍별 효과 차이를 계산합니다. 기존 G 규칙의 평균 −1%p와 최소 2/3쌍 조건을 사용할 수 있지만, 이는 **새 비교에 대한 사전 규칙**으로 등록해야 합니다. 두 길이의 결과를 보고 더 유리한 비교를 주 비교로 바꾸지 않습니다. 출처: 기존 G 규칙 log L18349.
+
+###### Exp C의 수정
+
+기존 Exp C는 모두 mean head 조건이어서 H2의 “readout 때문에”를 직접 확인하지 못합니다. 다음처럼 나눕니다.
+
+- **다른 위치 경로의 효과:** 기존 F/M/S/D 각각에 relative position bias를 켭니다. 기존 bias 꺼짐 조건과 비교합니다. 새 조건은 **4개 model × 3 seed = 12 run(설계 재계산)**입니다.
+- **readout의 위치 접근 효과:** F/M/S에서 mean pooling을 사전에 고정한 비균일 위치 가중 pooling으로 바꿉니다. 출력 차원과 head parameter 수를 유지합니다. **3개 model × 3 seed = 9 run(설계 재계산)**입니다. 가중치와 정규화는 결과를 보기 전에 고정합니다. pooling 방식 자체의 차이는 남는 한계로 보고합니다.
+
+첫 실험은 “다른 위치 정보 경로가 대체하는가”, 두 번째는 “readout의 위치 접근이 효과를 조절하는가”를 묻습니다. flat head만 추가하는 것보다 parameter 수 혼입을 줄입니다.
+
+주 비교는 F−M·F−S의 **조건 간 차이**입니다. MIT-BIH 기존 실용 차이 문턱인 **0.5%p와 2/3 seed**를 상호작용의 별도 사전 기준으로 제안합니다. 채택 기준은 실제 model 쌍의 macro-F1·energy에 적용합니다. 이 상호작용 기준은 기존 결과에 소급 적용하지 않습니다.
+
+사전 예상은 “위치 정보를 제공하면 F의 추가 이득이 줄어든다”입니다. **줄지 않으면 가설 실패**, 줄어도 “그때만 필요하다”는 보편적 문장까지 허용하지 않습니다.
+
+token 수 확대는 그 뒤입니다. 기존 계획의 모든 중간 조건을 먼저 돌리기보다 작은 patch의 M/S/D+position bias를 추가하는 **9 run(설계 재계산)**으로 양 끝 조건을 비교할 수 있습니다. 이는 tokenization 민감성 시험이며 순수 token 수 법칙의 검증은 아닙니다.
+
+###### Exp B와 D0에서 고쳐야 할 판정
+
+**Exp B:** patch를 바꿔 token 수를 맞추면 head 입력 크기는 맞출 수 있지만, token 내용·encoder 입력 차원·중복·해상도도 바뀝니다. 따라서 결과가 나쁘다고 “원인은 token 수였다”, 좋다고 “원인은 입력 길이였다”라고 판정하면 안 됩니다. F/D 대신 F/M을 우선 비교하면 query 경로 혼입을 줄일 수 있습니다.
+
+**D0:** 모든 lag에서 가능한 한 동일한 anchor 위치를 사용하고, probe의 정규화·regularization은 training 쪽에서만 정합니다. 전체 window 정규화, patch 겹침, 주기성, lag마다 달라지는 표본 구성을 통제·보고해야 합니다. 기존 probe의 판정 정의는 [probe_recall.py](/home/yschoi/CLS_spiking_transformer/Bio-inspired-Spiking-Memory-Transformer-for-time-series-representation-learning/NSMT/nsmt_flif_v1/classification/probe_recall.py:23)에 있습니다.
+
+긴 lag에서 raw token 복원이 실패해도 **장기 정보가 전혀 없거나 task에 유용하지 않다는 결론은 낼 수 없습니다.** 반대로 probe가 성공해도 성능에 필요하다는 뜻은 아닙니다. D0에는 신경망 재학습은 없지만 ridge readout을 fitting하는 과정은 있습니다.
+
+C4는 이 계획으로 직접 검증되지 않습니다. population neuron의 다중 시간척도 자체를 주장하려면 별도의 neuron 대조가 필요합니다. C6는 각 실험의 정확도·energy 결과만 해당 과제 범위에서 갱신하고, 과제 전체로 일반화하지 않습니다.
+
+##### 5. “논문 문장에는 validation 방향도 같아야 한다”는 규칙
+
+**일률적인 필수 조건에는 반대하고, 의무 보고와 주장 범위 제한에는 찬성합니다.**
+
+이유는 다음과 같습니다.
+
+- validation은 checkpoint 선택에 이미 사용됩니다. 독립 확인 결과와 같은 역할을 하지 않습니다.
+- validation과 test는 서로 다른 시간 구간입니다. 방향 차이는 구간별 효과 차이일 수 있습니다.
+- 현재 ETT에서는 metric을 MSE로 맞춰도 반전되므로 반드시 설명해야 하지만, 이것만으로 test 결과 자체를 삭제할 근거는 아닙니다.
+- MIT-BIH의 현재 설정에는 validation split이 없습니다. 이 규칙을 소급 적용하면 별도 protocol을 요구하게 됩니다. 출처: log L20894·L20965.
+
+대신 다음 규칙을 권합니다.
+
+> 모든 성능 비교는 같은 선택 checkpoint의 validation·test 지표와 선택 시점을 함께 보고한다. 방향이 다르면 결과를 해당 test 구간과 선택 정책에 한정한다. 일반적인 우월성·길이 scaling·구간에 대한 견고성을 주장하려면, 사전에 고정한 추가 시간 분할이나 독립 평가에서 확인한다.
+
+validation과 test를 같은 방향으로 만들기 위해 결과를 본 뒤 checkpoint 규칙을 바꾸는 것은 해결책이 아닙니다. 같은 seed 재실행도 독립 test를 만들어 주지 않습니다.
+
+##### 확인하지 못한 것
+
+- U·U-spike 및 수정 Exp B/C의 성능·energy·실제 parameter 수: **미확인, not run**.
+- 새 code의 재현 gate와 checkpoint 독립 추론: **not run**. 기존 gate 통과는 저장된 결과와 log로 확인했습니다.
+- 입력이 긴 조건의 확장 recall probe와 위치 신호 대조: **not run**.
+- M의 학습된 표현이 실제로 u0의 affine 변환에 얼마나 가까운지: **미확인**. 코드만으로 동일하다고 할 수 없습니다.
+- H0의 checkpoint 선택 효과와 시간 구간 효과의 인과 분리: **미확인**.
+- ETTh·ETTm 원자료의 행 일치율은 이번 감사에서 다시 계산하지 않았습니다.
+- MIT-BIH의 환자 단위 분할 독립성, 실측 전력, 현재 GPU·프로세스 상태는 이번 확인 범위에 포함하지 않았습니다.
+
+</details>
+
+#### 7.2 Codex 원문 — 요청 4 (Linear → Conv1d)
+
+<details>
+<summary>펼치기 (원문 그대로, 제목 단계만 세 단계 내림)</summary>
+
+##### 0. 결론 먼저
+
+- **patch embedding의 Linear를 같은 kernel·stride의 Conv1d로 치환하는 것은 수학적으로 같은 연산입니다.** CPU 수치 확인도 통과했습니다.
+- 의미 있는 변화는 kernel > 1로 **이웃 token을 섞거나, 비선형 Conv stem을 추가하는 것**입니다.
+- token Conv는 Neocortex 외의 시간 정보 경로가 되므로, 정확도가 올라도 곧바로 C1의 기억 효과로 해석할 수 없습니다.
+- 권장안은 작은 token Conv를 F·M·D에 공통 적용하는 대조 실험입니다. 모든 Linear를 일괄 교체하는 실험은 권하지 않습니다.
+
+##### 1. 코드에서 확인한 Linear 후보와 교체의 의미
+
+열람한 작업트리의 branch는 `exp/nsmt-flif-neo`, HEAD는 `c725145989b113706e3a03fdcbfb2ced8e7d7108`입니다. 아래 `model.py`, `layers.py`, `forecast_wrap.py`는 모두 `NSMT/nsmt_flif_v1/classification/` 아래 파일입니다.
+
+기호는 입력 길이 \(L\), patch 길이 \(P\), stride \(S\), token 수 \(N\), embedding 차원 \(D\), 예측 길이 \(H\)입니다. LIF는 leaky integrate-and-fire neuron, BN은 BatchNorm, MLP는 multi-layer perceptron을 뜻합니다.
+
+**현재 주요 경로는 `forward` 안의 직접 `unfold` 분기보다 `_tokens_mc`를 확인해야 정확합니다.** hippocampus attention 경로에서는 `_tokens_mc`가 padding·patching 후 hippocampus 입력 `[T_h,B,N,P]`, Neocortex 입력 `[N,B,1,P]`를 만듭니다. 예측에서는 먼저 변수를 batch로 분리하여 `[B×C,1,L]`로 넣습니다. 따라서 ETT의 변수들은 현재 embedding에서 서로 섞이지 않습니다.  
+근거: [model.py:1188](/home/yschoi/CLS_spiking_transformer/Bio-inspired-Spiking-Memory-Transformer-for-time-series-representation-learning/NSMT/nsmt_flif_v1/classification/model.py:1188), [model.py:1275](/home/yschoi/CLS_spiking_transformer/Bio-inspired-Spiking-Memory-Transformer-for-time-series-representation-learning/NSMT/nsmt_flif_v1/classification/model.py:1275), [forecast_wrap.py:147](/home/yschoi/CLS_spiking_transformer/Bio-inspired-Spiking-Memory-Transformer-for-time-series-representation-learning/NSMT/nsmt_flif_v1/classification/forecast_wrap.py:147).
+
+| 후보 | 현재 역할·코드 위치 | Conv1d로 교체한다는 의미 |
+|---|---|---|
+| 두 경로의 `emb_linear` | 각각 독립적인 `Linear(P,D) → BN → LIF`. `model.py:172`, 생성 `:838`, `:865` | raw sample에 `Conv1d(1,D,P,stride=S)`를 적용하면 등가. 이미 만든 patch 배열 `[B,P,N]`에 `Conv1d(P,D,k)`를 적용하면 **k=1은 등가, k>1은 이웃 patch 혼합** |
+| Neocortex `w_in` | `Linear(D,D) → BN → population LIF`. membrane shortcut에서는 `u ← u + BN(Ws)`. `model.py:478`, `:501` | `[B,D,N]`에서 kernel 1은 등가. kernel > 1은 여러 token의 spike를 직접 연결하는 시간 필터 |
+| attention q/k/v | `layers.py:161`, `:165`, `:169` | kernel 1은 같은 channel projection. kernel > 1은 query/key/value 생성 전에 이웃 token을 혼합 |
+| attention 출력 projection | `SpikLinearLayer` 안의 Linear. `layers.py:178`, `:37` | kernel 1은 등가. kernel > 1은 attention 출력에 추가적인 지역 시간 처리를 도입 |
+| MLP `fc1`, `fc2` | token별 `D → hidden → D`, 각 단계에 BN·LIF. `layers.py:110`, `:118`, `:119` | kernel 1은 등가. kernel > 1이면 token별 MLP가 시간 정보를 섞는 convolutional block으로 변함 |
+| 분류 `head` | token pooling 후 `Linear(D,num_classes)`. `model.py:928`, pooling `:1107` | pooling 뒤 길이 1의 Conv1d는 등가. 시간 kernel을 쓰려면 **pooling 이전으로 옮겨 readout 자체를 바꿔야 함** |
+| 예측 `flat` head | `Linear(ND,H)`. `forecast_wrap.py:67`, `:172` | `[B,D,N]` 전체를 덮는 `Conv1d(D,H,kernel_size=N)`은 weight 순서를 맞추면 등가. 작은 kernel로 바꾸면 예측 head 구조·위치별 가중치 제약이 달라짐 |
+| 다른 예측 head | `mean`, `lowrank`, `h6`의 projection·shortcut. `forecast_wrap.py:70`, `:75`, `:79` | 개별 Linear의 등가 구현은 가능. 작은 시간 kernel을 쓰면 head 용량, 시간 범위, raw-input shortcut까지 별도 변경 |
+| 보조 decoder | `weak_decoder.recon2`: `D→P`, `model.py:134`; 과거 복원 decoder 두 Linear, `:1055` | kernel 1은 등가. kernel > 1은 복원 대상의 이웃 정보를 직접 제공하므로 **기억 진단을 오염시킬 수 있음** |
+| 선택형·기존 경로 | `BandEmbedding`의 Linear들 `model.py:304`; recurrent `w_in/w_rec` `:443`, `:487`; attention pooling `head_score` `:987`; `MutualCrossAttention` `layers.py:364`; `MemoryUpdate` `:449`; `HighFreqAmp` 내부 Linear `model.py:326`; `MaskedDense` 및 recurrent population 경로 `layers.py:676`, `:909` | 대체로 kernel 1은 해당 feature projection과 등가. kernel > 1은 각각 시간 연결·gate·보조 경로를 바꿈. 현재 population LIF + membrane query 설정과 분리하여 취급해야 함 |
+
+**현재 `memd` 설정에는 교체할 `q_linear`가 없습니다.** 설정 과정에서 `q_linear`와 `q_lif`를 `None`으로 만들고, Neocortex membrane potential에 BN만 적용해 query로 씁니다. 따라서 “q/k/v를 모두 Conv1d로 변경”하면 현재 model에서는 k/v만 바뀌거나, query projection을 새로 도입하는 별도 실험이 됩니다.  
+근거: [model.py:1050](/home/yschoi/CLS_spiking_transformer/Bio-inspired-Spiking-Memory-Transformer-for-time-series-representation-learning/NSMT/nsmt_flif_v1/classification/model.py:1050), [layers.py:258](/home/yschoi/CLS_spiking_transformer/Bio-inspired-Spiking-Memory-Transformer-for-time-series-representation-learning/NSMT/nsmt_flif_v1/classification/layers.py:258).
+
+##### 2. Linear–Conv1d 등가성: 같지만, 단순 코드 교체에는 함정이 있다
+
+###### 2.1 수학적 등가성
+
+오른쪽에 마지막 값을 \(S\)개 복제한 입력을 \(\tilde x\)라 하면, 현재 patch embedding은 다음과 같습니다.
+
+\[
+y_{b,n,d}
+=
+b_d+\sum_{p=0}^{P-1}W_{d,p}\tilde x_{b,nS+p}.
+\]
+
+이는 다음 연산과 같습니다.
+
+```python
+Conv1d(1, D, kernel_size=P, stride=S, padding=0)
+```
+
+단, **Conv 앞에 기존과 같은 `ReplicationPad1d((0,S))`가 있어야 하고**, `conv.weight[d,0,p] = linear.weight[d,p]`로 대응해야 합니다. Conv 출력 `[B,D,N]`은 기존 `[B,N,D]`와 축 순서를 맞춥니다.
+
+\[
+N=\left\lfloor\frac{L+S-P}{S}\right\rfloor+1
+\]
+
+- ETT: \(L=96,P=8,S=4\) → **24 token**
+- MIT-BIH: \(L=187,P=32,S=16\) → **11 token**
+
+즉, **현재 Linear patch embedding도 이미 겹치는 receptive field와 위치 간 weight sharing을 갖습니다.** 같은 \(P,S\)의 Conv1d로 바꿔서 새로 생기는 성질이 아닙니다.
+
+여러 channel의 patch를 합쳐 `Linear(CP,D)`로 처리하는 경로는 `Conv1d(C,D,P,stride=S)`와 대응합니다. 반면 현재 ETT처럼 변수를 batch로 분리했다면 `Conv1d(1,D,...)`를 그대로 공유해야 기존 channel independence가 유지됩니다.
+
+###### 2.2 CPU 수치 확인
+
+지정한 Python 환경에서 PyTorch `1.12.0+cu113`, **CPU만 사용**, seed 42, batch 2로 확인했습니다. 동일한 weight·bias와 replicate padding을 적용하고 출력 및 gradient를 비교했습니다.
+
+| 확인 설정 | float32 출력 최대 차이 | 입력 gradient 최대 차이 | weight gradient 최대 차이 |
+|---|---:|---:|---:|
+| ETT 형태: P8 / S4 / D32 / N24 | 0 | \(9.54\times10^{-7}\) | 0 |
+| MIT-BIH 형태: P32 / S16 / D384 / N11 | 0 | 0 | \(2.86\times10^{-6}\) |
+
+float64에서는 두 설정 모두 출력 차이 0, weight gradient 차이는 \(7.11\times10^{-15}\) 이하였습니다. 작은 3-channel 입력에서도 등가성을 확인했습니다.
+
+**판정:** 표현력이나 목적함수를 바꾸는 실험이 아닙니다. 다만 부동소수점 합산 순서가 달라질 수 있고, LIF threshold 근처의 작은 차이가 이후 spike와 학습 경로에 영향을 줄 수 있으므로 전체 학습의 bit 단위 동일성까지 보장하지는 않습니다.
+
+###### 2.3 이 저장소에서 맞춰야 할 조건
+
+| 항목 | 확인 내용과 영향 |
+|---|---|
+| 초기화 | `model.py:933`에서 전체 초기화를 호출하고, `:1132`는 **Linear만** `trunc_normal_(std=.02)`, bias 0으로 재초기화합니다. Conv1d를 추가하면 이 처리를 받지 않습니다. 따라서 단순 교체는 **초기화 분포까지 바꾸는 실험**입니다. 등가 점검은 weight를 복사해야 합니다. |
+| weight decay | `utils.py:252`의 `make_adamw`는 weight의 차원이 2 이상인지, bias인지, 이름이 `head.*`인지로 분류합니다. Linear weight는 2차원, Conv weight는 3차원이므로 **현재 규칙에서는 둘 다 decay 대상**입니다. 다만 head 이름을 바꾸면 별도 head decay 적용이 달라질 수 있습니다. |
+| BN·LIF | 같은 값 집합에 BN을 적용하고, 기존 spike 시간 축을 복원해야 합니다. Neocortex의 `[N,B,1,P]`에서 **N은 batch가 아니라 neuron의 시간 축**입니다. |
+| parameter 수 | bias 포함 여부가 같으면 두 구현 모두 \(PD+D\), bias가 없으면 \(PD\)로 같습니다. |
+| 연산 수 | 같은 계산 횟수라면 embedding의 dense 연산은 모두 \(NPD\)입니다. Conv라는 이름만으로 energy가 감소하지 않습니다. |
+| 반복 계산 | hippocampus의 동일 입력 projection을 \(T_h\)번 수행하던 것을 한 번 계산해 재사용하면 연산 수는 줄일 수 있습니다. 이는 **공통 계산 재사용 효과**이며 Linear에서도 가능합니다. |
+
+초기화와 optimizer 근거: [model.py:1127](/home/yschoi/CLS_spiking_transformer/Bio-inspired-Spiking-Memory-Transformer-for-time-series-representation-learning/NSMT/nsmt_flif_v1/classification/model.py:1127), [utils.py:252](/home/yschoi/CLS_spiking_transformer/Bio-inspired-Spiking-Memory-Transformer-for-time-series-representation-learning/NSMT/nsmt_flif_v1/classification/utils.py:252).
+
+**energy 집계에도 실제 차이가 있습니다.** 설치된 `syops`는 Conv1d를 지원하지만, Linear hook은 bias를 호출당 `D`개만 더하고, Conv hook은 `batch×출력 길이×D`개 더합니다. bias가 있으면 등가 연산이어도 집계가 달라집니다. 현재 `--no-bias` 설정에서는 이 차이가 사라집니다. spike 입력에서는 원본 sample 배열과 중복된 patch 배열의 평균 발화율이 달라지는 문제도 확인해야 합니다.
+
+근거: [syops/ops.py:81](/home/yschoi/.conda/envs/snn_recall/lib/python3.10/site-packages/syops/ops.py:81), [syops/ops.py:125](/home/yschoi/.conda/envs/snn_recall/lib/python3.10/site-packages/syops/ops.py:125), Conv1d 등록 `syops/ops.py:308`.
+
+이 감사에서 말하는 energy는 저장소 기준인 **syops 추정 energy**입니다. 실측 전력이나 지연시간은 아닙니다.
+
+##### 3. 등가가 아닌 변형과 기억 주장에 미치는 영향
+
+아래 정확도 효과는 **실험 전 예상**입니다. parameter와 연산량 식은 bias를 제외했습니다.
+
+| 변형 | 기대 효과·정확도 위험 | parameter·energy | C1·H1/H2 해석 |
+|---|---|---|---|
+| **(a) patch 배열에 token Conv embedding**: `[B,P,N] → Conv1d(P,D,k>1)` | 인접 patch의 모양·변화를 embedding 단계에서 추출. 지역 패턴에 유리할 수 있으나 과도한 smoothing·과적합 가능 | \(PD→kPD\), 해당 projection 연산도 대략 k배. 입력이 연속값이므로 multiply-accumulate 연산 | Neocortex에 들어오기 전에 과거 정보가 섞임. **기억의 정확도 기여와 convolution 효과가 혼입** |
+| **(b) patch 이전 raw sample Conv stem** | 작은 kernel 여러 층과 비선형 처리를 통해 파형 특징 추출. MIT-BIH에서 검토할 가치가 있으나 성능 개선은 미확인 | 첫 층은 연속값 연산. 뒤 층은 spike 여부에 따라 달라짐. stride로 N을 줄이면 attention 비용도 바뀜 | 한 token이 보는 sample 범위와 시간 해상도가 달라짐. 기존 “몇 token 기억”과 직접 비교하기 어려움 |
+| **(c) Neocortex `w_in`을 token Conv로** | neuron의 누적 전에 여러 시점의 spike 조합을 학습. 지역 시간 패턴 검출 가능 | \(D^2→kD^2\). spike 입력이면 발화율에 따른 accumulate 연산으로 셀 수 있으나 연결 수 증가 | neuron state 외에 **유한 길이 spike history 경로** 추가. C1을 검증하려면 Conv history는 유지한 state 제거 대조가 필요 |
+| **(d) depthwise 시간 Conv + pointwise channel mixing** | 시간 필터와 feature 혼합을 분리. full Conv보다 작은 용량으로 지역 패턴 학습 | D-channel 기준 \(kD+D^2\). full Conv의 \(kD^2\)보다 작음 | 시간 필터가 존재하는 한 기억 혼입은 남음. 저렴한 대안 시간 경로 대조로 적절 |
+| **(e) patch 내부에만 Conv 적용** | 각 patch를 별도 sample로 보고 작은 Conv·비선형 처리 후 D차원으로 변환. patch 내부 파형에 구조적 제약 추가 | stem 폭·깊이에 따라 결정. 중간 비선형 처리가 없으면 결국 제한된 Linear로 합쳐질 수 있음 | 기존 patch 범위 밖의 정보를 추가하지 않아 **token 간 기억 주장을 비교적 깨끗하게 유지** |
+| **(f) raw 변수 간 channel mixing** | ETT 변수 간 상관을 embedding 단계에서 사용 | 현재 channel-independent 경로와 parameter·계산 공유 방식이 달라짐 | 시간 memory보다는 변수 간 상관 효과. token Conv 효과와 별도 실험으로 분리해야 함 |
+| **(g) attention·MLP·head의 시간 Conv** | 지역성과 readout 제약으로 일반화가 달라질 수 있음 | kernel·pooling·head 크기에 따라 증가 또는 감소 | query 경로, 순서 표현, head 용량까지 바뀌므로 첫 실험으로는 원인 분리가 어려움 |
+
+두 가지를 특히 구분해야 합니다.
+
+**첫째, token Conv가 항상 연속값 입력을 섞는 것은 아닙니다.** embedding 앞에서는 연속값을 섞지만, 현재 `NeoLayer.w_in`은 spike를 받습니다. 따라서 (c)를 “연속값 Conv 때문에 spiking이 사라진다”고 설명하면 부정확합니다. 문제가 되는 것은 **입력의 연속값 여부와 별개로, 이웃 token을 전달하는 추가 경로가 생긴다는 점**입니다.
+
+또한 depthwise Conv의 출력은 일반적으로 연속값입니다. 그 뒤 pointwise Conv까지 연속해서 놓으면 두 번째 연산은 spike 기반 accumulate가 아닙니다. 중간에 LIF를 넣으면 다시 spike화할 수 있지만, neuron과 상태 동역학을 추가하는 별도 변경입니다.
+
+**둘째, full 시간 Conv의 비용은 D가 클 때 빠르게 커집니다.** MIT-BIH의 D384에서 `w_in` 한 층은 147,456개 weight입니다. kernel 3이면 442,368개이고, 두 층을 바꾸면 **589,824개가 추가**됩니다. 따라서 이 위치의 full Conv를 첫 후보로 삼을 이유는 약합니다.
+
+###### C1·H1/H2에 대한 감사 판단
+
+현재 초안의 C1은 이미 **“기억을 담고 사용한다”는 근거와 “정확도를 개선한다”는 근거를 분리**합니다. 최종 ETT 설정에서 F−M의 정확도 이득은 입증되지 않았습니다. Conv 성능 향상을 기존 기억 주장의 강화로 취급해서는 안 됩니다.  
+근거: [PAPER_DRAFT_FOR_NSMT_POP_LIF_MEM_QUERY.md:106](/home/yschoi/CLS_spiking_transformer/Bio-inspired-Spiking-Memory-Transformer-for-time-series-representation-learning/NSMT/docs/PAPER_DRAFT_FOR_NSMT_POP_LIF_MEM_QUERY.md:106), 같은 파일 `:275`.
+
+- **C1 — token 축 spiking memory:** Conv가 들어가도 neuron state의 기억 능력은 존재할 수 있습니다. 그러나 정확도 향상이나 과거 token 복원 성공이 Conv의 직접 receptive field만으로 설명된다면, 이를 neuron memory의 증거로 쓸 수 없습니다.
+- **H1 — 차이는 memory보다 membrane query 경로에서 온다:** Conv를 F에만 넣으면 query 정보량까지 달라져 H1 검증이 더 어려워집니다. 같은 Conv를 적용한 F와 M을 비교해야 neuron state의 추가 기여를 볼 수 있습니다.
+- **H2 — 위치를 못 읽는 head에서 Neocortex가 필요하다:** kernel > 1 Conv는 또 다른 순서 정보 경로입니다. mean head라도 그 앞의 Conv가 이웃 순서를 인코딩할 수 있습니다. Conv를 넣은 D가 F 수준에 도달한다면 “Neocortex가 유일한 순서 통로라 필요했다”는 설명과 부합하지만, Neocortex만의 우월성을 지지하지는 않습니다.
+
+H1/H2의 실제 정의는 [MODI_PROJECT_LOG.md:20529](/home/yschoi/CLS_spiking_transformer/Bio-inspired-Spiking-Memory-Transformer-for-time-series-representation-learning/docs/MODI_PROJECT_LOG.md:20529), 같은 파일 `:20542`에서 확인했습니다.
+
+추가로 다음 조건이 필요합니다.
+
+- **causal Conv:** token n에서 n 및 이전 token만 사용하도록 먼저 제한하는 편이 해석하기 쉽습니다. 양방향 Conv는 관측 window 내부 처리로는 가능하지만, “순서대로 축적되는 기억”과 해석이 달라집니다.
+- **receptive field 명시:** dilation 1의 token kernel k는 대략 \(P+(k-1)S\) sample을 봅니다. k3이면 ETT 16 sample, MIT-BIH 64 sample입니다.
+- **probe 대조 변경:** Conv 이후에는 “현재 patch만”을 기준으로 한 recall probe가 불충분합니다. Conv가 직접 보는 전체 이웃 입력과 M을 대조해야 합니다. P=2S, causal k3에서는 lag 3도 raw sample이 일부 겹치므로, 직접 접근 가능한 범위 밖의 복원도 확인해야 합니다.
+
+##### 4. 확인한 문헌·공식 코드의 관행
+
+**Linear와 Conv 중 어느 하나가 일관된 표준인 것은 아닙니다.** 특히 kernel 1 projection과 지역 정보를 섞는 stem을 구분해야 합니다.
+
+| 문헌 | 확인한 tokenizer / embedding 관행 | 확인 출처 |
+|---|---|---|
+| **PatchTST — “A Time Series is Worth 64 Words: Long-term Forecasting with Transformers”, 2023** | patch 생성 후 공유 `Linear(P,D)`, positional embedding 추가. 공식 코드에 `ReplicationPad1d`, `unfold`, `W_P = nn.Linear(patch_len,d_model)`이 있음 | 논문 **§3.1 Model Structure**, [논문](https://arxiv.org/pdf/2211.14730). 공식 `PatchTST_supervised/layers/PatchTST_backbone.py`, `TSTiEncoder`, [코드](https://raw.githubusercontent.com/yuqinie98/PatchTST/main/PatchTST_supervised/layers/PatchTST_backbone.py) |
+| **SpikF — “SpikF: Spiking Fourier Network for Efficient Long-term Prediction”, 2025** | Spiking Patch Encoder는 patch별 공유 Linear 후 반복·BN·LIF. 공식 코드에서는 겹치지 않는 patch를 reshape하고 `patch_projector`로 투영. convolution은 이후 feature 처리에도 존재하므로 “SpikF embedding이 Conv”라고 요약하면 부정확 | **§3.3 Spiking Patch Encoder**의 검색 색인, [학회 출처](https://proceedings.mlr.press/v267/wu25m.html). 공식 `models/SpikF.py`, `SPE`, [코드](https://raw.githubusercontent.com/WWJ-creator/SpikF/main/models/SpikF.py) |
+| **iSpikformer / SeqSNN — “Efficient and Effective Time-Series Forecasting with Spiking Neural Networks”, 2024** | convolutional spike encoder와 delta encoder를 제시. 이후 iSpikformer는 **변수 하나를 token으로 보는 inverted Linear embedding** 사용. 현재 저장소의 patch token 축과 다름 | 논문 **§3.2, §3.3**, [논문](https://arxiv.org/pdf/2402.01533). 공식 `SeqSNN/network/snn/ispikformer.py`, `DataEmbedding_inverted`, [코드](https://raw.githubusercontent.com/microsoft/SeqSNN/main/SeqSNN/network/snn/ispikformer.py) |
+| **Spikformer — “Spikformer: When Spiking Neural Network Meets Transformer”, 2023** | Spiking Patch Splitting은 **image용 Conv2d 3×3 + BN + spiking neuron + pooling**을 쌓는 stem. 공식 attention q/k/v는 **Conv1d kernel 1**, MLP는 Conv2d kernel 1. 이 projection들은 이웃 token을 섞는 시간 Conv와 다름 | 논문 **§3.2 Spiking Patch Splitting**, [논문](https://arxiv.org/pdf/2209.15425). 공식 `imagenet/model.py`, `SPS`, `SSA`, `MLP`, [코드](https://raw.githubusercontent.com/ZK-Zhou/spikformer/main/imagenet/model.py) |
+
+SeqSNN의 공식 `ConvEncoder`는 `[B,1,C,L]`에 **Conv2d kernel `(1,3)`**을 적용합니다. 변수 축은 섞지 않고 sample 시간 축을 처리하므로, 기능상 변수별 시간 Conv1d에 대응합니다. 그러나 이것은 raw signal을 spike train으로 바꾸는 encoder이며 patch Linear와 동일한 역할은 아닙니다. 공식 경로: `SeqSNN/module/encoding/spikingjelly/encoder.py`. [공식 코드](https://raw.githubusercontent.com/microsoft/SeqSNN/main/SeqSNN/module/encoding/spikingjelly/encoder.py)
+
+따라서 문헌으로 뒷받침되는 제안은 **“지역 특징을 추출하는 stem을 검토하자”**까지입니다. “다른 spiking model이 Conv를 쓰므로 이 저장소의 Linear도 Conv로 바꾸면 좋아진다”는 결론은 나오지 않습니다.
+
+##### 5. 저장소 규칙에 맞는 실험 제안
+
+###### 5.1 권장 범위
+
+**단순 등가 치환은 학습 실험 0 run으로 충분합니다.** 구현 효율을 위한 변경이라면 weight 변환, 출력·gradient, optimizer 묶음, syops 계수를 확인하면 됩니다.
+
+의미 있는 첫 실험으로는 다음 하나를 권합니다.
+
+> patch 생성 직후, 두 경로로 나누기 전에 **공유 causal depthwise token Conv1d(P,P,kernel=3,groups=P,bias=False)**를 한 번 적용하고, 기존 두 embedding Linear·BN·LIF는 유지한다.
+
+구체적으로 `[B,N,P] → [B,P,N]`에서 왼쪽 token padding 2, stride 1을 사용합니다. 현재 token tap은 1, 과거 tap은 0으로 초기화하면 시작 함수는 기존 model과 같습니다. 공통 부분의 초기 가중치는 seed별 기준 model에서 대응시켜야 합니다.
+
+이 선택의 장점은 다음과 같습니다.
+
+- 추가 weight가 **ETT 24개, MIT-BIH 96개**로 작습니다.
+- token 수·D·head를 유지하여 큰 구조 변경을 피할 수 있습니다.
+- Conv를 M의 token별 state 초기화보다 먼저 실행하므로, **M도 F와 같은 지역 입력 정보**를 받습니다.
+- neuron memory 없이 저렴한 지역 시간 처리가 어느 정도 역할을 대신하는지 직접 묻습니다.
+
+이것은 `emb_linear`의 등가 치환이 아니라 **embedding 앞에 작은 시간 필터를 추가하는 실험**입니다. 정확도 개선이 목적이고 기억 혼입을 최소화하려면, 다음 후보는 3절 (e)의 **patch 내부 비선형 stem**입니다.
+
+###### 5.2 대조 정의와 필수 구현 점검
+
+| 기호 | 정의 | 핵심 비교 |
+|---|---|---|
+| **F** | 현재 full model: population LIF Neocortex + membrane query | 제안 Conv가 full model에 주는 효과 |
+| **M** | 같은 Neocortex·membrane query를 유지하되 token 사이 neuron state를 전달하지 않고 재학습 | F−M: neuron state의 추가 기여 |
+| **D** | Neocortex 없는 기존 `spkall_lif` 대조 | M−D: query 경로·추가 처리의 차이, F−D: 전체 차이 |
+| **S** | Neocortex token 처리 순서를 섞고 출력 위치를 복원하여 재학습 | F−S: 순차적인 neuron 처리의 기여 |
+
+**현재 M 구현을 그대로 내부 token Conv 실험에 사용하면 안 됩니다.** `model.py:1321`은 `[N,B,...]`를 `[1,N×B,...]`로 접습니다. embedding이나 `w_in` 내부에 시간 Conv를 넣으면 M에서는 Conv가 이웃 token도 못 보게 됩니다. 이 경우 F−M은 neuron memory와 Conv context를 함께 제거한 비교입니다.  
+근거: [model.py:1321](/home/yschoi/CLS_spiking_transformer/Bio-inspired-Spiking-Memory-Transformer-for-time-series-representation-learning/NSMT/nsmt_flif_v1/classification/model.py:1321).
+
+위 권장안처럼 **공통 Conv를 먼저 수행한 뒤** 기존 M 처리를 적용하면 이 문제를 피할 수 있습니다. 다만 M은 이제 “모든 시간 정보가 없는 model”이 아니라 **“neuron state는 없고 Conv의 유한 문맥은 있는 model”**이라고 명시해야 합니다.
+
+S도 구분해야 합니다. Conv 이후에 순서를 섞으면 neuron 처리 순서를 시험합니다. Conv 이전에 섞으면 convolution과 neuron이 사용하는 순서를 함께 깨뜨립니다. 두 결과를 같은 의미로 보고하면 안 됩니다.
+
+###### 5.3 과제와 run 수
+
+seed는 기존과 같은 **42 / 7 / 2026**을 사용합니다. 아래는 **제안이며 전부 not run**입니다.
+
+| 단계 | 설정·새 학습 | run 수 |
+|---|---|---:|
+| **1순위: MIT-BIH** | 입력 187, P32/S16, N11, D384. Conv 적용 F·M·D × 3 seed | **9** |
+| MIT-BIH 기준 재현 | 저장된 Conv 없는 F·M·D의 seed 42를 각각 재현한 뒤 기존 3-seed 기준과 비교 | **3**, 합계 **12** |
+| MIT-BIH 순서 대조, 필요 시 | Conv 적용 S × 3 seed + 기존 S 재현 1개 | 추가 **4** |
+| **2순위: ETT** | ETTh1·ETTm1 × H96·H720 × 3 seed × Conv 적용 F·M·D. 입력 96, P8/S4 고정 | **36** |
+| ETT 기준 재현 | 기존 F·M·D 각 1개 대표 run 재현 | **3**, 합계 **39** |
+| ETT 순서 대조, 필요 시 | 같은 12개 조건의 Conv 적용 S + 기존 S 재현 1개 | 추가 **13** |
+
+기준 재사용은 **명령·data·전처리·checkpoint 선택·집계 방식이 일치하고 재현 점검을 통과할 때만** 허용합니다. 재사용이 성립하지 않으면 Conv 없는 F·M·D도 전부 맞춰 돌려야 하므로 기본 비교는 MIT-BIH **18 run**, ETT **72 run**입니다.
+
+MIT-BIH에서는 기존 30 epoch, batch 512, learning rate 0.01 설정과 split을 유지합니다. **ETT의 head weight decay 10·dropout 0.1이나 P8/S4를 동시에 가져오지 않습니다.** 최근 기록에서 각각과 조합 모두 성능·energy 기준을 통과하지 못했습니다.  
+근거: [MODI_PROJECT_LOG.md:20827](/home/yschoi/CLS_spiking_transformer/Bio-inspired-Spiking-Memory-Transformer-for-time-series-representation-learning/docs/MODI_PROJECT_LOG.md:20827), 같은 파일 `:20905`; `classification/scripts/run_mitbih4.sh:232`.
+
+ETT에서는 최종 head 설정을 유지하고, ETTh1 D32, ETTm1 D64 및 dataset별 학습 설정을 고정합니다.  
+근거: `forecasting/scripts/run_ett_dual.sh:201`, `forecasting/scripts/ordctl_driver.sh:4`.
+
+###### 5.4 사전 판정 규칙
+
+주 비교는 **Conv 적용 F 대 기존 F**입니다. F−M, M−D, F−D는 구조 해석을 위한 별도 비교로 사전 지정합니다.
+
+| 과제 | 뚜렷한 차이 | 채택 기준 |
+|---|---|---|
+| **ETT** | \(R=100\,\mathrm{mean}(MSE_A/MSE_B-1)\). **R ≤ −1%이고 2/3 이상 쌍에서 A의 MSE가 낮으면 better**. 반대 방향은 worse | 평균 squared error인 **MSE**, 평균 absolute error인 **MAE**가 각각 **0.001 이상 감소**, energy **≤1.5배** |
+| **MIT-BIH** | class별 F1을 동일하게 평균한 **macro-F1**의 차이 \(d=A-B\). **평균 +0.5%p 이상·2/3 이상 양수면 better**, −0.5%p 이하·2/3 이상 음수면 worse | macro-F1 **+0.1%p 이상**, energy **≤1.5배** |
+
+뚜렷한 차이와 채택 기준은 별도로 보고합니다. seed 3개에서 “차이 없음”은 등가성 입증이 아닙니다.
+
+해석은 다음처럼 제한해야 합니다.
+
+- **Conv-F만 개선:** 후보 구조의 성능 개선. memory 강화 주장은 아직 불가.
+- **Conv-M·Conv-D도 비슷하게 개선:** 지역 시간 처리의 일반적인 이득.
+- **Conv-F가 Conv-M보다 기준 이상 우수:** Conv context가 있어도 neuron state가 추가 기여한다는 근거.
+- **Conv-M이 Conv-D보다 우수하고 Conv-F≈Conv-M:** H1과 부합하지만, query 값의 형태와 추가 parameter 효과까지 완전히 분리한 증거는 아님.
+- **mean head의 Conv-D가 F 수준에 도달:** H2에서 가정한 순서 정보 경로를 Conv도 제공할 수 있다는 근거.
+
+energy는 module 이름이 아니라 실제 입력의 spike 여부로 집계해야 합니다. accumulate 연산과 multiply-accumulate 연산, 경로별 발화율, parameter 수를 함께 보고하고, **작은 stem이 뒤쪽 발화율을 크게 올릴 가능성**도 측정해야 합니다.
+
+###### 5.5 기록·재현 규칙
+
+실제로 착수할 때는 선택한 reference commit에서 `exp/<experiment-name>`을 만들고 base를 기록해야 합니다. 현재 model이 `main`에 없는 경우에는 해당 실험 reference를 택한 이유도 남겨야 합니다.
+
+사전 설계와 결과는 **정규 기록 `docs/PROJECT_LOG.md`에 append**하고, 기존 `MODI_PROJECT_LOG.md` 기록은 근거로 참조합니다. code·설정·정확한 명령·seed·split·환경·full-precision 결과와 한계를 기록하고, 완료 시 code와 log를 commit한 뒤 annotated tag를 만듭니다. 결과는 task별 `log/`, `results/`, script는 `scripts/`, queue는 `scripts/queues/` 규칙을 따릅니다.
+
+이번 감사에서는 **파일 쓰기, log append, branch 변경, 학습, GPU 사용을 하지 않았습니다.**
+
+##### 확인하지 못한 것
+
+- Conv 변형의 실제 정확도·발화율·energy·속도: **not run**.
+- 전체 BN·population LIF·attention을 포함한 두 구현의 출력 및 학습 경로 동일성: **미확인**. CPU에서는 작은 Linear–Conv1d 연산과 gradient만 확인했습니다.
+- 새 Conv의 실제 전체-model syops 계수: **미확인**. 설치된 hook의 구현과 차이는 확인했습니다.
+- SpikF 논문 PDF 전체 직접 열람: 접근 제한으로 미완료. §3.3 설명은 검색 색인, 구현은 공식 `models/SpikF.py`에서 확인했습니다.
+- MIT-BIH의 기존 validation 없는 설정이 주는 model 선택 편향과 환자별 split의 독립성: 이번 감사에서 재검증하지 않았습니다.
+- 제안한 기준 run 재사용의 적격성: 실제 실험 시작 전 metadata 대조와 재현 점검이 필요합니다.
+
+</details>
