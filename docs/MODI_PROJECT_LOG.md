@@ -22308,3 +22308,52 @@ energy는 module 이름이 아니라 실제 입력의 spike 여부로 집계해�
 - 결과: `classification/results/flif-v1-mitbih-p8w05d01/raw.txt`, `flif-v1-mitbih-p8w1d01/raw.txt`, `flif-v1-mitbih-mitwd-s2-{summary.md,decision.json}`(worktree에서 복사).
 - PAPER_DRAFT v0.3.10: N35, E4 행, 변경 이력.
 - tag `exp/nsmt-flif-neo-20261211-mitwd`(mitwd 1·2단계 완료).
+
+## 2026-12-11 02:30 KST — 결과 (mitsep, 사전 등록 2026-12-11 00:56 / 9dd9f6553): MIT-BIH head dropout 0.1만 / head wd 0.5만 / head wd 1만 → 셋 다 기준보다 낮음(뚜렷한 차이 없음), 채택 안 함; energy 증가는 wd 몫
+
+### 1. 결과
+- pool: worktree `wt-nsmt-mitsep`, sha 9dd9f6553, `classification/scripts/mitsep_driver.sh`(GPU 0–3, GPU당 1개). RESULT 1 / 1 + 3 / 3 + 3 / 3 + 3 / 3, SKIP 0, ALL DONE 02:27:40.
+- 재현 점검 G3(pop LIF (나) seed 42, patch 32, 정규화 없음, 새 code) vs 저장 `flif-v1-mitbih-rd`(sha ebcf18399): **PASS**, 39 field 같음(time_s / sha / dir 제외).
+- 판정(d = 비교 − 기준, macro-F1 %p, seed 42 / 7 / 2026; 기준 = patch 32 / stride 16, head 정규화 없음, 91.71 %):
+
+| 비교 | 평균 d | seed별 | 양 / 음 | 뚜렷한 차이 | energy 배율 | 채택 기준 |
+|---|---|---|---|---|---|---|
+| S1 (D) dropout 0.1만 − 기준 | −0.46 | −0.64 / −0.52 / −0.22 | 0 / 3 | 뚜렷한 차이 없음 | 1.008 | below |
+| S2 (W05) wd 0.5만 − 기준 | −0.19 | −0.47 / −0.05 / −0.06 | 0 / 3 | 뚜렷한 차이 없음 | 1.246 | below |
+| S3 (W1) wd 1만 − 기준 | −0.30 | −1.13 / +0.18 / +0.05 | 2 / 1 | 뚜렷한 차이 없음 | 1.341 | below |
+| 보고 (A05) 함께 − (W05) | −0.35 | −0.49 / +0.01 / −0.57 | 1 / 2 | 뚜렷한 차이 없음 | 1.005 | below |
+| 보고 (A05) − (D) | −0.08 | −0.32 / +0.48 / −0.41 | 1 / 2 | 뚜렷한 차이 없음 | 1.242 | below |
+| 보고 (A1) 함께 − (W1) | −0.09 | +0.66 / −0.43 / −0.49 | 1 / 2 | 뚜렷한 차이 없음 | 1.015 | below |
+| 보고 (A1) − (D) | +0.07 | +0.17 / +0.27 / −0.21 | 2 / 1 | 뚜렷한 차이 없음 | 1.350 | below |
+| 보고 (W1) − (W05) | −0.11 | −0.67 / +0.23 / +0.11 | 2 / 1 | 뚜렷한 차이 없음 | 1.076 | below |
+
+- 상호작용(보고; 0이면 따로 넣은 효과의 합과 같음): wd 0.5 쪽 I05 = (A05) − (D) − (W05) + 기준 = +0.11 %p(+0.15 / +0.53 / −0.35), wd 1 쪽 I1 = +0.38 %p(+1.30 / +0.09 / −0.27).
+- 칸(macro-F1, energy, hippocampus 입력 LIF 발화): 기준 91.71 %, 7.86 µJ, 0.187; (D) 91.25 %, 7.92 µJ, 0.190; (W05) 91.52 %, 9.79 µJ, 0.297; (W1) 91.41 %, 10.54 µJ, 0.339; (A05, 12-10 저장) 91.17 %, 9.84 µJ, 0.301; (A1, 12-10 저장) 91.33 %, 10.69 µJ, 0.347.
+- class별 F1(3 seed 평균): class F(융합 박동) 기준 80.54 → (D) 78.63, (W05) 80.05, (W1) 78.96. class S(상심실성) 84.25 → 84.15 / 83.98 / 84.70. N / V / Q는 0.4 %p 안(V 95.92 → 95.66 / 95.62 / 95.59).
+- 전체 표: `classification/results/flif-v1-mitbih-mitsep-summary.md`, `-decision.json`.
+- run 시간: 1139–3742초. seed 42의 (D), (W05)가 3700초대로 길었다(같은 GPU에서 다른 pool 3개가 돌았다). 정확도 판정과는 무관하다.
+
+### 2. 사전 예상 채점
+- P1 "G3 통과": **맞음**.
+- P2 "S1 (D) − 기준은 뚜렷한 차이 없음": **맞음**(규칙상). 다만 3 seed 모두 음수이고 평균 −0.46 %p로 worse 경계(−0.5) 바로 안쪽이다.
+- P3 "S2, S3 평균 d는 둘 다 음수(함께 적용했을 때의 하락은 주로 wd 몫)": 문장 앞부분은 **맞음**(−0.19, −0.30). **괄호 안의 이유는 틀림.** 성분 하나만 넣었을 때 가장 크게 떨어진 것은 dropout(−0.46)이고, wd만은 −0.19 / −0.30이다. 함께 적용한 model에서 wd를 뺀 것((A05) − (D), (A1) − (D))은 −0.08 / +0.07로 거의 0이다.
+- P4 "energy: (W05) / (W1) ≥ 1.15배, (D) ≤ 1.05배": **맞음**(1.246 / 1.341, 1.008). [N32]에서 함께 적용했을 때 오른 energy(1.25 / 1.36배)는 wd 몫이다. wd가 hippocampus 입력 LIF 발화를 0.19 → 0.30 / 0.34로 올린다. dropout은 발화를 바꾸지 않는다.
+- P5 "상호작용 |I| < 0.5 %p (둘 다)": **맞음**(+0.11, +0.38).
+
+### 3. 결론
+- head dropout 0.1만, head wd 0.5만, head wd 1만 모두 MIT-BIH 기준(patch 32, 정규화 없음)보다 평균이 낮다. 뚜렷한 차이는 아니고, 셋 다 채택 기준(+0.1 %p) 미달이다. **채택하지 않는다.**
+- 함께 적용했을 때 [N32]의 정확도 하락은 어느 한 성분 탓으로 나뉘지 않는다(성분 하나씩 −0.19 ~ −0.46, 상호작용 +0.11 / +0.38). energy 증가는 wd 몫이다.
+- 분류 후보는 그대로 **patch 32 / stride 16, head 정규화 없음**이다. MIT-BIH 분류 설정을 정하기 위한 시험(E4 준비)은 이로써 모두 끝났다. 분류 설정 확정(E4)을 사용자에게 묻는다.
+
+### 4. 한계
+- seed 3개다. dropout만은 3 seed 모두 음수라 seed를 늘리면 worse가 될 수 있다. 판정은 등록한 규칙대로 적었다.
+- 기준과 (A05), (A1)은 저장 run(11-28, 12-10)이다. 재현 점검 G3가 새 code에서 기준 seed 42를 글자 그대로 재현했다.
+
+### 5. commit
+- 결과(worktree에서 복사): `classification/results/flif-v1-mitbih-{mitsep-repro,d01,w05,w1}/raw.txt`, `flif-v1-mitbih-mitsep-{summary.md,decision.json}`.
+- PAPER_DRAFT v0.3.11: N36, 2.2 분류 행, C6 한계, E4 / E7 행, 변경 이력.
+- tag `exp/nsmt-flif-neo-20261211-mitsep`(mitsep 완료).
+
+### 6. 아직 도는 것 (02:30)
+- probe (b)(worktree `wt-nsmt-probeb`, sha c0f3467fc): 12개 중 9개 끝남.
+- nqu 2단계(worktree `wt-nsmt-nqu`): 진행 중.
