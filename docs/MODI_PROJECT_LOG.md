@@ -20974,3 +20974,72 @@ class별 F1 (N / S / V / F / Q, 3 seed 평균):
 ### 8. 사용자 결정이 필요한 것
 - **E4 다음 단계:** 분류 설정을 기준(patch 32 / stride 16, recipe 없음)으로 정하고 그 위에서 순서 / 기억 대조를 할지.
 - **decay 세기를 맞춘 시험(20:42 항목 8절):** MIT-BIH head wd 약 0.5–1, 3 run. 내 추천: 하지 않는다. 세 시험 모두 recipe가 energy를 2배 안팎으로 올렸고, 분류 설정은 recipe 없이도 정할 수 있다. 하신다면 "세기를 맞추면 달라지는가"에만 답한다.
+
+## 2026-12-10 22:57 KST — 사용자 요청 기록 (6개) + 사전 등록 (학습 13 run): 요청 1 — MIT-BIH head regularization을 ETT와 같은 step당 세기로 (head wd 0.5 / 1 + dropout 0.1), 1단계 patch 32 → 2단계 patch 8 (mitwd)
+
+### 사용자 요청 (원문, 12-10 21:40 보고 뒤)
+"1. 세기를 맞춰서 regularization을 해보자. MIT-BIH에서 head wd 0.5-1+dropout 0.1로 돌려보자.
+- 이것도 (A) reg 만 적용 -> (A)+(B)=(C) patch 조정까지 적용 순으로 진행
+2. MIT-BH에서 patch32/slide16 설정, 그리고 patch 개수 11개는 너무 적은 것 아니야? Neocortex의 발화율이 유의미한지 측정해줘.
+3. acuumulation aux를 probe로 하는 ablation은 주장을 뒷받침하는 실험이 될 수 있어?
+4. 만약, 현재 'linear layer'를 'Conv1d layer'로 바꿔보면 어떨까? 이 부분에 대해서 감사 에이전트와 논의해줘.
+5. 이전 프롬프트의 " "입력이 길수록 Neocortex 기여가 커진다" 대신에 다르게 주장할 수 있는 내용 혹은 가설이 무엇이 있을지 감사에이전트와 논의하고 그에 대한 실험을 계획해줘."에 대해서 다시 감사에이전트(Codex)와 검토해서 알려줘.
+6. Exp A: 그렇다면 Neocortex만 제거하는 ablation에서 query layer의 입력이 'memberane potential' 혹은 'continuous emb'이어야 한다는 것이지? 이부분에 대해서도 실험을 진행해서 기존의 Neo 제거(즉, Spikformer(DE)) 실험과 어떻게 양상이 달라지는지 점검해줘."
+
+- 이 항목은 요청 1만 사전 등록한다. 요청 2–6은 뒤의 항목에 따로 기록한다.
+- 요청 4, 5: 정규 Codex 감사 thread는 12-09 19:21 뒤로 응답이 없다. 그래서 같은 Codex CLI(사용자 ChatGPT 로그인, `codex exec -s read-only`)로 새 읽기 전용 세션 두 개를 22:51에 시작했다. 감사 문서(`NSMT/docs/ASSESMENT.md`)와 정규 thread에는 아무것도 보내지 않았다. 요청문은 local(`/dev/shm/claude_scratch_29521dc8/codex/prompt_{c3,conv}.md`)에 있다.
+
+### 1. 왜 wd 0.5 / 1인가 (등록 전 확인한 사실)
+- AdamW는 step마다 weight를 (lr × wd)만큼 줄인다. ETT 최종 recipe의 wd 10은 lr 5e-4 / 1e-3에서 0.005 / 0.01이다. MIT-BIH 최고 lr 0.00905에서 같은 세기는 wd 0.55 / 1.1이다. 그래서 0.5와 1을 둘 다 돌린다(사용자 "0.5-1").
+- 저장된 model의 head weight(`model_state/best+model.pt`의 `head.weight` [5, 384], 이 항목을 쓰기 전에 잼):
+
+| model | 최대 \|w\| (seed 42 / 7 / 2026) | 평균 \|w\| |
+|---|---|---|
+| 기준 (wd 1e-4) | 1.930 / 2.503 / 1.674 | 0.391 / 0.366 / 0.385 |
+| (A) wd 10 | 0.100 / 0.131 / 0.110 | 0.036 / 0.036 / 0.036 |
+| (B) patch 8 | 2.190 / 2.150 / 2.152 | 0.357 / 0.366 / 0.356 |
+
+  - wd 10에서 head weight는 약 1/wd = 0.1에서 멈췄다(Adam 갱신 한 번의 크기가 lr 정도라서, decay와 맞먹는 지점이 |w| ≈ 1/wd다). 평균 크기가 약 11배 줄었다.
+  - 이 계산대로면 wd 1은 |w| 약 1, wd 0.5는 약 2에서 멈춘다. 기준 head의 평균 0.37–0.39보다 크고, 최대 1.7–2.5와 비슷하다. 즉 wd 1은 큰 weight 몇 개만 누르고, wd 0.5는 거의 누르지 않을 것이다.
+
+### 2. 설계
+- model: pop LIF (나) `rd_pop_lif_memd`, MIT-BIH 기존 절차(lr 0.01, cosine 30 epoch, warm-up 6, batch 512, emb 384, body wd 1e-4, `--no-bias`), seed 42 / 7 / 2026.
+- runner(`run_mitbih4.sh`)와 model code는 바꾸지 않는다. env `HWD`, `DROP`, `PATCH`는 12-10 19:30에 넣은 그대로다.
+
+| 단계 | suite | 설정 | run |
+|---|---|---|---|
+| 1 | `flif-v1-mitbih-mitwd-repro` | gate G2: env 없음, patch 32, seed 42 | 1 |
+| 1 | `flif-v1-mitbih-w05d01` | (A05) HWD=0.5 DROP=0.1, patch 32 | 3 |
+| 1 | `flif-v1-mitbih-w1d01` | (A1) HWD=1 DROP=0.1, patch 32 | 3 |
+| 2 | `flif-v1-mitbih-p8w05d01` | (C05) PATCH=8 HWD=0.5 DROP=0.1 (stride 4, token 46) | 3 |
+| 2 | `flif-v1-mitbih-p8w1d01` | (C1) PATCH=8 HWD=1 DROP=0.1 | 3 |
+
+- 순서: 사용자 지시("(A) reg 만 적용 -> (A)+(B)=(C) patch 조정까지 적용 순으로")대로 driver가 1단계를 끝내고 요약한 뒤 같은 commit으로 2단계를 시작한다. 1단계 결과를 보고 2단계를 고치지 않는다. 1단계가 기술적으로 실패하면(빠진 run, SKIP, gate 불일치) 2단계를 시작하지 않는다.
+- driver: `classification/scripts/mitwd_driver.sh` (tmux `flif_mitwd`, worktree `wt-nsmt-mitwd`, pool log `results/flif-v1-mitbih-mitwd-pool.log`).
+- 비교 대상(저장된 것, 다시 돌리지 않음): 기준 `flif-v1-mitbih-rd`(sha ebcf18399), (A10) `flif-v1-mitbih-hd01`, (B) `flif-v1-mitbih-p8`, (C10) `flif-v1-mitbih-p8hd01`(셋 다 sha 6d891801d).
+
+### 3. 판정 (사전 고정; 두 판정을 항상 함께)
+- d = 비교 model − 기준의 macro-F1 %p, seed 쌍.
+- 뚜렷한 차이: 평균 d ≥ +0.5 %p이고 3쌍 중 2쌍 이상 양수이면 "better", 거울이면 "worse", 그 밖은 "no clear difference".
+- 채택 기준: 평균 d ≥ +0.1 %p이고 energy(syops) ≤ 1.5배.
+- 1단계: **R4** (A05) − 기준, **R5** (A1) − 기준. 보고만: (A05) − (A10), (A1) − (A10), (A1) − (A05).
+- 2단계: **R6** (C05) − 기준, **R7** (C1) − 기준. 보고만: (C05 / C1) − (B), − (C10), − (A05 / A1).
+- 보고만: 정확도, class별 F1, energy, 발화율, hippocampus 입력 LIF 발화율(`log/neuron_energy.csv`의 `encoding.emb_lif`), 시간.
+- **멈추는 경우(판정 없음):** SKIP, 빠진 / 중복 seed, 예상 밖 cond / hwd / hdrop / patch / stride, NaN, 새 suite와 gate의 sha가 하나가 아님, 저장 비교 대상의 sha / 필드 불일치, run 폴더 이상, `neuron_energy.csv`나 그 행이 없음, gate 불일치.
+
+### 4. 점검 (모두 통과; `classification/results/checks-mitwd/`)
+- `check_mitwd_cmd.txt` (`scripts/check_mitwd_cmd.sh`, 가짜 python): 두 단계 대기열 13줄이 모두 python에 닿는다. `--head_wd` / `--cls_head_dropout` / 마지막 `--patch_size` / `--tag` / `--seed`가 줄마다 의도대로다. (tag, seed)와 stdout 이름이 모두 다르다. ALL PASS.
+- `test_summarize_mitwd.txt` (`test_summarize_mitwd.py`): 심어 둔 값으로 R4–R7과 보고 비교, bar 경계(1.5배), 발화율 열을 확인했다. 멈추는 경우 26개(fail-closed 24 + gate만 + 단계 없음)가 모두 멈춘다. 42 passed, ALL PASS.
+- `smoke-20261210.txt`: HWD=0.5 DROP=0.1, 1 epoch, seed 42(commit c72514598, suite `smoke-mitwd-20261210`, local). logargs에 `head_wd 0.5`, `cls_head_dropout 0.1`, `patch_size 32`; run 폴더 접미사 `_hwd0.5_hdo0.1`; RESULT에 `hwd=0.5 hdrop=0.1`. 1 epoch f1 0.6407, energy 7.11 µJ.
+- head 묶음과 dropout code 경로는 12-10 19:30에 wd 10으로 점검한 것과 같다(`checks-mitreg/check_mitreg_model.txt`: head.weight만 따로 묶이고, 같은 lr 일정을 따르고, 초기값과 난수가 같다). wd 값만 다르므로 따로 다시 돌리지 않았다.
+
+### 5. 사전 예상
+- **P1:** gate G2 PASS(39필드 같음).
+- **P2:** R4 (A05)와 R5 (A1) 모두 "no clear difference"(평균 d가 −0.5 ~ +0.5 %p 안), 채택 기준 below(평균 d < +0.1). 근거는 1절의 head weight 계산이다. 세기를 맞춰도 MIT-BIH 기준 model은 head 크기 제한이 필요하지 않다.
+- **P3:** (A05), (A1)의 energy는 기준의 0.9–1.3배다(wd 10의 1.955배보다 훨씬 작다). hippocampus 입력 LIF 발화율은 0.25 이하다(기준 0.18–0.19, wd 10 0.61–0.62).
+- **P4:** R6, R7 모두 "worse"(patch 8의 −2 %p가 그대로 남음), (C05 / C1) − (B)는 "no clear difference"다. energy는 (B)의 0.9–1.3배다.
+
+### 6. 실행
+- 이 commit에서 worktree `wt-nsmt-mitwd`를 만들어 거기서 돌린다. main checkout은 commit을 계속할 수 있다.
+- 다른 pool: 없음(22:5x 확인). GPU 4장 비어 있음. root 여유 약 12 GB(run 하나 약 4–5 MB).
+- 끝나는 시각은 어림하지 않는다.
