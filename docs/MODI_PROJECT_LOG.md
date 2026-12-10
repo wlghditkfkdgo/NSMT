@@ -22274,3 +22274,37 @@ energy는 module 이름이 아니라 실제 입력의 spike 여부로 집계해�
 - `classification/{probe_ab.py, test_probe_ab.py}`(sha 점검 수정과 시험), `forecasting/scripts/probeab_driver.sh`(PARTS).
 - 결과: `forecasting/results/flif-v1-ett-probeinit/shard{0..3}of4.jsonl`, `flif-v1-ett-probeinit.{md,json}`.
 - PAPER_DRAFT v0.3.9: N34, C1 근거, E8 행, 변경 이력.
+
+## 2026-12-11 02:15 KST — 결과 (mitwd 2단계, 사전 등록 2026-12-10 22:57 / ef5ac6bc6): MIT-BIH patch 8 / stride 4 + 약한 head 정규화 (wd 0.5 / 1 + dropout 0.1) → 둘 다 기준보다 −2.3 %p 이상 낮음 (worse), 채택 안 함
+
+### 1. 결과
+- pool: worktree `wt-nsmt-mitwd`, sha ef5ac6bc6. 2단계 RESULT 3 / 3 + 3 / 3, SKIP 0, ALL DONE 02:14:44. 재현 점검(G2)은 1단계에서 통과했다(39 field 같음).
+- 판정(d = 비교 − 기준, macro-F1 %p, seed 42 / 7 / 2026; 기준 = patch 32, head 정규화 없음, 91.71 %):
+
+| 비교 | 평균 d | seed별 | 뚜렷한 차이 | energy 배율 | 채택 기준 |
+|---|---|---|---|---|---|
+| R6 (C05) patch 8 + wd 0.5 + dropout 0.1 − 기준 | −2.37 | −2.63 / −2.20 / −2.27 | worse (0 / 3) | 4.067 | below |
+| R7 (C1) patch 8 + wd 1 + dropout 0.1 − 기준 | −2.30 | −2.54 / −2.33 / −2.03 | worse (0 / 3) | 4.566 | below |
+| 보고 (C05) − (B) patch 8만 | −0.33 | −0.86 / +0.19 / −0.33 | 뚜렷한 차이 없음 | 1.302 | below |
+| 보고 (C1) − (B) | −0.27 | −0.77 / +0.07 / −0.09 | 뚜렷한 차이 없음 | 1.461 | below |
+| 보고 (C05) − (C10) patch 8 + wd 10 + dropout | +0.47 | +0.74 / +0.66 / +0.02 | 뚜렷한 차이 없음 | 0.577 | pass |
+| 보고 (C1) − (C10) | +0.54 | +0.82 / +0.54 / +0.26 | better | 0.648 | pass |
+| 보고 (C05) − (A05) 같은 정규화, patch 32 | −1.82 | −1.67 / −2.16 / −1.64 | worse | 3.250 | below |
+| 보고 (C1) − (A1) | −1.91 | −2.07 / −2.07 / −1.60 | worse | 3.357 | below |
+
+- 칸: (C05) 89.34 %, 31.97 µJ; (C1) 89.41 %, 35.89 µJ. class S(상심실성) F1 76.84 / 77.37(기준 84.25, patch 8만 77.81). hippocampus 입력 LIF 발화 0.30 / 0.35(기준 0.19, patch 8만 0.20). 전체 표는 `classification/results/flif-v1-mitbih-mitwd-s2-summary.md`.
+- run 시간: 4366–10649초. 다른 pool 3개와 GPU를 나눠 써서 길어졌다(patch 8만 run은 3312–3877초).
+
+### 2. 사전 예상 채점 (P4)
+- "R6, R7 모두 worse": **맞음**.
+- "(C05 / C1) − (B)는 뚜렷한 차이 없음": **맞음**.
+- "energy는 (B)의 0.9–1.3배": **틀림**. 1.302배 / 1.461배였다. 약한 head 정규화도 hippocampus 입력 발화를 0.20 → 0.30 / 0.35로 올렸고, 그만큼 energy가 늘었다(1단계 P3가 틀린 것과 같은 원인).
+
+### 3. 결론
+- patch 8 / stride 4는 head 정규화 세기와 상관없이 MIT-BIH에서 기준보다 약 2 %p 낮다. 하락은 patch 몫이다((C) − (B)는 뚜렷한 차이 없음).
+- 분류 후보는 그대로 **patch 32 / stride 16, head 정규화 없음**이다. dropout만 / wd만 실험(mitsep, 12-11 00:56 등록)이 진행 중이다. 그 결과까지 보고 분류 설정 확정(E4)을 사용자에게 묻는다.
+
+### 4. commit
+- 결과: `classification/results/flif-v1-mitbih-p8w05d01/raw.txt`, `flif-v1-mitbih-p8w1d01/raw.txt`, `flif-v1-mitbih-mitwd-s2-{summary.md,decision.json}`(worktree에서 복사).
+- PAPER_DRAFT v0.3.10: N35, E4 행, 변경 이력.
+- tag `exp/nsmt-flif-neo-20261211-mitwd`(mitwd 1·2단계 완료).
