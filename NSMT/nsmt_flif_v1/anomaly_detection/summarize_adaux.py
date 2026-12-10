@@ -212,7 +212,7 @@ def markdown(B, root):
           '| model | ' + ' | '.join(SA.VARS) + ' |', '|---|---|---|---|']
     for c, d in B['REL'].items():
         L.append(f'| {NAMES[c]} | ' + ' | '.join(f"{100 * d[v]['mean_drop']:+.3f} ({d[v]['pos']} / 6)" for v in SA.VARS) + ' |')
-    L += ['', 'Runs stopped early (epochs run < 100): ' + ', '.join(f'{NAMES[c].split(",")[0]} {n} / 6' for c, n in B['early'].items()) + '.', '',
+    L += ['', 'Runs stopped early (epochs run < 100): ' + ', '.join(f'{NAMES[c].rsplit(", cap", 1)[0]} {n} / 6' for c, n in B['early'].items()) + '.', '',
           '## per run: epochs, validation MSE, energy, firing, time', '',
           '| dataset | seed | aux + recipe: best / run, val MSE | aux: best / run, val MSE | energy uJ aux + recipe / aux / pop + recipe / pop | '
           'rho_neo / rho_hippo aux + recipe | rho_neo / rho_hippo aux | time s aux + recipe / aux |', '|---|---|---|---|---|---|---|---|']

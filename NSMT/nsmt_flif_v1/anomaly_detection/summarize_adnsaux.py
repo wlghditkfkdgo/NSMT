@@ -310,6 +310,8 @@ NAMES_S = {'pop': 'pop LIF (나), NSMT caps', 'sf': 'Spikformer(DE) (PE off), NS
            'pop10': 'pop LIF (나), cap 10 (12-02, stored; report)', 'sf10': 'Spikformer(DE), cap 10 (12-03, stored; report)'}
 NAMES_N = {'nsaux': 'pop LIF (나) + NSMT aux (SMD a 0.2 / keep 0, PSM a 0.9 / keep 0.25)', 'acc': 'pop LIF (나) + accumulation aux (w 0.1)',
            'none': 'pop LIF (나), no aux'}
+# short column labels (12-10 fix: the old split(' (')[0] turned all three into "pop LIF")
+SHORT_N = {'nsaux': 'NSMT aux', 'acc': 'accumulation aux', 'none': 'no aux'}
 
 
 def md_sfde(B, root):
@@ -355,7 +357,7 @@ def md_nsaux(B, root):
                                           for f in ('rho_neo', 'rho_hippo') for ds in DS2) + ' |')
     for ds in DS2:
         L += ['', f'### per-layer firing rate, {ds} (mean of 3 seeds; log/neuron_energy.csv)', '',
-              '| layer | ' + ' | '.join(NAMES_N[c].split(' (')[0] for c in NAMES_N) + ' | NSMT aux / no aux |', '|---|---|---|---|---|']
+              '| layer | ' + ' | '.join(SHORT_N[c] for c in NAMES_N) + ' | NSMT aux / no aux |', '|---|---|---|---|---|']
         for m in B['LAYERS']['none'][ds]:
             v = [B['LAYERS'][c][ds][m] for c in NAMES_N]
             L.append(f'| {m} | ' + ' | '.join(f'{x:.4f}' for x in v) + f" | {(v[0] / v[2]) if v[2] > 0 else float('nan'):.3f} |")
@@ -370,9 +372,9 @@ def md_nsaux(B, root):
           '| model | ' + ' | '.join(SA.VARS) + ' |', '|---|---|---|---|']
     for c, d in B['REL'].items():
         L.append(f'| {NAMES_N[c]} | ' + ' | '.join(f"{100 * d[v]['mean_drop']:+.3f} ({d[v]['pos']} / 6)" for v in SA.VARS) + ' |')
-    L += ['', 'Runs stopped early (epochs run < 100): ' + ', '.join(f'{NAMES_N[c].split(" (")[0]} {n} / 6' for c, n in B['early'].items()) + '.',
+    L += ['', 'Runs stopped early (epochs run < 100): ' + ', '.join(f'{SHORT_N[c]} {n} / 6' for c, n in B['early'].items()) + '.',
           '', '## per run: best / run epochs, validation MSE, energy (uJ), time (s)', '',
-          '| dataset | seed | ' + ' | '.join(NAMES_N[c].split(' (')[0] for c in NAMES_N) + ' |', '|---|---|---|---|---|']
+          '| dataset | seed | ' + ' | '.join(SHORT_N[c] for c in NAMES_N) + ' |', '|---|---|---|---|---|']
     for ds, s in K6:
         L.append(f'| {ds} | {s} | ' + ' | '.join(
             f"{int(M[c][(ds, s)]['best_epoch'])} / {int(M[c][(ds, s)]['epochs_run'])}, {M[c][(ds, s)]['val_mse_best']:.6f}, "

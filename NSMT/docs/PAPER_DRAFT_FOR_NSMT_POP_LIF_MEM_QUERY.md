@@ -1,6 +1,6 @@
 # 논문 초안 — NSMT 개정판 (population LIF Neocortex + membrane query)
 
-- 문서 버전: v0.2 (2026-12-09 생성, 2026-12-10 E1 / E2 결과 반영)
+- 문서 버전: v0.3 (2026-12-09 생성, 2026-12-10 E1 / E2 결과 반영, 2026-12-10 17:12 E3 / AD 결과 반영)
 - 원 논문: NSMT preprint "Fast Spikes, Slow Trends: Neuro-Inspired Spiking Memory Transformer for Time-Series Analysis".
   - 사용자 본인의 논문이고 아직 출판되지 않았다. 파일은 main checkout의 `NSMT/papers/NSMT.pdf`다(local 파일, Git에 없음).
 - 이 문서의 목적: NSMT를 고쳐 더 완성된 논문을 쓰기 위해, 논문 전체를 관통하는 **주장**과 그 **근거 상태**를 한곳에 모은다.
@@ -94,7 +94,7 @@
 |---|---|---|
 | 예측 (ETT) | 입력 96, patch 8 / stride 4 (token 24), end-to-end, head weight decay 10 + head dropout 0.1. dataset별 emb / head / lr은 runner 값 | **확정** (log 2026-12-08 17:35 사용자 결정; dropout 0.1은 test로 고른 값) |
 | 분류 (MIT-BIH, Sleep-EDF) | 지금 근거는 patch 32 / stride 16, MIT-BIH lr 0.01, 30 epoch cosine | **미확정** (최종 설정으로 다시 돌릴지 정해야 함) |
-| 이상 탐지 (SMD / MSL / SMAP / PSM) | 학습 상한(NSMT 값 vs 10) 미정. ETT recipe는 AD에 채택하지 않음 [N16] | **미확정** |
+| 이상 탐지 (SMD / MSL / SMAP / PSM) | 학습 상한(NSMT 값 vs 10) 미정. ETT recipe는 AD에 채택하지 않음 [N16], [N25]. aux(accumulation, NSMT)는 정확도 효과 없음 [N25], [N27]. NSMT 상한에서 Spikformer(DE)와 AUC-PR 같음, PA-F1 낮음 [N26] | **미확정** |
 
 ---
 
@@ -102,14 +102,14 @@
 
 | ID | 짧은 이름 | 상태 | 등급 | 핵심 근거 | 남은 실험 |
 |---|---|---|---|---|---|
-| T0 | 전체 주장 | partial | C | C1–C6 | E3–E5 |
+| T0 | 전체 주장 | partial | C | C1–C6 | E4, E5 |
 | C1 | token 시간 축 spiking memory | partial (담음·씀 supported, 정확도 이득 not shown) | B (담음·씀) / C (이득) | N19, N20, N21, N22, N06, N07, N08, N09 | E4 |
-| C2 | CLS = spiking 시간의 두 쓰임 | partial | B | N03, N04, N06, N19, N20 | E3 |
-| C3 | 문맥 길이에 따라 커지는 Neocortex 기여 | partial | B (ETTh1 / ETTm1, 입력 336만) | N04, N05 | **E3 (진행 중)** |
+| C2 | CLS = spiking 시간의 두 쓰임 | partial | B | N03, N04, N06, N19, N20, N24 | — |
+| C3 | 문맥 길이에 따라 커지는 Neocortex 기여 | partial (입력 336, 4 dataset 평균 supported; ETTh2 / ETTm2만 not supported; 입력 720 성립 안 함) | A (입력 336, 4 dataset 평균; E2) / not supported (ETTh2 / ETTm2만; E1) | N04, N05, N24 | — (문장 범위는 사용자와 정함) |
 | C4 | 다중 시간척도 population neuron | partial | C | N11, N12 | E4 |
 | C5 | sub-threshold membrane query | partial | C | N10 | E4 |
-| C6 | 저전력 + 과제 범용 | partial (예측 supported, AD 약함) | A (예측) / C (분류) / D (AD) | N01, N02, N06, N16, N18 | E4, E5 |
-| C7 | 기억 주장을 반증하는 절차 (분석 기여) | partial | B | N09, N15, N16, N20, N21, N22 | — |
+| C6 | 저전력 + 과제 범용 | partial (예측 supported, AD는 Spikformer(DE) 대비 이점 없음) | A (예측) / C (분류) / D (AD) | N01, N02, N06, N16, N18, N25, N26, N27 | E4, E5 |
+| C7 | 기억 주장을 반증하는 절차 (분석 기여) | partial | B | N09, N15, N16, N20, N21, N22, N27 | — |
 
 ### C1. Time-as-token spiking memory
 
@@ -146,16 +146,23 @@
 - **한계:**
   - w/o model(Spikformer(DE))은 Neocortex와 함께 attention query 경로도 바뀐다. 그래서 "Neocortex만의 효과"라고 쓰지 않는다(log 2026-12-08 23:15 정정 2).
   - [N19] ETTh1 / ETTm1 × H96 / H720 12쌍에서는 Spikformer(DE) 대비 뚜렷한 차이가 없고 채택 기준도 MAE에서 못 미친다. [N20] ETTh1에서만 better다. [N03]의 기준 통과는 H720 4 dataset 기준이다.
-- **남은 실험:** E3.
+  - [N24] 입력 336 H720에서 4 dataset 평균은 better이고 채택 기준도 통과한다. ETTh2 / ETTm2만 보면 뚜렷한 차이가 없고, ETTh2는 반대 방향이다.
+- **남은 실험:** 없음(E3 완료).
 
 ### C3. Context-length scaling of neocortical memory
 
 **문장 (v1)**
 > The contribution of the neocortical pathway grows with the context length, suggesting a route to long-context benefit that does not rely on enlarging the attention window.
 
-- **근거:** [N04] 입력 336에서 Neocortex 기여가 입력 96보다 크다(G(336) grows).
-- **한계:** [N05] 입력 720에서는 dataset마다 방향이 반대다. 입력 720은 두 model 모두 입력 96보다 MSE가 높다(full은 worse, w/o는 no clear difference). 근거는 ETTh1 / ETTm1 6쌍뿐이다.
-- **남은 실험:** E3(ETTh2 / ETTm2 입력 336, 진행 중).
+- **근거:**
+  - [N04] 입력 336에서 Neocortex 기여가 입력 96보다 크다(ETTh1 / ETTm1, G(336) grows).
+  - [N24] 4 dataset 12쌍으로 넓혀도 입력 336에서 Neocortex를 빼면 뚜렷하게 나빠지고(better, 채택 기준 통과), 기여가 입력 96보다 크다(grows). 사전 등록한 E2 판정 "supported"다.
+- **한계:**
+  - [N24] ETTh2 / ETTm2만으로는 not supported다(사전 등록한 질문 E1). ETTh2는 반대 방향이다. 4 dataset 평균은 ETTh1 / ETTm1이 만든다.
+  - [N05] 입력 720에서는 dataset마다 방향이 반대다. 입력 720은 두 model 모두 입력 96보다 MSE가 높다(full은 worse, w/o는 no clear difference).
+  - [N24] 긴 입력(336)은 Neocortex가 없는 model에도 크게 도움이 된다(ETTh2 / ETTm2에서 두 model 모두 뚜렷하게 낮아진다). Neocortex 기여는 그 위에 얹히는 작은 차이다.
+  - 문장 v1의 "grows with the context length"는 근거(입력 96 → 336, 4 dataset 평균)보다 넓다. 범위를 좁힐지는 사용자와 정한다.
+- **남은 실험:** 없음(E3 완료).
 
 ### C4. Multi-timescale population neuron
 
@@ -189,6 +196,8 @@
   - [N02] 16칸 중 6칸은 우리 MSE가 SpikF보다 낮지 않다.
   - recipe는 test로 골랐다.
   - [N16] AD는 약하다(Neocortex 의존 없음, SMAP은 무작위보다 낮음, ETT recipe 부적합).
+  - [N26] NSMT 상한 AD에서 Spikformer(DE)와 AUC-PR이 같고 PA-F1은 뚜렷하게 낮다(worse). AD에서 우리 구조의 이점은 보이지 않는다.
+  - [N25] ETT recipe는 aux model에서도 AD AUC-PR을 낮춘다. [N27] aux(accumulation, NSMT)는 AD 정확도를 바꾸지 않는다.
   - [N18] NSMT preprint의 ETT 값보다 4개 dataset 모두 MSE가 높다(우리는 3 seed 평균, NSMT는 seed 한 번).
 - **남은 실험:** E4(분류 최종 설정), E5(AD 설정).
 
@@ -203,6 +212,7 @@
   - [N09] ETTm1이 ETTm2보다 순서를 더 필요로 한다.
   - [N15] 저주파 / 원 patch 복원 target은 자기 patch로 대부분 설명된다.
   - [N16] AD에서 Neocortex를 꺼도 결과가 같다.
+  - [N27] aux를 켜면 Neocortex 발화율이 크게 오르지만(higher) AD 정확도는 같다. 발화율만으로 경로가 "쓰인다"고 말할 수 없다는 사례다.
 - **한계:** 예측 ETTh1 / ETTm1(최종 설정)과 구 설정 분류의 근거다. probe는 담는 능력만 잰다.
 - **남은 실험:** 없음(E4에서 분류에도 같은 절차를 적용할 수 있다).
 
@@ -214,8 +224,8 @@
 |---|---|---|---|
 | X1 | neocortical **long-term memory**가 shuffled sliding window의 continuity 손실을 해결 (Contribution 2) | Neocortex state가 window마다 0으로 초기화된다(NSMT code와 우리 code 모두). window를 넘는 정보는 weight에만 남을 수 있는데, 그것을 요구하는 학습 목표도 시험도 없다 | code (`functional.reset_net`), [N15] |
 | X2 | dominant low-frequency 성분을 **selectively storing** | 고르는 주체는 고정된 DCT mask다. 우리 model은 저주파 aux를 쓰지 않는다 | [N14], [N15] |
-| X3 | 저주파 aux가 window 학습에서 **long-range dependency**를 돕는다 (Contribution 1의 일부) | target의 81–100 %가 자기 patch로 설명되고, 켬 / 끔 차이도 없다 | [N14], [N15] |
-| X4 | AD 성공은 Neocortex가 배운 **notion of normality** 덕분 | Neocortex 출력을 0으로 바꿔도 AUC-PR이 그대로다 | [N16] |
+| X3 | 저주파 aux가 window 학습에서 **long-range dependency**를 돕는다 (Contribution 1의 일부) | target의 81–100 %가 자기 patch로 설명되고, 켬 / 끔 차이도 없다. AD에서 NSMT aux를 붙여도 Neocortex 발화만 오르고 정확도는 같다 | [N14], [N15], [N27] |
+| X4 | AD 성공은 Neocortex가 배운 **notion of normality** 덕분 | Neocortex 출력을 0으로 바꿔도 AUC-PR이 그대로다(recipe를 쓰면 오히려 오른다). AD에서 Spikformer(DE)와 AUC-PR이 같다 | [N16], [N25], [N26] |
 | X5 | IAND residual을 우리 기여로 | IAND는 SEW-ResNet(Fang et al., NeurIPS 2021)의 연결 방식이다. 우리 IAND vs ADD 실험도 없다. 쓰는 사실만 적는다 | — |
 
 **preprint와 다른 점 (참고)**
@@ -231,9 +241,9 @@
 |---|---|---|---|---|
 | E1 | 최종 예측 설정의 ETTh1 / ETTm1 순서 / 기억 대조 (O1 F − 순서 섞은 대조, O2 F − 기억 없는 대조, O3 F − Spikformer(DE)) + test 때 순서 섞기 | C1, C2 | **완료**: 셋 다 not shown, test 때 의존 relies [N19]–[N21] | 사전 등록 2026-12-09 19:40 (tag `exp/nsmt-flif-neo-20261209-ordctl-prereg`); 결과 2026-12-10 04:38 (tag `exp/nsmt-flif-neo-20261210-ordctl`) |
 | E2 | frozen-state recall probe (Neocortex state → t − d 원 token, ridge, R²) | C1, C7 | **완료**: d = 2–4 shown, 기억 범위 4 token [N22] | 같음 |
-| E3 | ETTh2 / ETTm2 입력 336 Neocortex 제거 ablation | C3 | 실행 중 | 2026-12-09 16:16 (6a4e891da) |
+| E3 | ETTh2 / ETTm2 입력 336 Neocortex 제거 ablation | C3 | **완료**: ETTh2 / ETTm2만 not supported(E1), 4 dataset 평균 supported(E2) [N24] | 사전 등록 2026-12-09 16:16 (6a4e891da); 결과 2026-12-10 17:12 (tag `exp/nsmt-flif-neo-20261210-abl336b`) |
 | E4 | 분류 최종 설정에서 순서 / 기억 대조 + readout / neuron 비교 | C1, C4, C5, C6 | 미시작 (분류 최종 설정 결정 필요) | — |
-| E5 | AD 최종 설정 (학습 상한, aux) | C6 | 일부 실행 중 (AD aux + recipe; NSMT aux 발화) | 2026-12-09 16:16, 17:42 |
+| E5 | AD 최종 설정 (학습 상한, aux) | C6 | 일부 완료: recipe 채택 안 함 [N25], aux 효과 없음 [N27], NSMT 상한에서 Spikformer(DE)와 AUC-PR 같음 [N26]. 남은 것: 학습 상한 결정(사용자) | 사전 등록 2026-12-09 16:16, 17:42; 결과 2026-12-10 17:12 (tag `exp/nsmt-flif-neo-20261210-adaux`, `-adnsaux`) |
 
 ---
 
@@ -266,6 +276,10 @@
 | N21 | E1 test 때 의존 (F, 12 run) | body 순서 섞기 r +6.18 % (+0.40 .. +14.85, 12 / 12, relies; ETTh1 H96 +1.27, H720 +0.70, ETTm1 H96 +12.18, H720 +10.56); 기억 끄기 +7.66 % (+2.32 .. +23.79, 12 / 12, relies); Spikformer(DE)·기억 없는 대조는 0 (점검) | 최종 | 같음; `flif-v1-ett-ordctl-order.md` |
 | N22 | E2 recall probe (R² 12 run 평균; K = F − 대조) | d = 2 / 3 / 4: F 0.549 / 0.497 / 0.429 vs input 0.351 / 0.164 / 0.112; K_mem +0.197 / +0.331 / +0.314, K_dyn +0.197 / +0.332 / +0.316 (모두 12 / 12); d = 8, 16, 20 shown (12 / 11 / 11), d = 6, 12 not shown (6 / 12, 0 이하는 모두 ETTh1); 기억 범위 4 token (16 sample); d = 0 F 0.616 vs input 0.9995; ETTm1 d = 20 F 0.559 vs input 0.049; Fmemoff·M은 모든 lag에서 input과 0.003 이내 | 최종 | 같음; `flif-v1-ett-ordctl-probe.md` |
 | N23 | E1 칸별 평균 MSE (F / 순서 섞음 / 기억 없음 / Spikformer(DE)) | ETTh1 H96 0.3792 / 0.3811 / 0.3799 / 0.3810; ETTh1 H720 0.4630 / 0.4755 / 0.4678 / 0.4724; ETTm1 H96 0.3168 / 0.3153 / 0.3161 / 0.3154; ETTm1 H720 0.4623 / 0.4570 / 0.4564 / 0.4623; energy 20.17–20.29 µJ; Neocortex 발화율 0.0532 / 0.0246 / 0.0005 / — | 최종 | 같음 |
+| N24 | E3 Neocortex 제거, 입력 336 H720 (E1: ETTh2 / ETTm2 6쌍; E2: 4 dataset 12쌍) | E1: R −0.495 %, full 낮음 4 / 6, no clear difference, margin +0.00179 / −0.00044 (기준 fail), energy 1.003배; G(336) −0.058 %p (5 / 1, no change) → not supported. dataset별 R: ETTh1 −3.87 %, ETTh2 +1.07 %, ETTm1 −4.90 %, ETTm2 −2.06 %. E2: R −2.441 %, 9 / 12, **better**, margin +0.01105 / +0.00375 (pass), energy 1.001배; G(336) −1.732 %p (10 / 2, grows) → supported. 입력 336 − 입력 96 (ETTh2 / ETTm2 6쌍): full R −7.657 %, w/o −7.621 % (둘 다 6 / 0, better) | 최종 | 2026-12-10 17:12; `forecasting/results/flif-v1-ett-abl336b-summary.md`, `-decision.json`; tag `exp/nsmt-flif-neo-20261210-abl336b` |
+| N25 | AD: ETT recipe를 aux model에 (SMD / PSM, 상한 100, 6쌍) | K1 aux + recipe − aux: AUC-PR −3.25 %p (0 / 6, **worse**, 기준 below), PA-F1 +0.99 %p (6 / 0, no clear difference, 기준 pass), energy 1.091배; K2 aux + recipe − pop LIF (나) + recipe: −0.06 / +0.01 %p; K3 aux − pop LIF (나): +0.08 / +0.28 %p (둘 다 no clear difference); recipe를 넣으면 validation MSE 약 6배, test 때 Neocortex 출력을 0으로 해도 AUC-PR이 내려가지 않음 (감소 0 / 6) | AD 후보 (상한 100) | 2026-12-10 17:12; `anomaly_detection/results/flif-v1-ad-aux-summary.md`, `-decision.json`; tag `exp/nsmt-flif-neo-20261210-adaux` |
+| N26 | AD: pop LIF (나) − Spikformer(DE), NSMT 상한 (4 dataset × 3 seed = 12쌍; S1) | AUC-PR 21.05 vs 21.09, d −0.04 %p (6 / 6, no clear difference, 기준 below); PA-F1 82.23 vs 83.68, d −1.45 %p (4 / 8, **worse**; SMD −1.87, MSL −0.44, SMAP −3.43, PSM −0.04); energy 1.031배; 무작위 점수 AUC-PR 13.81, PA-F1 88.53; 상한 10 (S0): −0.01 / −0.64 %p (둘 다 no clear difference) | NSMT 상한 | 2026-12-10 17:12; `anomaly_detection/results/flif-v1-ad-sfdecap-summary.md`, `-decision.json`; tag `exp/nsmt-flif-neo-20261210-adnsaux` |
+| N27 | AD: NSMT AD aux (SMD α 0.2 / keep 0, PSM α 0.9 / keep 0.25)를 pop LIF (나)에, 상한 100, 6쌍 | Neocortex 발화율 NSMT aux / aux 없음 4.129배 (6 / 0, higher; SMD 0.052 → 0.227, PSM 0.096 → 0.377), hippocampus 0.944배 (no clear change); NSMT aux / accumulation aux: Neocortex 0.886배 (1 / 5), hippocampus 1.031배 (둘 다 no clear change); accumulation aux / aux 없음 Neocortex 4.659배; 정확도 N1 (− accumulation aux) AUC-PR −0.09, PA-F1 −0.08 %p; N2 (− aux 없음) −0.01 / +0.20 %p (모두 no clear difference); energy 1.020배 (aux 없음 대비) | AD 후보 (상한 100) | 2026-12-10 17:12; `anomaly_detection/results/flif-v1-ad-nsaux-summary.md`, `-decision.json`, `-firing.md`; tag `exp/nsmt-flif-neo-20261210-adnsaux` |
 
 ---
 
@@ -289,3 +303,4 @@
 |---|---|---|---|
 | 2026-12-09 | 문서 생성 (v0.1): T0, C1–C7, X1–X5, E1–E5, N01–N18 | — | 2026-12-09 19:40 (사전 등록 E1 / E2와 같은 commit) |
 | 2026-12-10 | v0.2: E1 / E2 결과 반영. N19–N23 추가. C1 상태 partial 유지, 등급 C → B(담음·씀) / C(이득), 근거·한계 갱신(정확도 이득을 주장하지 않음). C2 한계에 N19 / N20 추가. C7 등급 C → B, 근거에 N20–N22 추가. E1 / E2 완료. T0 남은 실험 E1–E5 → E3–E5 | C1 등급 C, 근거 N06–N09 → 위와 같음 (문장 v1은 그대로) | 2026-12-10 04:38 |
+| 2026-12-10 | v0.3: E3 / AD 결과 반영. N24–N27 추가. C3 근거에 N24, 등급 B → A (입력 336, 4 dataset 평균) / not supported (ETTh2 / ETTm2만), 한계에 문장 범위 문제. C2 근거에 N24. C6 AD 근거에 N25–N27 (등급 D 유지). C7 근거에 N27. X3 / X4 근거 추가. 2.2 AD 행 갱신. E3 완료, E5 일부 완료. T0 남은 실험 E3–E5 → E4, E5 | C3 등급 B (ETTh1 / ETTm1, 입력 336만), 남은 실험 E3 → 위와 같음 (문장 v1은 모두 그대로) | 2026-12-10 17:12 |

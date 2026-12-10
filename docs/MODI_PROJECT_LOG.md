@@ -18958,3 +18958,232 @@ SKIP, 빠진 / 중복 행, sha 둘, 새 suite와 gate의 sha 불일치, 다른 �
   - `forecasting/scripts/ordctl_resume_eval.sh`
   - 위 정리 목록, 이 log, PAPER_DRAFT
 - local에만 둔 것: pool log, shard / 요약 console log, 실패 기록 폴더, checkpoint, TensorBoard event.
+
+## 2026-12-10 17:12 KST — 결과 셋 (사전 등록 2026-12-09 16:16 / 17:42): (A) adaux AD aux + ETT recipe, (B) abl336b ETTh2 / ETTm2 입력 336 Neocortex 제거, (C) adnsaux Spikformer(DE) NSMT 상한 + NSMT AD aux 발화; 멈춘 run 4개 사고 기록; PAPER_DRAFT v0.3
+
+### 사용자 요청 (원문)
+- "세션을 이어서 진행해줘." (12-10, 이전 대화가 길어져 요약된 뒤)
+
+### 1. 나쁜 소식과 내 실수 (먼저)
+1. **run 4개가 약 17시간 멈춰 있었는데, 나는 "진행 중"이라고 보고했다.**
+   - 멈춘 run:
+     - abl336b: full (`rd_pop_lif_memd`) ETTm2 H720 입력 336, seed 42 / 2026
+     - adnsaux: NSMT aux (`rd_pop_lif_memd_nsaux`) PSM, seed 42 / 7
+   - 원인: 12-09 19:32 root disk가 가득 찼다. 그 뒤 학습 process와 DataLoader worker가 모두 잠든 상태(`poll_schedule_timeout`)로 굳었다. GPU 사용률은 0 %였고, 마지막 파일 기록은 19:32–19:33이었다. process는 GPU memory만 잡고 있었다.
+   - 나는 pool log의 끝난 줄 수만 세었다. 그래서 12-09 밤부터 12-10 낮까지 세 번의 보고(adnsaux gate 통과 보고, checkpoint 정리 보고, 04:38 ordctl 결과)에서 이 run들을 "진행 중"으로 다뤘다.
+   - **04:38 항목 정정:** "같은 시간에 다른 pool 셋(abl336b, adaux, adnsaux)과 GPU를 나눠 썼다"는 adaux에만 맞다. abl336b와 adnsaux의 남은 run은 19:32 이후 계산을 하지 않았다.
+   - 발견: 12-10 12:4x에 파일 수정 시각(`find -mmin`)과 GPU 사용률을 함께 보고 알았다. 이 점검을 memory의 pool 확인 규칙에 더했다.
+2. **watcher 오경보:** 재실행을 지켜보려고 처음 띄운 watcher는 `find -newermt '-90 minutes'`를 썼다. GNU find가 이 시각을 잘못 읽어 시작하자마자 "90분 동안 기록 없음"을 알렸다. `-mmin -90`으로 바꿔 다시 띄웠다.
+3. **요약 script 두 개의 표시 버그 (숫자와 판정은 영향 없음):**
+   - `anomaly_detection/summarize_adnsaux.py`: 층별 발화율 표, 일찍 멈춘 run 줄, run별 표의 열 이름이 셋 다 "pop LIF"로 찍혔다. 이름을 `split(' (')[0]`로 줄였는데 세 이름이 모두 "pop LIF (나)"로 시작하기 때문이다. 짧은 이름 표(`SHORT_N`)로 고쳤다.
+   - `anomaly_detection/summarize_adaux.py`: 일찍 멈춘 run 줄에서 recipe model 이름이 쉼표에서 잘렸다("(head wd 10"). `rsplit(", cap", 1)[0]`로 고쳤다.
+   - 고친 뒤 확인:
+     - 두 `-decision.json`은 고치기 전과 byte 단위로 같다.
+     - `-summary.md`는 이름 줄만 바뀌었다.
+     - test: `test_summarize_adnsaux.py` ALL PASS 45, `test_summarize_adaux.py` ALL PASS (28).
+   - (참고) `test_summarize_adnsaux.py`는 `--tmp`를 symbolic link를 거치는 폴더(이 session의 scratchpad → `/dev/shm`)에 두면 실패한다. 요약 script가 symbolic link run 폴더를 거절하는 것이 맞게 작동한 결과다. 실제 `/dev/shm` 폴더에서 돌려 통과했다.
+
+### 2. 멈춘 run 처리 기록
+- **12:49 종료:** PID 12개를 숫자로 지정해 `kill -TERM`했다(3782939, 3782976, 3992085, 3992093, 4078755, 4078839, 4078984, 4079059, 4079247, 4079359, 4079753, 4079865; 학습 process 4개와 그 DataLoader worker).
+  - runner가 run마다 `SKIP(rc=143, no result)` 줄을 raw.txt에 남겼다.
+  - 두 driver는 설계대로 "stage 2 incomplete, the summary is not run"으로 멈췄다(STOP).
+- **미완성 run 폴더는 지우지 않고 옮겼다(local):**
+  - ETT: main checkout `forecasting/log/hung-20261209/flif-v1-ett-abl336b-full/ETTm2/p720/261209/` (seed 42, 2026)
+  - AD: worktree `wt-nsmt-adnsaux/NSMT/nsmt_flif_v1/anomaly_detection/log/hung-20261209/flif-v1-ad-nsaux/PSM/261209/` (seed 42, 7)
+  - 옮기지 않으면 runner가 `ls -td …/seed*_* | head -1`로 run 폴더를 찾을 때 옛 폴더를 고를 수 있다.
+- **재실행 script (새 파일, 이 commit에 넣음):**
+  - `forecasting/scripts/abl336b_resume.sh`: main checkout, HEAD 6a4e891da
+  - `anomaly_detection/scripts/adnsaux_resume.sh`: worktree, HEAD bb78ab9fe
+  - 둘이 하는 일은 같다.
+    1. 시작 전 점검: driver의 STOP 줄이 있다. SKIP 줄 집합이 정확히 멈춘 두 (dataset, seed)이고 rc=143이다. 나머지는 RESULT다. 옮겨 둘 기록 파일이 아직 없다. AD는 `DATA_ROOT`가 원래 pool log의 값과 같다.
+    2. `LD_LIBRARY_PATH`를 export한다(04:38 ordctl 사고의 교훈).
+    3. 두 run을 원래 driver와 같은 명령(같은 runner, env, suite)으로 `gpu_pool2.sh`에 넣는다.
+    4. 끝난 뒤 점검: seed마다 RESULT가 정확히 1줄이고 SKIP 줄은 여전히 정확히 2줄이다. 그러면 SKIP 줄 2개를 `raw_skipped_hung-20261209.txt`로 옮긴다. raw.txt에는 RESULT 줄만 남는다.
+    5. 원래 driver의 stage 2 점검과 요약 단계를 그대로 돌린다.
+- **실행:**
+  - 12:52:19 시작: tmux `flif_abl336b` GPU 0 / 1, `flif_adnsaux` GPU 2 / 3.
+  - ALL DONE: abl336b 13:42:35, adnsaux 17:04:46. 두 suite 모두 SKIP 0이다.
+  - code sha는 suite의 다른 run과 같다(6a4e891da / bb78ab9fe). 그래서 요약 script의 "suite당 sha 하나" 점검을 통과했다.
+- **재현 확인:** 멈춘 run의 `log/best_log_0.csv`(ETT 9 / 8 epoch 행, PSM 12 / 12 epoch 행)가 재실행 파일의 앞부분과 byte 단위로 같다(4 / 4). 재실행은 멈춘 학습과 같은 학습이다.
+- **재실행 run 시간:** ETTm2 42 2937 s, 2026 3016 s; PSM 42 12175 s, 7 15147 s. GPU 하나에 하나씩 돌았다. suite의 다른 run은 GPU를 나눠 썼으므로 run 시간은 비교하지 않는다.
+- **main checkout:** 두 pool이 모두 끝난 뒤(17:0x) `git merge --ff-only fe4fe9a0a`로 bb78ab9fe(adnsaux 사전 등록), dabcd397f, fe4fe9a0a를 받았다. 겹치는 untracked 파일이 없음을 먼저 확인했다.
+  - worktree의 adnsaux 결과 text(`flif-v1-ad-nsaux/`, `-nsaux-repro/`, `-sfdecap/`, sfdecap 요약 2개)와 resume script를 main checkout으로 복사했다.
+  - main checkout에서 `summarize_adnsaux.py --part sfde`를 다시 돌렸다. worktree에서 만든 요약 / 판정 파일과 byte 단위로 같다.
+  - 그 뒤 `--part nsaux`와 `diag_nsaux_firing.py`를 돌렸다(17:10–17:12, GPU 0).
+
+### 3. 결과 A — adaux: AD에서 pop LIF (나) + accumulation aux에 ETT recipe (사전 등록 2026-12-09 16:16)
+- **완료:** gate PASS(aux SMD 42 상한 10, 54칸 같음). `flif-v1-ad-auxhd01` 6 / 6, `flif-v1-ad-auxcap` 3 / 3, SKIP 0. ALL DONE 12-10 04:54:46(멈춘 run과 관계없이 정상 종료).
+- **요약 파일:** `anomaly_detection/results/flif-v1-ad-aux-summary.md`, `-decision.json`.
+
+| model (상한 100, seed 42 / 7 / 2026 평균) | AUC-PR SMD | AUC-PR PSM | AUC-PR 평균 | PA-F1 평균 |
+|---|---|---|---|---|
+| aux + recipe | 14.49 | 36.50 | 25.49 | 91.02 |
+| aux | 17.02 | 40.46 | 28.74 | 90.03 |
+| pop LIF (나) + recipe (12-09 저장) | 14.56 | 36.53 | 25.55 | 91.02 |
+| pop LIF (나) (저장) | 16.81 | 40.51 | 28.66 | 89.75 |
+| 무작위 점수 | 4.16 | 27.73 | 15.95 | 87.86 |
+
+| 비교 (6쌍, d = A − B) | AUC-PR (주) | PA-F1 | energy | 채택 기준 |
+|---|---|---|---|---|
+| **K1** aux + recipe − aux (질문) | −3.25 %p, 0 / 6, **worse** | +0.99 %p, 6 / 0, no clear difference | 1.091배 | AUC-PR below, PA-F1 pass |
+| K2 aux + recipe − pop LIF (나) + recipe | −0.06, no clear difference | +0.01, no clear difference | 1.017배 | below |
+| K3 aux − pop LIF (나) | +0.08, no clear difference | +0.28, no clear difference | 1.023배 | AUC-PR below, PA-F1 pass |
+| K4 aux + recipe − pop LIF (나) | −3.17, worse | +1.27, better | 1.115배 | |
+| K0 pop LIF (나) + recipe − pop LIF (나) | −3.11, worse | +1.27, better | 1.097배 | |
+
+- K1 PA-F1은 6쌍 모두 올랐지만 평균이 +1 %p에 못 미쳐(+0.99) "no clear difference"다.
+- 보고:
+  - recipe를 넣으면 validation MSE가 약 6배다(SMD 평균 0.0656 vs 0.0107, PSM 0.0159 vs 0.0026). 그리고 더 일찍 멈춘다(best epoch 24–29 vs 49–71).
+  - test 때 Neocortex 출력을 0으로 바꾸면 aux + recipe model은 AUC-PR이 오히려 오른다(감소 −0.159 %p, 6 run 중 감소 0). aux model은 +0.185 %p(6 / 6) 감소한다. recipe가 있으면 Neocortex를 쓰지 않는다.
+  - AUC-ROC와 raw F1도 K1에서 worse다(−2.57 / −1.17 %p).
+  - 9 run 모두 상한 100 전에 멈췄다.
+- **사전 예상 채점:**
+  - P1 (K1 AUC-PR worse): 맞음.
+  - P2 (K1 PA-F1 better): 틀림. +0.99 %p로 기준 +1 %p에 0.01 모자랐다.
+  - P3 (energy 1.00–1.20배): 맞음(1.091배).
+  - P4 (K2 둘 다 no clear difference): 맞음.
+  - P5 (9 run 모두 상한 전에 멈춤): 맞음.
+- **결론:** aux가 있어도 ETT recipe는 AD의 주 지표(AUC-PR)를 낮춘다. AD에 채택하지 않는다(12-09 11:35에 이어 두 번째). accumulation aux 자체는 AD 정확도를 바꾸지 않는다(K3).
+
+### 4. 결과 B — abl336b: ETTh2 / ETTm2 입력 336에서 Neocortex 제거 (사전 등록 2026-12-09 16:16)
+- **완료:** gate G1 / G2 PASS(각 34칸 같음). 재실행 뒤 `flif-v1-ett-abl336b-full` 6 / 6, `-wo` 6 / 6, SKIP 0.
+- **요약 파일:** `forecasting/results/flif-v1-ett-abl336b-summary.md`, `-decision.json`. main checkout에서 다시 돌려 byte 단위로 같음을 확인했고, test ALL PASS (24).
+
+| 판정 (H720; full = pop LIF (나), w/o = Spikformer(DE)) | R | full 낮음 | 뚜렷한 차이 | margin MSE / MAE (w/o − full) | energy | 채택 기준 | G(336) | 주장 |
+|---|---|---|---|---|---|---|---|---|
+| **E1** ETTh2 / ETTm2, 입력 336 (6쌍; 질문) | −0.495 % | 4 / 6 | no clear difference | +0.00179 / −0.00044 | 1.003배 | fail (MAE) | −0.058 %p, no change | **not supported** |
+| **E2** 4 dataset, 입력 336 (12쌍) | −2.441 % | 9 / 12 | **better** | +0.01105 / +0.00375 | 1.001배 | pass | −1.732 %p (10 / 2), grows | **supported** |
+| 보고: ETTh2 / ETTm2, 입력 96 (6쌍, 저장) | −0.437 % | 5 / 6 | no clear difference | +0.00180 / +0.00074 | 1.001배 | fail | | |
+
+- dataset별 R(입력 336): ETTh1 −3.87 %, ETTh2 **+1.07 %**(full이 높음), ETTm1 −4.90 %, ETTm2 −2.06 %.
+- 칸 평균 MSE(입력 336, H720): ETTh2 full 0.3920 / w/o 0.3879; ETTm2 full 0.3655 / w/o 0.3732.
+- 보고: 입력 336 − 입력 96(ETTh2 / ETTm2, 6쌍): full R −7.657 %, w/o −7.621 %, 둘 다 6 / 0 better. 긴 입력은 두 model 모두에 크게 도움이 된다. 새 ETTh2 / ETTm2 입력 336 run 12개의 best epoch는 0 또는 1이다(seed 평균 0.0–0.3).
+- **사전 예상 채점:**
+  - P6 (E1 A(336) no clear difference): 맞음.
+  - P7 (E1 G(336) no change → not supported): 맞음.
+  - P8 (E2 better + 기준 통과 + grows → supported): 맞음.
+  - P9 (full은 ETTh2 / ETTm2에서도 입력 336이 96보다 낮음): 맞음.
+- **결론:**
+  - "입력이 길어지면 Neocortex 기여가 커진다"는 4 dataset 평균(입력 336)에서는 사전 등록한 두 판정을 모두 통과한다.
+  - ETTh2 / ETTm2만으로는 지지되지 않는다. ETTh2는 반대 방향이다. 평균을 만드는 것은 ETTh1 / ETTm1이다.
+  - 입력 720에서는 성립하지 않았다(12-08 23:15).
+  - 그래서 논문 문장은 "입력 96 → 336, 4 dataset 평균"으로 좁혀야 한다(PAPER_DRAFT C3 한계에 적음. 문장 자체는 사용자와 정한다).
+
+### 5. 결과 C — adnsaux (사전 등록 2026-12-09 17:42, bb78ab9fe)
+- **완료:** gate G1(pop LIF (나), 54칸) / G2(Spikformer(DE), 42칸) PASS. 재실행 뒤 `flif-v1-ad-sfdecap` 9 / 9, `flif-v1-ad-nsaux` 6 / 6, SKIP 0.
+- **요약 파일:** `anomaly_detection/results/flif-v1-ad-sfdecap-summary.md` / `-decision.json`(S part), `flif-v1-ad-nsaux-summary.md` / `-decision.json`(N part), `flif-v1-ad-nsaux-firing.md` / `.json`(사후 분석).
+
+#### 5.1 요청 1 — S1: pop LIF (나) − Spikformer(DE), NSMT 상한 (4 dataset × 3 seed = 12쌍)
+
+| model (NSMT 상한) | AUC-PR SMD / MSL / SMAP / PSM | AUC-PR 평균 | PA-F1 평균 |
+|---|---|---|---|
+| pop LIF (나) | 16.81 / 15.00 / 11.88 / 40.51 | 21.05 | 82.23 |
+| Spikformer(DE) (PE off) | 16.96 / 14.98 / 11.87 / 40.55 | 21.09 | 83.68 |
+| 무작위 점수 | 4.16 / 10.54 / 12.79 / 27.73 | 13.81 | 88.53 |
+
+| 판정 | 평균 d | 쌍 d > 0 / d < 0 | 뚜렷한 차이 | energy | 채택 기준 | dataset별 d |
+|---|---|---|---|---|---|---|
+| **S1 AUC-PR (주)** | −0.04 %p | 6 / 6 | no clear difference | 1.031배 | below | SMD −0.14, MSL +0.02, SMAP +0.01, PSM −0.04 |
+| **S1 PA-F1** | −1.45 %p | 4 / 8 | **worse** | 1.031배 | below | SMD −1.87, MSL −0.44, SMAP −3.43, PSM −0.04 |
+| 보고 S0 (상한 10, 저장) | AUC-PR −0.01, PA-F1 −0.64 | 6 / 6, 6 / 6 | 둘 다 no clear difference | | | |
+
+- 보고:
+  - C1(Spikformer(DE) NSMT 상한 − 상한 10): AUC-PR +0.86 %p.
+  - C2(pop LIF (나) NSMT 상한 − 상한 10): AUC-PR +0.84 %p, PA-F1 −0.77 %p.
+  - 둘 다 no clear difference다(SMD / PSM에서 AUC-PR이 오르고 PA-F1이 내려감).
+  - SMAP은 두 model 모두 best epoch가 5–9라 상한 50과 상한 10의 결과가 같다.
+  - 24 run 모두 상한 전에 멈췄다.
+- 결론: NSMT 상한의 AD 표에서 pop LIF (나)는 Spikformer(DE)와 AUC-PR이 같다. PA-F1은 뚜렷하게 낮다(주로 SMAP, SMD). energy는 3 % 더 쓴다. AD에서 우리 구조의 이점은 보이지 않는다.
+
+#### 5.2 요청 2 — NSMT AD aux: 발화 (F1 / F2)와 정확도 (N1 / N2), SMD / PSM 상한 100 (6쌍)
+
+| 발화 비율 (G = 6쌍 기하평균) | rho_neo (Neocortex) | rho_hippo (hippocampus) |
+|---|---|---|
+| **F1** NSMT aux / aux 없음 | **4.129배**, 6 / 0, higher (SMD 4.35, PSM 3.92) | 0.944배, 2 / 4, no clear change |
+| **F2** NSMT aux / accumulation aux | 0.886배, 1 / 5, no clear change | 1.031배, 4 / 2, no clear change |
+| F0 accumulation aux / aux 없음 (보고) | 4.659배, 6 / 0, higher | 0.916배, no clear change |
+
+- rho_neo 평균: aux 없음 SMD 0.0522 / PSM 0.0962 → NSMT aux 0.2268 / 0.3772. accumulation aux는 0.2455 / 0.4442다.
+
+| 정확도 (d = A − B, 6쌍) | AUC-PR (주) | PA-F1 | energy | 채택 기준 |
+|---|---|---|---|---|
+| **N1** NSMT aux − accumulation aux | −0.09 %p (2 / 4) | −0.08 %p (3 / 3) | 0.998배 | below / below |
+| **N2** NSMT aux − aux 없음 | −0.01 %p (3 / 3) | +0.20 %p (3 / 3) | 1.020배 | below / pass |
+| N0 accumulation aux − aux 없음 (보고, K3와 같음) | +0.08 %p | +0.28 %p | 1.023배 | below / pass |
+
+- 모두 "no clear difference"다.
+- test 때 Neocortex 변형(AUC-PR 감소, 6 run 중 감소한 run 수):
+
+| model | neozero | memoff | neoshuf |
+|---|---|---|---|
+| NSMT aux | +0.199 %p (6 / 6) | +0.096 (5 / 6) | +0.062 (5 / 6) |
+| accumulation aux | +0.185 (6 / 6) | +0.121 (5 / 6) | +0.095 (6 / 6) |
+| aux 없음 | +0.293 (3 / 6) | +0.008 (4 / 6) | +0.164 (5 / 6) |
+
+- 사후 분석(`diag_nsaux_firing.py`, test 앞 20 batch, best weight, 판정에 쓰지 않음; `flif-v1-ad-nsaux-firing.md`):
+  - **발화하지 않는 feature 비율:** aux 없음 PSM에서 Neocortex 입력층 4.2 %, 마지막 층 5.2 %의 feature가 한 번도 발화하지 않았다. 두 aux model에서는 Neocortex의 모든 층에서 0 %다. 늘 발화하는(> 0.9) feature는 aux model PSM 일부 층에서 1.0–4.7 %다.
+  - **token 위치별 발화(SMD 마지막 Neocortex 층):**
+    - aux 없음은 첫 token 0.001에서 0.105까지 천천히 오른다.
+    - accumulation aux는 둘째 token부터 0.25–0.38로 높고 평평하다.
+    - NSMT aux는 0.14 → 0.37까지 오른 뒤 끝으로 갈수록 0.27까지 내려간다.
+  - **Neocortex readout 크기(hippocampus query와 NSMT decoder가 읽는 값, token별 평균 |값|):**
+    - aux 없음: SMD 0.12 → 0.91, PSM 0.22 → 0.89. token을 따라 커진다.
+    - accumulation aux: SMD 0.35 → 1.47, PSM 1.30 → 2.10. 계속 커진다.
+    - NSMT aux: SMD 0.34 → 1.0, PSM 0.68 → 1.19. 앞 몇 token 뒤 평평해진다. 지금 token만 담으라는 target과 맞는 모양이다.
+  - hippocampus 층의 발화율(NSMT aux / aux 없음, `neuron_energy.csv`)은 SMD 7층 모두 0.85–1.08배, PSM 7층 중 5층 0.85–1.01배다. PSM attn_lif 0.82배, proj_linear 0.52배만 그 밖이다.
+- **사전 예상 채점:**
+  - Q1 (S1 둘 다 no clear difference, AUC-PR 기준 미달): 반만 맞음. AUC-PR은 맞았고, PA-F1은 worse였다.
+  - Q2 (Spikformer(DE) 9 run 모두 상한 전에 멈춤): 맞음.
+  - Q3 (F1 rho_neo higher): 맞음(4.13배; 예상 약 4배).
+  - Q4 (F1 rho_hippo no clear change): 맞음.
+  - Q5 (F2 rho_neo lower): 틀림. 방향은 맞았지만(0.886배, 5 / 6쌍 낮음) 기준 1 / 1.2 = 0.833에 못 미쳤다.
+  - Q6 (N1, N2 모두 no clear difference, N2 AUC-PR < 0): 맞음. N2 AUC-PR −0.01 %p로 0보다 작지만 크기는 무시할 수준이다.
+  - Q7 (energy 1.05배 안): 맞음(1.020배).
+  - Q8 (neozero 감소가 NSMT aux에서 aux 없음보다 큼): 틀림. 평균은 +0.199 < +0.293 %p다. 감소한 run 수는 6 / 6 vs 3 / 6이다.
+- **설계 검토(17:42)와 대조:**
+  - "발화는 Neocortex에서 늘어날 것" → 맞았다(4.1배). hippocampus는 그대로다.
+  - "AD에서는 과제와 겹치므로 정확도가 오를 이유는 약하다" → 정확도 변화 없음(N2).
+  - 문제점 3 "이상까지 복원할 위험"(AUC-PR이 내려갈 가설) → 보이지 않았다(N2 AUC-PR −0.01 %p).
+  - 문제점 1(memory 역할을 학습시키지 않음): readout 크기가 앞 token 뒤 평평해지는 모양과 맞다. 다만 이번 batch에는 기억을 직접 재는 probe가 없어 확인하지 않았다(not run).
+- **결론:** NSMT AD aux는 Neocortex 발화를 accumulation aux와 비슷하게 4배 올린다. AD 정확도는 바꾸지 않고, energy는 2 % 늘린다. 우리 accumulation aux를 NSMT aux로 바꿀 이유가 없다. 둘 다 AD 정확도에는 효과가 없다.
+
+### 6. PAPER_DRAFT 갱신 (v0.2 → v0.3)
+- 수치 등록부에 N24(E3 abl336b), N25(AD recipe + aux), N26(AD S1), N27(NSMT AD aux 발화 / 정확도)을 더했다.
+- C3: 근거에 N24를 더했다. 등급 "B (ETTh1 / ETTm1, 입력 336만)" → "A (입력 336, 4 dataset 평균; E2) / not supported (ETTh2 / ETTm2만; E1)". 한계에 문장 범위가 근거보다 넓다는 점을 적었다. 문장 v1은 그대로다.
+- C2: 근거에 N24를 더했다.
+- C6: AD 근거에 N25–N27을 더했다. 등급 D(AD)는 유지한다. 한계에 "AD에서 Spikformer(DE) 대비 AUC-PR 같음, PA-F1 worse"를 적었다.
+- C7: 근거에 N27을 더했다(발화가 크게 올라도 정확도는 같다 → 발화율로 사용 여부를 말할 수 없다). 초안 본문에는 숫자를 쓰지 않는 규칙(0절 1)을 지켰다.
+- X3 / X4: 근거에 N27 / N25를 더했다.
+- 2.2 AD 행을 갱신했다(recipe 채택 안 함, aux 효과 없음, Spikformer(DE)와 AUC-PR 같음).
+- E3 완료. E5 진행 상태를 고쳤다(남은 것: AD 학습 상한 결정). T0 남은 실험 E3–E5 → E4, E5.
+- 8절 변경 이력에 한 줄을 남겼다.
+
+### 7. 한계
+- AD 비교(K1, N1, N2)는 2 dataset × 3 seed = 6쌍이다. AD validation은 training의 마지막 20 %라 early stopping이 독립 검증이 아니다.
+- E1 / E2는 seed 3개다. w/o는 Neocortex와 함께 attention query 경로도 바뀐 비교다(NF004-ABLNEO-QUERY).
+- 재실행 run 4개는 다른 run과 다른 날, GPU를 혼자 쓰며 돌았다. 앞부분 epoch 기록이 같음을 확인했지만, 끝까지 같은지는 비교할 대상이 없다(멈춘 run은 끝나지 않았다).
+- 사후 발화 분석은 test 앞 20 batch만 본다. 판정에 쓰지 않는다.
+- NSMT aux는 NSMT 구현 그대로가 아니다(decoder 입력이 memd, early stopping이 과제 validation MSE; 17:42 한계).
+
+### 8. 다음 (사용자 결정 필요)
+1. **AD 학습 상한:** NSMT 상한 vs 10.
+   - NSMT 상한에서 pop LIF (나)는 Spikformer(DE)와 AUC-PR이 같고 PA-F1이 낮다(S1).
+   - 상한 10에서는 둘 다 차이가 없다(S0).
+   - recipe와 aux는 어느 쪽에서도 쓰지 않는다.
+2. **E4 분류 최종 설정:** MIT-BIH / Sleep-EDF를 최종 설정으로 다시 돌릴지 정해야 한다.
+3. **C3 문장 범위:** "grows with the context length"를 "입력 96 → 336, 4 dataset 평균"으로 좁힐지 정해야 한다.
+
+### 9. commit / tag
+- branch `exp/nsmt-flif-neo`(main checkout, fe4fe9a0a에서 이어감).
+- tag(annotated, 같은 commit):
+  - `exp/nsmt-flif-neo-20261210-adaux`
+  - `exp/nsmt-flif-neo-20261210-abl336b`
+  - `exp/nsmt-flif-neo-20261210-adnsaux`
+- commit에 넣은 것:
+  - 결과 text:
+    - AD: `flif-v1-ad-auxhd01/`, `-auxcap/`, `-aux-repro/`, `-nsaux/`(raw_skipped_hung 포함), `-nsaux-repro/`, `-sfdecap/`의 raw.txt; 요약 / 판정 5쌍; firing md / json
+    - ETT: `flif-v1-ett-abl336b-full/`(raw_skipped_hung 포함), `-wo/`, `-repro/`의 raw.txt; 요약 / 판정
+  - resume script 2개
+  - 표시를 고친 요약 script 2개
+  - 이 log, PAPER_DRAFT
+- local에만 둔 것: pool log, firing console log, `hung-20261209` 폴더, checkpoint, TensorBoard event, stdout.
