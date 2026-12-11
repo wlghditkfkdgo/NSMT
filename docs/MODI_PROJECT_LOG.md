@@ -22480,3 +22480,239 @@ energy는 module 이름이 아니라 실제 입력의 spike 여부로 집계해�
 - PAPER_DRAFT v0.3.13: N38, N39, C1 / C3 / C5 근거·한계, E6 행, 주장 요약표. 주장 문장·상태·등급은 그대로다(C3 처리는 사용자 결정 대기).
 - tag `exp/nsmt-flif-neo-20261211-nqu`(nqu 완료).
 - 이제 도는 pool이 없다. 입력 336 기억 없는 대조 checkpoint(`wt-nsmt-nqu`의 `log/flif-v1-ett-nml336/`)가 생겼으므로 probe (c)를 설계할 수 있다.
+
+## 2026-12-11 19:12 KST — ★ 사용자 요청 8개 답 (학습 없음): membrane shortcut 연결, neuron 초기 state 문헌과 제안, probe로 주장할 범위와 두 경로 contribution (Codex 감사), Conv 문장 검사 (Codex 감사), C3가 입력 336의 ETTh1 / ETTm1에서만 보이는 이유, ⑥ not run, probe (b) dataset별 해석, 부재 중 실험 정리 + **입력 336 첫 epoch 선택 분석**; PAPER_DRAFT v0.3.14
+
+### 사용자 요청 (2026-12-11 18:5x, 원문)
+> 1. Neocortex에서 Memebrane shortcut이 어떻게 연결되어 있는지 설명해줘.
+> 2. Neocortex neuron을 0에서 시작하지 않는 것은 어때? Neuron의 initalization을 random value로 하는 거야. (우리가 linear layer에 대해서 확률적 랜덤 초기화를 하는 것처럼) 관련 문헌을 찾아보고 대표적인 방법을 리스트업 한 다음 우리에게 가장 적합한 형태의 neuron 초기화를 제시해줘.
+> 3. 'accumulation aux 기반 probe'는 "현재 token은 과거 token의 영향을 크게 받아 연산됨"을 보일 수 있잖아. 이를 논문에서 주장할 수 있는 표현으로는 무엇이 있을까? 그리고 그것을 주장하기에 충분히 뒷받침되는 실험일까?
+> - (a)에 의해서 "과거를 담는 것은 LIF 동역학 자체의 성질"임이 드러난다면, 이 것을 "정량적으로" 밝혀낸 것도 하나의 evidence가 될 수 있지 않을까? "우리 모델은 이러한 LIF 동역학의 natural한 성질을 적극적으로 활용하기 위해 Neocortex path(T=N)를 구축했다"라고.
+> - 그렇다면, Hippocampus와 Neocortex path를 합치는 것은, 즉 결국 Hippocampus는 기존의 SNN기반 Transformer 모델들과 동일한 연산 방식(T번 반복 or encoding하여 spiking 시간 축 생성) 을 취한다는 점에서 어떤 (1) 구조적 이득 혹은 (2) 차별성이 있을까? 매력적으로 주장할 수 있는 분명한 contribution에 대해서 서술해줘. 그리고 감사 에이전트와 논의해줘.
+> 4. [의미 있는 변화는 이웃 token을 섞는 Conv입니다. 하지만 이것은 Neocortex와 같은 일을 하는 두 번째 시간 경로] 이렇게 기술한 부분에 대해서 "감사 에이전트"에게 표현에 대한 검사를 받고, 그리고 이를 논문에서 contribution으로 주장할 수 있을지 정리해줘.
+> 5. C3는 입력 336 의 ETTh1/ETTm1에서만 관찰되는 이유가 뭐야? 구체적인 그 이유에 대해서 선행 연구들이 밝혀낸 바를 바탕으로 정리해줘.
+> 6. [과거 내용의 기억 vs "몇 번째 token인가" 위치 신호] 실험을 수행했어? 결과를 얻었다면 결과를 분석해줘.
+> 7. [Probe (b): 과거 정보 방향을 지우는 실험]의 결과에서:
+> - dataset 별로 갈리더라도 그것이 충분히 설명이 된다면 논문에 넣을 수 있어. 데이터셋 별 특징과 엮어서 이 실험 결과를 해석해줘.
+> 8. 마지막으로, 내가 직전에 지시한 이후로 부재하는 동안 수행된 모든 실험들에 대한 결과표와 이에 대한 해석 및 분석을 정리해줘.
+> - 왜 입력 336에서 checkpoint가 첫 epoch을 선택하게 됐지? 이 부분은 큰 실험적인 문제가 있어.
+
+- 이 항목은 학습을 돌리지 않았다. 한 것: code / log 읽기, 저장 run의 validation 곡선 집계(사후 분석), dataset 자기상관 계산, 문헌 조사(조사 에이전트 2개, web), Codex 읽기 전용 감사 세션 2개.
+- 이름: **기준 model** = pop LIF (나)(F, `rd_pop_lif_memd`), **Neocortex 제거 model** = Spikformer(DE)(D, `spkall_lif`), **기억 없는 대조** = token 사이 state를 끊고 다시 학습(M, `_nml`), **Neocortex 층만 뺀 model** = Neocortex neuron / 층 없이 query = Neocortex 입력 전류(U, `_nqu`).
+- 부속 파일(이 commit): `NSMT/nsmt_flif_v1/forecasting/qa_20261211/` — Codex 요청문 / 원문 답(`codex/prompt_{contrib,convexpr}.md`, `codex/out_{contrib,convexpr}.md`), 문헌 조사 기록(`lit_init_state.md`, `lit_ett_pairs.md`), 분석 script와 출력(`sel_curves_fd.{py,txt}`, `sel_curves_mu.{py,txt}`, `sel_time_vs_test.{py,txt}`, `ett_acf.{py,txt}`). Codex 원문은 길어서(35 KB / 37 KB) 이번에는 log에 붙이지 않고 파일로 둔다.
+
+### 0. 먼저 밝힐 것 (나쁜 소식과 내 실수)
+1. **입력 336의 첫 epoch 선택을 가볍게 다뤘다(내 판단 실수).** "고른 checkpoint 대부분이 epoch 0"은 12-10 19:48부터 알았다. 한계로만 적고 입력 336 실험(abl336b 집계, nqu 입력 336)을 계속 얹었다. 8절 분석으로 보면 입력 336에서는 validation이 checkpoint를 가려내지 못한다. 입력 336에 기대는 결론(C3, [N04], [N24], [N38]의 입력 336 행)은 모두 잠정이다.
+2. **"Neocortex와 같은 일을 하는 두 번째 시간 경로"는 내 과장이다.** 12-10 23:11 Codex 원문은 "Neocortex 말고 또 하나의 시간 정보 경로"였다. "같은 일", "두 번째"는 내가 붙였고 둘 다 틀렸다(4절).
+3. **이번 Codex 요청문의 내 초안 두 곳이 틀렸다(Codex 지적, 받아들임).**
+   - "hippocampus 경로는 구조상 token 사이 과거를 담을 수 없다": 틀림. attention이 token 사이 내용을 섞는다. 맞는 말은 "token 사이 recurrent state가 없다"다.
+   - "이 workstream에는 Neocortex만 있는 대조가 없는 것 같다": 틀림. 구 설정 결과가 있다(`forecasting/results/flif-v1-s4/summary.md:500`: 가장 나은 구 Neocortex 단독 model도 hippocampus 단독 대비 MSE +2.13 %, 유리한 쌍 0 / 12).
+4. **PAPER_DRAFT 2.1의 "다음 layer는 0/1 spike만 받는다"는 부정확하다(Codex 지적).** 학습되는 `w_in`에는 spike가 들어가지만 연속값 shortcut stream도 층 사이로 전달된다. 이 commit에서 고친다.
+5. **⑥(과거 내용 vs 위치 신호)은 not run.** probe (c)도 아직 시작하지 않았다(9절).
+6. **사용자 답변의 수치 하나 정정:** ETTh1에서 "지운 분산이 무작위의 1.2–1.6배"라고 썼다. run별 값은 0.85–1.58배다(H720 seed 7은 0.189 / 0.223으로 1보다 작다). 결론(ETTh1은 거의 맞춰져 있다)은 같다.
+
+### 1. 요청 1 — Neocortex membrane shortcut 연결 (code 확인)
+- code: `classification/model.py` `Embedding.forward(return_pre=True)`(197행~), `NeoLayer.forward_ms`(501행), `TemporalBlock.forward`(586행), `neurons.py` `Soma.forward`(123행), state 초기화 `neurons.py:405`(`u = x.new_zeros(...)  # v_0 = 0`).
+- 식(token 위치 n, 층 ℓ):
+  - I⁰_n = BN₀(W₀ p_n) (p_n = token), s⁰_n = embedding LIF(I⁰_{1:n})
+  - I¹_n = I⁰_n + BN₁(W₁ s⁰_n), s¹_n = pop LIF₁(I¹_{1:n})
+  - I²_n = I¹_n + BN₂(W₂ s¹_n), pop LIF₂(I²_{1:n})의 reset 전 soma membrane → `q_bn` → attention query
+- shortcut은 **층 방향(깊이)** 으로 흐르는 실수값 전류 stream이다. **token 사이를 잇는 선이 아니다.** token 사이 기억은 각 neuron 안(branch 시간 상수 4 / 8 / 16 / 32 token, reset 없음; soma 시간 상수 2, subtractive reset)에 있다.
+- 넣은 이유(11-08): query로 쓰는 것이 마지막 층 soma membrane이라, shortcut이 없으면 마지막 층은 앞 층의 드문 spike만 받는다. shortcut으로 token의 연속값 embedding 전류가 마지막 neuron까지 닿는다.
+- 새 구조가 아니다: Spike-driven Transformer(Yao et al., NeurIPS 2023) §3.2에 membrane shortcut이 있다(Codex가 논문과 공식 code `module/ms_conv.py`로 확인).
+
+### 2. 요청 2 — neuron 초기 state (문헌 조사 + 제안; 실험은 not run)
+- 지금: 모든 window에서 branch와 soma가 0에서 시작한다.
+- **0 시작의 결과(계산, 일정한 입력일 때 정상 상태 대비 branch 충전 비율 1 − (1 − 1/τ)^n):**
+
+| τ (token) | n = 11 (MIT-BIH) | n = 24 (ETT 입력 96) | n = 84 (입력 336) |
+|---|---|---|---|
+| 4 | 95.8 % | 99.9 % | 100 % |
+| 8 | 77.0 % | 95.9 % | 100 % |
+| 16 | 50.8 % | 78.8 % | 99.6 % |
+| 32 | 29.5 % | 53.3 % | 93.1 % |
+
+  - token이 적으면 느린 branch는 window 끝에서도 덜 찬다. 동시에 이 충전 곡선은 "몇 번째 token인가"를 알려 주는 신호가 된다(⑥과 연결).
+- **문헌(조사 에이전트가 본문 / 공식 code를 연 것; 전체 표와 인용은 `qa_20261211/lit_init_state.md`):**
+
+| 방법 | 문헌 | 설정 | 보고된 효과 |
+|---|---|---|---|
+| 상수 V_th / 2 | Bu et al., AAAI 2022 (arXiv 2202.01440); Bu et al., ICLR 2022 | ANN-to-SNN 변환, 정지 이미지 | 짧은 T에서 필수; 직접 학습 근거 아님 |
+| 무작위 U[0, θ), sample마다 | Yin et al., Nat. Mach. Intell. 2021 (본문 + code); DH-SNN 공식 code(`torch.rand`); Bittar & Garner 2022 code | 직접 학습, 실제 sequence | 비교 실험 없는 recipe 항목. test 때도 새로 뽑음 |
+| 무작위(학습 때만) | Spiking PointNet, NeurIPS 2023 | 정지 point cloud | ModelNet10 −0.33 ~ +0.99 %p, ModelNet40 +0.74 ~ +1.48 %p |
+| 학습되는 초기값(neuron당 1개) | Shen et al., NeurIPS 2024 | 직접 학습, 이미지 / DVS | 0 ~ +1 %p; 자기 초기값에 민감 |
+| 통계 기반(층별 마지막 step membrane의 이동 평균) | Kook et al., WACV 2026 (arXiv 2511.08708) | 직접 학습, 이미지 / DVS | +0.5 ~ +1.5 %p |
+| 입력으로 정하는 초기 state | Wenke & Fleming 2019; Mohajerin & Waslander, TNNLS 2019 | RNN | 0 시작, 학습 초기값보다 나음; SNN 선례 못 찾음 |
+| burn-in / washout | R2D2 (ICLR 2019); Lukoševičius 2012 | RNN, reservoir | 효과 큼; 짧은 독립 sequence에서는 과도 구간이 "평소 작동 구간"이라는 단서 |
+
+  - token 하나 = time step 하나인 SNN, 또는 시계열 예측 SNN에서 초기 과도 구간을 다룬 논문은 찾지 못했다. 미확인 항목은 notes 파일 끝에 있다.
+- **무작위 초기화의 문제 둘:** (i) test 때 새로 뽑으면 출력이 비결정적이다. (ii) τ 32 branch는 초기값의 70.5 %를 11 token 뒤에도, 46.7 %를 24 token 뒤에도 들고 있다. 정보 없는 잡음이 짧은 window 내내 남는다.
+- **제안(가장 맞는 형태): 첫 token으로 branch를 미리 채운다.** branch 시작값 b₀ = I₁(첫 token의 입력 전류; "첫 token이 오래 이어져 왔다"는 정상 상태), soma는 0. parameter 추가 없음, 결정적, 덜 차는 문제를 직접 푼다. IIR 필터의 시작 과도 현상을 없애는 정상 상태 초기 조건과 같은 생각이다(이 비유는 내 지식에 의존, 문헌 미확인). 위험: 충전 곡선이라는 위치 신호가 사라진다(MIT-BIH의 token 평균 head에서는 불리할 수 있다).
+- **실험안(등록 전, 사용자 결정 대기):** MIT-BIH(patch 32, token 11, seed 3) (가) 0 시작(저장) / (나) 학습되는 초기값 / (다) 첫 token으로 채우기 / (라) 무작위(학습 때만, test 0) → 새 9 run. (다)는 ⑥의 "위치 신호 없애기" 조작을 겸한다.
+
+### 3. 요청 3 — probe로 주장할 범위, 학습 전 대조, 두 경로를 합친 구조의 contribution (Codex 감사 + 내 검토)
+- Codex 원문: `qa_20261211/codex/out_contrib.md`. Codex와 내 판단이 갈린 곳은 없다. 내 초안의 오류(0절 3)와 표현을 Codex가 고쳤다.
+
+**3.1 "현재 token은 과거 token의 영향을 크게 받아 연산됨"**
+- 가장 안전한 문장(probe만으로 충분, 등급 B): "Frozen-state probes show that the Neocortex membrane readout retains linearly decodable information about earlier normalized tokens beyond that decodable from the current token alone."
+- 가장 강한 문장(probe + test 때 state 끄기를 함께 써야 함): "In the evaluated 96-sample ETT setting, the Neocortex membrane state supplying attention queries is history-dependent: frozen linear probes recover normalized token content two to four positions earlier with mean R² of 0.429–0.549, compared with 0.112–0.351 from the current token alone. Resetting inter-token state reduces this recoverability to approximately the current-token baseline and increases the trained models' test MSE by 7.66% on average."
+- Codex 등급: 구현 사실(token 축 state 전달, membrane query) A / 과거 정보가 선형으로 남음 B / 정상 state 연산에 의존 B / model이 쓰는 것이 바로 probe가 읽는 내용 C(미확립, [N37]) / 입력 96 정확도 이득 D / 두 경로 결합이 각 단독보다 우월 D.
+- 고칠 표현(Codex): (i) "raw token"이 아니라 "normalized token"(probe 대상은 window 전체 평균·표준편차로 정규화된 patch; `probe_recall.py:6`, `forecast_wrap.py:148`). (ii) probe 대상은 query의 BatchNorm **이전** membrane이다("query를 공급하는 membrane"). (iii) state를 끊으면 0이 아니라 현재 token 기준선으로 돌아간다. (iv) 순서 개입(+6.18 %)은 두 경로 token을 함께 섞고 hippocampus 출력을 head 전에 되돌리는 구현이다("Neocortex 입력만 섞었다"가 아님).
+
+**3.2 학습 전 대조 [N34]를 evidence로**
+- 쓸 수 있다. 문장: "A substantial fraction of the measured excess linear recall is already present before weight training, indicating an architectural temporal inductive bias that training further strengthens."
+- 사용자 동기 문장은 설계 의도로 쓸 수 있다: "We align neuronal updates with the token sequence to expose the pathway's intrinsic temporal state to attention through a pre-reset membrane query." "활용해서 정확도를 높였다"는 결과 주장은 별도 근거가 필요하다.
+- 예상 반론과 필요한 대조(Codex): 무작위 recurrent network도 과거를 담는다 → 같은 자리의 non-spiking leaky integrator 대조 / 대부분 학습 전에 있다면 Neocortex 학습이 왜 필요한가 → Neocortex를 초기 weight로 고정하고 나머지만 학습 / LIF 효과인가 branch·shortcut 효과인가 → 단일 LIF, reset 유무 대조 / 과거 방향 제거가 큰 signal을 지운 것 아닌가 → 지운 크기와 현재 token decodability를 맞춘 무작위 대조. "LIF가 과거를 담는다"는 새 발견이 아님을 인정한다(echo state network 문헌).
+
+**3.3 두 경로 결합의 차별성과 이득**
+- **가장 분명한 차별성(Codex, 동의):** 시간 누적과 token 사이 attention을 다른 경로에 두고, 누적 state가 attention query를 정하게 한 **비대칭 연결**("history-conditioned attention queries").
+- 내 후보 판정(Codex): 두 시간 축 = 부분 동의(설계 설명은 정확, "기존 model은 순서를 positional encoding에서만 얻는다"는 틀림) / history-conditioned retrieval = 부분 동의, 가장 유망(저장소에서 꺼낸다는 작동 원리는 미입증) / near-zero cost = 총비용 주장으로는 반대 / 분업 = 구조는 동의, 성능 상보성은 미입증.
+- 비용(Codex 재집계, MIT-BIH 기준 model / Neocortex 제거 model): syops 약 1.042배, neuron update 추정 포함 약 1.115배, syops + attention 덧셈 추정 약 1.04배. 문장: "The additional pathway incurs a small net increase in estimated synaptic-operation energy under the evaluated configurations."
+- 선행 연구(Codex가 원문·공식 code 확인): Spikformer(hippocampus 연산 틀 같음, Conv 기반 relative position embedding), Spike-driven Transformer(membrane shortcut), Lv et al. ICML 2024(Spike-RNN은 data step 사이 membrane 유지; iSpikformer token은 variate), SpikF(Wu et al., ICML 2025; Lv 2024와 다른 연구), DH-SNN, DualNet(NeurIPS 2021), **Sun et al., Nat. Mach. Intell. 2026 "dual memory pathways"(빠른 spike 경로 + 느린 연속값 memory 경로)**. → "빠른 spike + 느린 기억" 자체가 아니라 "기억을 attention query로 잇는다"를 앞세워야 한다. CLS는 "CLS-inspired architectural separation" 정도다.
+- 지금 수치로 말할 수 있는 이득: MIT-BIH 기준 − Neocortex 제거 +0.51 %p(3 / 3) [N39]; ETT 입력 96 H720 −0.71 %(10 / 12, 뚜렷하지 않음, 채택 기준 통과) [N03]; AD 이득 없음 [N26].
+- **위험:** 구 MIT-BIH 설정에서 Neocortex 제거 model은 positional encoding을 켜면 91.94 ± 0.49, 끄면 91.27 ± 0.16(`classification/results/flif-v1-nope-summary.md`). 지금 기준 model 91.71과 설정이 달라 직접 비교는 못 한다. "positional encoding 없이 순서를 준다"를 이득으로 쓰려면 같은 설정 비교가 필요하다.
+- 빠진 실험(Codex 우선순위; 조건당 ETT 4 dataset × 입력 96 × H720 × seed 3 = 12 + MIT-BIH 3 = 15 run; 모두 not run): (1) 지금 recipe의 Neocortex 제거 model + relative positional encoding, (2) 지금 Neocortex 단독 model, (3) 같은 인터페이스의 membrane query 대 binary query, (4) 단순 addition / concatenation 결합, (5) capacity 맞춘 단일 경로, (6) Neocortex 초기 weight 고정 / non-spiking leaky integrator(30), (7) 입력 336 checkpoint 민감도(48).
+- contribution 목록, 지금 증거판(Codex 제안, 동의): ① 비대칭 두 경로 구조(token 순서에 맞춘 membrane 동역학이 병렬 spiking attention에 history-conditioned query 공급, 명시적 positional encoding 없음) ② query를 만드는 membrane의 과거 token 정보를 정량화하고 state 전달 몫과 weight 학습 몫을 대조로 분리 ③ 기억 보존 / test 때 의존 / 예측 이득을 구분하는 진단 평가 ④ MIT-BIH에서 전체 경로의 macro-F1 이득, 예측은 dataset·입력 길이 의존. 빠진 실험이 긍정적일 때의 판은 Codex 원문 5절.
+
+### 4. 요청 4 — Conv 문장 검사 (Codex 감사 + 내 검토)
+- Codex 원문: `qa_20261211/codex/out_convexpr.md`.
+- 구절별 판정: "의미 있는 변화" 모호(→ "token 사이 연결 범위를 바꾸는 변경") / "이웃 token을 섞는 Conv" token 축임을 밝히면 맞음 / **"Neocortex와 같은 일을 하는" 지나침**(→ "문맥 제공 기능이 일부 겹치는") / **"두 번째" 부정확**(이미 attention, 겹치는 patch, ETT flat head가 있다 → "또 하나의") / "시간 경로" 논문에는 모호(→ "local temporal token mixing").
+- 고친 문장: "이웃 token을 섞는 causal Conv를 추가하면, 현재 token에 가까운 과거 문맥을 넣는 수단이 하나 더 생긴다. 이 기능은 Neocortex와 일부 겹치지만, 고정된 kernel 범위의 혼합과 token 사이에 state를 전달하는 기억은 같은 연산이 아니다."
+- 내가 놓친 것(Codex): branch 자체는 선형 지수 필터라 Conv와 "temporal filtering"이라는 공통점이 실제로 있다. 비선형은 soma 발화·reset과 층 사이 spike 변환에서 온다. 기준 model은 연속값 shortcut과 membrane query를 쓰므로 "Conv 대 spike" 구분은 틀리다.
+- contribution: (i) "Conv 추가"는 구조 contribution이 못 된다(Spikformer §3.1 Conv relative position embedding; SeqSNN 공식 code의 `ConvPE` = 시간 축 kernel 3 Conv1d + BN + LIF). (ii) "token 사이 recurrent state vs 유한 범위 local 문맥" 대조 실험은 분석 contribution 가치가 있다. Codex는 12-10 내 판단 "나빠지면 얻는 것이 없다"에 반대했고, 받아들인다(어느 결과든 주장 범위를 정한다). (iii) 쓰지 않는 것도 가능하나 "유일한 시간 정보 경로", "local mixing으로 대체 불가능"은 그때 못 쓴다.
+- 최소 설계(Codex, not run): patch 생성 직후(두 경로로 나누기 전, 기억 없는 대조가 token을 batch로 접기 전; 예측 경로는 `Forecaster.step_features`도 지나는 공통 지점) causal depthwise Conv1d(kernel 3, groups = patch 길이, 현재 tap 1 / 과거 tap 0 초기화). 기준 / 기억 없는 대조 / Neocortex 제거 3 model. MIT-BIH 9 + ETT(ETTh1 / ETTm1 × H96 / H720 × seed 3) 36 + 재현 6 = 51 run.
+- 내 초안 정정(Codex): probe에서 Conv 범위 밖은 d ≥ 3이 아니라 **d ≥ 4**다(patch 8 / stride 4에서 3 token 전은 Conv가 보는 원 sample과 4 sample을 공유). "parameter 추가 없이 더 먼 과거"는 "기억 없는 대조와 같은 parameter에서 state 전달을 허용하면 local 범위 밖 정보가 더 읽힌다"로 좁힌다.
+- 비용 집계에 대한 Codex 지적 둘(기록): (a) 지금 population LIF의 `pred` 구현은 매 token에서 과거 증분을 다시 합산해 token 수에 이차적인 연산이 있는데 energy 식은 선형 recurrence 비용으로 센다(`neurons.py:494`, `energy.py:137`). 동역학은 선형 구현이 가능하나 "지금 실행 code가 선형 비용"이라고 쓰면 안 된다. (b) syops 집계에 attention의 두 행렬곱이 빠져 있다(`attn_ops.py`로 보완 열을 낸다). 둘 다 이번에 내가 따로 검증하지 않았다(미확인).
+- 내 추천: 3.3의 빠진 실험 (1), (2)를 먼저 하고 그다음 Conv 대조.
+
+### 5. 요청 5 — 왜 C3가 입력 336의 ETTh1 / ETTm1에서만 보이나
+- **결론: 선행 연구는 "왜 1번 변전소(ETTh1 / ETTm1)에서 순서 정보가 더 쓸모 있는가"까지만 설명한다. "왜 336에서만"을 설명하는 선행 연구는 없고, 우리 자료로는 checkpoint 선택 시점 효과와 구분되지 않는다.**
+- 선행 연구(조사 에이전트가 본문에서 읽은 값; 전체는 `qa_20261211/lit_ett_pairs.md`):
+
+| 성질 (출처) | ETTh1 | ETTh2 | ETTm1 | ETTm2 |
+|---|---|---|---|---|
+| 계절성 세기 (TSFM-Bench, KDD 2025, arXiv 2410.11802 Table 3) | 0.731 | 0.615 | 0.760 | 0.615 |
+| 추세 세기 (같음) | 0.853 | 0.906 | 0.614 | 0.906 |
+| 분포 이동 0–1 (같음) | 0.061 | 0.404 | 0.063 | 0.406 |
+| ADF 통계량 (TimeBridge, ICML 2025 Table 7) | −5.91 | −4.13 | −14.98 | −5.66 |
+| ADF로 정상인 변수 비율 (SARAF, arXiv 2606.04135) | 100 % | 57.1 % | 100 % | 85.7 % |
+| 주 주기의 spectrum 비율 (Cakiroglu et al., arXiv 2609.20193) | 0.136 | 0.082 | 0.160 | 0.089 |
+| 입력 전체 shuffle 때 악화, Time-LLM (Tan et al., NeurIPS 2024) | 51.8 % | 27.1 % | 66.6 % | 47.0 % |
+
+  - Tan et al.의 12개 model 행 모두에서 shuffle은 1번 변전소를 더 크게 해친다. 우리 순서 섞기 결과(11-27, [N20])와 같은 방향이다.
+  - 단서: TSFM-Bench의 ETTh2 / ETTm2 계절성·추세 값이 같아 옮겨 적기 오류일 수 있다. TimeMixer의 forecastability는 2번 변전소가 더 높아 "2번이 더 noisy"는 지지되지 않는다.
+  - "주기성이 강한 1번 변전소에서 순서를 실어 주는 성분이 더 쓸모 있다"는 **내 추론**이다. 그렇게 쓴 논문은 없다.
+- 설명되지 않는 것:
+  - 공개된 look-back 96 → 336 개선(H720)은 네 dataset이 비슷하거나 2번 변전소가 더 크다(PatchTST/42: −6.5 / −8.0 / −6.7 / −8.3 %; CycleNet/Linear: −2.4 / −6.0 / −8.8 / −8.1 %).
+  - "336에서만, 1번 변전소에서만"인 결과는 찾지 못했다. 우리 입력 720은 +0.089 % [N05]다.
+- 우리 자료(8절): 입력 336의 ETTm1에서 일찍 고른 model일수록 test MSE가 낮고, 마지막 epoch에서는 기준 model = Neocortex 제거 model(0.4516 / 0.4516)이다. ETTh2 / ETTm2는 네 model 모두 약 1 epoch 안에 골라져 차이가 없다. "1번 변전소에서만"은 "Neocortex 제거 model만 늦게 골라지는 dataset에서만"과 겹친다.
+- **C3는 철회를 권한다(사용자 결정).**
+
+### 6. 요청 6 — ⑥ 과거 내용 vs 위치 신호: **not run**
+- 12-11 00:5x 답에서 설계만 제시했고, 사용자가 "설명 뒤 다시 이야기"로 남겨 둔 목록이라 시작하지 않았다.
+- 간접 단서: (i) ETTh1에서 과거 내용 방향을 지워도 오차가 늘지 않는데 state를 끄면 +4.41 / +6.52 %다(7절). (ii) 0에서 시작하는 branch의 충전 곡선은 그 자체로 시계다(2절).
+- 2절의 "첫 token으로 채우기"가 이 시계를 없애는 조작이라, 초기 state 실험과 ⑥을 한 설계로 묶을 수 있다(등록 전).
+
+### 7. 요청 7 — probe (b)의 dataset별 해석 (등록하지 않은 보고 + 사후 계산)
+
+| | ETTh1 | ETTm1 |
+|---|---|---|
+| 측정 간격 / token 간격(stride 4) / 입력 96이 덮는 시간 | 1 h / 4 h / 4일 | 15 min / 1 h / 하루 |
+| 2 / 3 / 4 token 전(lag 8 / 12 / 16 step) 자기상관, 7 변수 평균, train 구간 (`ett_acf.txt`) | 0.538 / 0.498 / 0.520 | 0.868 / 0.802 / 0.735 |
+| 하루 lag 자기상관 | 0.773 (24 step) | 0.768 (96 step) |
+| 현재 token만으로 읽는 R² (d = 2 / 3 / 4) | 0.196 / 0.051 / 0.083 | 0.507 / 0.278 / 0.141 |
+| 학습 model state로 읽는 R² | 0.331 / 0.254 / 0.161 | 0.768 / 0.740 / 0.696 |
+| 학습 전(BN 재추정) | 0.285 / 0.228 / 0.139 | 0.675 / 0.664 / 0.637 |
+| 과거 방향 8개 지우기, test MSE | +0.15 % | +4.43 % |
+| 무작위 8차원 지우기 | +1.99 % | +0.38 % |
+| 현재 token 방향 지우기 | −0.21 % | +4.06 % |
+| 지운 표준화 분산, 과거 방향 / 무작위 (run별) | 0.189–0.342 / 0.176–0.229 | 0.430–0.517 / 0.085–0.112 |
+| test 때 state 끄기 (H96 / H720) | +4.41 / +6.52 % | +10.94 / +8.78 % |
+| test 때 순서 섞기 (H96 / H720) | +1.27 / +0.70 % | +12.18 / +10.56 % |
+
+  - R²는 `flif-v1-ett-probeinit/shard*.jsonl`의 6 run 평균, 지우기 값은 02:33 항목의 run별 표 평균, state 끄기 / 순서 섞기는 `flif-v1-ett-ordctl-order.json`의 3 seed 평균이다.
+- **ETTm1 — 매끄러운 흐름의 요약을 쓴다.** token 간격이 1 h라 이웃 token이 매우 닮았고, 입력 96이 정확히 하루라 window 안에 반복이 없다. Neocortex는 이 느린 성분을 학습 전부터 담고(0.64–0.68), 이 성분이 state 분산의 절반(8개 방향에 0.43–0.52)이다. 지우면 +4.43 %이지만 현재 token 방향을 지워도 +4.06 %다. 과거와 현재가 같은 성분이라 "과거를 써서"와 "현재를 써서"를 가를 수 없다. 쓸 수 있는 문장: "ETTm1에서 예측은 Neocortex가 누적한 느린 흐름 성분에 의존한다."
+- **ETTh1 — 선형으로 읽히는 과거 내용은 쓰이지 않는다.** 2–4 token 전은 8–16 h 전(하루 주기의 다른 위상)이고, 입력이 4일을 덮어 같은 위상이 window 안에 네 번 나오며 flat head가 모든 위치를 직접 본다. 과거 방향을 지워도 +0.15 %로 무작위(+1.99 %)보다 덜 해롭다. 지운 분산이 무작위의 0.85–1.58배로 거의 맞춰져 있어, 02:33에 밝힌 설계 한계(분산 차이)의 영향을 덜 받는다. 그런데 state를 끄면 +4.41 / +6.52 %다. 남는 후보: 위치 신호(⑥), 선형으로 읽히지 않는 정보.
+  - 보탬: ETTh1에서 하루 주기 lag(d = 6, 12)는 현재 token만으로 읽는 R²(0.216, 0.180)가 state로 읽는 값(0.150, 0.156)보다 높다. state는 주기 lag에서 현재 token보다 더 담지 않는다.
+- 논문에 넣을 수 있나: 부록의 dataset별 분석으로는 가능하다. 본문에 넣으려면 ETTm1에 "지운 분산을 맞춘 무작위 대조"가 필요하다. dataset별 수치는 사전 등록하지 않은 보고다.
+
+### 8. 요청 8 — 부재 중 실험 정리 + 입력 336 첫 epoch 선택
+- 부재 중 끝난 실험 다섯(각 결과 항목): mitsep 02:30(tag `-mitsep`), mitwd 2단계 02:15(tag `-mitwd`), probe (a) 01:37, probe (b) 02:33(tag `-probeab`), nqu 02:43(tag `-nqu`). 표와 해석은 각 항목에 있고, 사용자 답에는 요약표로 다시 실었다. 새 수치는 없다.
+
+**8.1 입력 336 첫 epoch 선택 — 관찰 (사후 분석, 학습 없음)**
+- 자료: 저장 run의 RESULT 행(`best_epoch_val_epochs`, `mse`, `last_mse`)과 run 폴더의 `log/val_inner.csv`(epoch당 4번 validation, `--val_per_epoch 4`), `log/best_log_0.csv`(epoch별 train loss). H720, 최종 recipe(head wd 10, head dropout 0.1). script `qa_20261211/sel_curves_fd.py`(F, D), `sel_curves_mu.py`(M, U), 출력은 같은 이름의 `.txt`.
+- dataset별 3 seed 평균(F = 기준 model):
+
+| dataset | 입력 | params (M) | validation L1 최저 시점 (epoch) | train L1 첫 epoch → 끝 | 끝 validation / 최저 − 1 | test MSE 고른 것 → 마지막 |
+|---|---|---|---|---|---|---|
+| ETTh1 | 96 | 0.561 | 6.25 | 0.5658 → 0.5161 | +0.64 % | 0.4630 → 0.4729 |
+| ETTh1 | 336 | 1.944 | 1.59 | 0.5464 → 0.4535 | +3.54 % | 0.4678 → 0.5046 |
+| ETTh2 | 96 | 1.129 | 3.34 | 0.5483 → 0.5049 | +2.44 % | 0.4179 → 0.4144 |
+| ETTh2 | 336 | 3.894 | 0.67 | 0.5281 → 0.4187 | +3.41 % | 0.3920 → 0.3968 |
+| ETTm1 | 96 | 1.138 | 5.83 | 0.4688 → 0.4341 | +0.25 % | 0.4623 → 0.4616 |
+| ETTm1 | 336 | 3.902 | 0.58 | 0.4345 → 0.3785 | +2.04 % | 0.4244 → 0.4516 |
+| ETTm2 | 96 | 1.138 | 2.33 | 0.4142 → 0.3963 | +0.60 % | 0.4023 → 0.4073 |
+| ETTm2 | 336 | 3.902 | 0.67 | 0.3851 → 0.3343 | +4.42 % | 0.3655 → 0.3809 |
+
+- 입력 336, model별 validation 최저 시점(epoch) / 고른 checkpoint의 test MSE / 마지막 epoch test MSE (3 seed 평균):
+
+| dataset | 기준 model (F) | 기억 없는 대조 (M) | Neocortex 층만 뺀 model (U) | Neocortex 제거 model (D) |
+|---|---|---|---|---|
+| ETTh1 | 1.59 / 0.4678 / 0.5046 | 2.84 / 0.4940 / 0.4919 | 2.59 / 0.4914 / 0.4994 | 5.75 / 0.4866 / 0.4962 |
+| ETTh2 | 0.67 / 0.3920 / 0.3968 | 0.67 / 0.3926 / 0.4008 | 0.92 / 0.3909 / 0.3989 | 1.00 / 0.3879 / 0.3979 |
+| ETTm1 | 0.58 / 0.4244 / 0.4516 | 0.83 / 0.4271 / 0.4664 | 1.17 / 0.4463 / 0.4664 | 4.33 / 0.4462 / 0.4516 |
+| ETTm2 | 0.67 / 0.3655 / 0.3809 | 0.25 / 0.3693 / 0.3788 | 0.58 / 0.3719 / 0.3803 | 0.75 / 0.3732 / 0.3731 |
+
+- 입력 336의 12 run(4 model × 3 seed)에서 Spearman 순위 상관(`sel_time_vs_test.txt`; n = 12, 어느 것도 p < 0.05가 아니다):
+
+| dataset | validation 최저값 vs test MSE | 고른 시점 vs test MSE |
+|---|---|---|
+| ETTh1 | −0.01 (p 0.98) | +0.51 (p 0.09) |
+| ETTm1 | +0.27 (p 0.40) | +0.35 (p 0.26) |
+| ETTh2 | +0.53 (p 0.08) | −0.37 (p 0.23) |
+| ETTm2 | −0.51 (p 0.09) | +0.00 (p 0.99) |
+
+- seed 흔들림: 기준 model ETTm1 입력 336의 test MSE는 seed 42 / 7 / 2026 = 0.4091 / 0.4128 / 0.4513(고른 시점 0.50 / 1.00 / 0.25 epoch).
+
+**8.2 원인 (자료가 지지하는 것)**
+1. **head가 커졌는데 학습 설정은 입력 96용 그대로다.** 예측 head는 token 수 × embedding 폭 × 예측 길이라 parameter 대부분이 head다(ETTm1 1.138 M → 3.902 M, 3.4배). lr, head wd 10, head dropout 0.1은 입력 96에서 고른 값이다. train L1은 입력 336에서 12.9 % 내려가고(ETTm1; 입력 96은 7.4 %) validation은 최저 뒤 2–4 % 오른다.
+2. **"첫 epoch"이 이미 많은 학습이다.** window를 한 칸씩 밀어 만들기 때문에 ETTm1의 한 epoch은 524 step × batch 64 ≈ 33,500 window이고, 한 시점이 최대 336 + 720 = 1,056개 window에 들어간다. validation을 epoch당 4번 재는데, ETTm1 / ETTm2 입력 336에서는 첫 측정(131 step)이 이미 최저의 0.2–0.8 % 안이다.
+3. **ETT의 validation–test 어긋남은 문헌에 있다**(조사 에이전트 확인): Q. Wang, arXiv 2505.17370("early validation error is often anti-predictive of final test error"; 처방은 3 epoch 유예), BasicTS+(ETTh2에서 FEDformer의 validation / test MAE가 2 epoch부터 오름), ReNF(arXiv 2509.25914; validation과 test의 "conflicting dynamics").
+
+**8.3 왜 큰 문제인가**
+- validation이 입력 336의 checkpoint를 test 순서대로 가려내지 못한다(상관의 부호가 dataset마다 다르다).
+- model 사이 test 차이(2–4 %)가 고른 시점과 겹치고, seed 흔들림(위 ±5 %)보다 작다.
+- 말할 수 없는 것: "기준 model이 일찍 좋은 지점에 닿는 것이 실제 장점"인지 "일찍 골라져 생긴 차이"인지. 같은 학습량에서 잰 test 기록이 없다(저장된 것은 고른 checkpoint와 마지막 epoch뿐).
+- 12-10 Codex 권고(23:11 항목 3절 2)는 그대로 유효하다: "첫 epoch을 골라서 우연히 좋아졌다", "마지막 epoch이 진짜 성능이다"라고 쓰지 않는다.
+
+**8.4 제안 (등록 전, 사용자 결정 대기)**
+1. 입력 336에 기대는 결론을 잠정으로 표시한다(PAPER_DRAFT, 이 commit).
+2. 진단 실험: 입력 336, ETTh1 / ETTm1, 4 model × seed 3 = 24 run. 학습 길이를 고정하고 매 validation 시점에 test도 기록한다(선택에는 쓰지 않음). 같은 학습량에서 model 차이가 있는지 본다.
+3. 그 뒤 입력 336용 학습 설정(더 낮은 lr 등)을 validation으로 다시 정한다.
+4. 그때까지 입력 336 checkpoint에 probe (c)를 걸지 않는다.
+
+### 9. probe (c) 상태
+- 02:33에 조건을 충족했고 설계가 남아 있다. **입력 336 쪽은 8절 문제 때문에 보류를 권한다**(첫 0.25–2 epoch checkpoint의 state를 재는 것이 된다). MIT-BIH 쪽(token 11)은 영향이 없다. 아직 구현·등록하지 않았다(not run).
+
+### 10. 감사와 조사 경로
+- Codex: codex-cli(VS Code 확장에 든 실행 파일), `codex exec -s read-only -C <repo> --color never -o <out> - < prompt`, 사용자 ChatGPT 로그인. 두 세션 18:58 시작, Conv 문장 19:07, contribution 19:08 종료(rc 0 둘 다). `NSMT/docs/ASSESMENT.md`와 정규 감사 thread에는 아무것도 보내지 않았다. 실행 로그(0.34 MB / 0.56 MB)는 local(`/dev/shm/claude_scratch_29521dc8/codex_20261211/`)에만 둔다.
+- 문헌 조사: Claude 조사 에이전트 2개(web). "확인"은 에이전트가 본문·공식 code·서지 기록을 열었다는 뜻이고, 내가 다시 열어 보지는 않았다. 2025–2026년 preprint 다수는 동료 심사 전이다. 미확인 목록은 각 notes 파일 끝에 있다.
+
+### 11. 사용자 결정이 필요한 것
+1. 입력 336 진단 실험(24 run) 진행 여부. 추천: 진행. 하지 않으면 입력 336 결과는 논문에서 빼는 것이 안전하다.
+2. C3: 추천은 지금 철회.
+3. 초기 state 실험(MIT-BIH 9 run; (나) 학습되는 초기값, (다) 첫 token으로 채우기, (라) 무작위 학습 때만). 추천: 셋 다, (다)는 ⑥을 겸한다.
+4. contribution 대조 둘(30 run): 지금 recipe의 Neocortex 제거 model + positional encoding, Neocortex 단독 model. 추천: 진행.
+5. Conv 대조(51 run). 추천: 4 뒤.
+6. 이전부터 대기: 분류 최종 설정(E4; 추천 patch 32, head 정규화 없음), AD 학습 상한, validation 보고 규칙.
+
+### 12. PAPER_DRAFT 갱신 (v0.3.14, 이 commit)
+- 2.1 구조 표 membrane shortcut 행: "다음 layer는 0/1 spike만 받는다" → 학습되는 Linear에는 spike가, 층 사이에는 연속값 stream이 함께 전달된다는 설명으로 고침(선행: Spike-driven Transformer).
+- N40(입력 336 checkpoint 선택 분석, 사후, 등급 C), N41(probe (b) dataset별 보고 + 자기상관, 사후, 등급 C) 추가.
+- C1 한계에 [N41], C2 한계에 Codex 판정(단독 경로 비교는 구 설정뿐, positional encoding 켠 대조 필요, 비용 표현, 선행 연구), C3 한계에 [N40]과 문헌, C6 한계에 비용 정의 차이.
+- 5절에 E9–E12(제안, 등록 전) 추가. 8절 변경 이력.
+- 주장 문장, 상태, 등급은 그대로다(C3 철회 등은 사용자 결정 대기).
+
+### 13. commit
+- log(이 항목), PAPER_DRAFT v0.3.14, `NSMT/nsmt_flif_v1/forecasting/qa_20261211/`(위 부속 파일).
+- 학습 없음, tag 없음.
