@@ -22716,3 +22716,132 @@ energy는 module 이름이 아니라 실제 입력의 spike 여부로 집계해�
 ### 13. commit
 - log(이 항목), PAPER_DRAFT v0.3.14, `NSMT/nsmt_flif_v1/forecasting/qa_20261211/`(위 부속 파일).
 - 학습 없음, tag 없음.
+
+## 2026-12-11 19:47 KST — 사전 등록: probe (c)의 MIT-BIH 부분 (probec, 학습 없음, 평가 9개) — 과거 token 복원 probe, 학습 안 한 weight 대조, 과거 정보 방향 지우기; 입력 336 부분은 보류
+
+### 0. 근거가 되는 사용자 결정과 범위
+- 사용자 결정(12-11 새벽, 원문): "2. (a)와 (b) 진행 후 뚜렷한 결과가 안보인다면 (c) 진행". (c) = recall probe를 입력 336 / MIT-BIH로 넓히는 것이다(12-11 00:56 항목 3절).
+- 조건은 12-11 02:33에 충족됐다((b)가 ETT에서 "보이지 않음").
+- **이 항목은 MIT-BIH 부분만 등록한다.** 입력 336 부분은 보류한다. 이유: 12-11 19:12 항목 8절의 분석대로 입력 336에서는 validation이 checkpoint를 고르지 못한다(첫 0.25–2 epoch 선택). 그 위에 probe를 더 쌓지 않는다. 사용자가 입력 336 진단 실험(E9)을 정한 뒤 다시 본다.
+- 새 학습은 없다. 저장된 checkpoint 6개(기준 model 3 seed, 기억 없는 대조 3 seed)만 쓴다.
+
+### 1. 내 실수와 등록 전에 바꾼 것 (먼저 적음)
+1. **첫 script가 죽었다.** numpy의 선형대수(MKL)가, model을 CUDA에 올린 process 안에서 384차원 문제를 풀 때 segmentation fault를 냈다(`Zf.T @ Zf`, thread를 1개로 줄이면 `np.linalg.solve`에서). ETT probe(32 / 64차원)에서는 나지 않던 문제다. probe 계산을 모두 torch(float64, GPU)로 바꿨다. 바꾼 식이 기존 것과 같은지는 `test_probe_mb.py`가 CPU에서 확인한다(ridge = `probe_recall.r2_probe`, 지우기 = `probe_ab.Space`). core dump 파일은 남지 않았다(`/var/crash` 비어 있음, root 여유 7.3 GB 그대로).
+2. **(b) 설계를 smoke 뒤에 한 번 바꿨다(결과를 본 뒤의 설계 변경).** 첫 설계는 ETT의 (b)처럼 지울 방향을 token 위치를 합쳐서 한 벌만 구했다. seed 42 smoke에서 k = 32로 지운 뒤에도 위치별 probe가 과거를 절반 넘게 읽었다(R² 0.796 / 0.774 / 0.766 → 0.535 / 0.581 / 0.656). 주 probe는 위치별인데 지우기는 위치를 합쳐서 서로 맞지 않았다. 지울 방향도 위치별로 구하게 바꿨다(3절). 바꾼 뒤 같은 seed에서 지운 뒤 R²는 0.000 / 0.000 / 0.000이다.
+3. **현재 token 방향 대조가 마지막 token에서 멈췄다.** 마지막 token(11번째)은 끝이 padding이라 값이 겹쳐 rank가 32보다 작다. 방향 수를 그 행렬의 수치 rank까지로 제한했다(과거 방향에는 영향 없음: 2–4 token 전 목표는 9번째 token까지다).
+4. **예상을 smoke 전에 적어 두지 않았다.** 아래 예상은 seed 42 smoke를 본 뒤의 예상이다. smoke 전에 속으로 한 예상 중 둘은 seed 42에서 이미 틀렸다: "학습이 늘리는 몫은 0.05 미만"(실제 +0.08 안팎), "위치를 합친 probe가 위치별 probe보다 높게 나온다"(실제 0.737 < 0.796).
+
+### 2. 대상과 data
+- **과제:** MIT-BIH 5-class(분류). head가 token 평균이라 head 스스로는 token 순서를 읽지 못한다. ETT(flat head)와 다른 점이다.
+- **설정:** patch 32 / stride 16 = token 11개(각 32 sample), embedding 384, lr 0.01, 30 epoch, head 정규화 없음(지금의 분류 후보 설정).
+- **model (저장 checkpoint `model_state/best+model.pt`, seed 42 / 7 / 2026):**
+  - 기준 model = pop LIF (나), `rd_pop_lif_memd`, suite `classification/results/flif-v1-mitbih-rd`(sha ebcf18399). macro-F1 0.919580 / 0.916718 / 0.915101.
+  - 기억 없는 대조 = 같은 구조에서 Neocortex가 token마다 따로 도는 model을 다시 학습한 것, `rd_pop_lif_memd_nml`, suite `flif-v1-mitbih-ctl`(sha c75bce3a9). macro-F1 0.912847 / 0.915086 / 0.912866.
+- **읽는 곳(state):** token t에서의 Neocortex 출력 = 마지막 layer soma의 reset 전 membrane(query BatchNorm 전). 384차원.
+- **목표:** Neocortex에 들어가는 token t − d(beat의 원 sample 32개; 분류 model은 입력을 따로 정규화하지 않는다).
+- **data:** 학습 파일에서 beat 16384개(numpy default_rng(0), 비복원)로 맞추고, test 파일에서 고르게 뽑은 beat 8192개로 R²를 잰다. 지우기 실험의 macro-F1은 test 파일 전체(32833 beat)로 잰다.
+
+### 3. 방법
+- **왜 위치별 probe인가:** MIT-BIH beat는 정렬돼 있어 token 위치마다 평균 파형이 크게 다르다. Neocortex state는 0에서 시작해 충전되므로 "지금 몇 번째 token인지"를 안다. 위치를 합쳐 맞춘 probe(ETT 방식)는 위치만 읽어도 점수가 난다. 그래서 **주 probe는 (lag d, 위치 t)마다 ridge를 따로 맞춘다.** R²(d) = 1 − Σ_t SSE_t / Σ_t SST_t(SST_t는 그 위치의 test 평균 기준)이다. beat 사이의 차이만 잰다. 위치를 합친 R²는 보고만 한다.
+  - ridge 방식은 `probe_recall.r2_probe`와 같다(feature 표준화, 상수 feature 0, λ = 1e-2 × n).
+  - lag d = 0, 1, 2, 3, 4, 5, 6, 8, 10. d = 1은 patch 절반이 겹쳐 보고만 한다. 판정은 d = 2, 3, 4.
+  - 주의: lag마다 합쳐지는 (t, t − d) 위치 조합이 다르다. lag끼리 R²의 크기를 그대로 비교할 수 없다(예: d = 10은 마지막 token → 첫 token 한 쌍뿐).
+- **part p — probe + 학습 안 한 weight 대조 (seed마다):**
+  - 기준 model, 기준 model에서 기억만 끈 것(같은 weight, token마다 따로), 기억 없는 대조, 현재 token만 넣은 probe.
+  - 학습 안 한 model: 같은 seed로 `train.py`와 똑같이 만든 network. BatchNorm 통계만 맞춤용 beat로 다시 잰다(gradient 없음, parameter 불변 확인). 그 model에서 기억을 끈 것, 기본 BatchNorm 통계 그대로인 것(보고).
+  - 판정(3 seed, d = 2, 3, 4; "보임" = 평균 ≥ 0.05이고 3 seed 모두 양수):
+    - c1 = 기준 model − 기억 없는 대조: 학습된 state가 과거 token을 더 담는가.
+    - c2 = 기준 model − 같은 weight에서 기억 끔: token 사이 state의 몫.
+    - c3 = 기준 model − 학습 안 한 model: 학습이 늘린 몫.
+    - c4 = 학습 안 한 model − 그 model에서 기억 끔: 학습 전 동역학이 이미 담는 몫.
+    - 기억 범위 = c1이 d = 2부터 연속으로 "보임"인 가장 큰 d(d = 2에서 아니면 0).
+  - 보고: test 때 기준 model의 기억을 끈 macro-F1 하락("의존" = 평균 ≥ 0.5 %p이고 2 / 3 이상 양수), 모든 lag, 위치를 합친 R².
+- **part b — 과거 정보 방향 지우기 (기준 model, seed마다):**
+  - test 때 Neocortex 출력에서 "2, 3, 4 token 전 token에 대한 선형 정보를 가장 많이 담은 k개 방향"을 지우고 macro-F1을 잰다. **모든 것을 token 위치 t ≥ 2마다 따로 한다**(위치 0, 1은 그 lag의 token이 없어 건드리지 않는다).
+  - 공간(위치 t): state에서 그 위치의 평균을 뺀다. 그래서 어떤 지우기도 위치별 평균 state(위치 신호)는 건드리지 않는다. 위치별 표준편차로 나누고 (공분산_t + 1e-2 I)^−1/2로 whitening한다.
+  - 방향(위치 t): whitening한 state와, 위치 평균을 뺀 token t − d(d = 2, 3, 4를 나란히) 사이 cross-covariance의 위 k개 left singular vector. k_t = min(k, 그 행렬의 수치 rank). 지우는 식은 LEACE 꼴: x'_t = μ_t + (x_t − μ_t) T_t.
+  - 대조(위치마다 같은 수의 방향):
+    - 분산을 맞춘 무작위 5개(주 대조): orth(C_t^(g/2) G). g 하나를 이분법으로 찾아 "지운 표준화 분산의 비율"이 과거 방향과 같게 한다(상대 5 % 안). ETT (b)의 한계(과거 방향이 분산의 0.48, 무작위가 0.10을 차지)에 대한 답이다.
+    - 균등 무작위 5개(보고): whitening 공간의 무작위 방향(g = 0).
+    - 현재 token 방향(보고): d = 0의 위 k개.
+  - k = 32(주; token 하나의 값 32개), 16과 64(보고).
+  - 판정: seed마다 A = 원래 − 지운 뒤 macro-F1(%p, 양수 = 나빠짐), Rvm = 분산 맞춘 무작위 5개의 평균, **G = A − Rvm**.
+    - b1 "model이 probe가 읽는 과거 정보를 쓴다" = 평균 G ≥ +0.5 %p이고 3 seed 중 2개 이상 양수면 "보임". 평균 G ≤ −0.5 %p이고 2개 이상 음수면 "반대". 그 밖은 "보이지 않음"(MIT-BIH의 뚜렷한 차이 규칙).
+    - 균등 무작위와의 차이(Giso)는 보고만 한다.
+- **멈추는 점검:** 원래 macro-F1이 저장 행과 1e-6 안에서 같음; token 11개 / patch 32 / 위치 bias 없음 / pop LIF / membrane 읽기 / membrane shortcut; 기억 끄기가 state를 바꿈; 변형 사이 입력 token 동일; 아무것도 안 지운 경우 예측 99.95 % 이상 동일, macro-F1 차이 1e-4 이하; 과거 방향을 지운 뒤 다시 맞춘 probe의 R²가 낮아짐; 분산 맞추기 달성(5 %); 방향 정규직교, 위치 0 / 1 불변; 모든 값 유한; 끝난 뒤 원래 예측 복원; 행이 빠짐없이 하나씩.
+
+### 4. 등록 전에 본 것 (공개; seed 42 smoke)
+- **part p (위치별 probe, R²):**
+
+  | 대상 | d = 2 | d = 3 | d = 4 | d = 6 | d = 10 |
+  |---|---|---|---|---|---|
+  | 현재 token만 | 0.395 | 0.234 | 0.150 | 0.088 | 0.037 |
+  | 기준 model | 0.796 | 0.774 | 0.766 | 0.795 | 0.894 |
+  | 기준 model, 기억 끔 | 0.433 | 0.270 | 0.190 | 0.122 | 0.045 |
+  | 기억 없는 대조 | 0.421 | 0.267 | 0.192 | 0.121 | 0.039 |
+  | 학습 안 한 model | 0.717 | 0.699 | 0.683 | 0.685 | 0.763 |
+  | 학습 안 한 model, 기억 끔 | 0.395 | 0.233 | 0.150 | 0.088 | 0.036 |
+  | 학습 안 한 model, 기본 BatchNorm 통계 | 0.668 | 0.649 | 0.634 | 0.614 | 0.786 |
+
+  - 위치를 합친 probe(보고): 기준 model 0.737 / 0.688 / 0.653(d = 2 / 3 / 4), 학습 안 한 model 0.653 / 0.623 / 0.581, 현재 token만 0.424 / 0.256 / 0.151.
+  - test 때 기억 끄기: macro-F1 −42.73 %p. 학습 안 한 model의 macro-F1 0.0926. BatchNorm 10개.
+- **part b (바꾼 설계 = 위치별 방향; 무작위는 5개 중 앞 2개만 출력):**
+
+  | k | 지운 방향 | macro-F1 하락 (%p) | 지운 분산 비율 | 다시 맞춘 R² (d = 2 / 3 / 4) |
+  |---|---|---|---|---|
+  | — | (지우기 전) | — | — | 0.796 / 0.774 / 0.766 |
+  | 32 | 과거 방향 | +11.25 | 0.613 | 0.000 / 0.000 / 0.000 |
+  | 32 | 분산 맞춘 무작위 0 / 1 | +6.98 / +8.48 | 0.612 / 0.614 | 0.487 / 0.455 / 0.432, 0.498 / 0.455 / 0.433 |
+  | 32 | 균등 무작위 0 / 1 | +0.14 / +0.20 | 0.027 / 0.027 | 0.783 / 0.760 / 0.751 (둘 다) |
+  | 32 | 현재 token 방향 | +2.73 | 0.375 | 0.307 / 0.464 / 0.567 |
+  | 16 | 과거 방향 | +9.80 | 0.598 | 0.006 / 0.004 / 0.007 |
+  | 16 | 분산 맞춘 무작위 0 / 1 | +7.35 / +6.87 | 0.594 / 0.603 | — |
+  | 64 | 과거 방향 | +12.00 | 0.641 | 0.000 / 0.000 / 0.000 |
+  | 64 | 분산 맞춘 무작위 0 / 1 | +8.88 / +8.17 | 0.643 / 0.635 | — |
+
+  - 아무것도 안 지운 경우: 예측 100 % 동일. 분산 맞춤 지수 g 0.502(k 32), 0.613(k 16), 0.442(k 64).
+- **첫 설계(위치를 합친 방향; 버림)의 seed 42:** k = 32 과거 방향 +9.82 %p(지운 분산 0.675, 지운 뒤 R² 0.535 / 0.581 / 0.656), 분산 맞춘 무작위 0 / 1 +11.62 / +5.00, 균등 무작위 +0.27 / +0.35, 현재 token +1.92.
+- 판정 집계에는 seed 42도 들어간다.
+
+### 5. 사전 예상 (seed 42 smoke를 본 뒤)
+- Pc1: c1(기준 model − 기억 없는 대조)은 d = 2, 3, 4 모두 "보임", 기억 범위는 목록 끝(10 token)까지.
+- Pc2: c2(같은 weight에서 기억 끔과의 차이)도 d = 2, 3, 4 모두 "보임".
+- Pc3: c4(학습 전 동역학)는 d = 2, 3, 4 모두 "보임".
+- Pc4: c3(학습이 늘린 몫)도 d = 2, 3, 4 모두 "보임"(smoke +0.079 / +0.075 / +0.083; 기준선 0.05에 가까워 자신은 낮다).
+- Pc5: test 때 기억 끄기는 3 seed 모두 10 %p 넘게 떨어진다("의존").
+- Pb1: b1(k = 32)은 "보임"(G가 3 seed 모두 양수). 분산 맞춘 무작위가 draw마다 크게 흔들려(첫 설계에서 +5.0–+11.6) 자신은 중간이다.
+- Pb2: 과거 방향을 지운 뒤 다시 맞춘 R²는 k = 32에서 3 seed 모두 0.01 이하.
+- Pb3: 균등 무작위와의 차이(Giso)는 3 seed 모두 +5 %p 이상.
+
+### 6. 결과가 뜻하는 것 (미리 적음)
+- **b1 "보임":** head가 순서를 못 읽는 분류 과제에서, 이 학습된 model의 결정은 query 안의 "선형으로 읽히는 과거 token 내용"에, 같은 양의 분산을 가진 무작위 방향보다 더 의존한다. "담는다"와 "쓴다"가 직접 이어지는 첫 근거가 된다(C1; MIT-BIH, patch 32, seed 3).
+  - 그래도 "과제에 기억이 필요하다"는 아니다. 다시 학습한 기억 없는 대조는 macro-F1이 평균 0.35 %p 낮을 뿐이다(위 2절 수치; 뚜렷한 차이 아님, [N39]).
+- **b1 "보이지 않음":** ETT와 같다. state에 의존하지만(기억 끄기 −42.73 %p), 과거 내용 방향이 같은 분산의 다른 방향보다 특별하지 않다.
+- **b1 "반대":** 과거 내용 방향을 지우는 것이 같은 분산의 무작위 방향보다 덜 해롭다. "쓴다"는 주장에 불리하다.
+- c4 "보임" + c3 작음: ETT와 같이 "담는 것은 주로 LIF 동역학과 구조의 성질"이다. c3이 "보임"이면 분류에서는 학습도 뚜렷이 늘린다.
+
+### 7. 점검 (모두 통과)
+- `test_probe_mb.py`(CPU, model 없음): **54 passed, 0 failed.** torch ridge = `probe_recall.r2_probe`(차이 < 1e-10); 위치만 아는 state에서 위치별 R² ≈ 0, 위치를 합친 R² > 0.5; 위치별 지우기 공간 = 위치 하나에 대한 `probe_ab.Space`(whitening, 방향 부분공간, 지우기 행렬, 지운 분산); k = 0 항등; 위치별 평균 state 불변; 위치 0 / 1 불변; 심은 신호에서 과거 방향 지우기가 무작위보다 R²를 더 낮춤; 분산 맞추기 달성, 닿을 수 없는 목표 거부; 판정 경계(0.05와 3 / 3, 0.5 %p와 2 / 3, 반대), 기억 범위 규칙, 빠진 행 / 중복에서 멈춤.
+- `check_probe_mb_init.py`: 3 seed 모두 "학습 안 한 model"의 weight가 runner(`run_mitbih4.sh` → `train.py`)가 첫 optimizer를 만들 때의 weight와 sha256이 같다. **ALL PASS (3)**: f3f4157cf8bd4911 / ef22007d7bf63e9e / 5f362815c7207a70(각 84 tensor).
+- smoke part p, part b: "all checks passed"(4절 수치).
+- 실행하지 않은 점검: 최대 GPU memory 측정(not run). GPU 4개 모두 비어 있고(12 MiB / 49 GB) GPU당 process 1개만 띄운다. smoke는 GPU 0에서 오류 없이 돌았다.
+
+### 8. 실행
+- `classification/scripts/probec_driver.sh 0,1,2`: part p(process 1개, 6 run) → 요약 → part b(GPU 3개에 seed 하나씩) → 요약.
+- 출력: `classification/results/flif-v1-mitbih-probec/{p-shard0of1,b-shard{0,1,2}of3}.jsonl`, `flif-v1-mitbih-probec-{p,b}.{md,json}`. pool log와 shard log는 local.
+- **실행 위치:** 주 checkout(이 사전 등록 commit). 다른 pool이 돌고 있지 않다. 도는 동안 이 checkout에서 commit하지 않고 code를 고치지 않는다.
+- 환경: conda env `snn_recall`(Python 3.10, torch 1.12.0+cu113), A6000 × 4.
+
+### 9. 한계
+- seed 3개, patch 32 / stride 16 한 설정, 분류 한 과제.
+- 선형으로 읽히는 정보만 재고 지운다.
+- 지우기는 학습 때 없던 query를 만든다. 하락에는 분포 이동의 몫이 섞인다. 분산을 맞춘 무작위 대조가 그 몫을 같게 하려는 것이지만, 맞추는 것은 지운 분산의 총량뿐이다(방향별 분포는 다르다).
+- 분산 맞춘 무작위 방향도 과거 정보를 일부 지운다(smoke: 지운 뒤 R² 0.49 / 0.46 / 0.43). 그래서 G는 "과거 내용만의 몫"의 아래쪽 추정이다.
+- 위치 0, 1은 건드리지 않는다. 위치별 평균 state(위치 신호)도 건드리지 않는다. "위치 신호를 쓰는가"는 이 실험이 답하지 않는다(⑥은 not run).
+- (b) 설계와 예상은 seed 42를 본 뒤에 정했다(1절).
+- 기억 없는 대조는 기준 model과 다른 sha에서 학습됐다(c75bce3a9 vs ebcf18399). 같은 suite `flif-v1-mitbih-ctl`에 seed 42 기준 model을 다시 학습한 행이 있고 f1이 0.919580으로 같다.
+
+### 10. commit
+- code: `classification/{probe_mb.py, test_probe_mb.py, check_probe_mb_init.py}`, `classification/scripts/probec_driver.sh`. 학습 code와 runner는 고치지 않았다.
+- PAPER_DRAFT v0.3.15: 5절 E8 행((c) MIT-BIH 부분 등록, 입력 336 부분 보류), 변경 이력.
+- tag `exp/nsmt-flif-neo-20261211-probec-prereg`(사전 등록 snapshot이며 결과가 아님).
