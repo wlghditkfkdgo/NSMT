@@ -367,6 +367,15 @@ class LIFNeuron(nn.Module):
         """Euler (spikeDE euler_integrate_tuple): v_{t+1} = v_t + h F_t."""
         return u + self.step * F, None, self._neutral_stats(u, t)
 
+    def _check_init_first(self):
+        """MODI 2026-12-11 (first-token fill): only the population neuron of the pop LIF model (PopulationFLIF, alpha 1, method
+        'pred', full history, soma 'lif') is supported; its predictor then adds v_0 (FLIFNeuron.integrate), which equals the Euler
+        recursion started at v_0 (check_fill.py)."""
+        if not (type(self).__name__ == 'PopulationFLIF' and getattr(self, 'method', None) == 'pred' and getattr(self, 'memory', 0) is None
+                and float(getattr(self, 'alpha', 0.)) == 1.0 and getattr(self, 'soma_mode', None) == 'lif'
+                and float(getattr(self, 'step', 0.)) == 1.0 and self.has_soma):
+            raise NotImplementedError('init_first: PopulationFLIF (alpha 1, method pred, full history, step 1, soma lif) only')
+
     # ---- output ------------------------------------------------------------------------------
     def initial_soma(self, x):
         return None
@@ -402,7 +411,12 @@ class LIFNeuron(nn.Module):
         if analog and not self.has_soma and not pre_single:
             raise ValueError("analog/drive readouts read the soma; this neuron has none (soma='lif' does)")
 
-        u = x.new_zeros(B, D, self.num_members)                      # v_0 = 0
+        if getattr(self, 'init_first', False):                       # MODI 2026-12-11 (first-token fill, user request 12-11 item 3):
+            self._check_init_first()                                 # every member starts at this neuron's own token-0 input current,
+            u = (x[0] if x.ndim == 4 else x[0].unsqueeze(-1).expand(B, D, self.num_members)).clone()   # v_0 = I_0 (soma stays 0);
+            self._v0 = u                                             # F_0 = 0, so v_1 = I_0. Off (default): unchanged.
+        else:
+            u = x.new_zeros(B, D, self.num_members)                  # v_0 = 0
         soma = self.initial_soma(x)
         history = self.new_history()
         spikes, live = [], []
@@ -430,6 +444,8 @@ class LIFNeuron(nn.Module):
                     logs[key].append(stats[key])
             has_history[t] = self.has_history(t)
             u = nxt
+        if getattr(self, 'init_first', False):                       # MODI 2026-12-11: v_0 is per-forward state, not kept on the module
+            self._v0 = None
 
         out = torch.stack(spikes)                                    # [T, B, out_features]
         if not return_aux:
@@ -506,11 +522,15 @@ class FLIFNeuron(LIFNeuron):
             nxt = nxt + torch.einsum('bdj,bdjk->bdk', coeff, past)   # 과거 증분 재합산
             if extra is not None:
                 nxt = nxt + extra
+        if getattr(self, 'init_first', False):                       # MODI 2026-12-11 (first-token fill): the predictor above assumes
+            nxt = nxt + self._v0                                     # v_0 = 0; with v_0 = I_0 it is v_{t+1} = v_0 + sum_j b F_j
 
         return nxt, coeff, stats
 
     def _integrate_gl(self, t, u, F, history):
         """spikeDE GrunwaldLetnikovSNN: v_{t+1} = h^a F_t - sum_{j=start}^{t-1} c_{t-j} v_{j+1}."""
+        if getattr(self, 'init_first', False):                       # MODI 2026-12-11: not defined for 'gl'
+            raise NotImplementedError('init_first: method pred only')
         nxt = self.h_alpha * F
         if t > 0:
             conv = 0

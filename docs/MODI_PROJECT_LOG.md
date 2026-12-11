@@ -22971,3 +22971,308 @@ energy는 module 이름이 아니라 실제 입력의 spike 여부로 집계해�
 - 결과: `classification/results/flif-v1-mitbih-probec/{p-shard0of1,b-shard0of3,b-shard1of3,b-shard2of3}.jsonl`, `flif-v1-mitbih-probec-{p,b}.{md,json}`.
 - local에만 둠: `flif-v1-mitbih-probec-pool.log`, shard / summary `.log`.
 - tag `exp/nsmt-flif-neo-20261211-probec`(이 항목의 commit).
+
+
+## 2026-12-11 21:19 KST — ★ 기록 (사용자 요청 6, 학습 없음): probe (b)의 dataset별 해석을 답변 그대로 옮김
+
+**사용자 요청 (12-11, 원문):** "너가 분석해준 [probe (b)의 dataset별 해석]은 @MODI_PROJECT_LOG.md 에 그대로 정리해줘. 언제든 접근해서 확인해볼 수 있게"
+
+- 출처: 2026-12-11 저녁 사용자 답변 7번 절(19:12 항목 `413c15072`의 분석과 같은 수치). 수치는 probe (b) 결과(02:33 항목, tag `exp/nsmt-flif-neo-20261211-probeab`)와 그 per-dataset 보고에서 왔다.
+- 아래는 답변 원문 그대로다. 제목 수준만 이 log의 형식에 맞췄다.
+- 사전 등록하지 않은 dataset별 보고다(02:33 항목의 등록 판정은 ETTh1 / ETTm1을 합친 G = +1.10 %, 7 / 12 "보이지 않음").
+
+### 답변 원문: probe (b)의 dataset별 해석
+
+| | ETTh1 | ETTm1 |
+|---|---|---|
+| 측정 간격 / token 간격 / 입력 96이 덮는 시간 | 1시간 / 4시간 / 4일 | 15분 / 1시간 / 하루 |
+| 2 / 3 / 4 token 전과의 자기상관(직접 계산) | 0.54 / 0.50 / 0.52 | 0.87 / 0.80 / 0.74 |
+| 현재 token만으로 과거를 읽는 R² | 0.196 / 0.051 / 0.083 | 0.507 / 0.278 / 0.141 |
+| Neocortex state로 읽는 R² (학습 model) | 0.331 / 0.254 / 0.161 | 0.768 / 0.740 / 0.696 |
+| 같은 값, 학습 전 | 0.285 / 0.228 / 0.139 | 0.675 / 0.664 / 0.637 |
+| 과거 방향 8개를 지웠을 때 오차 | +0.15 % | +4.43 % |
+| 무작위 방향 8개를 지웠을 때 | +1.99 % | +0.38 % |
+| 현재 token 방향을 지웠을 때 | −0.21 % | +4.06 % |
+| 지운 방향이 담은 state 분산(과거 / 무작위) | 0.19–0.34 / 0.18–0.23 | 0.43–0.52 / 0.09–0.11 |
+| test 때 state 끄기 (예측 길이 96 / 720) | +4.41 / +6.52 % | +10.94 / +8.78 % |
+
+**ETTm1: "매끄러운 흐름의 요약"을 쓴다.**
+- token 간격이 1시간이라 이웃 token이 매우 닮았습니다. 입력 96이 정확히 하루라 window 안에 반복이 없습니다.
+- Neocortex는 이 느린 흐름을 학습 전부터 잘 담습니다(R² 0.64–0.68). 이 성분이 state 분산의 절반을 차지합니다.
+- 이 방향을 지우면 오차가 4.4 % 늡니다. 그런데 현재 token 방향을 지워도 4.1 % 늡니다. 과거와 현재가 같은 성분이라 "과거를 써서"와 "현재를 써서"를 가를 수 없습니다.
+- 쓸 수 있는 문장: "ETTm1에서 예측은 Neocortex가 누적한 느린 흐름 성분에 의존한다." "과거 기억을 쓴다"까지는 못 씁니다.
+
+**ETTh1: 읽히는 과거 내용은 쓰이지 않는다.**
+- 2–4 token 전은 8–16시간 전으로, 하루 주기의 다른 위상입니다. 입력이 4일을 덮어 같은 위상이 window 안에 네 번 나오고, flat head가 모든 위치를 직접 봅니다.
+- 과거 내용 방향을 지워도 오차가 늘지 않습니다. 무작위 방향보다 덜 해롭습니다.
+- **이 결과는 ETTm1과 달리 단단합니다.** 지운 분산이 무작위와 거의 같아서(1.2–1.6배) 제가 밝힌 설계 한계의 영향을 덜 받습니다.
+- 그런데도 state를 끄면 4–7 % 늡니다. 남는 후보는 위치 신호(6번)나 선형으로 읽히지 않는 정보입니다.
+
+**논문에 넣을 수 있나:** 부록의 dataset별 분석으로는 가능합니다. 본문에 넣으려면 ETTm1 쪽에 "지운 분산을 맞춘 무작위 대조"가 먼저 필요합니다. dataset별 수치는 사전 등록하지 않은 보고입니다.
+
+### 정정 (답변 원문의 수치 하나)
+- 원문의 "지운 분산이 무작위와 거의 같아서(1.2–1.6배)"는 틀렸다. run별 값은 **0.85–1.58배**다. H720 seed 7은 0.189 / 0.223으로 1보다 작다.
+- 이 정정은 19:12 항목 6번에 이미 있다. 결론(ETTh1은 지운 분산이 거의 맞춰져 있어 설계 한계의 영향을 덜 받는다)은 같다.
+- 원문은 append-only 원칙에 따라 고치지 않고 그대로 두었다.
+
+
+## 2026-12-11 21:31 KST — 사전 등록 (fabk; 사용자 요청 12-11의 2번 짧은 시간 상수, 3번 첫 token fill, 5번 과거 내용 vs 위치 신호, 아이디어 A / B): pop LIF (나)에 변경 4개를 하나씩 — ETT 입력 96 / H720 12 run + MIT-BIH 3 run씩 = 학습 60 run + 재현 2 run; 학습 없는 분석 18 job
+
+### 0. 먼저: 내 실수, 고친 것, 약한 점
+1. **점검 중 `pkill -f`를 한 명령 안에서 썼다.** 규칙 위반이다(PID 숫자로만 멈춘다). 그 명령이 내 shell을 끝냈고, 다른 process는 건드리지 않았다.
+2. **ETT smoke script의 `wait`가 끝나지 않았다.** GPU memory 기록용 `nvidia-smi -l`을 같은 job 목록에 넣어서다. 그 PID(704467)를 숫자로 멈춘 뒤 두 번째 묶음이 돌았다. 이 때문에 첫 묶음의 GPU memory 기록에 다른 smoke가 섞였을 수 있다(최대값은 아래 9절에 그대로 적는다).
+3. **구현 실수 (smoke와 점검이 잡음, 모두 등록 전에 고침):**
+   - 아이디어 A의 block 수 검사에 없는 속성 `self.num_layers`를 썼다 → `len(self.data_block)`.
+   - `check_fabk.py`의 아이디어 A 검사에서 변수 `out`이 tensor로 덮여 저장이 실패했다 → `qo`.
+   - `check_fabk.py`의 fill 검사 조건 "eval 출력이 기준 model과 다르다"가 틀렸다. 학습 전 model은 출력이 Neocortex query와 무관하다(MIT-BIH logit 전부 0, ETT도 같음; 3 dataset 모두 fill = 기준). 조건을 "query BatchNorm 입력(= Neocortex 출력)이 다르다 + 학습 step의 time_block gradient가 다르다"로 바꿨다. eval 출력 일치는 보고만 한다. 첫 실행에서는 이 3개가 FAIL이었다.
+   - `test_summarize_fabk.py`의 R 허용 오차 1e-6이 너무 좁았다. RESULT의 MSE가 소수 6자리라 계산값이 어긋난다 → 1e-3.
+   - `check_fabk_cmd.sh`: dataset을 읽는 열 위치(`[-2]` → `[-3]`), `--log_dir` 비교 방식(diff로), 점검 조건 하나(PATCH 8 / STRIDE 4는 runner가 거절하는 조합 → PATCH 8만)를 고쳤다.
+   - 점검을 다시 돌릴 때 MIT-BIH data 경로를 잘못 줬다(worker가 파일 없음으로 멈춤) → 올바른 경로로 다시 돌렸다.
+   - **driver가 시작하자마자 멈췄을 것이다.** `fabk_driver.sh`의 λ 표 검사 줄 `grep -q KDW_ $0`이 그 줄 자신과 일치했다. 나와 Codex가 각각 찾았다. 명령줄 점검은 대기열만 만드는 경로(QONLY)라 이 줄 전에 끝나서 못 잡았다. 줄을 지웠다(λ 값은 driver 표와 명령줄 점검 c2가 확인한다). 같은 이유로, 실제 launch 직전에 worktree에서 driver의 시작 전 검사 부분만 떼어 돌려 본다(결과는 결과 항목에 적음).
+4. **설명의 정정 (Codex 계획 검토):**
+   - 2번 답에서 "Euler에서 τ ≤ 1은 쓸 수 없다"고 할 뻔했다. 틀린 말이다. τ = 1은 branch가 직전 상태를 즉시 잊고 현재 입력만 갖는 경우다. 0.5 < τ < 1은 감쇠 계수가 음수인 진동성 수렴이고, τ = 0.5는 계수 −1(진동 경계)이다. 이번에 연속 시간 상수로 바꿔 쓰는 이유는 **양의 지수 감쇠를 유지하면서 짧은 시간 상수를 만들기 위해서**다.
+   - 아이디어 B의 "Neo의 spike가 완전히 사용되지 않아"는 좁혀야 한다. embedding과 중간 층 spike는 다음 Linear에 쓰이고, 마지막 층 spike도 soma reset으로 이후 membrane에 영향을 준다. 정확한 표현은 **"마지막 Neocortex 층의 spike에는 따로 읽는 곳(readout)이나 loss가 없다"**다.
+   - 아이디어 B는 KL distillation이 아니다. MSE로 feature를 맞추는 **feature regression(online self-distillation)**이다. 사용자가 적은 식(L2/L1, detach, T 평균)이 그대로 이 꼴이다.
+   - 아이디어 A의 "Hippo의 block 입력과 동일한 것이 Neo에 입력"은 두 가지로 읽힌다. 이번 구현은 **hippocampus embedding을 공유해, 그 spike를 Neocortex 첫 Linear에, neuron 전 전류(pre-current)를 membrane shortcut의 초기 stream(u0)에 준다**. spike만 주는 것보다 넓은 정의다. pre-current가 기존 Neocortex embedding이 학습하던 전류를 대신한다.
+5. **약한 점:**
+   - 예상(10절)은 seed 42의 1 epoch smoke와 분석 smoke를 본 뒤에 적었다.
+   - kd 가중치 λ는 seed 42 smoke의 첫 batch loss 비율로 정했다(4절). 첫 batch 비율 10 %가 학습 전체의 gradient 비율 10 %를 뜻하지 않는다.
+   - seed 3개, 판정 문턱은 운영 규칙이다(통계 검정 아님). ETT 12쌍은 서로 관련된 4 dataset × seed라 독립 12개가 아니다.
+   - smoke의 짧은 시간 상수는 소수 4자리(1.1565, 1.582, 2.5415, 4.5208)였다. 본 학습은 6자리 값을 쓴다. smoke는 동작 확인용이다.
+
+### 1. 사용자 요청 (12-11, 원문 중 이번 학습·분석에 해당하는 부분)
+> 2. 그런데 token이 11개 정도라면, Population LIF neuron에서 굳이 시간 상수가 그렇게 긴 것이 필요해? 시간 상수를 {0.5, 1, 2, 4} 이렇게 구성하는 것은 어떻게 생각해?
+> 3. 첫 token으로 branch를 미리 채우는 실험을 진행해보자. - 이를 MIT-BIH와 ETT 데이터셋(입력 96, 예측 길이 720)에 대해서 실험해보자.
+> 5. 과거 내용 vs. 위치 신호 실험을 진행하자. 결과를 브리핑할 때는 '기대효과'와 '실제 결과'를 비교하는 것이 중요해.
+> [아이디어 A: Neo가 Hippo에 귀속되는 설계] … Neo의 입력을 Hippo embedding layer의 출력으로 바꿔보는 거야. … Neo의 Embedding layer를 제외한 모든 구조 및 연산과정 그리고 Membrane potential 출력이 query가 되는 것은 동일해. … 만약 Hippo의 block이 2개가 되면, Neo도 똑같이 두 번 연산되는 것이지.
+> [아이디어 B: aux loss가 KL distillation으로] … 아주 slight하고 regularization이 강하게 적용된 small decoder를 하나 두고, 이것이 Hippo path의 출력, 즉 head 입력 직전의 임베딩 [T, B, N, D] 으로 reconstruction할 수 있는 L2/L1 loss를 두는 거야. … target으로 쓰는 hippo embedding은 gradient를 detach하고, T 축을 mean하여 [N, B, 1, D] 형태를 만든 다음에 둘을 손실함수로 연산하고 이 손실함수는 Neo만 학습시키는 거야.
+> 지금 프롬프트의 모든 내용을 감사 에이전트에게 "감사" 및 "검증" 받고, 실험에 관해서는 구현계획안을 정확하게 작성한 다음, 감사 에이전트에게 계획안을 검사받아.
+
+- 2번은 "{0.5, 1, 2, 4}"를 **연속 시간 상수**로 읽어 실험한다(0절 4). 사용자가 실험을 명시하지는 않았지만, 답의 근거로 한 조건을 넣는다.
+- 1, 4, 7, 8번은 이 학습과 분석에 들어가지 않는다(감사 에이전트와 논의하고 답만 한다; Codex 기록 `nsmt_flif_v1/forecasting/qa_20261211/codex/`).
+
+### 2. 공통 설정과 비교 대상
+- **기준 model:** pop LIF (나), `rd_pop_lif_memd`. 바뀌는 것은 아래 하나씩뿐이다.
+- **ETT:** 지금의 주 recipe(head weight decay 10, head dropout 0.1; `HWD=10 DROP=0.1`), 입력 96, patch 8 / stride 4(token 24개), H720, ETTh1 / ETTh2 / ETTm1 / ETTm2 × seed 42 / 7 / 2026 = 조건당 12 run. ETTh2는 Neocortex 층이 1개다(runner의 `--time_layers 1`; 나머지 2개).
+- **MIT-BIH:** 저장된 protocol(patch 32 / stride 16 = token 11개, embedding 384, Neocortex 층 2, lr 0.01, cosine 30 epoch, head 정규화 없음, 마지막 epoch 저장), seed 42 / 7 / 2026 = 조건당 3 run.
+- **비교 대상 (새로 돌리지 않음, suite별 학습 sha 확인):**
+
+  | 과제 | 역할 | suite | 조건 | 학습 sha |
+  |---|---|---|---|---|
+  | ETT | 기준 (주 비교) | `forecasting/results/flif-v1-ett-hdrop0.1` | rd_pop_lif_memd | 1bc86ed99 |
+  | ETT | Spikformer(DE) (보고) | `flif-v1-ett-hd01-wo96` | spkall_lif | 024e4ef91 |
+  | MIT-BIH | 기준 (주 비교) | `classification/results/flif-v1-mitbih-rd` | rd_pop_lif_memd | ebcf18399 |
+  | MIT-BIH | Spikformer(DE) (보고) | `flif-v1-mitbih-r1` | spkall_lif | 546d16ba5 |
+
+  - MIT-BIH 기준 macro-F1: 0.919580 / 0.916718 / 0.915101(seed 42 / 7 / 2026). Spikformer(DE): 0.914525 / 0.912604 / 0.908882.
+  - Spikformer(DE)는 Neocortex를 빼고 binary query를 쓰는 다른 구조다. 순수한 "Neocortex 제거"가 아니다(Codex).
+
+### 3. 변경 4개 (각각 하나만)
+
+| 이름 | 조건 / 옵션 | 무엇이 바뀌나 | suite (ETT / MIT-BIH) |
+|---|---|---|---|
+| **fill** (요청 3) | `rd_pop_lif_memd_fill` (`--neo_init first`) | Neocortex의 pop LIF neuron마다 branch 상태를 token 0의 자기 입력 전류 I_0으로 시작 | `flif-v1-ett-fill` / `flif-v1-mitbih-fill` |
+| **spt** (요청 2) | `rd_pop_lif_memd` + `PT=1.156518,1.581977,2.541494,4.520812` (`--pop_taus`) | Neocortex branch 시간 상수 4 / 8 / 16 / 32 → 연속 0.5 / 1 / 2 / 4에 해당하는 Euler 값 | `flif-v1-ett-spt` / `flif-v1-mitbih-spt` |
+| **hq** (아이디어 A) | `rd_pop_lif_memd_hq` (`--neo_from_hippo 1`) | Neocortex embedding을 지우고 hippocampus embedding 출력을 Neocortex에 넣음; hippocampus step마다 query | `flif-v1-ett-hq` / `flif-v1-mitbih-hq` |
+| **kd** (아이디어 B) | `rd_pop_lif_memd_kd` + `KDW=λ` (`--neo_kd_w`) | 학습 loss에 λ × MSE(작은 decoder(마지막 Neocortex 층 spike), hippocampus 출력의 T 평균, detach) 추가 | `flif-v1-ett-kd` / `flif-v1-mitbih-kd` |
+
+**fill의 정의**
+- 대상: Neocortex의 pop LIF neuron 전부 = embedding neuron 1개 + Neocortex 층마다 1개(MIT-BIH / ETTh1 / ETTm1 / ETTm2 3개, ETTh2 2개). hippocampus neuron은 건드리지 않는다.
+- branch 4개의 상태 v를 0이 아니라 v_{−1} = I_0(그 neuron에 token 0에서 들어오는 전류)으로 시작한다. 그래서 token 0의 Euler 변화량 (I_0 − v)/τ가 0이다. 입력 전류가 일정하면 branch가 계속 그 값에 머문다.
+- soma는 지금처럼 0에서 시작하고 발화와 reset도 그대로다.
+- I_0은 forward마다 새로 정하고 gradient를 끊지 않는다(detach 없음, 이전 batch 값 재사용 없음).
+- 허용 조건: PopulationFLIF, α = 1, method pred, 전체 history, step 1, soma lif. 그 밖은 오류로 멈춘다.
+- **뜻:** branch의 "0에서 충전되는 곡선"이 사라진다. 위치 신호의 일부다. soma 초기화와 reset, 아래층 spike의 변화, data의 위치별 특성은 남으므로 **위치 신호 전체를 없애지는 않는다**(Codex).
+- 기존 경로(옵션 꺼짐)에는 덧셈 자체가 없다. 그래서 기존 run이 bit 단위로 같다(8절 f1).
+
+**spt의 정의 (요청 2)**
+- Euler 갱신 v ← v + (I − v)/τ의 감쇠 계수는 1 − 1/τ다. 연속 시간 상수 τ_c의 감쇠 exp(−1/τ_c)와 같게 τ = 1 / (1 − exp(−1/τ_c))로 둔다.
+
+  | τ_c (요청 값) | Euler τ | 한 step 감쇠 계수 | 지금 값 (τ, 계수) |
+  |---|---|---|---|
+  | 0.5 | 1.156518 | 0.1353 | 4, 0.750 |
+  | 1 | 1.581977 | 0.3679 | 8, 0.875 |
+  | 2 | 2.541494 | 0.6065 | 16, 0.9375 |
+  | 4 | 4.520812 | 0.7788 | 32, 0.96875 |
+
+- Neocortex neuron(embedding + 층)만 바꾼다. hippocampus τ와 soma τ_s = 2는 그대로다. τ는 학습하지 않는 buffer다.
+- 참고(계산값): 지금 값에서 11 step 뒤 branch가 일정 입력의 몇 %까지 차는가: τ 8 / 16 / 32가 76.98 / 50.83 / 29.48 %. 짧은 값은 1–3 step 안에 거의 다 찬다.
+
+**hq의 정의 (아이디어 A)**
+- `encoding_neo`(Neocortex embedding)를 지운다. 생성과 전역 초기화가 끝난 뒤 지우므로 나머지 parameter의 초기값과 RNG 순서는 기준 model과 같다(8절 f3).
+- hippocampus embedding의 출력 [T_h = 4, B, N, D]에서 spike는 Neocortex 첫 Linear로, neuron 전 전류(pre-current)는 membrane shortcut의 u0로 간다.
+- hippocampus step마다 Neocortex를 따로 돈다: [T_h, B, N, D] → [N, T_h·B, 1, D]로 한 번에 계산하고 [N, B, T_h, D]로 되돌린다. step 사이에 neuron 상태를 넘기지 않는다. **"Neo가 한 번 돈다"는 호출 횟수일 뿐이고, 처리량은 4 stream분이다.**
+- query: step k의 hippocampus attention이 step k의 Neocortex 출력(마지막 층 soma의 reset 전 membrane)을 BatchNorm만 거쳐 쓴다(`q_per_step`). BatchNorm은 [T_h·B, D, N]에 걸리므로 통계가 4 step에 걸쳐 합쳐진다(상태는 따로지만 통계는 공유).
+- 기존 경로(`q_direct`의 `kv[0]`)는 옵션이 꺼지면 그대로다.
+- hippocampus block 1개에서만 허용한다. 사용자가 말한 "block 2개면 Neo도 두 번"은 이번 범위가 아니다(model이 block 1개라 검증할 수 없음).
+- weak decoder(NSMT 보조 재구성)는 건너뛴다. ETT 학습은 원래 이것을 쓰지 않고(`forecast_wrap.py` 설명), MIT-BIH는 가중치 alpha가 0이라 바뀌는 loss는 없다.
+- energy는 그대로 syops로 잰다. Neocortex embedding이 빠지고, Neocortex 층과 `q_bn` 처리량이 4배가 되고, firing rate도 바뀌므로 "Neo × 4"로 미리 정할 수 없다(Codex).
+
+**kd의 정의 (아이디어 B)**
+- decoder: Dropout(0.1) → Linear(D, D/8, bias 없음) → Linear(D/8, D, bias 없음). activation이 없으므로 rank ≤ D/8인 선형 decoder다. MIT-BIH D = 384 → 48, ETTh1 32 → 4, ETTh2 / ETTm1 / ETTm2 64 → 8.
+- 입력: 같은 forward에서 마지막 Neocortex 층(`Mem[-1]`; ETTh2는 `Mem[0]`)이 낸 spike [N, B, 1, D].
+- target: 마지막 hippocampus block 출력 [T_h, B, N, D]를 detach하고 T 축 평균 → [N, B, 1, D](사용자 식 그대로).
+- loss: 학습 loss = task loss + λ × MSE(decoder(spike), target). target이 detach돼서 **이 항의 gradient는 Neocortex(embedding, 층)와 decoder로만 간다.** task loss는 지금처럼 모든 parameter를 학습시킨다.
+- 학습 forward에서만 계산한다. MIT-BIH validation은 `eval()` 아래에서 `_training`을 돌므로 `self.training`으로 막는다. ETT validation / test도 계산하지 않는다. checkpoint 선택과 early stopping은 지금처럼 task loss만 본다.
+- "강한 regularization": decoder만 따로 AdamW group(weight decay 1.0, lr은 model lr)에 넣는다. 다른 group은 기준 model과 같다. head weight decay 10과는 별개다.
+- decoder 생성은 다른 모든 초기화(ETT는 forecasting head 포함)가 끝난 뒤 `torch.random.fork_rng` 안에서 한다. 그래서 나머지 parameter 초기값과 RNG 상태가 기준 model과 같다(8절 f4).
+- target은 Neocortex query의 영향을 받은 현재 network 출력이다. 따로 고정된 teacher가 아니다.
+- inference 비용: decoder는 test 때 쓰지 않는다. 재학습으로 firing rate가 바뀌므로 syops energy는 다시 잰다.
+
+### 4. kd 가중치 λ (사전 고정 규칙)
+- 규칙: λ = 0.1 × (seed 42 smoke의 첫 batch에서 task loss / kd loss), 유효숫자 1자리. task loss는 실제 학습 loss(ETT L1, MIT-BIH class 가중 cross-entropy)다. 뜻: 학습 시작 때 kd 항이 task loss의 약 10 %가 되게 한다.
+- smoke(λ = 1, 1 epoch, seed 42, sha 2c151cfa2)의 첫 batch 값:
+
+  | dataset | task | kd | 비율 | λ |
+  |---|---|---|---|---|
+  | ETTh1 | 0.636765 | 0.041623 | 15.298257 | **2** |
+  | ETTh2 | 0.515772 | 0.045487 | 11.338873 | **1** |
+  | ETTm1 | 0.564550 | 0.039192 | 14.404590 | **1** |
+  | ETTm2 | 0.381152 | 0.042778 | 8.909997 | **0.9** |
+  | MIT-BIH | 1.608333 | 0.031583 | 50.923398 | **5** |
+
+- run마다 `kdw=`가 RESULT에 남고 폴더 이름에 `_kd<λ>-r0-d0.1-wd1`이 붙는다(r0 = rank 기본 D/8).
+
+### 5. 실행 (driver `nsmt_flif_v1/forecasting/scripts/fabk_driver.sh`, 이 commit의 worktree에서)
+- **1단계 재현 점검 (2 run):** 고친 code로 기준 model을 다시 학습한다.
+  - ETT `flif-v1-ett-fabk-repro`: rd_pop_lif_memd ETTh1 H720 seed 42(recipe) ↔ 저장 행 `flif-v1-ett-hdrop0.1`.
+  - MIT-BIH `flif-v1-mitbih-fabk-repro`: rd_pop_lif_memd seed 42 ↔ 저장 행 `flif-v1-mitbih-rd`.
+  - 통과 조건: time_s / sha / dir 말고 모든 field가 글자 그대로 같다. 아니면 아무것도 판정하지 않고 멈춘다.
+  - 한계(Codex): 두 run이 모든 dataset 구성의 bit 단위 동일성을 보장하지는 않는다. 그래서 8절 f1에서 5개 구성(MIT-BIH, ETTh1, ETTh2(층 1개), ETTm1, ETTm2)의 초기 parameter, BatchNorm buffer, RNG, eval 출력, gradient, AdamW 1 step 뒤 parameter를 옛 code와 bit 단위로 대조했다.
+- **2단계 학습 (60 run, 한 pool):** ETTm1, ETTm2, ETTh1, ETTh2 × (hq, kd, fill, spt) × seed, 그 다음 MIT-BIH × (hq, kd, fill, spt) × seed(긴 것 먼저). suite마다 RESULT 수와 SKIP 0을 확인한 뒤 `summarize_fabk.py`.
+- **3단계 분석 (학습 없음, 18 job):** `cvp_eval.py`(6절)를 기준 model / fill model × (ETT 6 shard, MIT-BIH 3 shard)로 돌리고 과제마다 요약한다. 빠진 행이 있으면 요약하지 않는다.
+- GPU slot `0,1,2,3,0,1,2,3`(GPU당 2 run). smoke 최대 memory는 GPU당 3.9 GB 이하(9절).
+- pool log `forecasting/results/flif-v1-fabk-pool.log`(local). 도는 동안 이 checkout에서 commit하지 않고 code를 고치지 않는다.
+
+### 6. 과거 내용 vs 위치 신호 (요청 5, 학습 없음, `classification/cvp_eval.py`)
+**질문:** 학습된 model이 Neocortex 기억에서 가져가는 것이 (가) 그 sample 자신의 과거 token 내용인가, (나) "token이 몇 개 지났는가"라는 위치 신호(neuron이 0에서 충전되는 곡선)인가.
+
+**대상:** 기준 model(ETT 12, MIT-BIH 3)과 fill model(이 batch, ETT 12, MIT-BIH 3). 모든 BatchNorm은 eval mode(저장된 통계)다. test set 전체로 잰다.
+
+**Neocortex 출력(= query의 원천)만 바꾸는 변형:**
+
+| 변형 | 하는 일 | 뜻 |
+|---|---|---|
+| base | 그대로 | 기준 |
+| memoff | token마다 따로(1-step sequence) | 과거 내용과 위치 신호를 모두 뺌 (기존 test 때 기억 끄기) |
+| swap | token t의 출력을 [다른 sample(donor)의 token 0..t−1, 자기 token t..N−1]로 계산 | 지난 step 수(위치)는 그대로, 과거 내용만 남의 것 |
+| pos | memoff 출력 + (μ_t^base − μ_t^memoff) | 과거 내용 없이 평균 위치 profile만 되돌림 |
+| selfswap | donor = 자기 자신으로 swap 경로를 그대로 탐 | 점검: base와 같아야 함 |
+
+- **swap 세부:** t마다 전체 길이 Neocortex를 한 번 돌리고 위치 t의 출력만 취한다(인과적이라 t 뒤 token은 안 들어가고, kernel 모양이 base와 같다). donor는 test sample마다 draw별 하나로 고정한다(batch와 무관한 전역 mapping, seed와 model 사이에 공통). MIT-BIH는 j ≠ i. ETT는 같은 channel의 window j로 |i − j| ≥ 입력 + 예측 길이(816)이라 donor 입력이 자기 입력과도 예측 target 구간과도 겹치지 않는다. donor token은 model이 만드는 방식 그대로 만든다(ETT: donor window를 자기 평균 / 표준편차로 정규화한 뒤 patch). hippocampus 입력과 출력 역정규화는 자기 것이다. draw 3번(seed 0 / 1 / 2) 평균, draw별 값도 보고한다. draw는 학습 seed가 아니다.
+- **swap의 한계(Codex):** 과거와 현재의 연속성, 반쯤 겹치는 patch의 일관성, query의 크기도 함께 바뀐다. 그래서 swap 하락은 "그 sample 고유의 과거와 맞는가"에 대한 민감도이지, 과거 내용만의 인과적 몫이 아니다.
+- **pos 세부:** μ_t = 학습 set 표본에서 위치 t의 평균 출력(MIT-BIH 학습 beat 8192개; ETT 학습 window 2048개 × 모든 channel, channel 합침). 더하는 곳은 Neocortex 출력(reset 전 membrane, `q_bn` 앞)이다. μ_t에는 충전 곡선 말고도 평균 beat 모양, padding, 위치별 입력 분포가 섞인다. 그래서 회복 비율이지 인과적 위치 몫이 아니다.
+- **fill model에서:** memoff는 각 1-step sequence의 branch를 그 token 자신의 전류로 시작한다(fill 규칙을 1-step에 적용). swap은 branch를 donor의 token 0 전류로 시작한다.
+- **지표:** run마다 d_x = base 대비 변형 x의 손실(MIT-BIH macro-F1 하락 %p, ETT MSE 증가 %).
+  - 위치 회복 비율 share_pos = (d_memoff − d_pos) / d_memoff = (E_memoff − E_pos) / (E_memoff − E_base), E = 1 − macro-F1 또는 MSE. **d_memoff가 MIT-BIH 0.5 %p / ETT 1 % 미만이면 정의하지 않는다**(epsilon으로 억지로 만들지 않음).
+  - 보고: share_content = d_swap / d_memoff, 절대 회복량 d_memoff − d_pos, class별 F1(MIT-BIH), 변형별 query norm, draw 최소–최대.
+  - 위치 해독(보고): Neocortex 출력에서 token 번호를 맞히는 ridge one-hot 분류기(학습 표본으로 맞추고 test 표본으로 점수; MIT-BIH 학습 8192 / test 4096 beat, ETT 학습 2048 / test 1024 window × channel). base / memoff / 현재 raw token. 우연 수준 1/N(MIT-BIH 1/11, ETT 1/24). 현재 token만으로도 위치가 어느 정도 읽히므로 이것만으로 "시계"의 증거는 아니다.
+- **판정 (사전 고정, 기준 model과 fill model 따로):**
+  - **R1 과거 내용을 쓴다:** MIT-BIH 평균 d_swap ≥ 0.5 %p이고 3 seed 중 2개 이상 d_swap > 0; ETT 평균 d_swap ≥ 1 %이고 12 run 중 8개 이상 > 0.
+  - **R2 위치 profile이 큰 몫을 회복한다:** 평균 share_pos ≥ 0.5이고 share_pos ≥ 0.5인 run이 MIT-BIH 2 / 3, ETT 8 / 12 이상(정의되지 않은 run은 "아님"으로 센다).
+- **기대효과 (사용자 지시: 브리핑 때 실제 결과와 비교):**
+  - R1 "보임"이면: query가 그 sample 고유의 과거와 맞아야 한다 → "Neocortex가 과거 내용을 담아 attention에 넘긴다"는 주장(C1)의 test 때 근거.
+  - R2 "보임"이면: 기억 끄기 하락의 큰 몫이 평균 위치 profile로 되돌아온다 → 기억의 몫 상당 부분이 위치 / 평균 profile 신호다(C1 문장을 좁혀야 함).
+  - fill model에서 R2 몫이 기준보다 작아지면: 충전 곡선이 위치 신호의 일부였다는 해석과 맞다(필수 조건은 아님: soma, reset, 재학습 보상이 남는다).
+
+### 7. 학습 결과 판정 (사전 고정, `forecasting/summarize_fabk.py`; 두 판정을 항상 함께 낸다)
+- **주 비교: 변경 X − 기준 model.** Spikformer(DE)와의 비교는 보고만 한다.
+- **ETT (12쌍):** R = 쌍별 (MSE_X / MSE_기준 − 1)의 평균(%).
+  - 뚜렷한 차이: R ≤ −1 %이고 12쌍 중 8쌍 이상 낮으면 "better", 반대 방향이면 "worse", 그 밖은 "no clear difference".
+  - 채택 기준(다른 집계): 4 dataset 평균 MSE와 MAE가 모두 0.001 이상 낮고, energy(12 run 평균 syn_energy_uJ의 비율)가 1.5배 이하.
+  - 보고: dataset별 R, X − Spikformer(DE).
+- **MIT-BIH (seed 3쌍):** macro-F1 차이(%p).
+  - 뚜렷한 차이: 평균 ≥ +0.5 %p이고 3 seed 중 2개 이상 높으면 "better", 반대면 "worse", 그 밖은 "no clear difference".
+  - 채택 기준: 평균 ≥ +0.1 %p이고 energy(3 run 평균의 비율) ≤ 1.5배.
+  - 보고: class별 F1, X − Spikformer(DE).
+- "뚜렷하지 않지만 채택 기준은 넘음"이 가능하다. 둘 다 적는다.
+- **멈추는 경우(판정 없음):** 재현 불일치, 빠지거나 중복된 행, NaN, SKIP, 예상 밖 조건 / 옵션, 새 suite의 sha가 둘 이상이거나 재현 sha와 다름, 저장 suite의 sha가 위 표와 다름, run 폴더가 suite 밖이거나 symbolic link.
+
+### 8. 점검 결과 (모두 등록 전, sha 2c151cfa2 + 이 commit의 변경)
+- **명령줄 (`forecasting/scripts/check_fabk_cmd.sh`): 122 PASS, ALL PASS, exit 0** (Codex 수정 뒤 다시 돌림; 대기열과 python 인자가 model 수준 점검에 쓴 것과 같음).
+  - c1: 기존 조건 17개에서 옛 runner(HEAD)와 새 runner의 python 명령이 `--log_dir` 말고 같다.
+  - c2: 대기열의 줄마다 기준 줄과 다른 것은 그 변경의 옵션과 `--tag`뿐이다. 3단계 인자도 확인.
+  - c3: 전체 대기열의 stdout과 run 폴더가 서로 다르다.
+  - c4: 잘못된 값 22가지를 runner가 거절한다.
+- **model 수준 (`classification/check_fabk.py`, 실제 학습 경로, seed 42): 42 PASS, ALL PASS.**
+  - f0 neuron(CPU, float64): fill = I_0에서 시작한 Euler 재귀(최대 차이 4.44e-16), token 0의 branch = I_0 정확히, 일정 전류에서 branch 불변(0.00e+00), fill 실행 뒤 옵션을 끄면 출력이 전과 같음, forward 뒤 v_0가 남지 않음, LIF / f-LIF / α 0.7 / memory 4 / gl / step 0.5는 거절.
+  - f1 기존 경로 = 옛 code(HEAD 파일 9개로 만든 사본), 5개 구성(MIT-BIH, ETTh1, ETTh2, ETTm1, ETTm2 H720): 초기 state_dict 전부, parameter group, RNG, 첫 test batch eval 출력, 학습 1 step의 gradient 전부, AdamW 뒤 parameter 전부가 bit 단위로 같다.
+  - f2 fill(MIT-BIH, ETTh1, ETTh2): Neocortex neuron 3 / 3 / 2개에만 켜지고 hippocampus에는 없음; eval forward 한 번에 fill 경로가 neuron 수만큼 불림; 초기 state / group / RNG = 기준; Neocortex 출력이 기준과 다름(최대 차이 0.374 / 0.27 / 0.481); 학습 step의 time_block gradient가 다름. eval 출력은 기준과 같음(학습 전 model의 출력이 query와 무관; 0절 3).
+  - f3 hq: Neocortex embedding 없음; 초기 state = 기준에서 그것만 뺀 것; group도 같음; RNG = 기준; step k의 query BatchNorm 입력 = step k의 Neocortex 출력(bit 단위, 4 step); step마다 따로 돌린 결과와 같음(최대 차이 0); query만으로 만든 loss가 hippocampus embedding(3 tensor)과 time_block에 gradient를 보냄.
+  - f4 kd: decoder 모양(MIT-BIH 384→48→384, ETTh1 32→4→32, ETTh2 64→8→64, bias 없음); 초기 state = 기준 + decoder만; group = 기준 + 마지막 group 하나(decoder weight 2개, weight decay 1.0, 같은 lr); RNG = 기준; eval 출력 = 기준(bit 단위); kd만 backward하면 gradient가 Neocortex embedding / time_block / decoder에만 있음(나머지 None); decoder 입력 = 그 forward의 마지막 Neocortex 층 spike(ETTh2는 층 1개); eval에서는 kd loss를 계산하지 않음.
+  - f5 spt: Neocortex neuron의 τ = 위 값, hippocampus τ와 나머지 tensor = 기준, group / RNG = 기준, Neocortex 출력이 기준과 다름.
+  - f6 run 폴더: fill `_nifirst`, hq `_nfh`, kd `_kd<λ>-r0-d0.1-wd1`, spt `_pt1.156518-1.581977-2.541494-4.520812`; 기준 폴더에는 없음.
+- **판정 code (`forecasting/test_summarize_fabk.py`): 47 PASS, ALL PASS** (Codex 수정 뒤). 심어 둔 답으로 판정과 채택을 확인하고, 멈춰야 하는 33가지 경우(Codex 수정으로 6가지 추가: 판정하지 않는 열의 NaN 2, 복합 field의 inf, 저장 행의 NaN, gate 단계의 저장 sha 2)에 멈춘다.
+- **분석 code smoke (`cvp_eval.py`, 기준 model seed 42, 아래 9절).**
+- **Codex 구현 감사:** 2026-12-11 21:19–21:29, 읽기 전용(`qa_20261211/codex/{prompt,out}_impl_fabk.md`). 모델 핵심 경로(hq reshape, ETT validation / test에 kd 혼입, fill checkpoint의 `init_first` 복원)에서는 결함을 찾지 못했다.
+  - 계획 검토의 '반드시 고칠 것' 7개: 1(ETTh2 층 수·`Mem[-1]`), 2(flag 전달·저장·경로), 3(fill 조건·기존 경로·v0), 6(cvp donor·BN·fill memoff·selfswap) **해결**.
+  - 4 **일부**: BatchNorm 통계가 4 stream에 걸쳐 합쳐진다는 뜻을 밝혀야 함 → 3절에 적었다.
+  - 5 **일부**: kd decoder가 ETT forecasting head보다 먼저 만들어진다(요청한 순서와 다름). `fork_rng` 안이라 head 초기값은 바뀌지 않는다(f4: 초기 state = 기준 + decoder만). 고치지 않고 밝힌다.
+  - 7 **일부**: gate와 cvp 집계에서 sha 검사가 빠짐 → 아래처럼 고쳤다.
+  - **새 결함 6개와 처리:**
+
+    | 등급 | 내용 | 처리 |
+    |---|---|---|
+    | P1 | driver의 KDW 검사가 자기 줄과 일치해 항상 멈춤 | 줄 삭제 (0절 3) |
+    | P2 | cvp의 이어 돌리기 / 요약이 key만 보고, 다른 code나 checkpoint의 행, NaN 행을 섞어도 통과 | `check_row`: task / model, ckpt_sha = suite의 학습 sha, eval_sha = 지금 HEAD, 필수 field, 모든 수가 유한(None은 base_mae / donor_gap / share_pos / share_content만). 요약과 이어 돌리기 모두에서 어긋나면 멈춤. 실제 MIT-BIH shard(seed 42)로 시험: 행이 smoke 값을 그대로 재현(d_memoff 42.726, d_swap 25.846, share_pos 0.508), 이어 돌리기는 다시 계산하지 않음, 고친 행 7가지(eval_sha, ckpt_sha, model, NaN base, 안쪽 inf, None d_pos, 빠진 pos_acc) 모두 멈춤 |
+    | P2 | 상속된 `EPOCHS=30` 같은 환경변수가 ETT recipe의 epoch 상한을 바꾸고도 gate를 통과할 수 있음 | driver 시작 때 runner가 읽는 환경변수를 모두 unset(대기열 줄이 필요한 값을 다 줌) |
+    | P2 | `--gate-only`가 저장 suite의 학습 sha를 확인하지 않음(60 run 뒤에야 멈춤) | gate에서 저장 행의 sha = 1bc86ed99 / ebcf18399 확인 |
+    | P2 | "NaN이면 판정 안 함"이 판정 열에만 적용 | 쓰는 행(새 suite, 저장 suite, gate)의 모든 수치 field(복합 field는 조각마다)가 유한해야 함 |
+    | P2 | 명령줄 점검이 FAIL을 찍어도 exit 0 | FAIL이면 exit 1 |
+
+  - **C (pool 혼합 가능성):** commit하지 않은 code가 같은 sha로 기록될 수 있음 → driver가 시작 때와 단계마다 tracked code가 HEAD와 같지 않으면 멈춘다(worktree에서 돈다). pool은 실패해도 나머지 job을 계속 돌린다 → driver가 단계마다 RESULT / SKIP 수로 판정한다(그대로, 밝힘).
+  - 이 수정들은 Codex에게 다시 감사받지 않았다. 위 시험과 아래 재점검으로 확인했다.
+
+### 9. smoke (1 epoch, seed 42, sha 2c151cfa2; 동작 확인용, 판정에 쓰지 않음)
+- **학습 smoke (모두 RESULT, SKIP 0):**
+
+  | 과제 | 변경 | MSE / macro-F1 | MAE | syn_energy_uJ | 비고 |
+  |---|---|---|---|---|---|
+  | ETTh1 | spt(4자리 τ) | 0.485510 | 0.469052 | 20.590376 | |
+  | ETTh1 | fill | 0.489009 | 0.469422 | 20.592983 | |
+  | ETTh1 | kd (λ 1) | 0.483118 | 0.467929 | 20.558673 | params +256 |
+  | ETTh1 | hq | 0.483982 | 0.467650 | 20.830743 | total_op 9.40M (fill 8.32M) |
+  | ETTh2 | kd (λ 1) | 0.420599 | 0.437494 | 40.954139 | |
+  | ETTm1 | kd (λ 1) | 0.472515 | 0.435529 | 42.100118 | total_op 24.21M |
+  | ETTm1 | hq | 0.469082 | 0.433925 | 42.947353 | total_op 28.43M |
+  | ETTm2 | kd (λ 1) | 0.403105 | 0.394046 | 41.621040 | |
+  | MIT-BIH | spt(4자리 τ) | 0.723884 | | 6.88 | |
+  | MIT-BIH | fill | 0.745037 | | 7.63 | |
+  | MIT-BIH | kd (λ 1) | 0.631036 | | 6.90 | decoder +36,864 params |
+  | MIT-BIH | hq | 0.749527 | | 7.64 | −14,592 params(Neocortex embedding 제거) |
+
+  - 최대 GPU memory(GPU당, `nvidia-smi` 2초 간격): MIT-BIH 묶음 3.8 GB, ETT 묶음 3.9 GB(첫 묶음 기록에 다른 smoke가 섞였을 수 있음, 0절 2). 48 GB GPU에 2 run씩 충분하다.
+- **분석 smoke (`cvp_eval.py`, 기준 model, seed 42):**
+
+  | | MIT-BIH | ETTh1 H720 |
+  |---|---|---|
+  | base 지표 | macro-F1 0.919580(저장 행과 같음) | MSE 0.462993(저장 행과 같음), test window 2161 |
+  | selfswap 차이 | 0.0 | 0.0 |
+  | d_memoff | 42.73 %p | 5.25 % |
+  | d_swap (draw별) | 25.85 %p | 0.54 % (0.49 / 0.57 / 0.57) |
+  | d_pos | 21.02 %p | 6.53 % |
+  | 절대 회복 d_memoff − d_pos | 21.70 %p | −1.28 % |
+  | share_pos | 0.508 | −0.244 |
+  | share_content | 0.605 | 0.103 |
+  | 위치 해독 base / memoff / 현재 token (우연) | 0.721 / 0.321 / 0.283 (0.091) | 0.090 / 0.047 / 0.047 (0.042) |
+  | 시간 | 106 s | 93 s |
+
+  - ETT는 donor 간격 816, query norm base 3.81 / memoff 0.66 / swap 3.83 / pos 1.33.
+
+### 10. 사전 예상 (seed 42 smoke를 본 뒤에 적음)
+- **학습 4개:** fill / spt / hq / kd 모두 ETT와 MIT-BIH에서 "no clear difference"이고 채택 기준을 넘지 않는다. hq energy는 1.5배 이하다.
+  - 이유: 지금까지 Neocortex 쪽 변경(기억 없는 대조, Neocortex 제거, 인터페이스 바꾸기)이 정확도를 뚜렷이 바꾼 경우가 드물었다(ETT). MIT-BIH도 F − U +0.67 %p 정도였다.
+- **분석, 기준 model:** MIT-BIH R1 "보임", R2 경계 또는 "보이지 않음"; ETT R1 "보이지 않음", R2 "보이지 않음".
+- **분석, fill model:** MIT-BIH R1 "보임", R2 "보이지 않음"; ETT R1, R2 "보이지 않음". MIT-BIH fill model의 memoff 위치 해독은 기준보다 낮다(보고).
+
+### 11. 산출물 (예정)
+- 학습: suite `forecasting/results/flif-v1-ett-{fill,hq,kd,spt}`, `classification/results/flif-v1-mitbih-{fill,hq,kd,spt}`, 재현 `flif-v1-{ett,mitbih}-fabk-repro`; run 폴더 `…/log/<suite>/…`(text는 Git, checkpoint와 event는 local).
+- 판정: `forecasting/results/flif-v1-fabk-summary.md`, `flif-v1-fabk-decision.json`.
+- 분석: `classification/results/flif-v1-mitbih-cvp/`, `forecasting/results/flif-v1-ett-cvp/`(shard jsonl, 요약 md / json).
+- pool log `forecasting/results/flif-v1-fabk-pool.log`(local).
+
+### 12. PAPER_DRAFT 갱신 (v0.3.17)
+- 5절에 E13 행을 더했다(이 batch, 사전 등록). E10 행에 "(다) 첫 token fill은 E13에서 MIT-BIH와 ETT로 진행"을 적었다. 8절 변경 이력에 한 줄을 남겼다. 주장 문장, 상태, 등급은 그대로다.
+
+### 13. commit
+- 이 항목, code, 점검 script, Codex 기록(`nsmt_flif_v1/forecasting/qa_20261211/codex/`의 prompt / out 4쌍)을 한 commit에 넣는다. tag `exp/nsmt-flif-neo-20261211-fabk-prereg`(이 commit).

@@ -83,6 +83,8 @@ def train_one_epoch(model, data_loader:DataLoader, criterion, optimizer, ratio:f
     epoch_totloss = 0
     epoch_mse = 0
     epoch_ce = 0
+    _kdw = float(getattr(model, 'neo_kd_w', 0.) or 0.)                 # MODI 2026-12-11 (idea B); 0 (default): unchanged
+    epoch_kd = 0.
 
     for batch in data_loader:
         data = batch[0].float().to(device)
@@ -100,6 +102,15 @@ def train_one_epoch(model, data_loader:DataLoader, criterion, optimizer, ratio:f
         ce = criterion(out, label)
         
         loss = ce * (1 - ratio) + mse * ratio  if hasattr(model, 'time_block') else ce
+        if _kdw > 0:                                                   # MODI 2026-12-11 (idea B): + w * MSE(neo_kd_dec(Neocortex spikes),
+            kd = model._kd_loss                                        # hippocampus output, detached); trains the decoder and the Neocortex
+            model._kd_loss = None
+            if kd is None or ratio != 0 or isinstance(optimizer, tuple):
+                raise RuntimeError('neo_kd_w: needs the kd loss of this forward, --alpha 0 and one optimizer')
+            loss = loss + _kdw * kd
+            if epoch_kd == 0.:                                         # first batch of the epoch (epoch 0: the initial weights; the kd_w rule)
+                print(f'kd first batch: task {ce.item():.6f} kd {kd.item():.6f} ratio {ce.item() / max(kd.item(), 1e-12):.6f}', flush=True)
+            epoch_kd += kd.item()
         
         
         if isinstance(optimizer, tuple):
@@ -131,6 +142,12 @@ def train_one_epoch(model, data_loader:DataLoader, criterion, optimizer, ratio:f
 
         functional.reset_net(model)
 
+    if _kdw > 0:                                                       # MODI 2026-12-11 (idea B): + the mean kd loss (log column train_kd)
+        return {'loss' : epoch_totloss/len(data_loader),
+                'ce' : epoch_ce/len(data_loader),
+                'mse' : (epoch_mse/len(data_loader)) if epoch_mse > 0 else 1.,
+                'kd' : epoch_kd/len(data_loader),
+                }
     if epoch_mse > 0:
         return {'loss' : epoch_totloss/len(data_loader),
                 'ce' : epoch_ce/len(data_loader),
@@ -244,7 +261,8 @@ def train(args:Config):
     optimizer1 = make_adamw(model, args.lr, args.weight_decay, bool(int(getattr(args, 'wd_exclude_1d', 0))),   # MODI 2026-11-20
                             tau_lr=float(getattr(args, 'tau_lr', 0.) or 0.),
                             dh_lr=float(getattr(args, 'dh_lr', 0.) or 0.),                                   # MODI 2026-12-02
-                            head_wd=getattr(args, 'head_wd', None))   # MODI 2026-12-10: classification head (head.weight); None = unchanged
+                            head_wd=getattr(args, 'head_wd', None),   # MODI 2026-12-10: classification head (head.weight); None = unchanged
+                            kd_wd=(float(args.neo_kd_wd) if float(getattr(args, 'neo_kd_w', 0.) or 0.) > 0 else None))   # MODI 2026-12-11 (idea B)
 
     _wu = float(getattr(args, 'lr_warmup', -1.0))                      # MODI 2026-11-23 (hyperparameter range 2): < 0 = unchanged
     if _wu >= 0 and (args.scheduler != 'cosine' or _wu != int(_wu) or _wu >= args.epoch):

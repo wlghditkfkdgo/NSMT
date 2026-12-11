@@ -95,7 +95,7 @@ class LinearWarmup:
             self.k += 1
 
 
-def train_epoch(model, dl, opt, H, device, r=0.0, hook=None, marks=(), warm=None, aux_fn=None):
+def train_epoch(model, dl, opt, H, device, r=0.0, hook=None, marks=(), warm=None, aux_fn=None, kd_w=0.0):
     """MODI 2026-11-20 (hyperparameter range 1): hook(step) runs after the training steps listed in marks (1-based; the in-epoch
     validations of --val_per_epoch), then training mode is restored. hook None (default): unchanged.
     MODI 2026-11-23 (range 2): warm (a LinearWarmup) is called before every optimizer step. None (default): unchanged.
@@ -121,6 +121,25 @@ def train_epoch(model, dl, opt, H, device, r=0.0, hook=None, marks=(), warm=None
             if hook is not None and n in marks:
                 hook(n); model.train(); model.train_mode = 'training'
         return {'loss': tot / n, 'task': tt / n, 'rec': tr_ / n}
+    if kd_w > 0:                                                       # MODI 2026-12-11 (idea B): L1 + kd_w * model.aux_kd_loss() (the task
+        tt = tk = 0.                                                   # term keeps its full weight; the kd gradient reaches the decoder and
+        for x, y, _, _ in dl:                                          # the Neocortex only)
+            x = x.float().to(device); y = y.float().to(device)[:, -H:, :]
+            out = model(x)
+            task = crit(out, y); kd = model.aux_kd_loss()
+            loss = task + kd_w * kd
+            if n == 0:                                                 # first batch of the epoch (epoch 0: the initial weights; the kd_w rule)
+                print(f'kd first batch: task {task.item():.6f} kd {kd.item():.6f} ratio {task.item() / max(kd.item(), 1e-12):.6f}', flush=True)
+            if warm is not None:
+                warm()
+            opt.zero_grad(); loss.backward(); opt.step()
+            for _m in _dhl:
+                _m.apply_mask()
+            functional.reset_net(model)
+            tot += loss.item(); tt += task.item(); tk += kd.item(); n += 1
+            if hook is not None and n in marks:
+                hook(n); model.train(); model.train_mode = 'training'
+        return {'loss': tot / n, 'task': tt / n, 'kd': tk / n}
     for x, y, _, _ in dl:
         x = x.float().to(device); y = y.float().to(device)[:, -H:, :]
         out = model(x)
@@ -224,10 +243,16 @@ def main():
         model.aux_past = True
         args.past_aux_w = fc.past_aux_w
         print(f'accumulation aux on: w = {fc.past_aux_w}', flush=True)
+    kd_w = float(getattr(model.inner, 'neo_kd_w', 0.) or 0.)          # MODI 2026-12-11 (idea B): set by --neo_kd_w (the model builds the decoder)
+    if kd_w > 0:
+        if model.kind != 'dual' or fc.aux_alpha != 0 or fc.past_aux_w != 0:
+            raise ValueError('--neo_kd_w: dual-path forecasters only, not with --aux_alpha / --past_aux_w')
+        print(f'kd loss on: w = {kd_w}', flush=True)
     opt = make_adamw(model, args.lr, args.weight_decay, bool(int(getattr(args, 'wd_exclude_1d', 0))),   # MODI 2026-11-20 (range 1)
                      tau_lr=float(getattr(args, 'tau_lr', 0.) or 0.),
                      dh_lr=float(getattr(args, 'dh_lr', 0.) or 0.),                                   # MODI 2026-12-02
-                     head_wd=getattr(args, 'head_wd', None))                                         # MODI 2026-12-05 (head wd)
+                     head_wd=getattr(args, 'head_wd', None),                                         # MODI 2026-12-05 (head wd)
+                     kd_wd=(float(args.neo_kd_wd) if kd_w > 0 else None))                           # MODI 2026-12-11 (idea B)
     sched = get_scheduler(args.scheduler, opt, max_lr=args.lr, min_lr=min(1e-6, args.lr * 1e-2), max_epochs=args.epoch)
     if args.scheduler == 'cosine':
         sched.step(0)
@@ -269,7 +294,7 @@ def main():
         tr = train_epoch(model, train_dl, opt, fc.pred_len, args.device, r=aux_r, hook=hk, marks=marks, warm=warm) if fc.aux_alpha != 0 else \
             train_epoch(model, train_dl, opt, fc.pred_len, args.device, r=fc.past_aux_w, hook=hk, marks=marks, warm=warm,
                         aux_fn=model.aux_past_loss) if fc.past_aux_w != 0 else \
-            train_epoch(model, train_dl, opt, fc.pred_len, args.device, hook=hk, marks=marks, warm=warm)
+            train_epoch(model, train_dl, opt, fc.pred_len, args.device, hook=hk, marks=marks, warm=warm, kd_w=kd_w)
         va = evaluate(model, val_dl, fc.pred_len, args.device)
         if K > 1:
             inner.append((epoch, n_steps, va['loss'], va['mse'], va['mae']))

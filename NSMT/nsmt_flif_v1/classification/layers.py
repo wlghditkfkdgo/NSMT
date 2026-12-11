@@ -255,7 +255,9 @@ class SSA_rel_scl(nn.Module):
         v = self.v_lif(self.v_bn(v.transpose(-1, -2).contiguous()).transpose(-1, -2).contiguous().reshape(T, B, N, C).contiguous())
         v = v.reshape(T, B, N, self.num_heads, C//self.num_heads).permute(0, 1, 3, 2, 4).contiguous()
         
-        if getattr(self, 'q_direct', False):                                       # MODI 2026-11-27 (--neo_readout memd): the membrane
+        if getattr(self, 'q_direct', False) and getattr(self, 'q_per_step', False):   # MODI 2026-12-11 (idea A, neo_from_hippo): one
+            q = self.q_bn(kv.flatten(0, 1).transpose(-1, -2)).transpose(-1, -2).reshape(T, B, N, C)   # membrane per hippocampus step
+        elif getattr(self, 'q_direct', False):                                     # MODI 2026-11-27 (--neo_readout memd): the membrane
             q = self.q_bn(kv[0].transpose(-1, -2)).transpose(-1, -2)               # itself, BN only, is the query (real-valued; no
             q = q.unsqueeze(0).expand(T, -1, -1, -1).reshape(T, B, N, C)           # q_linear, no query LIF); once, then the T_h copies
         else:

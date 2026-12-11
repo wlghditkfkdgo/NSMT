@@ -162,6 +162,18 @@ def parse_arguments():
     snn_arg.add_argument('--neo_query_u0', type=int, choices=[0, 1], default=0,
                          help='MODI 2026-12-10 (condition U): 1 = no Neocortex neuron / layer runs; the memd queries are q_bn(u0), u0 = the '
                               'Neocortex embedding input current BN(emb_linear(token)) (pop LIF memd query model only); 0 = unchanged')
+    # MODI 2026-12-11 (user requests 12-11 item 3, ideas A and B; pop LIF memd query model only; defaults = unchanged)
+    snn_arg.add_argument('--neo_init', choices=['zero', 'first'], default='zero',
+                         help='MODI 2026-12-11: first = every Neocortex population neuron starts its branches at its own token-0 input current')
+    snn_arg.add_argument('--neo_from_hippo', type=int, choices=[0, 1], default=0,
+                         help='MODI 2026-12-11 (idea A): 1 = no Neocortex embedding; the Neocortex layers run on the hippocampus embedding '
+                              'output, one query per hippocampus step')
+    snn_arg.add_argument('--neo_kd_w', type=float, default=0.0,
+                         help='MODI 2026-12-11 (idea B): weight of MSE(decoder(last-layer Neocortex spikes), hippocampus output T_h mean, '
+                              'detached); 0 = off')
+    snn_arg.add_argument('--neo_kd_rank', type=int, default=0, help='MODI 2026-12-11 (idea B): decoder rank (0 = embed_dim // 8)')
+    snn_arg.add_argument('--neo_kd_drop', type=float, default=0.1, help='MODI 2026-12-11 (idea B): dropout on the decoder input')
+    snn_arg.add_argument('--neo_kd_wd', type=float, default=1.0, help='MODI 2026-12-11 (idea B): weight decay of the decoder weights')
     snn_arg.add_argument('--neo_shuffle', action='store_true', default=False,
                          help='MODI 2026-11-02 order control: the Neocortex runs the tokens in a shuffled order and its outputs go back to the '
                               'original positions (hippocampus order unchanged)')
@@ -361,6 +373,12 @@ class Config():
             _iso += "_nomem"
         if int(getattr(args, 'neo_query_u0', 0) or 0):                     # MODI 2026-12-10 (condition U)
             _iso += "_nqu"
+        if getattr(args, 'neo_init', 'zero') != 'zero':                     # MODI 2026-12-11 (first-token fill)
+            _iso += f"_ni{args.neo_init}"
+        if int(getattr(args, 'neo_from_hippo', 0) or 0):                    # MODI 2026-12-11 (idea A)
+            _iso += "_nfh"
+        if float(getattr(args, 'neo_kd_w', 0.) or 0.) > 0:                  # MODI 2026-12-11 (idea B)
+            _iso += f"_kd{args.neo_kd_w:g}-r{args.neo_kd_rank}-d{args.neo_kd_drop:g}-wd{args.neo_kd_wd:g}"
         if getattr(args, 'token_shuffle', False):                         # MODI 2026-10-28
             _iso += "_tshuf"
         if getattr(args, 'neo_shuffle', False):                           # MODI 2026-11-02

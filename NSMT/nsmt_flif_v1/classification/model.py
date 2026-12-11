@@ -590,6 +590,8 @@ class TemporalBlock(nn.Module):
             for i in range(self.num_layers):
                 if readout in ('mem', 'memd') and i == self.num_layers - 1:   # MODI 2026-11-27: the last layer's soma membrane before reset
                     u, x, m = self.Mem[i].forward_ms(x, u, mem=True)
+                    if getattr(self, '_keep_spk', False):        # MODI 2026-12-11 (idea B, neo_kd_w > 0): the last layer's spikes
+                        self._last_spk = x                       # (unused by the memd query) feed myModel.neo_kd_dec
                     return m
                 u, x = self.Mem[i].forward_ms(x, u)
             return x
@@ -1115,6 +1117,56 @@ class myModel(nn.Module):
                                           'memd, query form; no learnable tau, controls, bidirectional / band / current / DH Neocortex, '
                                           'aux_past or position embedding)')
 
+        # MODI 2026-12-11 (user requests 12-11 item 3, ideas A and B; pre-registered in docs/MODI_PROJECT_LOG.md). All three act on the
+        # pop LIF memd query model only and default to off (no change in construction, RNG use or any output).
+        #  neo_init 'first': every Neocortex population neuron starts its branches at its own token-0 input current (neurons.py
+        #    init_first; soma 0). 'zero' (default): unchanged.
+        #  neo_from_hippo 1 (idea A): the Neocortex embedding is removed; the Neocortex layers run on the hippocampus embedding output
+        #    (spikes, and its input current as u0), every hippocampus step k as its own token sequence; the reset-before membrane of
+        #    step k is the query of step k (SSA q_per_step). Needs one hippocampus block (the model never runs it twice).
+        #  neo_kd_w > 0 (idea B): a small low-rank decoder (train only) maps the Neocortex last-layer spikes to the hippocampus output
+        #    (T_h mean, detached); its MSE trains the decoder and the Neocortex only (train.py / train_forecast.py add neo_kd_w * loss).
+        self.neo_init = str(kwargs.get('neo_init', 'zero'))
+        self.neo_from_hippo = bool(int(kwargs.get('neo_from_hippo', 0) or 0))
+        self.neo_kd_w = float(kwargs.get('neo_kd_w', 0.0) or 0.0)
+        if self.neo_init not in ('zero', 'first') or not (math.isfinite(self.neo_kd_w) and self.neo_kd_w >= 0):
+            raise ValueError('neo_init in {zero, first}; neo_kd_w a finite number >= 0')
+        if self.neo_init != 'zero' or self.neo_from_hippo or self.neo_kd_w > 0:
+            if not (neo_neuron == 'pop_lif' and neo_where == 'both' and self.neo_readout == 'memd' and self.neo_res == 'ms'
+                    and self.hippo_xattn and self.hippo_xattn_mode == 'query' and not self.neo_learn_tau and not self.neo_memoryless
+                    and self.neo_shuffle is None and self.token_shuffle is None and self.neo_bidir_merge == 'none' and not self.neo_bidir
+                    and not self.neo_streams and self.neo_band == 'none' and not self.neo_current and not self.neo_dh
+                    and not self.neo_query_u0 and self.aux_past == 'none' and self.encoding_neo.pos is None):
+                raise NotImplementedError('neo_init first / neo_from_hippo / neo_kd_w: on the pop LIF memd query model only (no learnable '
+                                          'tau, controls, bidirectional / band / current / DH / u0 Neocortex, aux_past or position embedding)')
+            if sum([self.neo_init != 'zero', self.neo_from_hippo, self.neo_kd_w > 0]) != 1:
+                raise NotImplementedError('neo_init first, neo_from_hippo and neo_kd_w: one at a time')
+        if self.neo_init == 'first':
+            from neurons import LIFNeuron as _LIFN
+            found = [m for mod in (self.encoding_neo, self.time_block) for m in mod.modules() if isinstance(m, _LIFN)]
+            if len(found) != 1 + int(time_num_layers):
+                raise RuntimeError(f'neo_init first: {len(found)} Neocortex neurons, expected {1 + int(time_num_layers)}')
+            for m in found:
+                m._check_init_first()
+                m.init_first = True
+        if self.neo_from_hippo:
+            if len(self.data_block) != 1 or getattr(self, 'res_mode', 'iand') != 'iand':
+                raise NotImplementedError('neo_from_hippo: one hippocampus block, res_mode iand')
+            for blk in self.data_block:
+                blk.ssa.q_per_step = True                              # q = q_bn(membrane of hippocampus step k) at step k
+                blk.ssa.q_once = False
+            del self.encoding_neo                                      # built (RNG order unchanged), then removed: no parameters
+        if self.neo_kd_w > 0:
+            rank = int(kwargs.get('neo_kd_rank', 0) or 0) or max(1, embed_dim // 8)
+            drop = float(kwargs.get('neo_kd_drop', 0.1))
+            if not (1 <= rank <= embed_dim and 0. <= drop < 1.):
+                raise ValueError('neo_kd_rank in [1, embed_dim], neo_kd_drop in [0, 1)')
+            with torch.random.fork_rng(devices=[]):                    # built last, CPU RNG forked: every other parameter starts as without it
+                self.neo_kd_dec = nn.Sequential(nn.Dropout(drop), nn.Linear(embed_dim, rank, bias=False), nn.Linear(rank, embed_dim, bias=False))
+                self.neo_kd_dec.apply(self._init_weights)
+            self.time_block._keep_spk = True                           # TemporalBlock keeps the last-layer spikes (memd path)
+            self._kd_loss = None
+
         if ((self.train_mode != 'training') and (self.train_mode != 'pre_training')):
             for module in self.modules():
                 if isinstance(module, nn.BatchNorm1d):
@@ -1234,6 +1286,17 @@ class myModel(nn.Module):
                 return self._visualization(x_hippo, x_neo)
             raise ValueError
 
+        if getattr(self, 'neo_from_hippo', False):          # MODI 2026-12-11 (idea A): the Neocortex runs on the hippocampus embedding
+            x_hippo, x_neo = self.hippo_fed_neo(patched_x, org_seq)
+            x_hippo = self.hippo_blocks(x_hippo, x_neo)
+            if self.train_mode == 'training':
+                return self._training(x_hippo, x_neo)
+            elif self.train_mode == 'testing':
+                return self._testing(x_hippo)
+            elif self.train_mode == 'visual':
+                return self._visualization(x_hippo, x_neo)
+            raise ValueError
+
         if self.roll_mode in ('sine', 'rand'):
             base = patched_x[0]                              # [BC, N, P] (all T identical after repeat)
             x_hippo = self._unroll(self.encoding(self._roll_T(base)))  # sine/rand roll, encode, realign
@@ -1276,6 +1339,19 @@ class myModel(nn.Module):
         g = self.neo_grad
         mx = g * x_neo + (1 - g) * x_neo.detach()
         return self.encoding(patched_x, extra=self.neo_alpha_c.view(1, 1, -1, 1) * mx.permute(2, 1, 3, 0))
+
+    def hippo_fed_neo(self, patched_x, org_seq=None):
+        """MODI 2026-12-11 (idea A, user request 12-11, neo_from_hippo 1): the hippocampus embedding output (spikes s [T_h, B, N, D] and
+        the input current of its neuron, pre [T_h, B, N, D], equal at every step because the T_h inputs are exact repeats) takes the
+        place of the Neocortex embedding's (spikes, u0). Every hippocampus step k is its own token sequence (T_h folded into the batch);
+        the Neocortex layers are unchanged and the last layer's reset-before soma membrane of step k is the query of step k. Returns
+        (s, queries [N, B, T_h, D]) -- the 'K streams = T_h steps' layout of Block.forward. Used by forward and
+        forecast_wrap.Forecaster.step_features."""
+        s, pre = self.encoding(patched_x, return_pre=True)
+        T, B, N, D = s.shape
+        m = self.time_block(s.permute(2, 0, 1, 3).reshape(N, T * B, 1, D), org_seq,
+                            u0=pre.permute(2, 0, 1, 3).reshape(N, T * B, 1, D), readout='memd')   # [N, T_h * B, 1, D]
+        return s, m.reshape(N, T, B, D).permute(0, 2, 1, 3).contiguous()
 
     def hippo_blocks(self, x_hippo, x_neo):
         """The hippocampus blocks on the embedding output; returns the last block's spikes [T_h, B, N, D].
@@ -1429,6 +1505,12 @@ class myModel(nn.Module):
         x_data = x_hippo.clone().detach().transpose(0, 2).contiguous().mean(2, keepdim=True)
         if x_neo is None:                               # no_neo: no reconstruction aux, no distill
             return self.head(self._pool(x_hippo)).mean(0), x_data, x_data, self.org_x, self.org_x
+        if getattr(self, 'neo_kd_w', 0.) > 0:           # MODI 2026-12-11 (idea B): decoder(last-layer Neocortex spikes [N, B, 1, D]) vs the
+            spk = self.time_block._last_spk             # hippocampus output, T_h mean, detached (x_data); train.py adds neo_kd_w * this
+            self.time_block._last_spk = None            # (training forwards only: MIT-BIH validation also runs _training, under eval())
+            self._kd_loss = ((self.neo_kd_dec(spk) - x_data) ** 2).mean() if self.training else None
+        if getattr(self, 'neo_from_hippo', False):      # MODI 2026-12-11 (idea A): no reconstruction aux (train.py: --alpha 0, mse = 0)
+            return self.head(self._pool(x_hippo)).mean(0), x_data, x_neo, self.org_x, self.org_x
         if getattr(self, 'aux_past', 'none') == 'rand':  # MODI 2026-11-27: accumulation aux (Trinh et al. 2018 style, random anchor + lag)
             return self._training_past(x_hippo, x_neo, x_data)
         rec_x = self.weak_decoder(x_neo, x_hippo) #[T BxC 1 P]

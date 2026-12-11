@@ -99,6 +99,9 @@ class Forecaster(nn.Module):
         """'ssa' / 'dual': z [B', 1, L] -> per-step hippocampus spikes [T_h, B', N, D] (the head input before the T_h mean)."""
         m = self.inner
         patched, neo_in = m._tokens_mc(z)                                  # [T_h, B', N, P], [N, B', 1, P]
+        if getattr(m, 'neo_from_hippo', False):                            # MODI 2026-12-11 (idea A): the Neocortex on the hippocampus
+            xh, x_neo = m.hippo_fed_neo(patched, z.clone().detach())       # embedding, one query per hippocampus step
+            return m.hippo_blocks(xh, x_neo)
         if getattr(m, 'neo_current', 0):                                   # MODI 2026-11-21 (4-2): the Neocortex first; its output
             x_neo = m.neo_forward(neo_in, z.clone().detach())[1]           # enters the hippocampus embedding current
             xh = m.hippo_encoding(patched, x_neo)
@@ -109,7 +112,25 @@ class Forecaster(nn.Module):
             self._x_neo = x_neo
         if self.aux_past and self.training:                                # MODI 2026-11-27: kept for aux_past_loss()
             self._past = (x_neo, neo_in)
+        if getattr(m, 'neo_kd_w', 0.) > 0 and self.training:              # MODI 2026-12-11 (idea B): kept for aux_kd_loss()
+            out = m.hippo_blocks(xh, x_neo)
+            self._kd = (m.time_block._last_spk, out)
+            m.time_block._last_spk = None
+            return out
         return m.hippo_blocks(xh, x_neo)
+
+    def aux_kd_loss(self):
+        """MODI 2026-12-11 (idea B, user request 12-11): MSE between myModel.neo_kd_dec(last-layer Neocortex spikes) and the hippocampus
+        output of the last training forward (the head input before the T_h mean, here averaged over T_h, detached), [B', N, D]. Its
+        gradient reaches only the decoder and the Neocortex. 'dual' with neo_kd_w > 0 only."""
+        kd = getattr(self, '_kd', None)
+        if self.kind != 'dual' or kd is None or getattr(self.inner, 'neo_kd_w', 0.) <= 0:
+            raise RuntimeError('aux_kd_loss: needs a dual-path forecaster with neo_kd_w > 0 and a training forward first')
+        spk, out = kd
+        self._kd = None
+        tgt = out.detach().mean(0)                                         # [B', N, D]
+        pred = self.inner.neo_kd_dec(spk[:, :, 0].transpose(0, 1))         # [N, B', 1, D] -> [B', N, D]
+        return ((pred - tgt) ** 2).mean()
 
     def aux_past_loss(self):
         """MODI 2026-11-27 (approved plan 1-snuggly-galaxy.md): the accumulation aux of the classification models on ETT -- from the

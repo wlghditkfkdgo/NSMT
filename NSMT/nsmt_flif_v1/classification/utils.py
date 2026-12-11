@@ -249,7 +249,7 @@ def get_scheduler(scheduler:str, optimizer, **kargs):
     
     return scheduler
 
-def make_adamw(model, lr, weight_decay, exclude_1d=False, tau_lr=0., dh_lr=0., head_wd=None):
+def make_adamw(model, lr, weight_decay, exclude_1d=False, tau_lr=0., dh_lr=0., head_wd=None, kd_wd=None):
     """MODI 2026-11-20 (hyperparameter range 1): AdamW over model.parameters(). exclude_1d = True puts every parameter with fewer
     than 2 dimensions or a name ending in '.bias' (here: the BatchNorm weights and biases) in a group without weight decay (timm's
     rule); False = torch.optim.AdamW(model.parameters(), lr, weight_decay) exactly as before."""
@@ -277,6 +277,8 @@ def make_adamw(model, lr, weight_decay, exclude_1d=False, tau_lr=0., dh_lr=0., h
     if has_dh and not tau_lr > 0:
         raise ValueError('DH-SNN layers need --tau_lr > 0 (their tau_n / tau_m learning rate)')
     if tau_lr > 0:
+        if kd_wd is not None:                                          # MODI 2026-12-11 (idea B): not combined
+            raise ValueError('kd_wd: not with --tau_lr')
         if not exclude_1d:
             raise ValueError('--tau_lr needs --wd_exclude_1d 1')
         if not (has_rho or has_dh):
@@ -307,17 +309,31 @@ def make_adamw(model, lr, weight_decay, exclude_1d=False, tau_lr=0., dh_lr=0., h
         return torch.optim.AdamW(groups, lr=lr, weight_decay=weight_decay)
     if dh_lr > 0:
         raise ValueError('--dh_lr needs the DH layers (and --tau_lr)')
+    if kd_wd is not None and not exclude_1d:                          # MODI 2026-12-11 (idea B)
+        raise ValueError('kd_wd needs --wd_exclude_1d 1')
     if not exclude_1d:
         if has_rho:
             raise ValueError('learnable tau needs --wd_exclude_1d 1 (no weight decay on the time constants)')
         return torch.optim.AdamW(model.parameters(), lr=lr, weight_decay=weight_decay)
-    decay, no_decay = [], []
+    # MODI 2026-12-11 (idea B): kd_wd not None moves the kd decoder's weights (names containing 'neo_kd_dec.') into their own last group
+    # with weight decay kd_wd (same lr and schedule). Needs exclude_1d, no tau_lr. None (default): grouping unchanged.
+    if kd_wd is not None:
+        if not (math.isfinite(float(kd_wd)) and float(kd_wd) >= 0):
+            raise ValueError(f'kd_wd: a finite number >= 0 (got {kd_wd})')
+        if not any('neo_kd_dec.' in n for n, _ in model.named_parameters()):
+            raise ValueError('kd_wd: the model has no neo_kd_dec')
+    is_kd = (lambda n: 'neo_kd_dec.' in n) if kd_wd is not None else (lambda n: False)
+    decay, no_decay, kds = [], [], []
     for n, p in model.named_parameters():
         if not p.requires_grad:
             continue
+        if is_kd(n):
+            kds.append(p)
+            continue
         (no_decay if (p.ndim <= 1 or n.endswith('.bias') or n.endswith(('tau_rho', 'tau_s_rho'))) else (heads if is_head(n) else decay)).append(p)
     return torch.optim.AdamW([{'params': decay, 'weight_decay': weight_decay}, {'params': no_decay, 'weight_decay': 0.}]
-                             + ([{'params': heads, 'weight_decay': float(head_wd)}] if head_wd is not None else []),
+                             + ([{'params': heads, 'weight_decay': float(head_wd)}] if head_wd is not None else [])
+                             + ([{'params': kds, 'weight_decay': float(kd_wd)}] if kd_wd is not None else []),
                              lr=lr, weight_decay=weight_decay)
 
 
