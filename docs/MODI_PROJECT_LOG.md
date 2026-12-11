@@ -23276,3 +23276,171 @@ energy는 module 이름이 아니라 실제 입력의 spike 여부로 집계해�
 
 ### 13. commit
 - 이 항목, code, 점검 script, Codex 기록(`nsmt_flif_v1/forecasting/qa_20261211/codex/`의 prompt / out 4쌍)을 한 commit에 넣는다. tag `exp/nsmt-flif-neo-20261211-fabk-prereg`(이 commit).
+
+## 2026-12-12 01:24 KST — 결과 (fabk, 사전 등록 91e8bdc45, tag `exp/nsmt-flif-neo-20261211-fabk-prereg`): 변경 4개 모두 채택 안 됨, 아이디어 A는 ETT에서 나쁨; 과거 내용 vs 위치 신호 — 기준 model은 자기 과거 내용에 민감(MIT-BIH, ETT 모두), 평균 위치 profile의 회복 몫은 대부분 위치가 아니라 평균 수준
+
+### 0. 먼저: 나쁜 결과, 틀린 예상, 내 실수
+1. **변경 4개(첫 token fill, 짧은 시간 상수, 아이디어 A, 아이디어 B) 모두 채택 기준을 넘지 못했다.** ETT, MIT-BIH 둘 다다. 정확도 이득은 없다.
+2. **아이디어 A(hq)는 ETT에서 기준보다 뚜렷하게 나쁘다(worse):** R +1.410 %, 12쌍 중 9쌍이 높음. 4 dataset 평균 MSE +0.006018, MAE +0.002893. 사전 예상("no clear difference")이 틀렸다.
+3. **MIT-BIH에서는 네 변경 모두 평균이 기준보다 낮다**(−0.10 ~ −0.33 %p). 뚜렷한 차이는 아니다.
+4. **틀린 분석 예상 둘.**
+   - ETT 기준 model의 R1(과거 내용을 쓴다): "보이지 않음"으로 예상했는데 **"보임"**이다(평균 swap 하락 2.587 %, 12 / 12 양수). 이 예상은 seed 42 ETTh1 smoke 한 run(0.54 %)을 보고 적었다. 그런데 ETTh1이 네 dataset 중 가장 작았다(평균 0.34 %; ETTh2 2.85, ETTm1 6.08, ETTm2 1.08).
+   - MIT-BIH fill model에서 기억을 끈 출력의 위치 해독이 기준보다 **낮을** 것으로 예상했는데 **높다**(0.420 vs 0.323). fill model은 1-step sequence에서도 branch가 그 token 전류로 시작해 출력이 덜 줄어든다(출력 크기 55.66 vs 5.58). 그래서 현재 token 내용이 더 많이 남고, 현재 token만으로도 위치가 어느 정도 읽힌다(0.283).
+5. **아이디어 B의 kd 항이 ETT에서 줄지 않았다.** 첫 epoch 평균 → 마지막 epoch: ETTh1 0.0560 → 0.0651, ETTm1 0.0371 → 0.0521, ETTm2 0.0389 → 0.0445로 커졌고, ETTh2만 0.0497 → 0.0470으로 줄었다. MIT-BIH는 0.0332 → 0.0202로 줄었다. target(hippocampus 출력)도 학습 중 바뀌므로 "재구성이 나빠졌다"고는 말할 수 없다. 다만 "Neo가 hippocampus 출력을 따라가도록 배웠다"는 ETT에서 보이지 않는다.
+6. **사전 등록 R2 "보임"(MIT-BIH 기준 model)은 위치 신호의 근거가 아니다(사후 점검, 6절).** 평균 위치 profile을 되돌린 회복(21.08 %p)의 약 3/4(15.97 %p)은 위치와 무관한 평균 수준(모든 위치에 같은 값)을 되돌린 몫이다. 위치에 따라 달라지는 부분만 되돌리면 4.95 %p(기억 끄기 하락의 12 %)만 회복된다. 등록한 판정은 그대로 적고 해석을 좁힌다.
+7. **ETT 요약의 평균 share_pos가 null이다.** 정의되지 않은 run이 하나(ETTm2 seed 2026, 기억 끄기 하락 0.719 % < 1 %) 있어서 code가 평균을 내지 않았다. R2는 "share_pos ≥ 0.5인 run 8 / 12 이상"도 요구하는데 0 / 12라 판정은 같다(not shown). 정의된 11 run의 평균은 −0.376이다(사후 계산).
+8. **내 실수(사후 점검):** 점검 script가 `os.chdir`한 뒤 상대 경로로 출력해서, 결과 파일 5개가 worktree의 `classification/` 안에 쓰였다. tracked 파일은 바뀌지 않았다. 파일을 scratch로 옮겼고 저장소에는 `results/flif-v1-cvp-posdecomp/`로 넣었다. 그 때문에 대기 명령이 잘못된 폴더를 보고 있어서, 멈추고 다시 걸었다.
+9. 사전 등록 때 밝힌 것은 그대로다: 분석 예상은 seed 42 smoke를 본 뒤에 적었다. Codex 구현 감사 뒤의 수정은 다시 감사받지 않았다(시험으로 확인).
+
+### 1. 실행 (driver `forecasting/scripts/fabk_driver.sh`, worktree `wt-nsmt-fabk` detached 91e8bdc45, tmux `flif_fabk`)
+- **1단계 재현 점검** 2026-12-11 21:33:12 – 21:43:15: **gate PASS**.
+  - ETTh1 H720 seed 42 = 저장 행(`flif-v1-ett-hdrop0.1`, sha 1bc86ed99) 34 field 모두 같음(mse 0.462993, mae 0.456162).
+  - MIT-BIH seed 42 = 저장 행(`flif-v1-mitbih-rd`, sha ebcf18399) 39 field 모두 같음(f1 0.919580).
+- **2단계 학습** 21:43:15 – 2026-12-12 00:51:38: suite 8개 모두 RESULT 12 / 12(ETT) 또는 3 / 3(MIT-BIH), **SKIP 0**, 새 run sha 모두 91e8bdc45. `summarize_fabk.py` 정상 종료.
+- **3단계 분석** 00:51:38 – 01:19:56: 18 job, 행 30개(MIT-BIH 6, ETT 24).
+  - 모든 행에서 selfswap 차이 0.0, 저장 base 지표 재현(코드가 1e-6 / 2e-6 안을 요구), checkpoint sha = suite 학습 sha, 평가 sha 91e8bdc45.
+  - `ALL DONE`.
+- **main checkout으로 옮긴 뒤 다시 계산:** `summarize_fabk.py --out`과 `cvp_eval.py --summarize`의 출력이 worktree의 것과 byte 단위로 같다.
+
+### 2. 학습 결과 (사전 고정 판정; 두 판정을 함께; `forecasting/results/flif-v1-fabk-summary.md`)
+
+**ETT (입력 96, H720 recipe; 12쌍 = 4 dataset × seed 42 / 7 / 2026)**
+
+| 비교 | R | 낮은 쌍 | 뚜렷한 차이 | 평균 MSE / MAE 차이 (기준 − 변경) | energy | 채택 기준 | dataset별 R (ETTh1 / ETTh2 / ETTm1 / ETTm2, %) |
+|---|---|---|---|---|---|---|---|
+| fill − 기준 | +0.333 % | 6 / 12 | no clear difference | −0.001507 / −0.000766 | 1.007× | 미달 | +2.51 / +0.84 / −1.38 / −0.63 |
+| hq (아이디어 A) − 기준 | **+1.410 %** | 3 / 12 | **worse** | −0.006018 / −0.002893 | 1.015× | 미달 | +2.02 / +3.21 / −0.15 / +0.56 |
+| kd (아이디어 B) − 기준 | +0.281 % | 7 / 12 | no clear difference | −0.001211 / −0.000369 | 1.003× | 미달 | +1.48 / +0.55 / −0.80 / −0.10 |
+| spt (짧은 τ) − 기준 | +0.403 % | 6 / 12 | no clear difference | −0.001672 / −0.001159 | 1.003× | 미달 | +0.65 / +0.70 / −0.35 / +0.61 |
+| 보고: 기준 − Spikformer(DE) | −0.708 % | 10 / 12 | no clear difference | +0.003229 / +0.001043 | 0.999× | 통과 | −1.97 / −0.54 / +0.01 / −0.34 |
+| 보고: fill − Spikformer(DE) | −0.392 % | 7 / 12 | no clear difference | +0.001722 / +0.000276 | 1.006× | 미달 | |
+| 보고: hq − Spikformer(DE) | +0.682 % | 5 / 12 | no clear difference | −0.002789 / −0.001850 | 1.014× | 미달 | |
+| 보고: kd − Spikformer(DE) | −0.439 % | 9 / 12 | no clear difference | +0.002018 / +0.000674 | 1.002× | 미달 | |
+| 보고: spt − Spikformer(DE) | −0.307 % | 7 / 12 | no clear difference | +0.001557 / −0.000117 | 1.002× | 미달 | |
+
+- 4 dataset 평균 MSE / MAE: 기준 0.436410 / 0.429097, fill 0.437917 / 0.429864, hq 0.442429 / 0.431990, kd 0.437621 / 0.429466, spt 0.438083 / 0.430257, Spikformer(DE) 0.439640 / 0.430140.
+- 칸별 값(MSE / MAE / energy / 고른 epoch, seed 42 / 7 / 2026)은 summary 파일의 cells 표.
+
+**MIT-BIH (patch 32 / stride 16, 3 seed)**
+
+| 비교 | seed 42 / 7 / 2026 (%p) | 평균 | 뚜렷한 차이 | energy | 채택 기준 |
+|---|---|---|---|---|---|
+| fill − 기준 | −0.48 / −0.53 / +0.02 | −0.33 | no clear difference | 1.076× | 미달 |
+| hq − 기준 | −0.64 / +0.01 / −0.01 | −0.22 | no clear difference | 1.024× | 미달 |
+| kd − 기준 | −0.34 / −0.22 / −0.01 | −0.19 | no clear difference | 1.009× | 미달 |
+| spt − 기준 | −0.58 / +0.39 / −0.09 | −0.10 | no clear difference | 1.017× | 미달 |
+| 보고: 기준 − Spikformer(DE) | +0.51 / +0.41 / +0.62 | +0.51 | better | 1.042× | 통과 |
+| 보고: fill / hq / kd / spt − Spikformer(DE) | | +0.18 / +0.30 / +0.32 / +0.42 | 모두 no clear difference | 1.121 / 1.067 / 1.052 / 1.060× | 모두 통과 |
+
+- macro-F1 평균(%): 기준 91.713, fill 91.385, hq 91.498, kd 91.523, spt 91.618, Spikformer(DE) 91.200. energy(µJ, 3 seed 평균): 7.86 / 8.46 / 8.05 / 7.93 / 7.99 / 7.54.
+
+### 3. 보고 (판정 아님)
+- **Neocortex 발화율 (rho_neo, 평균):**
+
+  | | 기준 | fill | hq | kd | spt |
+  |---|---|---|---|---|---|
+  | ETT (12 run) | 0.0387 | 0.1768 | 0.0825 | 0.1254 | 0.1620 |
+  | MIT-BIH (3 run) | 0.0821 | 0.2261 | 0.1235 | 0.0817 | 0.1624 |
+
+  - fill과 짧은 τ는 Neocortex 발화를 2–4.6배 늘렸다(branch가 바로 차서 soma가 일찍 발화). syops energy는 1.08배 이내로만 늘었다. Neocortex가 전체 연산에서 차지하는 몫이 작아서다.
+- **MIT-BIH class별 F1 변화 (3 seed 평균, 변경 − 기준, %p):** 정상 / 상심실성 / 심실성 / 융합 / 기타 순.
+  - fill −0.02 / −0.09 / −0.18 / −1.42 / +0.07; hq +0.01 / +0.72 / −0.10 / −1.80 / +0.10; kd −0.01 / −0.03 / −0.05 / −1.06 / +0.21; spt −0.01 / −0.01 / −0.21 / −0.40 / +0.15; Spikformer(DE) −0.06 / −1.87 / −0.22 / −0.41 / −0.01.
+  - 융합 class(test 241개)가 모든 변경에서 낮다. 수가 적어 흔들림이 크다.
+- **kd 항(λ 곱하기 전 MSE), 첫 epoch 평균 → 마지막 epoch, 3 seed 평균:** ETTh1 0.0560 → 0.0651, ETTh2 0.0497 → 0.0470, ETTm1 0.0371 → 0.0521, ETTm2 0.0389 → 0.0445, MIT-BIH 0.0332 → 0.0202. ETTh1 seed 42의 epoch 첫 batch에서 task / kd 비율은 15.30(epoch 0) → 8.06(마지막 epoch 16)이다.
+- **ETT 고른 epoch 평균:** 기준 3.83, fill 6.33, hq 3.08, kd 5.00, spt 4.00, Spikformer(DE) 5.33. hq는 ETTm2에서 seed 2개가 epoch 0을 골랐다.
+- **parameter (MIT-BIH):** hq 1,068,672(Neocortex embedding −14,592), kd 1,120,128(decoder +36,864, test에는 쓰지 않음).
+- 학습 시간은 비교하지 않는다(다른 pool, 다른 GPU 부하).
+
+### 4. 과거 내용 vs 위치 신호 (요청 5; `classification/results/flif-v1-mitbih-cvp.md`, `forecasting/results/flif-v1-ett-cvp.md`)
+**변형의 뜻 (사전 등록 6절):**
+- 기억 끄기(memoff): token마다 따로 계산한다. 과거 내용과 위치 신호가 함께 빠진다.
+- 과거 바꾸기(swap): token t를 [다른 sample의 0..t−1, 자기 t..]로 계산한다. 지난 step 수(위치)는 같고 과거 내용만 남의 것이다.
+- 평균 위치 profile 되돌리기(pos): 기억 끈 출력에 (위치별 평균 출력 − 기억 끈 위치별 평균)을 더한다. 과거 내용 없이 평균 profile만 되돌린다.
+- 하락은 MIT-BIH macro-F1 %p, ETT MSE 증가 %다.
+
+| | 기억 끄기 하락 | 과거 바꾸기 하락 (양수 run) | 평균 profile 되돌림 하락 | share_pos (≥ 0.5 run) | swap / memoff | R1 과거 내용 | R2 위치 profile |
+|---|---|---|---|---|---|---|---|
+| MIT-BIH 기준 | 41.34 (42.73 / 38.86 / 42.43) | 26.95 (25.85 / 24.00 / 31.01; 3 / 3) | 20.26 | 0.511 (0.508 / 0.558 / 0.468; 2 / 3) | 0.651 | **보임** | **보임** (경계; 6절 사후 점검으로 해석 좁힘) |
+| MIT-BIH fill | 51.52 (48.62 / 55.08 / 50.86) | 54.37 (52.65 / 54.88 / 55.56; 3 / 3) | 53.99 | −0.051 (0 / 3) | 1.057 | **보임** | 보이지 않음 |
+| ETT 기준 | 4.94 | **2.59 (12 / 12)** | 7.72 | 정의된 11 run 평균 −0.376 (0 / 12) | 0.646 | **보임** | 보이지 않음 |
+| ETT fill | 0.22 | 0.50 (10 / 12) | 0.87 | 정의된 3 run (0 / 12) | 0.900 | 보이지 않음 (평균 < 1 %) | 보이지 않음 |
+
+- ETT dataset별(3 seed 평균, 기억 끄기 / 과거 바꾸기 / 평균 profile, %):
+  - 기준: ETTh1 6.52 / 0.34 / 6.99, ETTh2 3.09 / 2.85 / 3.11, ETTm1 8.78 / 6.08 / 19.70, ETTm2 1.37 / 1.08 / 1.10.
+  - fill: ETTh1 −0.28 / 0.38 / 1.68, ETTh2 −0.34 / −0.32 / 0.48, ETTm1 0.65 / 0.73 / 0.39, ETTm2 0.86 / 1.21 / 0.91.
+  - ETT 기준 12 run 중 6 run에서 평균 profile을 되돌리면 기억 끄기보다 더 나쁘다(ETTm1 3 / 3).
+- **Neocortex 출력 크기(token당 L2 평균; 기준 / 기억 끔 / 과거 바꿈 / 평균 profile):** MIT-BIH 기준 28.51 / 5.58 / 28.07 / 15.84, fill 77.31 / 55.66 / 77.07 / 52.62; ETT 기준 5.36 / 0.92 / 5.24 / 1.61, fill 16.44 / 12.52 / 16.48 / 12.98.
+  - 기준 model에서 기억을 끄면 출력이 5–6배 작아진다(처음부터 충전되므로). 그래서 기준 model의 "기억 끄기 하락"에는 "과거 없음"과 "query 크기 붕괴"가 섞인다. fill model의 기억 끄기는 크기를 대부분 유지한다(72–76 %).
+- **위치 해독(token 번호를 맞히는 선형 분류기; 기준 출력 / 기억 끈 출력 / 현재 원 token / 우연):** MIT-BIH 기준 0.727 / 0.323 / 0.283 / 0.091, fill 0.505 / 0.420 / 0.283; ETT 기준 0.119 / 0.044 / 0.044 / 0.042, fill 0.115 / 0.053.
+- **위치별 평균이 출력 분산에서 차지하는 몫(학습 표본):** MIT-BIH 기준 0.076, fill 0.015; ETT 기준 0.018, fill 0.019.
+- **MIT-BIH class별 F1 (3 seed 평균, %; 정상 / 상심실성 / 심실성 / 융합 / 기타):**
+  - 기준: 그대로 99.2 / 84.3 / 95.9 / 80.5 / 98.7, 기억 끔 93.1 / 35.7 / 53.1 / 22.3 / 47.7, 과거 바꿈(draw 0) 93.8 / 34.6 / 68.8 / 53.7 / 70.1, 평균 profile 95.6 / 51.9 / 72.6 / 57.9 / 79.3.
+  - fill: 그대로 99.2 / 84.2 / 95.7 / 79.1 / 98.7, 기억 끔 83.6 / 7.3 / 50.4 / 10.3 / 47.6, 과거 바꿈(draw 0) 87.5 / 13.0 / 34.4 / 19.2 / 29.7, 평균 profile 92.7 / 13.0 / 49.9 / 1.7 / 29.7.
+  - 기준 model의 상심실성 class는 과거만 바꿔도 기억을 끈 것만큼 떨어진다(34.6 vs 35.7).
+- draw 3번 사이 폭은 작다(run별 최대 − 최소의 최댓값: MIT-BIH 기준 1.54 %p, fill 1.21 %p; ETT 기준 0.36 %, fill 0.41 %).
+
+### 5. 기대효과 vs 실제 결과 (사용자 지시: 요청 5 브리핑에서 비교)
+
+| 사전 등록한 기대효과 (6절) | 실제 결과 | 판단 |
+|---|---|---|
+| R1 "보임"이면 query가 그 sample 고유의 과거와 맞아야 한다 → C1 "과거 내용을 attention에 넘긴다"의 test 때 근거 | MIT-BIH 기준 보임(26.95 %p, 3 / 3), ETT 기준 보임(2.59 %, 12 / 12) | 기대한 근거가 **두 과제 모두**에서 나왔다. 단 swap은 과거–현재 연속성도 깨므로 "그 sample의 과거와 맞아야 한다"는 민감도이지, 과거 내용만의 인과적 몫이 아니다 |
+| R2 "보임"이면 기억 끄기 하락의 큰 몫이 평균 위치 profile로 돌아온다 → C1 문장을 좁혀야 함 | MIT-BIH 기준 등록 판정은 보임(0.511, 2 / 3, 경계). 그러나 사후 점검(6절)에서 회복의 약 3/4은 위치와 무관한 평균 수준이고, 위치에 따라 바뀌는 부분은 하락의 12 %만 회복 | 등록 판정은 "보임"이지만 **위치 신호의 큰 몫이라는 해석은 지지되지 않는다.** C1을 "위치 신호"로 좁힐 이유는 약하다. 대신 "기억 끄기 하락의 상당 부분은 query 수준(크기 / 평균) 변화"라는 한계를 적는다 |
+| fill에서 R2 몫이 기준보다 작아지면 충전 곡선이 위치 신호의 일부였다는 해석과 맞다 | MIT-BIH fill share_pos −0.051(기준 0.511). 위치별 평균의 분산 몫 0.076 → 0.015, 기억 켠 출력의 위치 해독 0.727 → 0.505 | 방향은 기대대로다. fill은 위치 구조를 크게 줄였는데 정확도는 뚜렷한 차이가 없다(−0.33 %p). fill model은 자기 과거 내용에 전부 기댄다(swap 하락 = 기억 끄기 하락) |
+| (예상) 기준 MIT-BIH R1 보임, R2 경계 또는 보이지 않음 | R1 보임, R2 보임(0.511, 경계) | 맞음(경계) |
+| (예상) 기준 ETT R1, R2 보이지 않음 | R1 **보임**, R2 보이지 않음 | R1 틀림 (0절 4) |
+| (예상) fill MIT-BIH R1 보임, R2 보이지 않음 | 그대로 | 맞음 |
+| (예상) fill ETT R1, R2 보이지 않음 | 그대로 | 맞음 |
+| (예상) MIT-BIH fill의 기억 끈 위치 해독이 기준보다 낮다 | 0.420 vs 0.323, 높다 | 틀림 (0절 4) |
+
+### 6. 사후 점검 (등록 안 함): 평균 위치 profile 회복을 "위치와 무관한 평균 수준"과 "위치에 따라 바뀌는 부분"으로 나눔
+- **왜:** 기준 model에서 기억을 끄면 출력 크기가 5–6배 줄고, 평균 profile을 더하면 크기 일부가 돌아온다(MIT-BIH 5.58 → 15.84). 그래서 R2의 회복이 "위치"인지 "수준"인지 가려야 했다.
+- **방법 (`classification/cvp_posdecomp.py`, 학습 없음, cvp_eval.py를 고치지 않고 불러 씀):** delta = 위치별 평균(기억 켬) − 위치별 평균(기억 끔), [N, D], cvp와 같은 학습 표본.
+  - posconst: 기억 끈 출력 + delta의 위치 평균(모든 위치에 같은 값).
+  - posvar: 기억 끈 출력 + (delta − 위치 평균)(위치에 따라 바뀌는 부분만).
+  - 같은 실행에서 기억 끄기와 pos를 다시 계산해 저장 행과 1e-3 안에서 같아야 진행(fail-closed). 18 run 모두 통과.
+- **결과 (하락, MIT-BIH %p / ETT %):**
+
+  | | 기억 끔 | 전체 profile | 평균 수준만 | 위치 변화 부분만 |
+  |---|---|---|---|---|
+  | MIT-BIH 기준 (42 / 7 / 2026) | 41.34 (42.73 / 38.86 / 42.43) | 20.26 (21.02 / 17.16 / 22.59) | **25.37** (27.93 / 18.91 / 29.27) | **36.39** (41.06 / 31.69 / 36.41) |
+  | MIT-BIH fill | 51.52 | 53.99 | 51.69 | 52.58 |
+  | ETT 기준 (12 run) | 4.94 | 7.72 | 8.17 | 5.10 |
+  | ETT 기준 ETTm1 | 8.78 | 19.70 | 21.07 | 9.80 |
+
+  - MIT-BIH 기준: 전체 profile이 21.08 %p를 되돌린다. 그중 평균 수준만으로 15.97 %p(76 %), 위치 변화 부분만으로 4.95 %p(23 %)가 돌아온다. 위치 변화 부분의 회복은 기억 끄기 하락의 **12 %**다(seed별 1.67 / 7.17 / 6.02 %p).
+  - 벡터 크기(MIT-BIH 기준, 3 seed): 평균 수준 11.46–13.47, 위치 변화 부분 7.62–8.68(token당).
+  - ETT: 어느 쪽도 회복하지 않는다. ETTm1에서는 평균 수준을 더하면 크게 나빠진다.
+- **뜻:** MIT-BIH 기준 model의 Neocortex 기억 효과 가운데 "token이 몇 개 지났는가"라는 위치 신호로 되돌릴 수 있는 몫은 작다(약 12 %). 평균 수준 회복이 큰 것은, 기억 끄기가 query를 BatchNorm(q_bn)이 학습 때 본 범위 밖으로 옮기기 때문으로 보인다(측정 아님, 해석).
+- 한계: 사후 분석이다. 평균만 되돌리고 sample별 크기(분산)는 되돌리지 않는다. 선형 덧셈 한 가지만 봤다.
+
+### 7. 사전 예상 vs 실제
+
+| 사전 예상 (10절) | 실제 | 맞음? |
+|---|---|---|
+| fill / spt / hq / kd 모두 ETT와 MIT-BIH에서 no clear difference | ETT hq worse, 나머지 7개 no clear difference | hq ETT만 틀림 |
+| 모두 채택 기준 미달 | 8개 모두 미달 | 맞음 |
+| hq energy 1.5배 이하 | ETT 1.015×, MIT-BIH 1.024× | 맞음 |
+| 분석 예상 5개 | 5절 표 | 3개 맞음, 2개 틀림 |
+
+### 8. 해석 (사용자 요청 항목과 연결; 조심해서)
+- **요청 2 (짧은 시간 상수):** 연속 0.5 / 1 / 2 / 4(Euler 1.16–4.52)로 바꿔도 ETT와 MIT-BIH 모두 뚜렷한 차이가 없다. "긴 τ가 정확도에 필요하다"도, "짧은 τ가 낫다"도 지지되지 않는다. 바꿀 이유는 없다(채택 기준 미달, 평균은 근소하게 나쁨).
+- **요청 3 (첫 token fill):** 충전 곡선(위치 구조)을 대부분 없애도 정확도는 뚜렷한 차이가 없다(MIT-BIH −0.33 %p, ETT R +0.33 %). 이 model은 충전 곡선이 없어도 같은 정확도를 낸다. fill model은 MIT-BIH에서 자기 과거 내용에 전부 기대고(swap 하락 54.37 ≈ 기억 끄기 51.52), ETT에서는 test 때 Neocortex 과거에 거의 기대지 않는다(기억 끄기 0.22 %, 과거 바꾸기 0.50 %).
+- **요청 5:** 기준 model은 두 과제 모두 자기 과거와 맞는 query를 요구한다(R1). 평균 위치 profile의 큰 회복(MIT-BIH)은 대부분 위치가 아니라 평균 수준이다(6절). ETT에서는 평균 profile이 도움이 되지 않는다.
+  - 주의: 과거 바꾸기는 과거–현재 연속성(반쯤 겹치는 patch의 일관성 포함)도 깬다. 그래서 "자기 과거 내용과 맞아야 한다"는 민감도이고, 정확도 이득의 근거가 아니다(C1의 이득은 여전히 not shown).
+- **아이디어 A (hq):** Neocortex가 hippocampus embedding을 받고 step마다 query를 내면 ETT에서 나쁘다(ETTh1 +2.02, ETTh2 +3.21 %). MIT-BIH에서는 차이가 없다. 두 경로의 입력을 묶으면 Neocortex embedding이 따로 주던 것을 잃는 것으로 보인다(해석).
+- **아이디어 B (kd):** 정확도 변화가 없다. ETT에서는 kd 항도 줄지 않았다. 이 설정(λ = 첫 batch 비율의 1/10, rank D/8, decoder weight decay 1.0) 한 가지만 봤다.
+
+### 9. 산출물
+- 판정: `NSMT/nsmt_flif_v1/forecasting/results/flif-v1-fabk-summary.md`, `flif-v1-fabk-decision.json`.
+- 학습 RESULT: `forecasting/results/flif-v1-ett-{fill,hq,kd,spt,fabk-repro}/raw.txt`, `classification/results/flif-v1-mitbih-{fill,hq,kd,spt,fabk-repro}/raw.txt`. run 폴더(`dir=`)는 worktree `wt-nsmt-fabk`의 `…/log/<suite>/`에 local로 있다(checkpoint, TensorBoard event, stdout 포함; Git에 넣지 않음).
+- 분석: `classification/results/flif-v1-mitbih-cvp.{md,json}` + `flif-v1-mitbih-cvp/*.jsonl`(6), `forecasting/results/flif-v1-ett-cvp.{md,json}` + `flif-v1-ett-cvp/*.jsonl`(12).
+- 사후 점검: `classification/cvp_posdecomp.py`(실행본과 경로 한 줄과 설명 한 줄만 다름), `classification/results/flif-v1-cvp-posdecomp/pd_*.jsonl`(18행).
+- pool log `forecasting/results/flif-v1-fabk-pool.log`(worktree, local).
+
+### 10. PAPER_DRAFT 갱신 (v0.3.18)
+- 6절 N44(E13 학습), N45(과거 내용 vs 위치 신호), N46(사후 분해) 추가.
+- 3절: C1 근거에 N45 / N46 추가(등급 그대로), C4 근거에 N44(짧은 τ: 차이 없음) 추가, C5에 N44(아이디어 A) 보고 추가. 주장 문장과 상태는 그대로다.
+- 5절 E13 상태 → **완료**. 8절 이력 한 줄.
+
+### 11. commit
+- 이 항목, 결과 text 파일, 사후 점검 script와 행, PAPER_DRAFT를 한 commit에 넣는다. tag `exp/nsmt-flif-neo-20261212-fabk`(이 commit).

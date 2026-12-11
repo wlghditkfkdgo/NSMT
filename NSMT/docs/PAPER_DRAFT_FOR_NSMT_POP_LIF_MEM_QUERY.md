@@ -1,6 +1,6 @@
 # 논문 초안 — NSMT 개정판 (population LIF Neocortex + membrane query)
 
-- 문서 버전: v0.3.17 (2026-12-09 생성, 2026-12-10 E1 / E2 결과 반영, 2026-12-10 17:12 E3 / AD 결과 반영, 2026-12-10 19:30 E4 상태, 2026-12-10 20:42 MIT-BIH ETT recipe / patch 8 결과, 2026-12-10 21:40 MIT-BIH (A)+(B) 결과, 2026-12-10 23:11 C3 등급 정정, 2026-12-10 23:18 MIT-BIH 약한 head 정규화 결과, 2026-12-10 23:36 MIT-BIH Neocortex 발화 / 의존도 측정, 2026-12-10 23:41 E6 사전 등록, 2026-12-11 00:56 E7 / E8 사전 등록, 2026-12-11 01:37 E8 (a) 결과, 2026-12-11 02:15 MIT-BIH 약한 head 정규화 + patch 8 결과, 2026-12-11 02:30 MIT-BIH head dropout만 / wd만 결과, 2026-12-11 02:33 E8 (b) 결과, 2026-12-11 02:43 E6 결과, 2026-12-11 19:12 입력 336 checkpoint 선택 분석 / Codex 감사 2건 / 문헌 조사 반영, 2026-12-11 19:47 E8 (c) MIT-BIH 부분 사전 등록, 2026-12-11 19:59 E8 (c) MIT-BIH 결과, 2026-12-11 21:31 E13 사전 등록)
+- 문서 버전: v0.3.18 (2026-12-09 생성, 2026-12-10 E1 / E2 결과 반영, 2026-12-10 17:12 E3 / AD 결과 반영, 2026-12-10 19:30 E4 상태, 2026-12-10 20:42 MIT-BIH ETT recipe / patch 8 결과, 2026-12-10 21:40 MIT-BIH (A)+(B) 결과, 2026-12-10 23:11 C3 등급 정정, 2026-12-10 23:18 MIT-BIH 약한 head 정규화 결과, 2026-12-10 23:36 MIT-BIH Neocortex 발화 / 의존도 측정, 2026-12-10 23:41 E6 사전 등록, 2026-12-11 00:56 E7 / E8 사전 등록, 2026-12-11 01:37 E8 (a) 결과, 2026-12-11 02:15 MIT-BIH 약한 head 정규화 + patch 8 결과, 2026-12-11 02:30 MIT-BIH head dropout만 / wd만 결과, 2026-12-11 02:33 E8 (b) 결과, 2026-12-11 02:43 E6 결과, 2026-12-11 19:12 입력 336 checkpoint 선택 분석 / Codex 감사 2건 / 문헌 조사 반영, 2026-12-11 19:47 E8 (c) MIT-BIH 부분 사전 등록, 2026-12-11 19:59 E8 (c) MIT-BIH 결과, 2026-12-11 21:31 E13 사전 등록, 2026-12-12 01:24 E13 결과)
 - 원 논문: NSMT preprint "Fast Spikes, Slow Trends: Neuro-Inspired Spiking Memory Transformer for Time-Series Analysis".
   - 사용자 본인의 논문이고 아직 출판되지 않았다. 파일은 main checkout의 `NSMT/papers/NSMT.pdf`다(local 파일, Git에 없음).
 - 이 문서의 목적: NSMT를 고쳐 더 완성된 논문을 쓰기 위해, 논문 전체를 관통하는 **주장**과 그 **근거 상태**를 한곳에 모은다.
@@ -103,11 +103,11 @@
 | ID | 짧은 이름 | 상태 | 등급 | 핵심 근거 | 남은 실험 |
 |---|---|---|---|---|---|
 | T0 | 전체 주장 | partial | C | C1–C6 | E4, E5 |
-| C1 | token 시간 축 spiking memory | partial (담음·씀 supported, 정확도 이득 not shown) | B (담음·씀) / C (이득) | N19, N20, N21, N22, N06, N07, N08, N09, N34, N37, N38, N39, N41, N42, N43 | E4 |
+| C1 | token 시간 축 spiking memory | partial (담음·씀 supported, 정확도 이득 not shown) | B (담음·씀) / C (이득) | N19, N20, N21, N22, N06, N07, N08, N09, N34, N37, N38, N39, N41, N42, N43, N45, N46 | E4 |
 | C2 | CLS = spiking 시간의 두 쓰임 | partial | B | N03, N04, N06, N19, N20, N24, N40 | E11 (제안) |
 | C3 | 문맥 길이에 따라 커지는 Neocortex 기여 | partial (입력 336, 4 dataset 평균 supported; ETTh2 / ETTm2만 not supported; 입력 720 성립 안 함) | C (입력 336, 4 dataset 평균; E2는 12쌍 중 6쌍이 등록 전에 본 결과라 집계) / not supported (ETTh2 / ETTm2만; E1) | N04, N05, N24, N30, N31, N38, N40 | E9 (제안); 철회 권고: log 2026-12-10 19:48, 23:11, 2026-12-11 19:12; 사용자 결정 대기 |
-| C4 | 다중 시간척도 population neuron | partial | C | N11, N12 | E4 |
-| C5 | sub-threshold membrane query | partial | C | N10, N38, N39 | E4 |
+| C4 | 다중 시간척도 population neuron | partial | C | N11, N12, N44 | E4 |
+| C5 | sub-threshold membrane query | partial | C | N10, N38, N39, N44 | E4 |
 | C6 | 저전력 + 과제 범용 | partial (예측 supported, AD는 Spikformer(DE) 대비 이점 없음) | A (예측) / C (분류) / D (AD) | N01, N02, N06, N16, N18, N25, N26, N27 | E4, E5 |
 | C7 | 기억 주장을 반증하는 절차 (분석 기여) | partial | B | N09, N15, N16, N20, N21, N22, N27 | — |
 
@@ -140,6 +140,10 @@
   - [N42] MIT-BIH에서도 담는다: token 위치를 읽어서는 점수가 나지 않는 위치별 probe에서, 2–4 token 전 token이 현재 token보다 훨씬 잘 읽히고(3 / 3), 기억을 끊으면(같은 weight든 재학습이든) 현재 token 수준으로 떨어진다. 목록의 가장 먼 lag(10 token 전)까지 통과한다. 그 대부분은 학습 안 한 weight에도 있고, 학습이 조금 늘린다(3 / 3). test 때 기억을 끄면 macro-F1이 크게 떨어진다(relies).
   - [N43] 담는 과거를 지우면 같은 분산의 무작위 방향을 지운 것보다 더 떨어진다(사전 기준 shown, 3 / 3). "담는다"와 "쓴다"를 직접 잇는 첫 근거다.
     - 한계: 약하다. seed 하나는 차이가 사실상 0이고, 방향 수를 64로 늘린 보고 행에서는 not shown이다. 하락의 대부분은 과거 내용이 아니라 분산이 큰 방향을 지운 몫이다. 설계(위치별 방향)와 예상을 seed 42 smoke 뒤에 정했고 그 seed가 가장 큰 차이를 냈다. 정확도 이득의 근거가 아니다 [N39].
+- **근거 (과거 내용 vs 위치 신호, 학습 없음, 사전 등록; v0.3.18):**
+  - [N45] 기준 model은 두 과제 모두 test 때 query가 자기 sample의 과거와 맞기를 요구한다: 위치(지난 token 수)는 그대로 두고 과거만 다른 sample의 것으로 바꾸면 MIT-BIH와 ETT 모두 사전 기준 이상 나빠진다(3 / 3, 12 / 12). ETTh1은 작다.
+  - [N45], [N46] "기억의 몫이 token 수(충전 곡선) 위치 신호"라는 설명은 약하다: 위치별 평균 profile을 되돌리면 MIT-BIH 기억 끄기 하락의 절반이 돌아오지만(등록 판정 shown, 경계), 그 대부분은 위치와 무관한 평균 수준이고 위치에 따라 바뀌는 부분은 12 %만 되돌린다(사후). ETT에서는 평균 profile이 돕지 않는다. 첫 token으로 branch를 채워 충전 곡선을 없앤 model(fill)도 정확도가 뚜렷이 다르지 않고 [N44], MIT-BIH에서 자기 과거 내용에 전부 기댄다.
+  - 한계: 과거 바꾸기는 과거–현재 연속성도 깬다(민감도이지 과거 내용만의 인과적 몫이 아님). 기준 model의 기억 끄기는 query 크기를 5–6배 줄여 "과거 없음"과 "크기 변화"가 섞인다. 정확도 이득의 근거가 아니다. ETT fill model은 test 때 Neocortex 과거에 거의 기대지 않는데도 정확도가 같다(ETT에서 기억이 필요하지 않다는 기존 결과 [N19]와 맞음).
 - **한계:**
   - **정확도 이득을 주장하지 않는다.** 최종 설정 ETT 두 dataset 평균에서 순서 이득, 기억 이득 모두 not shown이다 [N19]. "쓴다"와 "필요하다"가 갈리는 과제는 ETT(최종 설정)와 Sleep이다.
   - ETTh1의 이득 [N20]은 dataset별 보고이고, 사전 등록한 결정 규칙이 아니다.
@@ -197,6 +201,7 @@
 - **근거:**
   - [N11] DH-SNN과 뚜렷한 차이가 없다. 공식 초기값의 DH는 ETT에서 대부분 발화하지 않았다.
   - [N12] learnable τ는 이득이 없어 채택하지 않았다.
+  - [N44] branch τ를 연속 0.5–4(Euler 1.16–4.52)로 줄여도 ETT(입력 96, H720)와 MIT-BIH 모두 뚜렷한 차이가 없다(채택 기준 미달). "긴 τ가 필요하다"도 "짧은 τ가 낫다"도 지지되지 않는다(v0.3.18).
 - **한계:**
   - "on par"는 "뚜렷한 차이 없음"을 뜻한다. 우월하다고 쓰지 않는다.
   - 구 설정(patch 32)의 근거다.
@@ -210,6 +215,7 @@
 - **한계:** "더 정확하다"고 쓰지 않는다(MIT-BIH, ETT 모두 no clear difference; ETT는 spike 쪽이 낮은 쌍이 더 많다). 구 설정의 근거다.
 - **근거 (E6, 사전 등록; v0.3.13):** [N39] MIT-BIH에서 Neocortex membrane을 query로 쓰는 model이 Neocortex 입력 전류(u0)를 바로 query로 쓰는 model보다 뚜렷하게 낫다(3 / 3). 인터페이스만 남긴 model은 Spikformer(DE)와 같다. [N38] ETT에서는 입력 96 / 336 모두 뚜렷한 차이가 없다(점추정은 membrane 쪽이 낮은 오차, 채택 기준 통과).
   - 한계: U는 Neocortex 전체를 뺀 것이라 F − U는 "Neocortex 동역학 + membrane readout"의 합이다. membrane readout과 spike readout의 비교([N10])가 아니다.
+- **보고 (E13; v0.3.18):** [N44] Neocortex를 hippocampus embedding에 붙이고 hippocampus step마다 query를 내는 변형(아이디어 A)은 ETT에서 worse, MIT-BIH에서 no clear difference다. 지금처럼 Neocortex가 따로 embedding을 갖는 설계를 유지한다.
 - **남은 실험:** 없음(E6 완료).
 
 ### C6. Efficiency with task generality
@@ -281,7 +287,7 @@
 | E10 | Neocortex neuron 초기 state: MIT-BIH patch 32, seed 3, (나) 학습되는 초기값 / (다) 첫 token으로 branch 채우기 / (라) 무작위(학습 때만) = 9 run; (다)는 위치 신호(충전 곡선) 제거를 겸함 | C1, C4 | **제안, 등록 전** (사용자 결정 대기). (다)는 사용자 요청(12-11)으로 E13에서 MIT-BIH와 ETT(입력 96, H720)로 진행 | log 2026-12-11 19:12 2절, 6절; E13 |
 | E11 | 두 경로 contribution 대조: 지금 recipe의 Spikformer(DE) + relative positional encoding, Neocortex 단독 model (조건당 ETT 12 + MIT-BIH 3 = 15 run, 합 30); 이어서 membrane query 대 binary query, 단순 결합 | C2, C5 | **제안, 등록 전** (사용자 결정 대기) | log 2026-12-11 19:12 3절 |
 | E12 | local-context 대조: token 축 causal depthwise Conv(kernel 3)를 F / M / Spikformer(DE)에 넣기, MIT-BIH 9 + ETT 36 + 재현 6 = 51 run; probe는 4 token 전부터 | C1 | **제안, 등록 전** (사용자 결정 대기; 추천은 E11 뒤) | log 2026-12-11 19:12 4절 |
-| E13 | pop LIF (나)에 변경 하나씩: (1) 첫 token으로 branch 채우기, (2) 짧은 branch 시간 상수(연속 0.5 / 1 / 2 / 4의 Euler 값), (3) 아이디어 A: Neocortex를 hippocampus embedding에서 받고 hippocampus step마다 query, (4) 아이디어 B: 마지막 Neocortex 층 spike → hippocampus 출력(T 평균, detach) MSE 보조 loss. ETT 입력 96 / H720 12 run + MIT-BIH 3 run씩 = 60 run + 재현 2; 학습 없는 '과거 내용 vs 위치 신호' 분석(swap / 평균 위치 profile 되돌리기, 기준 model과 (1) model) 18 job | C1, C4, C5 | **사전 등록** | 사전 등록 2026-12-11 21:31 (tag `exp/nsmt-flif-neo-20261211-fabk-prereg`) |
+| E13 | pop LIF (나)에 변경 하나씩: (1) 첫 token으로 branch 채우기, (2) 짧은 branch 시간 상수(연속 0.5 / 1 / 2 / 4의 Euler 값), (3) 아이디어 A: Neocortex를 hippocampus embedding에서 받고 hippocampus step마다 query, (4) 아이디어 B: 마지막 Neocortex 층 spike → hippocampus 출력(T 평균, detach) MSE 보조 loss. ETT 입력 96 / H720 12 run + MIT-BIH 3 run씩 = 60 run + 재현 2; 학습 없는 '과거 내용 vs 위치 신호' 분석(swap / 평균 위치 profile 되돌리기, 기준 model과 (1) model) 18 job | C1, C4, C5 | **완료**: 학습 변경 4개 모두 채택 안 됨, hq는 ETT worse [N44]; 과거 내용 R1 기준 model 두 과제 모두 shown, 위치 profile R2 MIT-BIH 기준만 shown(경계) [N45]이나 회복 대부분은 위치가 아닌 평균 수준 [N46] | 사전 등록 2026-12-11 21:31 (tag `exp/nsmt-flif-neo-20261211-fabk-prereg`); 결과 2026-12-12 01:24 (tag `exp/nsmt-flif-neo-20261212-fabk`) |
 
 ---
 
@@ -334,6 +340,9 @@
 | N41 | E8 (b) dataset별 보고 (등록하지 않은 보고 + 사후 계산; k = 8, 입력 96; ETTh1 / ETTm1 각 6 run 평균) | 2 / 3 / 4 token 전 R²: 현재 token만 ETTh1 0.196 / 0.051 / 0.083, ETTm1 0.507 / 0.278 / 0.141; 학습 model state ETTh1 0.331 / 0.254 / 0.161, ETTm1 0.768 / 0.740 / 0.696; 학습 전 ETTh1 0.285 / 0.228 / 0.139, ETTm1 0.675 / 0.664 / 0.637. test MSE 변화: 과거 방향 지우기 ETTh1 +0.15 %, ETTm1 +4.43 %; 무작위 +1.99 %, +0.38 %; 현재 token 방향 −0.21 %, +4.06 %. 지운 표준화 분산(과거 / 무작위, run별): ETTh1 0.189–0.342 / 0.176–0.229, ETTm1 0.430–0.517 / 0.085–0.112. test 때 state 끄기(H96 / H720): ETTh1 +4.41 / +6.52 %, ETTm1 +10.94 / +8.78 %. lag 8 / 12 / 16 step 자기상관(7 변수 평균, train 구간): ETTh1 0.538 / 0.498 / 0.520, ETTm1 0.868 / 0.802 / 0.735 | 최종 recipe, 사후 (등급 C) | 2026-12-11 19:12 (7절), 02:33; `forecasting/results/flif-v1-ett-probeamn.md`, `flif-v1-ett-probeinit/`, `flif-v1-ett-ordctl-order.json`, `forecasting/qa_20261211/ett_acf.txt` |
 | N42 | E8 (c) MIT-BIH part p: 위치별 recall probe(lag와 token 위치마다 ridge 하나; beat 사이 차이만 잼)와 학습 안 한 weight 대조 (분류 후보 설정 patch 32 / stride 16 = token 11개, seed 42 / 7 / 2026, 사전 등록; 판정 = 평균 ≥ 0.05이고 3 / 3 양수) | 2 / 3 / 4 token 전 R²: 현재 token만 0.3949 / 0.2336 / 0.1502; 기준 model 0.7969 / 0.7765 / 0.7714; 같은 weight에서 기억 끔 0.4303 / 0.2678 / 0.1882; 기억 없는 대조(재학습) 0.4150 / 0.2611 / 0.1837; 학습 안 한 model 0.7171 / 0.6996 / 0.6827; 그 model에서 기억 끔 0.3953 / 0.2333 / 0.1498. 기준 − 기억 없는 대조 +0.3819 / +0.5154 / +0.5877 (shown), 기준 − 기억 끔 +0.3667 / +0.5087 / +0.5831 (shown), 기준 − 학습 안 한 model +0.0798 / +0.0769 / +0.0887 (shown), 학습 안 한 model − 기억 끔 +0.3218 / +0.4663 / +0.5328 (shown); 모두 3 / 3. 연속 통과 범위 10 token(목록 끝). 위치를 합친 probe(보고): 기준 model 0.7376 / 0.6891 / 0.6570, 판정 같음. test 때 기억 끄기 macro-F1 −41.34 %p (−42.73 / −38.86 / −42.43), 예측이 바뀐 beat 13.0–14.1 % | 분류 후보 설정, 학습 없음, 사전 등록 (등급 B; 예상은 seed 42 smoke 뒤) | 2026-12-11 19:59 (2절), 사전 등록 19:47; `classification/results/flif-v1-mitbih-probec-p.md`, tag `-probec` |
 | N43 | E8 (c) MIT-BIH part b: 기준 model의 Neocortex 출력에서 2–4 token 전 token을 읽는 방향을 token 위치(t ≥ 2)마다 k개 지움(LEACE 꼴, 위치별 평균 state 불변) vs 지운 분산을 맞춘 무작위 방향 5벌(주 대조) / 균등 무작위 5벌 (seed 42 / 7 / 2026, 사전 등록; 판정 = 평균 G ≥ +0.5 %p이고 2 / 3 이상 양수) | macro-F1 하락(%p): k = 32 과거 방향 +8.40 (+11.25 / +6.40 / +7.54), 분산 맞춘 무작위 +6.68 (+7.46 / +6.34 / +6.22), 균등 무작위 +0.19, 현재 token 방향 +1.83; **G +1.72 (+3.79 / +0.06 / +1.32) → shown**. 보고: k = 16 G +1.76 (+3.20 / −0.17 / +2.24) shown, k = 64 G +0.69 (+3.23 / −0.81 / −0.34) not shown. 지운 분산 비율 k = 32: 과거 0.600, 분산 맞춘 0.600, 균등 0.026, 현재 0.366. 다시 맞춘 R²(2 / 3 / 4 token 전): 지우기 전 0.7969 / 0.7765 / 0.7714 → 과거 방향 −0.0001 / −0.0002 / −0.0001, 분산 맞춘 0.4912 / 0.4586 / 0.4438, 균등 0.7828 / 0.7621 / 0.7564. 분산 맞춘 무작위의 seed 안 범위(k = 32, 등록하지 않은 보고): +6.98–+8.48, +6.08–+6.81, +5.27–+7.04 | 분류 후보 설정, 학습 없음, 사전 등록 (등급 C: 방향을 위치별로 구하는 설계와 예상을 seed 42 smoke 뒤에 정했고, seed 7은 +0.06, k = 64에서는 not shown) | 2026-12-11 19:59 (3절), 사전 등록 19:47; `classification/results/flif-v1-mitbih-probec-b.md`, tag `-probec` |
+| N44 | E13 학습: pop LIF (나)에 변경 하나씩 — fill(첫 token으로 Neocortex branch 채우기), spt(branch τ = 연속 0.5 / 1 / 2 / 4의 Euler 값 1.157 / 1.582 / 2.541 / 4.521), hq(아이디어 A: Neocortex가 hippocampus embedding을 받고 hippocampus step마다 query), kd(아이디어 B: 마지막 Neocortex 층 spike → hippocampus 출력 T 평균 MSE 보조 loss, λ ETTh1 2 / ETTh2 1 / ETTm1 1 / ETTm2 0.9 / MIT-BIH 5) vs 저장된 기준 run (사전 등록; ETT 입력 96 H720 recipe 12쌍, MIT-BIH patch 32 3 seed) | ETT R(변경 / 기준 − 1): fill +0.333 % (낮음 6 / 12), hq **+1.410 % (3 / 12) worse**, kd +0.281 % (7 / 12), spt +0.403 % (6 / 12); 4 dataset 평균 MSE / MAE: 기준 0.436410 / 0.429097, fill 0.437917 / 0.429864, hq 0.442429 / 0.431990, kd 0.437621 / 0.429466, spt 0.438083 / 0.430257; energy 1.003–1.015배; 채택 기준 모두 미달. MIT-BIH macro-F1 − 기준(%p, 42 / 7 / 2026): fill −0.33 (−0.48 / −0.53 / +0.02), hq −0.22, kd −0.19, spt −0.10, 모두 no clear difference, 채택 기준 미달; 평균 기준 91.713, fill 91.385, hq 91.498, kd 91.523, spt 91.618; energy 1.009–1.076배. Neocortex 발화율 ETT 기준 0.0387 → fill 0.1768 / hq 0.0825 / kd 0.1254 / spt 0.1620; MIT-BIH 0.0821 → 0.2261 / 0.1235 / 0.0817 / 0.1624. kd 항 첫 epoch → 마지막: ETTh1 0.0560 → 0.0651, ETTm1 0.0371 → 0.0521, MIT-BIH 0.0332 → 0.0202 | 최종 recipe(ETT) / 분류 후보 설정(MIT-BIH), 사전 등록 (등급 B: 뚜렷한 차이 판정만, 채택 없음) | 2026-12-12 01:24 (2–3절), 사전 등록 2026-12-11 21:31; `forecasting/results/flif-v1-fabk-summary.md`, tag `-fabk` |
+| N45 | E13 과거 내용 vs 위치 신호 (학습 없음, 사전 등록; test 때 Neocortex 출력만 바꿈: 기억 끄기 / 과거 바꾸기(같은 위치, 다른 sample의 과거; draw 3) / 평균 위치 profile 되돌리기; 기준 model과 fill model) | 하락(MIT-BIH macro-F1 %p / ETT MSE %): MIT-BIH 기준 기억 끄기 41.34, 과거 바꾸기 26.95 (3 / 3), 평균 profile 20.26, share_pos 0.511 (0.508 / 0.558 / 0.468) → R1 shown, R2 shown(경계); MIT-BIH fill 51.52 / 54.37 / 53.99, share_pos −0.051 → R1 shown, R2 not shown; ETT 기준 4.94 / **2.59 (12 / 12)** / 7.72, share_pos ≥ 0.5 0 / 12 → R1 shown, R2 not shown (dataset별 과거 바꾸기 ETTh1 0.34 / ETTh2 2.85 / ETTm1 6.08 / ETTm2 1.08); ETT fill 0.22 / 0.50 (10 / 12) / 0.87 → 둘 다 not shown. 출력 크기(기준 / 기억 끔): MIT-BIH 28.51 / 5.58, ETT 5.36 / 0.92; fill 77.31 / 55.66, 16.44 / 12.52. 위치 해독(기준 출력 / 기억 끔 / 현재 token / 우연): MIT-BIH 기준 0.727 / 0.323 / 0.283 / 0.091, fill 0.505 / 0.420; ETT 기준 0.119 / 0.044 / 0.044 / 0.042. 위치별 평균의 분산 몫 MIT-BIH 기준 0.076, fill 0.015 | 최종 recipe(ETT) / 분류 후보 설정(MIT-BIH), 학습 없음, 사전 등록 (등급 B; 예상은 seed 42 smoke 뒤, 2개 틀림) | 2026-12-12 01:24 (4–5절); `classification/results/flif-v1-mitbih-cvp.md`, `forecasting/results/flif-v1-ett-cvp.md`, tag `-fabk` |
+| N46 | 평균 위치 profile 회복의 분해 (사후, 등록 안 함; 위치와 무관한 평균 수준만 / 위치에 따라 바뀌는 부분만 되돌림) | MIT-BIH 기준: 기억 끔 41.34, 전체 profile 20.26, 평균 수준만 25.37, 위치 변화 부분만 36.39 %p → 회복 21.08 중 평균 수준 15.97 (76 %), 위치 변화 4.95 (기억 끄기 하락의 12 %; seed별 1.67 / 7.17 / 6.02). MIT-BIH fill 51.52 / 53.99 / 51.69 / 52.58. ETT 기준 4.94 / 7.72 / 8.17 / 5.10 % (ETTm1 8.78 / 19.70 / 21.07 / 9.80) | 사후 (등급 C) | 2026-12-12 01:24 (6절); `classification/cvp_posdecomp.py`, `classification/results/flif-v1-cvp-posdecomp/` |
 
 ---
 
@@ -375,3 +384,4 @@
 | 2026-12-11 | v0.3.15: E8 (c)의 MIT-BIH 부분 사전 등록(E8 행). 입력 336 부분은 보류. 주장 문장, 상태, 등급, 수치 등록부는 그대로 | E8 행 "(c) … 따로 설계·등록 예정(입력 336 기억 없는 대조 checkpoint가 E6에서 생긴 뒤)" | 2026-12-11 19:47 |
 | 2026-12-11 | v0.3.16: E8 (c) MIT-BIH 결과. N42, N43 추가. C1 근거(분류 후보 설정 probe)와 그 한계, 주장 요약표 C1 근거 칸, E8 행 갱신. 주장 문장, 상태, 등급은 그대로 | E8 행 (c) 사전 등록 → 완료(MIT-BIH 부분) | 2026-12-11 19:59 |
 | 2026-12-11 | v0.3.17: E13 사전 등록(5절 행 추가). E10 행에 (다)가 E13에서 진행된다는 줄 추가. 주장 문장, 상태, 등급, 수치 등록부는 그대로 | E10 상태 칸 "제안, 등록 전 (사용자 결정 대기)" → 같은 문장 + E13 연결 | 2026-12-11 21:31 |
+| 2026-12-12 | v0.3.18: E13 결과. N44–N46 추가. C1 근거(과거 내용 vs 위치 신호)와 한계, C4 근거(짧은 τ), C5 보고(아이디어 A), 주장 요약표 C1 / C4 / C5 근거 칸, E13 행 갱신. 주장 문장, 상태, 등급은 그대로 | E13 상태 "사전 등록" → "완료" | 2026-12-12 01:24 |
