@@ -1,0 +1,50 @@
+{
+ "neurons": [
+  {
+   "neuron": "inner.encoding_neo.emb_lif.neuron",
+   "tau": [
+    2.0,
+    4.0,
+    8.0,
+    16.0
+   ]
+  },
+  {
+   "neuron": "inner.time_block.Mem.0.lif.neuron",
+   "tau": [
+    2.0,
+    4.0,
+    8.0,
+    16.0
+   ]
+  },
+  {
+   "neuron": "inner.time_block.Mem.1.lif.neuron",
+   "tau": [
+    2.0,
+    4.0,
+    8.0,
+    16.0
+   ]
+  }
+ ],
+ "n_neurons": 3,
+ "_cfg": {
+  "num_layers": 1,
+  "num_heads": 8,
+  "ssa_pe": 0,
+  "embed_dim": 64,
+  "time_steps": 4,
+  "attn_bn": false,
+  "time_num_layers": 2,
+  "neo_tau_eps": "none"
+ },
+ "_result": {},
+ "_exp": {
+  "names": [
+   "inner.encoding_neo.emb_lif.neuron",
+   "inner.time_block.Mem.0.lif.neuron",
+   "inner.time_block.Mem.1.lif.neuron"
+  ]
+ }
+}

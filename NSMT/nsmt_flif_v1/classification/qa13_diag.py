@@ -6,7 +6,8 @@ key sets, ranges, config.pt, weight files, shas). REPORT ONLY: no verdicts, no a
 parts (task; models; what is measured)
   readout  request 3, MIT-BIH; pop LIF (나) trained with each query source (pre-reset membrane = stored flif-v1-mitbih-rd, post-reset
            membrane / spike = flif-v1-mitbih-rdo), seeds 42 / 7 / 2026. One forward per sample set records the last Neocortex neuron's
-           input current; replaying that neuron gives all three readouts of the same trajectory (gates: the model's own query source =
+           input current; replaying that neuron gives all three readouts of the same trajectory within that checkpoint (Codex I P2: the
+           three query-source models are separately trained checkpoints, so across them the trajectories differ) (gates: the model's own query source =
            its replayed readout; post = pre - theta * spike; q_bn input = the query source, bitwise). Per readout (and the raw current
            token as control): per-position recall probe R^2 at lags 2 / 3 / 4 (probe_mb.pp_r2, probe (c) samples: 16384 training beats
            fit, 8192 evenly spaced test beats scored), class probe (token mean, standardised ridge on one-hot labels, macro-F1 on the
@@ -32,9 +33,16 @@ parts (task; models; what is measured)
            lambda x kd w.r.t. the trainable Neocortex parameters and their cosine (no optimizer step); kd target mean square and in-batch
            mean-prediction baselines. BatchNorm statistics restored and checked BEFORE the eval-mode pass (Codex F P1), which gives the
            same rate with the checkpoint BatchNorm. The order-shuffle model uses its native permutation policies (training: per sample,
-           eval: fixed; recorded). Not run: the values during training (only the final checkpoint exists).
+           eval: fixed; recorded). Not run: the values during training (Codex I P2: only the stored checkpoint is read: forecasting = the
+           best-validation checkpoint, classification = the stored last-epoch weights; linear probes are fitted separately on a
+           training subset; the backbone's training trajectory is not measured).
 Rows are checked when written and when read (schema, identity vs the judge's selection, RESULT row, weight sha256, gates, ranges;
-Codex F P1); run() refuses a dirty checkout (Codex F P2).
+Codex F P1); run() refuses a dirty checkout (Codex F P2). Codex I: the relative-position-bias RESULT gate is recomputed from the
+learned metric and the selected RESULT row; module / neuron names and counts, heads, attn_bn presence and moment counts are checked
+against the run's stored config (model_state/config.pt); the kd zero-gradient counts, cosine count, norms, parameter names, loss ratio
+(None for a zero task loss) and class weights (recomputed from the recorded class counts) are checked for consistency; spike / moment
+statistics are checked against each other; shard files are created exclusively. Codex J: module / neuron / parameter names must equal
+those of the run's model rebuilt from its config and weights (expected(); the attention current count uses the model's T_h).
 usage (classification folder): python qa13_diag.py --part P [--shard i --nshard n] | --summarize --part P | --smoke --part P --task
 mit|ett --cond C --dir RUN_DIR (smoke: one model, printed, nothing written, RESULT gates not checked)
 """
@@ -241,6 +249,18 @@ def ett_train(a, n):
 
 def ssa_modules(m):
     return [x for x in m.modules() if isinstance(x, SSA_rel_scl)]
+
+
+_CFG = {}
+
+
+def run_cfg(p):
+    """Codex I P2: the selected run's stored config (model_state/config.pt), for the expected module structure in check_row (attention
+    modules = num_layers, heads = num_heads, Neocortex neurons = 1 + time_num_layers, attn_bn, embed_dim, time_steps). Tests replace it."""
+    if p not in _CFG:
+        c = torch.load(os.path.join(p, 'model_state', 'config.pt'), map_location='cpu')
+        _CFG[p] = c if isinstance(c, dict) else vars(c)
+    return _CFG[p]
 
 
 def attach_ops(m):
@@ -456,11 +476,12 @@ def part_pe(task, cond, d, res=None):
     else:
         g = None
     keep = [bias_parts(x) for x in mods]
+    names = {id(x): n for n, x in m.named_modules()}
     row = dict(learned=learned, gate_result=g, modules=[])
     for x, (tb, c) in zip(mods, keep):
         grid = tb[x.rel_pos_idx].double()
         pos = grid - c.double()
-        row['modules'].append(dict(N=int(x.rel_pos_idx.shape[0]), heads=int(tb.shape[1]), const=[float(v) for v in c],
+        row['modules'].append(dict(name=names[id(x)], N=int(x.rel_pos_idx.shape[0]), heads=int(tb.shape[1]), const=[float(v) for v in c],
                                    pos_std=[float(v) for v in pos.std((0, 1), unbiased=False)],
                                    pos_absmax=[float(v) for v in pos.abs().amax((0, 1))]))
     row['variants'] = {}
@@ -543,8 +564,10 @@ def part_tok(task, cond, d, res=None):
         body.__dict__.pop('neo_forward', None)
     if len(set(ntok)) != 1 or (cond in TOKN and ntok[0] != TOKN[cond]):
         raise RuntimeError(f'token counts {set(ntok)} (want {TOKN.get(cond)})')
+    names = {id(x): n for n, x in m.named_modules()}
     row = dict(n=len(X), n_tokens=ntok[0], n_modules=len(mods), attn=ops_summary(ops, len(X)),
-               modules=[dict(lif_in=c.out(), bn_in=(r.out() if r is not None else None), lif_rate=q.out()['mean']) for c, r, q in zip(cur, raw, rate)])
+               modules=[dict(name=names[id(x)], lif_in=c.out(), bn_in=(r.out() if r is not None else None), lif_rate=q.out()['mean'])
+                        for x, c, r, q in zip(mods, cur, raw, rate)])
     if res is not None:
         row['result'] = {k: float(res[k]) for k in ('val_f1', 'f1', 'syn_energy_uJ', 'firing_rate')}
     return row
@@ -584,10 +607,40 @@ def part_teps(task, cond, d, res=None):
 
 # ---------------------------------------------------------------------------------------------------------------- part kd
 def neo_params(body):
-    ps = [p for mod in (body.encoding_neo, body.time_block) for p in mod.parameters() if p.requires_grad]
-    if not ps:
+    """(names, parameters) of the trainable Neocortex parameters (encoding_neo + time_block); Codex I P2: names recorded."""
+    nps = [(f'{pre}.{n}', p) for pre, mod in (('encoding_neo', body.encoding_neo), ('time_block', body.time_block))
+           for n, p in mod.named_parameters() if p.requires_grad]
+    if not nps:
         raise RuntimeError('no trainable Neocortex parameter')
-    return ps
+    return [n for n, _ in nps], [p for _, p in nps]
+
+
+_EXP = {}
+
+
+def expected(part, task, p):
+    """Codex J P2: the exact structure the row must name, from the run's model rebuilt from its config.pt with its strictly loaded weights
+    (build, as the measurement), independent of the row: pe = the attention modules with a relative position bias, tok = every attention
+    module and the hippocampus T_h (the repeat axis of the attention current), teps = the Neocortex population neurons, kd = the trainable
+    Neocortex parameter names. Cached per run folder; tests replace it."""
+    key = (part, p)
+    if key not in _EXP:
+        m, body, a = build(task, p)
+        nm = {id(x): n for n, x in m.named_modules()}
+        if part == 'pe':
+            e = dict(names=[nm[id(x)] for x in pe_modules(m)])
+        elif part == 'tok':
+            e = dict(names=[nm[id(x)] for x in ssa_modules(m)], T_h=int(body.T_h))
+        elif part == 'teps':
+            e = dict(names=[nm[id(x)] for x in neo_neurons(body)])
+        elif part == 'kd':
+            e = dict(names=neo_params(body)[0])
+        else:
+            raise ValueError(part)
+        del m, body, a, nm
+        torch.cuda.empty_cache()
+        _EXP[key] = e
+    return _EXP[key]
 
 
 PERM_POLICY = ('training forwards: one permutation per sample from the model generator (seed + 1, token_order.TokenShuffle); '
@@ -629,7 +682,7 @@ def part_kd(task, cond, d, res=None):
         X, Y = ett_train(a, C.NFIT_ETT)
         bs = C.BATCH['ett']
         wts = None
-    params = neo_params(body)
+    pnames, params = neo_params(body)
     dec_in, dec_out = [], []
 
     def dh(mod, inp, o):                                                  # returns None (a forward hook's value would replace o)
@@ -637,7 +690,8 @@ def part_kd(task, cond, d, res=None):
     h = body.neo_kd_dec.register_forward_hook(dh)
     nb = math.ceil(len(X) / bs)
     out = dict(n=len(X), batch=bs, perm_policy=(PERM_POLICY if cond == 'kd_nshuf' else None),
-               class_weights=([float(v) for v in wts] if wts is not None else None))
+               class_weights=([float(v) for v in wts] if wts is not None else None),
+               class_counts=([int(v) for v in _CN[a.root_path]] if task == 'mit' else None), param_names=pnames)
 
     def rates(spk, st):
         if spk.dim() == 4:
@@ -654,7 +708,7 @@ def part_kd(task, cond, d, res=None):
                 x.eval()
         m.train_mode = 'training'
         st = dict.fromkeys(('task', 'task_unw', 'kd', 'g_task', 'g_kd', 'g_cos', 'tgt_ms', 'base_mean', 'base_posmean', 'kd_check',
-                            'rate_s', 'rate_n', 'zero_s', 'zero_n', 'n_cos', 'z_task', 'z_kd'), 0.)
+                            'rate_s', 'rate_n', 'zero_s', 'zero_n', 'n_cos', 'z_task', 'z_kd', 'z_either'), 0.)
         unused = None
         functional.reset_net(m)
         for s in range(0, len(X), bs):
@@ -702,7 +756,7 @@ def part_kd(task, cond, d, res=None):
             st['base_posmean'] += float(((t64 - t64.mean(bdim, keepdim=True)) ** 2).mean())
             st['task'] += float(tl); st['task_unw'] += float(tlu); st['kd'] += float(kd)
             st['g_task'] += nt; st['g_kd'] += nk
-            st['z_task'] += (nt == 0.); st['z_kd'] += (nk == 0.)
+            st['z_task'] += (nt == 0.); st['z_kd'] += (nk == 0.); st['z_either'] += (nt == 0. or nk == 0.)
             if nt > 0. and nk > 0.:                                       # Codex G P2: the cosine is undefined for a zero gradient
                 st['g_cos'] += dot / (nt * nk); st['n_cos'] += 1
             rates(dec_in[0], st)
@@ -712,11 +766,12 @@ def part_kd(task, cond, d, res=None):
             raise RuntimeError(f'{d}: kd loss recomputed from the hooked decoder output differs ({st["kd_check"]:.2e})')
         out['train'] = dict(rate=st['rate_s'] / st['rate_n'], zero_vec_share=st['zero_s'] / st['zero_n'], batches=nb,
                             task_loss=st['task'] / nb, task_loss_unweighted=st['task_unw'] / nb, kd_loss=st['kd'] / nb, lam=lam,
-                            lam_kd=lam * st['kd'] / nb, ratio=lam * st['kd'] / max(st['task'], 1e-30),
+                            lam_kd=lam * st['kd'] / nb, ratio=(lam * st['kd'] / st['task'] if st['task'] > 0. else None),   # Codex I P2
                             grad_task=st['g_task'] / nb, grad_kd=st['g_kd'] / nb,
                             grad_ratio=(st['g_kd'] / st['g_task'] if st['g_task'] > 0. else None),   # ratio of the batch sums
                             grad_cos=(st['g_cos'] / st['n_cos'] if st['n_cos'] > 0 else None), n_cos_batches=int(st['n_cos']),
-                            n_zero_grad_task=int(st['z_task']), n_zero_grad_kd=int(st['z_kd']), n_params=len(params),
+                            n_zero_grad_task=int(st['z_task']), n_zero_grad_kd=int(st['z_kd']), n_zero_grad_either=int(st['z_either']),
+                            n_params=len(params),
                             n_unused_task=unused[0], n_unused_kd=unused[1],
                             target_ms=st['tgt_ms'] / nb, kd_mean_baseline=st['base_mean'] / nb,
                             kd_posmean_baseline=st['base_posmean'] / nb, kd_check_rel=st['kd_check'])
@@ -762,7 +817,7 @@ PKEYS = dict(readout={'n_fit', 'n_score', 'gate_fit', 'gate_score', 'readouts', 
              pe={'learned', 'gate_result', 'modules', 'variants', 'restore'},
              tok={'n', 'n_tokens', 'n_modules', 'attn', 'modules', 'result'},
              teps={'neurons', 'n_neurons'},
-             kd={'n', 'batch', 'perm_policy', 'class_weights', 'train', 'eval'})
+             kd={'n', 'batch', 'perm_policy', 'class_weights', 'class_counts', 'param_names', 'train', 'eval'})
 RES_KEYS = dict(readout=('f1', 'f1_0', 'f1_1', 'f1_2', 'f1_3', 'f1_4', 'syn_energy_uJ', 'firing_rate', 'rho_neo'),
                 tok=('val_f1', 'f1', 'syn_energy_uJ', 'firing_rate'))
 
@@ -791,13 +846,20 @@ def check_row(part, r, sel):
         keys(x, {'const_share', 'chan_std_mean', 'abs_mean', 'abs_max'} | ({'rate', 'never_share'} if spikes else set()), what)
         num(x['const_share'], f'{what} const share', 0., 1.); num(x['chan_std_mean'], f'{what} std', 0.)
         num(x['abs_mean'], f'{what} mean abs', 0.); num(x['abs_max'], f'{what} max abs', x['abs_mean'] - 1e-9)
+        need(x['chan_std_mean'] <= x['abs_max'] * (1. + 1e-9) + 1e-12, f'{what}: channel std above the max |x|')   # Codex I P2
         if spikes:
             num(x['rate'], f'{what} rate', 0., 1.); num(x['never_share'], f'{what} never-firing share', 0., 1.)
             need(x['abs_max'] <= 1. and abs(x['rate'] - x['abs_mean']) <= 1e-9, f'{what}: spike values')
+            need((x['rate'] == 0.) == (x['never_share'] == 1.), f'{what}: rate {x["rate"]} vs never-firing share {x["never_share"]}')
+            need(x['const_share'] >= x['never_share'] - 1e-12, f'{what}: never-firing channels are constant channels')
+            need(x['chan_std_mean'] <= 0.5 + 1e-9, f'{what}: spike channel std above 0.5')
 
-    def mom_ok(x, what):
+    def mom_ok(x, what, n_want=None):
         keys(x, {'mean', 'std', 'abs_mean', 'abs_max', 'zero_share', 'n'}, what)
         num(x['std'], f'{what} std', 0.); num(x['abs_mean'], f'{what} mean abs', 0.); num(x['abs_max'], f'{what} max abs', x['abs_mean'] - 1e-9)
+        need(x['std'] <= x['abs_max'] * (1. + 1e-9) + 1e-12, f'{what}: std above the max |x|')                           # Codex I P2
+        need(isinstance(x['n'], (int, float)) and float(x['n']).is_integer() and (n_want is None or x['n'] == n_want),
+             f'{what}: element count {x["n"]} (want {n_want})')
         num(x['zero_share'], f'{what} zero share', 0., 1.); num(x['n'], f'{what} n', 1.); num(x['mean'], f'{what} mean', -x['abs_mean'] - 1e-9, x['abs_mean'] + 1e-9)
 
     def attn_ok(x):
@@ -841,9 +903,18 @@ def check_row(part, r, sel):
         num(r['own_query']['bn_out_zero_share'], 'q_bn output zero share', 0., 1.)
         attn_ok(r['attn'])
     elif part == 'pe':
-        num(r['gate_result'], 'learned-bias metric vs RESULT', 0., 1e-6 if task == 'mit' else 2e-6)
         lk = {'f1'} if task == 'mit' else {'mse', 'mae'}
         keys(r['learned'], lk, 'learned metric')
+        for f_ in lk:
+            num(r['learned'][f_], f'learned {f_}')
+        # Codex I P1: the RESULT gate recomputed from the learned metric and the selected RESULT row (not only its stored range)
+        if task == 'mit':
+            g_ = abs(r['learned']['f1'] / 100. - float(d['f1']))
+        else:
+            g_ = max(abs(r['learned']['mse'] - float(d['mse'])), abs(r['learned']['mae'] - float(d['mae'])))
+        need(g_ <= (1e-6 if task == 'mit' else 2e-6), f'learned-bias metric vs RESULT: {g_}')
+        num(r['gate_result'], 'stored gate', 0.)
+        need(abs(r['gate_result'] - g_) <= 1e-12, f'stored gate {r["gate_result"]} vs recomputed {g_}')
         for f_ in lk:
             num(r['learned'][f_], f'learned {f_}', 0. if task == 'ett' else 0., 100. if task == 'mit' else math.inf)
         keys(r['variants'], {'const', 'pos', 'zero'}, 'variants')
@@ -859,25 +930,48 @@ def check_row(part, r, sel):
         need(r['restore']['table_equal'] is True and (r['restore']['predictions_equal'] is True if task == 'mit'
                                                        else r['restore']['predictions_equal'] is None), 'restore')
         num(r['restore']['metric_dev'], 'restore deviation', 0., 1e-9 * (1. + max(abs(r['learned'][f_]) for f_ in lk)))
-        need(isinstance(r['modules'], list) and len(r['modules']) >= 1, 'modules')
+        cf = run_cfg(p)                                                   # Codex I P2: expected structure from the stored config
+        need(int(cf['ssa_pe']) == 1, 'config ssa_pe')
+        need(isinstance(r['modules'], list) and len(r['modules']) == int(cf['num_layers']), f'{len(r["modules"])} bias modules vs config num_layers')
+        need(len({mo.get('name') for mo in r['modules']}) == len(r['modules']), 'bias module names not unique')
+        need([mo.get('name') for mo in r['modules']] == expected('pe', task, p)['names'],                        # Codex J P2
+             f'bias module names {[mo.get("name") for mo in r["modules"]]} vs the rebuilt model')
         for mo in r['modules']:
-            keys(mo, {'N', 'heads', 'const', 'pos_std', 'pos_absmax'}, 'module')
-            need(mo['N'] == (11 if task == 'mit' else 24) and mo['heads'] >= 1, f'module N {mo["N"]} / heads {mo["heads"]}')
+            keys(mo, {'name', 'N', 'heads', 'const', 'pos_std', 'pos_absmax'}, 'module')
+            need(isinstance(mo['name'], str) and mo['name'], 'module name')
+            need(mo['N'] == (11 if task == 'mit' else 24) and mo['heads'] == int(cf['num_heads']), f'module N {mo["N"]} / heads {mo["heads"]}')
             need(len(mo['const']) == len(mo['pos_std']) == len(mo['pos_absmax']) == mo['heads'], 'module head counts')
             for i_ in range(mo['heads']):
                 num(mo['const'][i_], 'constant'); num(mo['pos_std'][i_], 'position std', 0.); num(mo['pos_absmax'][i_], 'position max', mo['pos_std'][i_] - 1e-9)
     elif part == 'tok':
         need(r['n'] == C.NTEST_MB and r['n_tokens'] == TOKN[k], f'sample / token count {r["n"]} / {r["n_tokens"]}')
-        need(isinstance(r['n_modules'], int) and r['n_modules'] >= 1 and len(r['modules']) == r['n_modules'], 'attention modules')
+        cf = run_cfg(p)                                                   # Codex I P2: expected structure from the stored config
+        need(isinstance(r['n_modules'], int) and r['n_modules'] == int(cf['num_layers']) and len(r['modules']) == r['n_modules'],
+             f'attention modules {r["n_modules"]} vs config num_layers')
+        need(len({mo.get('name') for mo in r['modules']}) == len(r['modules']), 'attention module names not unique')
+        ex = expected('tok', task, p)                                     # Codex J P2: exact names; T_h = the repeat axis
+        need([mo.get('name') for mo in r['modules']] == ex['names'], f'attention module names vs the rebuilt model {ex["names"]}')
+        n_el = r['n'] * r['n_tokens'] * int(cf['embed_dim']) * ex['T_h']
         for mo in r['modules']:
-            keys(mo, {'lif_in', 'bn_in', 'lif_rate'}, 'module')
-            mom_ok(mo['lif_in'], 'attn_lif input')
+            keys(mo, {'name', 'lif_in', 'bn_in', 'lif_rate'}, 'module')
+            need(isinstance(mo['name'], str) and mo['name'], 'module name')
+            mom_ok(mo['lif_in'], 'attn_lif input', n_el)
+            need((mo['bn_in'] is None) == (not bool(cf['attn_bn'])), 'attn_bn presence vs config')
             if mo['bn_in'] is not None:
-                mom_ok(mo['bn_in'], 'attn_bn input')
+                mom_ok(mo['bn_in'], 'attn_bn input', n_el)
             num(mo['lif_rate'], 'attn_lif rate', 0., 1.)
         attn_ok(r['attn'])
     elif part == 'teps':
-        need(isinstance(r['n_neurons'], int) and r['n_neurons'] >= 2 and len(r['neurons']) == r['n_neurons'], 'neuron count')
+        cf = run_cfg(p)                                                   # Codex I P2: expected neurons from the stored config
+        L_ = int(cf['time_num_layers'])
+        need(isinstance(r['n_neurons'], int) and r['n_neurons'] == 1 + L_ and len(r['neurons']) == r['n_neurons'],
+             f'neuron count {r["n_neurons"]} vs 1 + time_num_layers {L_}')
+        nm_ = [n.get('neuron') for n in r['neurons']]
+        need(all(isinstance(x, str) for x in nm_) and len(set(nm_)) == len(nm_), 'neuron names not unique')
+        need(sum(x.endswith('encoding_neo.emb_lif.neuron') for x in nm_) == 1
+             and all(sum(x.endswith(f'time_block.Mem.{i}.lif.neuron') for x in nm_) == 1 for i in range(L_)), f'neuron names {nm_}')
+        need(nm_ == expected('teps', task, p)['names'], f'neuron names {nm_} vs the rebuilt model')            # Codex J P2
+        need((cf.get('neo_tau_eps') or 'none') == ('layer' if k == 'teps' else 'none'), f'config neo_tau_eps {cf.get("neo_tau_eps")}')
         for n in r['neurons']:
             keys(n, {'neuron', 'tau'} | ({'eps', 'tau_eff', 'n_sat', 'max_abs_eps'} if k == 'teps' else set()), 'neuron')
             need(n['tau'] == [2., 4., 8., 16.], 'fixed taus')
@@ -892,14 +986,22 @@ def check_row(part, r, sel):
         need((r['perm_policy'] == PERM_POLICY) == (k == 'kd_nshuf') and (r['perm_policy'] is None) == (k != 'kd_nshuf'), 'permutation policy')
         if task == 'mit':
             need(isinstance(r['class_weights'], list) and len(r['class_weights']) == 5, 'class weights')
-            for w_ in r['class_weights']:
+            cc = r['class_counts']
+            need(isinstance(cc, list) and len(cc) == 5 and all(isinstance(c_, int) and not isinstance(c_, bool) and c_ > 0 for c_ in cc),
+                 f'class counts {cc}')
+            for w_, c_ in zip(r['class_weights'], cc):                   # Codex I P2: utils.get_class_weights recomputed
                 num(w_, 'class weight', 1.)
+                close_(w_, max(1., math.log(max(cc) / c_)), 'class weight from the class counts', rel=1e-6)
         else:
-            need(r['class_weights'] is None, 'class weights on ETT')
+            need(r['class_weights'] is None and r['class_counts'] is None, 'class weights / counts on ETT')
+        pn = r['param_names']
+        need(isinstance(pn, list) and len(pn) >= 1 and all(isinstance(x, str) and x.startswith(('encoding_neo.', 'time_block.')) for x in pn)
+             and len(set(pn)) == len(pn), 'Neocortex parameter names')
+        need(pn == expected('kd', task, p)['names'], 'Neocortex parameter names vs the rebuilt model')          # Codex J P2
         nb = math.ceil(r['n'] / r['batch'])
         tr = r['train']
         keys(tr, {'rate', 'zero_vec_share', 'batches', 'task_loss', 'task_loss_unweighted', 'kd_loss', 'lam', 'lam_kd', 'ratio', 'grad_task',
-                  'grad_kd', 'grad_ratio', 'grad_cos', 'n_cos_batches', 'n_zero_grad_task', 'n_zero_grad_kd', 'n_params', 'n_unused_task',
+                  'grad_kd', 'grad_ratio', 'grad_cos', 'n_cos_batches', 'n_zero_grad_task', 'n_zero_grad_kd', 'n_zero_grad_either', 'n_params', 'n_unused_task',
                   'n_unused_kd', 'target_ms', 'kd_mean_baseline', 'kd_posmean_baseline', 'kd_check_rel'}, 'train fields')
         keys(r['eval'], {'rate', 'zero_vec_share', 'batches'}, 'eval fields')
         need(tr['batches'] == nb == r['eval']['batches'], 'batches')
@@ -911,12 +1013,22 @@ def check_row(part, r, sel):
         if task == 'ett':
             need(tr['task_loss'] == tr['task_loss_unweighted'], 'ETT task loss')
         close_(tr['lam_kd'], tr['lam'] * tr['kd_loss'], 'lambda x kd')
-        close_(tr['ratio'], tr['lam_kd'] / tr['task_loss'] if tr['task_loss'] > 0 else tr['ratio'], 'loss ratio', rel=1e-7)
+        need((tr['ratio'] is None) == (tr['task_loss'] == 0.), 'loss ratio defined')                                     # Codex I P2
+        if tr['ratio'] is not None:
+            close_(tr['ratio'], tr['lam_kd'] / tr['task_loss'], 'loss ratio', rel=1e-7)
         num(tr['grad_task'], 'task gradient norm', 0.); num(tr['grad_kd'], 'kd gradient norm', 0.)
-        for f_ in ('n_cos_batches', 'n_zero_grad_task', 'n_zero_grad_kd'):
-            need(isinstance(tr[f_], int) and 0 <= tr[f_] <= nb, f'{f_} = {tr[f_]}')
-        need(isinstance(tr['n_params'], int) and tr['n_params'] >= 1 and 0 <= tr['n_unused_task'] <= tr['n_params']
-             and 0 <= tr['n_unused_kd'] <= tr['n_params'], 'parameter counts')
+        for f_ in ('n_cos_batches', 'n_zero_grad_task', 'n_zero_grad_kd', 'n_zero_grad_either'):
+            need(isinstance(tr[f_], int) and not isinstance(tr[f_], bool) and 0 <= tr[f_] <= nb, f'{f_} = {tr[f_]}')
+        need(isinstance(tr['n_params'], int) and tr['n_params'] == len(pn) and all(isinstance(tr[f_], int) and 0 <= tr[f_] <= tr['n_params']
+             for f_ in ('n_unused_task', 'n_unused_kd')), 'parameter counts')
+        # Codex I P2: the zero-gradient counts, the defined-cosine count and the mean norms agree with each other
+        ze = tr['n_zero_grad_either']
+        need(max(tr['n_zero_grad_task'], tr['n_zero_grad_kd']) <= ze <= tr['n_zero_grad_task'] + tr['n_zero_grad_kd'], 'zero-gradient counts')
+        need(tr['n_cos_batches'] == nb - ze, f'defined cosines {tr["n_cos_batches"]} vs batches without a zero gradient {nb - ze}')
+        need((tr['n_zero_grad_task'] == nb) == (tr['grad_task'] == 0.), 'task gradient norm vs zero-gradient count')
+        need((tr['n_zero_grad_kd'] == nb) == (tr['grad_kd'] == 0.), 'kd gradient norm vs zero-gradient count')
+        need(tr['n_unused_task'] < tr['n_params'] or tr['n_zero_grad_task'] == nb, 'all parameters unused but a task gradient')
+        need(tr['n_unused_kd'] < tr['n_params'] or tr['n_zero_grad_kd'] == nb, 'all parameters unused but a kd gradient')
         need((tr['grad_ratio'] is None) == (tr['grad_task'] == 0.), 'gradient ratio defined')
         if tr['grad_ratio'] is not None:
             close_(tr['grad_ratio'], tr['grad_kd'] / tr['grad_task'], 'gradient ratio', rel=1e-7)
@@ -948,9 +1060,7 @@ def run(part, shard, nshard, res=None, cls=None):
     sel = select(part, res, cls)
     os.makedirs(OUTD, exist_ok=True)
     path = os.path.join(OUTD, f'{part}-rows-shard{shard}of{nshard}.jsonl')
-    if os.path.exists(path):
-        raise RuntimeError(f'{path} exists')
-    with open(path, 'w') as fh:
+    with open(path, 'x') as fh:                                           # Codex I P3: exclusive creation (refuses an existing file)
         for i, (task, su, k, ds, s, p, d) in enumerate(sel):
             if i % nshard != shard:
                 continue
@@ -983,6 +1093,13 @@ def load(part, res=None, cls=None):
     for r in rows:
         walk_finite(r)
         check_row(part, r, byk[(r['task'], r['suite'], r['cond'], r['ds'], r['seed'])])
+    if part == 'kd':                                                      # Codex I P2: one Neocortex parameter set per model and dataset
+        pset = {}
+        for r in rows:
+            pset.setdefault((r['task'], r['cond'], r['ds']), set()).add(tuple(r['param_names']))
+        bad = [g for g, v in pset.items() if len(v) != 1]
+        if bad:
+            raise RuntimeError(f'kd: Neocortex parameter names differ across seeds for {bad}')
     order = {w: i for i, w in enumerate(want)}
     return sorted(rows, key=lambda r: order[(r['task'], r['suite'], r['cond'], r['ds'], r['seed'])])
 
@@ -1065,19 +1182,22 @@ def summarize(part, res=None, cls=None):
                     L.append(f'| {r["task"]} | teps | {r["ds"]} | {r["seed"]} | {n["neuron"]} | ' + ' / '.join(f'{v:.3f}' for v in n['tau_eff'])
                              + f' | {n["n_sat"]} |')
         nsat = sum(n['n_sat'] for r in rows if r['cond'] == 'teps' for n in r['neurons'])
-        L += ['', f'saturated branches (|tanh eps| > 0.9): {nsat}; max |eps| over all: '
+        nbr = sum(len(n['eps']) for r in rows if r['cond'] == 'teps' for n in r['neurons'])   # Codex J: denominator = teps branches
+        L += ['', f'saturated branches (|tanh eps| > 0.9): {nsat} of {nbr} teps branches; max |eps| over all: '
               f'{max(n["max_abs_eps"] for r in rows if r["cond"] == "teps" for n in r["neurons"]):.4f}; tauh rows carry 2 / 4 / 8 / 16 without eps (checked).']
     elif part == 'kd':
         L += ['Training-mode pass on a fixed training subset (BatchNorm train mode, Dropout off), means over batches and seeds. Task loss as in '
-              'training (MIT-BIH class-weighted CE, ETT L1). Gradient norms w.r.t. the trainable Neocortex parameters. Loss ratios are not '
-              'optimisation influence; kd baselines are in-batch (zero prediction = target mean square; per-unit mean; per-position-and-unit mean).', '',
+              'training (MIT-BIH class-weighted CE, ETT L1). Gradient norms w.r.t. the trainable Neocortex parameters (surrogate gradients of the '
+              'spiking path). Loss ratios are not optimisation influence; grad kd / grad task is the ratio of the batch sums of the norms; the cosine '
+              'column is the mean of the defined per-batch cosines (a mean near 0 does not show per-batch orthogonality; Codex I P2); kd '
+              'baselines are in-batch (zero prediction = target mean square; per-unit mean; per-position-and-unit mean).', '',
               '| task | model | lambda | task loss | kd loss | lambda x kd / task | grad kd / grad task | grad cosine | kd zero-pred | kd mean-pred | kd pos-mean-pred | rate (train BN) | all-zero (train BN) | rate (eval BN) |',
               '|---|---|---|---|---|---|---|---|---|---|---|---|---|---|']
         for (t, k), rs in group(rows, lambda r: (r['task'], r['cond'])).items():
             tr = [r['train'] for r in rs]
             lams = '/'.join(sorted({format(x['lam'], 'g') for x in tr}))
             L.append(f'| {t} | {k} | {lams} | {mean([x["task_loss"] for x in tr]):.4f} | {mean([x["kd_loss"] for x in tr]):.4f} | '
-                     f'{mean([x["ratio"] for x in tr]):.3f} | {fmt_mean([x["grad_ratio"] for x in tr], ".3f")} | {fmt_mean([x["grad_cos"] for x in tr], "+.3f")} | '
+                     f'{fmt_mean([x["ratio"] for x in tr], ".3f")} | {fmt_mean([x["grad_ratio"] for x in tr], ".3f")} | {fmt_mean([x["grad_cos"] for x in tr], "+.3f")} | '
                      f'{mean([x["target_ms"] for x in tr]):.4f} | {mean([x["kd_mean_baseline"] for x in tr]):.4f} | {mean([x["kd_posmean_baseline"] for x in tr]):.4f} | '
                      f'{mean([x["rate"] for x in tr]):.4f} | {mean([x["zero_vec_share"] for x in tr]):.3f} | {mean([r["eval"]["rate"] for r in rs]):.4f} |')
     txt = '\n'.join(L) + '\n'

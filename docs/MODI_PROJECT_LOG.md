@@ -24221,3 +24221,181 @@ energy는 module 이름이 아니라 실제 입력의 spike 여부로 집계해�
 - 이 commit: 위 결과 폴더 4개, 요약 표, Codex H 기록, 이 항목, PAPER_DRAFT. annotated tag `exp/nsmt-flif-neo-20261213-qa13eval1`(학습 없는 평가 1부의 결과; qa13 학습 run은 아직 진행 중).
 - qa13 학습 pool은 계속 돈다(이 commit은 pool checkout과 무관). 학습 뒤 진단(`qa13_diag.py`)은 pool이 끝난 뒤 따로 사전 등록한다.
 - PAPER_DRAFT 갱신: v0.3.20 — N47(fill 위치 구조), N48(과거 → 뒤 표현 개입) 추가, C1 근거와 한계에 두 bullet, 주장 요약표 C1 근거 칸, E14 상태("사전 등록; 평가 1부 완료"). 주장 문장, 상태, 등급은 그대로.
+
+## 2026-12-13 21:09 KST — 사전 등록 (qa13diag; qa13 학습 뒤 진단, 학습 없음, 보고만): `qa13_diag.py` 5 part(readout / pe / tok / teps / kd) — 요청 1 / 3 / 5 / 6 / 7의 결과를 설명할 수치. 판정과 채택은 하지 않는다(판정은 `summarize_qa13_judge.py`)
+
+### 0. 먼저: 내 실수, 약한 점
+- **내 실수 (Codex 감사 I가 찾음):**
+  - 8f92bc66b의 설명("gates re-derived from the stored inputs")은 다 맞지 않았다. relative position bias(pe) 행의 RESULT 재현 gate는 저장된 값의 범위만 검사했다. 학습된 bias의 MSE가 RESULT와 전혀 달라도 gate 값만 작게 적으면 통과했다(P1).
+  - module 개수·이름, zero-gradient 기록, loss ratio의 0 분모, class weight, 분포 통계끼리의 모순을 검사하지 않았다(P2).
+  - 초안 문장 중 측정보다 넓은 것이 있었다.
+    - kd: "cosine ≈ 0 → 직교"
+    - teps: "±1 범위로 충분"
+    - readout: "같은 trajectory"를 따로 학습한 세 model 사이에 적용
+    - pe: "상수 성분은 거의 쓰이지 않는다"
+  - code docstring의 "only the final checkpoint exists"는 틀렸다. forecasting은 best-validation `checkpoint.pth`를 읽는다.
+  - tok 예상의 근거로 쓴 smoke 비교(450,556 / 32,415 덧셈 / beat)는 짝이 맞지 않았다. 앞은 기억 없는 46 token validation-fold model, 뒤는 저장된 11 token 기준 model이다.
+  - 기억 없는 model의 '0' 변형을 −0.66 %로 적었다. 정확한 반올림은 −0.65 %다.
+- **내 실수 (Codex 재감사 J가 찾음):**
+  - I 수정 뒤에도 module / neuron / parameter 이름은 개수, 중복, 접미사만 검사했다. 실제 model에 없는 이름(`head.fake_attention`, `not_a_model.encoding_neo.emb_lif.neuron`, `encoding_neo.nonexistent_parameter`)과, parameter 하나를 지우고 개수를 맞춘 행이 통과했다.
+  - teps 포화 비율의 분모를 180(모든 run에 neuron 3개)으로 적었다. ETTh2 run은 Neocortex 층이 1개(`--time_layers 1`)라 neuron이 2개다. 맞는 분모는 168이다.
+  - tok 전류 원소 수에 `time_steps`를 썼다. 실제 반복 축은 hippocampus의 `T_h`다(이번 run은 둘 다 4라 값은 같았다).
+- 위 실수는 모두 2절에서 고쳤다.
+- **보고만 한다.** 이 진단에는 판정 규칙이 없다. 아래 "사전 예상"과 "할 수 있는 말"만 미리 고정한다. 결과를 보고 규칙을 만들지 않는다.
+- **이미 본 값 (눈가림 아님):**
+  - seed 42 smoke: readout(MIT-BIH 기준 model), kd(MIT-BIH, ETTh1), tok(46 token 기억 없는 model).
+  - pool run smoke(ETTm1 H720): pe(seed 42, PE를 켠 Neocortex 뺀 / 기억 없는 / Spikformer(DE) model), teps(seed 7), tauh(seed 42).
+  - 사전 예상은 이 값들을 본 뒤에 적었다.
+  - Codex I 수정 뒤 9개 smoke를 다시 돌렸다. 새 field를 빼면 값이 이전과 같다(4개 fixture는 JSON 비교, 5개는 변형 % 일치).
+- **약한 점:**
+  - 저장 checkpoint 하나만 진단한다. backbone은 재학습하지 않는다.
+    - forecasting은 best-validation checkpoint를 쓴다.
+    - classification은 저장된 마지막 epoch weight를 쓴다.
+    - linear probe는 training subset에 따로 맞춘다.
+    - backbone의 학습 trajectory(학습 중 변화)는 not run이다.
+  - readout probe는 선형 해독이다. 정보량이나 정확도 이득이 아니다.
+  - pe 변형은 고정 checkpoint에 test 때 하는 개입이다. 인과 분해가 아니다.
+  - kd의 gradient는 구현의 surrogate gradient다. optimizer update의 실제 영향이 아니다.
+  - tok의 attention 연산 수는 float32 counter의 합이다. 한 batch에서 2^24를 넘으면 정확한 정수가 아니다(Codex F P3).
+
+### 1. 무엇을 재는가 (자세한 정의: `classification/qa13_diag.py` docstring)
+- 모든 model은 judge(`summarize_qa13_judge.build(grid_only=True)`)가 감사한 저장 run이다.
+- 각 행은 judge가 고른 run, RESULT 행, weight 파일 sha256, 평가 sha와 대조한다.
+- 행은 쓸 때와 읽을 때 모두 `check_row`로 검사한다. 2절의 Codex I 수정 뒤에는 run의 `model_state/config.pt`와도 대조한다.
+
+| part | 요청 | model (행 수) | 재는 것 | 답하는 질문 |
+|---|---|---|---|---|
+| readout | 3 | MIT-BIH. query 경로는 BatchNorm만 두고 readout만 바꿔 학습한 model 3종(reset 전 membrane = 저장 `flif-v1-mitbih-rd`, reset 후 membrane / spike = `flif-v1-mitbih-rdo`) × seed 42 / 7 / 2026 (9) | ① 각 checkpoint 안에서 마지막 Neocortex neuron의 입력 전류를 기록한다. ② 그 neuron을 다시 돌려 세 readout을 모두 만든다. ③ gate: 자기 readout = 재생 값, reset 후 = reset 전 − θ · spike, q_bn 입력 = 자기 readout. ④ readout마다 위치별 recall probe R²(lag 2 / 3 / 4), class probe(token 평균, ridge, macro-F1), 분포(channel std, 상수 channel 비율, 발화율), q_bn 전후 분포, attention 덧셈 수를 잰다 | 같은 checkpoint에서 세 readout의 과거 / class 정보를 선형으로 얼마나 꺼낼 수 있는가 |
+| pe | 5 | relative position bias를 켠 model: 전체 / Neocortex 뺀 / 기억 없는 / Spikformer(DE) × (ETT 4 dataset × 3 seed + MIT-BIH 3 seed) (60) | 학습된 bias(gate: RESULT 재현, 다시 계산)와 test 때 변형 셋을 비교한다: 상수 성분만(위치 성분을 뺌), 위치 성분만(상수 성분을 뺌), 0(bias 전체를 뺌). ETT는 MSE, MAE % 변화, MIT-BIH는 macro-F1 %p. head별 상수와 위치 성분의 크기 | test 때 개입에서 학습된 bias의 어느 성분을 빼면 더 나빠지는가. model마다 다른가 |
+| tok | 6 | MIT-BIH token 수 실험 9 조건 × 3 seed(validation fold로 학습) (27) | 4096 test beat에서 attention 덧셈 수(QKᵀ, AV), attention 출력 전류 통계(원소 수 = sample × token × embed_dim × hippocampus T_h), attn_lif 발화율, syops energy | 46 token에서 attention 계산과 전류가 어떻게 바뀌는가(가설 (나) attention 합산의 크기) |
+| teps | 1 | ETT 12 + MIT-BIH 3 run의 teps(τ 2 / 4 / 8 / 16 + 층별 tanh(ε))와 tauh(고정 2 / 4 / 8 / 16) (30) | Neocortex population neuron(embedding 1 + 층마다 1; ETTh2는 층 1개라 2개, 나머지는 3개)마다 고정 τ, ε, 실제 τ, \|tanh ε\| > 0.9(포화) branch 수, 최대 \|ε\| | 선택된 checkpoint에서 학습된 offset이 얼마나 움직였는가 |
+| kd | 7 | 저장 kd model과 kd ablation 3종(순서 섞기 / 기억 없는 / T = N) × (ETT 12 + MIT-BIH 3) (60) | ① 고정 학습 subset에서 학습 mode forward(BatchNorm train, Dropout 끔). ② task loss(학습과 같은 class 가중 CE / L1), kd loss, λ · kd / task(task loss 0이면 None). ③ Neocortex parameter에 대한 두 gradient: norm 합의 비, 정의된 batch cosine의 평균. ④ kd target의 0 예측 / 같은 batch 평균 예측 baseline, decoder 입력 발화율. ⑤ BatchNorm 복원 뒤 eval mode 발화율 | 이 subset에서 kd 항의 gradient가 task gradient에 비해 얼마나 컸고 평균적으로 어느 방향이었는가. decoder가 같은 batch 평균 예측보다 나았는가 |
+
+### 2. Codex 감사 I (구현과 계획, 수정 후 승인)
+- **요청:** `forecasting/qa_20261213/codex/prompt_impl_I.md`
+- **답:** `out_impl_I.md`
+- **판정:** "수정 후 승인". P1 1개, P2 5개, P3 1개.
+- **Codex가 맞다고 확인한 것:**
+  - driver가 shard마다 종료 코드를 받아 실패를 놓치지 않는다.
+  - 20 process 사이에 파일 이름이 겹치지 않는다.
+  - `grid_only`여도 전체 grid, 재현 gate, schema, config, weight 검사를 모두 한다.
+  - 출력 위치가 맞다.
+  - 변형 이름이 이제 맞다.
+
+| 지적 | 내용 | 고친 것 (이 commit) |
+|---|---|---|
+| P1 | pe의 RESULT 재현 gate를 다시 계산하지 않는다 | `check_row`가 학습된 bias의 지표와 고른 RESULT 행에서 gate를 다시 계산한다(MIT-BIH \|F1/100 − RESULT f1\|, ETT max(\|ΔMSE\|, \|ΔMAE\|)). 허용 1e-6 / 2e-6 이하여야 하고, 저장값과 1e-12 안에서 같아야 한다. 실제 fixture에는 RESULT 값을 붙였다 |
+| P2 module 집합 | neuron 삭제, 이름 중복, module 복제가 통과한다 | ① pe / tok는 module 이름을 기록한다. ② 개수는 run의 `config.pt`와 대조한다(attention module = num_layers, head = num_heads, Neocortex neuron = 1 + time_num_layers). ③ 이름은 겹치면 안 된다. ④ teps는 `encoding_neo.emb_lif`과 `time_block.Mem.{i}.lif`이 하나씩 있어야 하고, config의 `neo_tau_eps`가 teps = layer, tauh = none이어야 한다. ⑤ attn_bn 입력 통계의 유무는 config의 attn_bn과 맞아야 한다. ⑥ tok 전류 원소 수는 정수이고 sample × token × embed_dim × time step과 같아야 한다 |
+| P2 zero gradient | 기록끼리 모순돼도 통과한다 | ① 둘 중 하나가 0인 batch 수(`n_zero_grad_either`)를 새로 기록한다. ② 정의된 cosine 수 = batch 수 − 그 수. ③ max(task 0, kd 0) ≤ 그 수 ≤ 합. ④ 모든 batch가 0 ↔ 평균 norm 0. ⑤ parameter를 모두 안 쓰면 모든 batch가 0. ⑥ parameter 이름을 기록한다: 겹치지 않고, `encoding_neo.` / `time_block.`로 시작하며, 개수가 n_params와 같고, model × dataset마다 seed 사이에 같아야 한다 |
+| P2 0 분모 / class weight | task loss 0이면 1e-30으로 나눈다. weight 999가 통과한다 | task loss가 0이면 ratio = None으로 쓴다(요약은 정의된 값만 평균). class 수를 기록하고 weight를 max(1, ln(max / n_i))로 다시 계산해 대조한다(`utils.get_class_weights`) |
+| P2 분포 | 발화율 > 0인데 안 쏘는 channel 비율 1, std ≫ 최대 \|x\|, 원소 수 1.5가 통과한다 | ① 발화율 0 ↔ 안 쏘는 비율 1. ② 상수 channel 비율 ≥ 안 쏘는 비율. ③ spike channel std ≤ 0.5. ④ std ≤ 최대 \|x\|. ⑤ 원소 수는 기대값과 같은 정수 |
+| P2 문장 | 해석이 측정보다 넓다 | 5절과 6절을 Codex 권고 문장으로 바꿨다. docstring의 checkpoint 범위를 고쳤다. 요약표에는 "정의된 batch cosine의 평균(0 근처여도 batch별 직교 아님)"과 surrogate gradient를 적었다 |
+| P3 driver | RES / CLS 상대 경로가 `cd` 뒤에 해석된다. stdout 폴더를 검사하지 않는다. 중복 실행 lock이 없다 | ① `cd` 전에 `realpath -e`로 바꾼다. ② stdout 폴더를 `mkdir`(-p 없음)로 만들어, 이미 있으면 멈춘다(원자적 lock). ③ shard 파일은 `open(path, 'x')`로 새로 만들 때만 쓴다 |
+
+#### Codex 재감사 J (I 수정의 확인, 수정 후 승인)
+- **요청:** `forecasting/qa_20261213/codex/prompt_fix_J.md`
+- **답:** `out_fix_J.md`
+- **판정:** "수정 후 승인". I의 P1(pe gate 재계산)과 P3(driver)는 닫혔다. P2의 zero-gradient 관계식, 0 분모와 class weight, 분포 검사도 고쳐졌다. 남은 P2는 3개다.
+- **Codex가 정상 행 거절 위험이 없다고 확인한 것:**
+  - `run_cfg`가 읽는 key는 이번 selection의 모든 run(ETT도 `classification/train_forecast.py → load_model.py → classification/model.py` 경로)에 있다.
+  - attention module 수 = `num_layers`가 전체 / Neocortex 뺀 / 기억 없는 / Spikformer(DE) 모두에서 성립한다.
+  - teps 이름 검사는 `neo_neurons()`와 맞다. 층 1개인 2-neuron 행도 통과한다.
+  - kd 새 관계식은 생성 code와 같은 정의다.
+  - spike 분포 검사는 `dist`의 channel 정의(마지막 D 축, std < 1e-8 = 상수 channel)와 맞다.
+
+| J 지적 | 내용 | 고친 것 (이 commit) |
+|---|---|---|
+| P2 module 이름 | 실제 model과 대조하지 않는다. 가짜 이름이 통과한다 | 새 함수 `expected(part, task, run)`이 run의 `config.pt`와 저장 weight로 model을 다시 만든다(측정과 같은 `build`, strict load). 그 model에서 이름을 직접 얻는다: pe = relative position bias가 있는 attention module, tok = 모든 attention module과 `T_h`, teps = Neocortex population neuron. 행의 이름 목록이 이것과 순서까지 같아야 한다 |
+| P2 parameter 집합 | parameter 하나를 지우고 개수를 맞추거나, 없는 이름으로 바꿔도 통과한다 | kd의 `param_names`가 다시 만든 model의 `neo_params()` 이름 목록과 같아야 한다. 접두사, 중복, seed 사이 일치 검사는 보조로 남긴다 |
+| P2 분모 | teps 포화 분모 180이 틀렸다 | 분모를 "teps 행의 실제 branch 수 합"으로 정의했다(이번 계획 168). tok 원소 수는 다시 만든 model의 `T_h`로 계산한다 |
+
+- **J 수정의 확인:**
+  - `test_qa13_diag_rows.py` 186 PASS. J의 반례(가짜 module 이름, 접미사만 맞는 neuron 이름, parameter 삭제 + 개수 조정, 없는 parameter, `T_h` 8)를 더했고, 모두 의도한 이유로 거절된다. 층 1개 teps 행은 통과한다.
+  - monkeypatch 없이 실제 run 폴더의 `config.pt`와 다시 만든 model로 smoke 행 9개를 `check_row`에 넣었다. 9 / 9 통과했다.
+- **J 수정은 따로 재감사하지 않았다.** 진단을 돌린 뒤 결과 감사에서 검사 code와 함께 확인받는다.
+
+### 3. 실행
+- 이 commit의 detached worktree에서, qa13 학습 pool의 ALL DONE 뒤에 NSMT 폴더에서 돌린다.
+  - `RES=<pool의 forecasting/results> CLS=<pool의 classification/results> bash nsmt_flif_v1/classification/scripts/qa13diag_run.sh`
+  - RES / CLS는 driver가 절대 경로로 바꾼다.
+- driver(`classification/scripts/qa13diag_run.sh`)가 멈추는 경우:
+  - run log, 출력 폴더(`forecasting/results/flif-v1-qa13-diag`), stdout 폴더(`classification/log/qa13diag`) 중 하나가 이미 있다.
+  - tracked code가 HEAD와 다르다.
+  - 추적 안 된 .py / .sh가 있다.
+  - shard 하나라도 rc ≠ 0이다.
+  - 요약이 실패한다.
+- part마다 shard 4개(GPU 0–3)를 동시에 띄운다(20 process). 시작 전에 GPU 점유를 따로 확인한다.
+- 끝나면 part마다 `{part}-summary.md`와 `{part}-rows-all.json`을 쓰고 "ALL DONE"을 찍는다.
+
+### 4. 점검과 smoke (등록 전)
+- `test_qa13_diag_rows.py`: **186 PASS**.
+  - 실제 smoke fixture 9개와 손으로 만든 행을 쓴다. fixture마다 run config 일부(`_cfg`), RESULT 값(`_result`), 다시 만든 model의 이름(`_exp`)을 붙였다.
+  - Codex I와 J의 반례마다 거절 사례를 더했다. 모든 거절 사례가 의도한 이유로 거절되는지 메시지로 확인했다.
+- 실제 run 9개로 `check_row`를 끝까지 돌렸다(config.pt와 다시 만든 model 사용, monkeypatch 없음): 9 / 9 통과.
+- 다른 test: `test_qa13eval_validate.py` 42 PASS, `test_summarize_qa13_judge.py` ALL PASS.
+- 고친 code로 다시 돌린 smoke(모두 rc 0):
+  - readout MIT-BIH 기준 seed 42: 23.9 s, 3.85 GB. 자기 readout gate 9.5e-7 / 4.8e-7(허용 2.6e-4), reset 후 identity 0.
+  - kd MIT-BIH: 21.6 s, 2.61 GB. kd ETT ETTh1: 16.6 s, 0.47 GB.
+  - tok(46 token 기억 없는 model): 6.4 s, 1.94 GB.
+  - pe ETTm1 Neocortex 뺀 / 기억 없는 / Spikformer(DE): 47.9–54.3 s, 0.16–0.17 GB.
+    - RESULT와의 차 4.2e-7 / 4.4e-7 / 3.6e-8.
+    - bias 복원은 table bit 단위로 일치하고, 지표 차는 0이다.
+  - teps / tauh: 3.7 s.
+- smoke 값(이미 본 값):
+  - readout(기준 model, seed 42):
+    - recall R²(lag 2 / 3 / 4): reset 전 0.796 / 0.774 / 0.766, reset 후 0.795 / 0.775 / 0.769, spike 0.715 / 0.701 / 0.701, 현재 token 0.395 / 0.234 / 0.150.
+    - class probe macro-F1(같은 순서): 56.7 / 59.4 / 59.9 / 27.0.
+  - kd MIT-BIH: λ · kd / task 12.37, gradient norm 합의 비 kd / task 0.228, 정의된 batch cosine 평균 0.0054(32 / 32 batch). kd 0.0185 vs 같은 batch 위치 · unit 평균 baseline 0.0446.
+  - kd ETTh1: gradient 비 0.839, cosine 평균 0.108, kd 0.0606 vs 0.0840.
+  - pe ETTm1 seed 42(상수만 / 위치만 / 0, MSE %):
+    - Neocortex 뺀: +2.82 / −0.56 / −0.13
+    - 기억 없는: +0.63 / −0.41 / −0.65
+    - Spikformer(DE): +6.51 / +0.52 / +10.27
+  - teps ETTm1 seed 7: 최대 |ε| 0.598 / 0.393 / 0.210(embedding / 1층 / 2층), 포화 0.
+  - tok: 기억 없는 46 token model 450,556 덧셈 / beat. 짝이 맞는 11 token 값은 아직 보지 않았다.
+
+### 5. 사전 예상 (smoke를 본 뒤에 적음)
+- **readout:**
+  - 각 checkpoint 안에서 recall R²는 reset 전 ≈ reset 후 > spike(차 ≥ 0.05)다. 세 학습 조건 × 3 seed 모두에서 그렇다.
+  - class probe는 readout 사이 순서가 일정하지 않다.
+  - 학습 정확도 차이(judge)는 이 수치로 설명하지 않는다.
+- **pe (ETT; 변형 이름: '상수만' = 위치 성분을 뺌, '위치만' = 상수 성분을 뺌, '0' = bias 전체를 뺌):**
+  - '위치만'의 평균 MSE 변화는 작고(\|12칸 평균\| < 1 %, 네 model 모두), '상수만'은 나빠진다(12칸 평균 > 0).
+  - '0'은 Spikformer(DE)에서 가장 크게 나빠지고(12칸 평균 > +3 %), 전체 model(Neocortex 있음)에서는 작다(< +1 %).
+  - 평균이 작아도 칸별로 상쇄될 수 있다. 칸별 값도 함께 보고한다.
+  - MIT-BIH와 전체 model은 smoke가 없다. 관측이 아닌 예상이다.
+- **tok:** 같은 seed, 같은 Neocortex 조건의 46 / 11 token 짝(lp / b11, lpn / n11, lpu / u11, p8 / b11; 4 짝 × 3 seed = 12)에서 attention 덧셈 수 / beat의 비가 10배 이상이다. 12개 중 10개 이상에서 그렇다.
+- **teps:**
+  - 포화(\|tanh ε\| > 0.9) branch는 offset을 학습한 teps 행의 실제 branch 수 합(이번 계획 168 = (ETTh2 3 run × neuron 2 + 나머지 12 run × neuron 3) × branch 4) 중 10 % 미만이다.
+  - 최대 \|ε\|는 모든 run에서 1 미만이다.
+- **kd:**
+  - 정의된 batch cosine의 평균은 모든 model × dataset에서 \|·\| < 0.2다.
+  - MIT-BIH에서 gradient norm 합의 비 kd / task < 1이다.
+
+### 6. 할 수 있는 말 / 없는 말 (16:04 항목 7a와 연결; Codex I 권고 문장)
+| part | 결과가 이렇다면 → 할 수 있는 말 | 쓸 수 없는 말 |
+|---|---|---|
+| readout | reset 전 ≈ reset 후 > spike(recall) → "각 checkpoint와 입력을 고정하고 마지막 neuron의 같은 입력 전류를 재생했을 때, 연속값 readout의 사전 고정 linear probe가 spike보다 높은 recall R²를 보였다" | 세 model 사이 "같은 trajectory". reset 전 readout이 정확도를 올린다. 정보량이 더 많다. 유일하게 옳다 |
+| pe | '위치만'의 평균 변화가 작고 '상수만'이 나쁘면 → "해당 checkpoint의 test 때 개입에서 위치 성분 제거에 더 민감했다". '0'의 손해가 Spikformer(DE) > 전체 model이면 → judge의 PE 판정(16:04 항목 5절 해석표)과 함께 "Neocortex가 있을 때 bias를 빼는 손해가 작았다" | 상수 성분은 쓰이지 않는다(상수 성분은 각 query 위치에 c × Σ value를 더하는 항이다). bias가 위치 정보를 인과적으로 제공한다. Neocortex가 PE를 대체한다 / 같은 일을 한다 |
+| tok | 짝이 맞는 덧셈 수 비와 전류 통계를 보고 → 가설 (나)의 크기 근거 | token 수 하락의 원인이 attention 합산이다(judge의 asm 판정 없이) |
+| teps | 포화가 적고 이동이 작으면 → "선택된 checkpoint에서 offset의 최종 순변위가 작고, 사전 정의한 포화 기준에 닿은 branch가 적었다" | ±1 범위가 충분했다. 데이터에 맞는 τ를 찾았다 |
+| kd | cosine 평균 ≈ 0, 비 < 1 → "고정 training subset, BatchNorm train mode, Dropout을 끈 조건에서 정의된 batch cosine의 평균이 0에 가까웠고, batch별 gradient norm 합의 비율이 1보다 작았다". kd < baseline → "해당 subset에서 decoder의 재구성 오차가 같은 batch의 위치 · unit별 평균 예측 baseline보다 낮았다" | batch별로 직교했다. 실제 optimizer update나 학습 전반의 신호 크기. held-out 일반화. kd가 Neocortex의 순서 사용을 늘렸다(judge의 label 없이) |
+
+### 7. 산출물 (예정)
+- `forecasting/results/flif-v1-qa13-diag/`: `{part}-rows-shard*.jsonl`, `{part}-rows-all.json`, `{part}-summary.md`.
+- driver log `classification/results/flif-v1-qa13diag-run.log`. shard stdout `classification/log/qa13diag/`(local).
+
+### 8. commit
+- 이 commit:
+  - `classification/qa13_diag.py` (Codex I 수정)
+  - `classification/scripts/qa13diag_run.sh`
+  - `test_qa13_diag_rows.py`
+  - smoke fixture 9개(`forecasting/qa_20261213/fixtures/diag_*.json`; 4개는 다시 만든 것, 5개는 새 것)
+  - Codex I, J 기록(`forecasting/qa_20261213/codex/{prompt_impl_I,out_impl_I,prompt_fix_J,out_fix_J}.md`), 이 항목
+- tag `exp/nsmt-flif-neo-20261213-qa13diag-prereg` (사전 등록 snapshot, 실행 결과 아님).
+
+### 9. PAPER_DRAFT 갱신
+- v0.3.20 → v0.3.21.
+- 실험 queue E14의 상태와 기록 칸에 이 사전 등록(학습 뒤 진단 qa13diag)을 더했다.
+- 변경 기록 행을 더했다.
+- 등록부, 주장 상태, 등급은 그대로다(결과 없음).
