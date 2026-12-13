@@ -24399,3 +24399,48 @@ energy는 module 이름이 아니라 실제 입력의 spike 여부로 집계해�
 - 실험 queue E14의 상태와 기록 칸에 이 사전 등록(학습 뒤 진단 qa13diag)을 더했다.
 - 변경 기록 행을 더했다.
 - 등록부, 주장 상태, 등급은 그대로다(결과 없음).
+
+## 2026-12-14 02:03 KST — 결과 기록 (qa13 학습 pool, 사전 등록 6ea4f79c1): 판정 script 출력 그대로. 해석, Codex 결과 감사, PAPER_DRAFT 반영은 다음 항목에서 한다
+
+### 0. 먼저
+- 이 항목은 숫자와 사전 등록 판정만 옮긴다. 해석과 Codex 결과 감사는 아직 하지 않았다.
+- 채택된 변경은 없다. 요청 1(τ 2 / 4 / 8 / 16, 학습 offset), 요청 3(reset 후 membrane / spike readout), 요청 7(kd)은 모두 "no clear difference"이고 채택 기준(평균 +0.001 / +0.1 %p, energy ≤ 1.5배)을 넘지 못했다.
+- ETT에서는 요청 5와 7의 모든 비교가 "no clear difference"다.
+- 요청 6의 사전 규칙이 발동했다. 46 anchor + 32-sample 문맥(lp)이 validation에서 "부분 회복"이다. 그래서 lp와 그 기억 없는 / Neocortex 뺀 대조를 저장 protocol(VAL=0)로 다시 학습하는 단계를 따로 사전 등록한다(다음 항목).
+
+### 1. 실행
+- pool(`/dev/shm/claude_scratch_29521dc8/wt-qa13run`, detached 6ea4f79c1, tmux): 2026-12-13 16:17 → 2026-12-14 02:00.
+- 학습 191 run(재현 2 + 189), 모두 rc=0, SKIP 0.
+- 재현 gate PASS(2026-12-13 16:17; G1 34 field, G2 39 field).
+- 끝의 grid 감사: GRID PASS. ETT 192행, MIT-BIH 81행(schema, 범위, config.pt, weight), sha 6ea4f79c1.
+- 판정: `forecasting/summarize_qa13_judge.py`(6ea4f79c1 그대로) → `forecasting/results/flif-v1-qa13-judge/{flif-v1-qa13-summary.md, flif-v1-qa13-decision.json}`.
+  - 반올림 경계에 걸린 판정: 없음.
+  - 같은 script를 이 commit의 결과 사본(dev worktree)으로 다시 돌렸다. 두 파일이 byte 단위로 같다.
+
+### 2. 사전 등록 판정 (judge 출력 그대로; ETT R = 쌍별 MSE 비 평균, MIT-BIH = test macro-F1 %p; 요청 6만 validation macro-F1)
+| 요청 | 비교 | ETT | MIT-BIH |
+|---|---|---|---|
+| 1 | tauh − 기준 | +0.179 %, no clear difference, 기준 fail | −0.13 %p, no clear difference, below |
+| 1 | teps − tauh | −0.042 %, no clear difference, fail | −0.17 %p, no clear difference, below |
+| 3 | reset 후 membrane − reset 전 | — | −0.34 %p, no clear difference, below |
+| 3 | spike − reset 전 | — | −0.08 %p, no clear difference, below → reset 전 membrane 유지 |
+| 5 | bias 켬 − 끔: 전체 / Neocortex 뺀 / 기억 없는 / Spikformer(DE) | +0.318 / −0.202 / +0.618 / −0.162 %, 모두 no clear difference | −0.03 (ncd) / +0.57 (better) / +0.48 (ncd) / +0.89 (better) %p |
+| 5 | Neocortex 효과 bias 끔 / 켬 | −0.629 % (ncd, 기준 pass) / −0.101 % (ncd) | +0.67 (better) / +0.08 (ncd) %p |
+| 5 | 상호작용 I_U / I_M | +0.524 / −0.305, no clear interaction | +0.59 / +0.51, positive / positive |
+| 5 | label | "no clear task benefit of the bias in either path: not identified in this setting" | "consistent with partially overlapping task benefits (each helps alone; the bias helps less when the Neocortex is present)" |
+| 6 | patch 8(46 token) − 기준(11) | — | −2.39 %p, worse (하락 재현) |
+| 6 | 회복률 r_pooled: lp / asm / e90 | — | 1.117 부분 회복 / 0.059 회복 없음 / 0.615 부분 회복 → 재학습 대상 lp |
+| 6 | Neocortex gap 46 vs 11 (기억 없는 / 뺀) | — | 46: +0.21 (ncd) / +0.74 (better); 11: +0.48 / +0.19 (ncd); 상호작용 −0.26 (ncd) / +0.55 ("larger at 46 anchors") |
+| 7 | 성능 | kd − 기준 +0.281 %, ncd, fail | −0.19 %p, ncd, below → 채택 안 함 |
+| 7 | 순서 / 기억 / T = N / Neocortex의 kd − 기준 gap 상호작용 | −0.467 / +0.343 / +0.219 / +0.270, 모두 no clear interaction | −0.39 (ncd) / −0.18 (ncd) / −0.62 ("kd gap smaller") / −0.19 (ncd) |
+
+- MIT-BIH 칸별 값, energy, rho_neo: judge 요약의 마지막 표.
+- 학습 뒤 진단(readout / bias 분해 / token 수 / τ offset / kd; 사전 등록 f342105ba)은 2026-12-14 02:01부터 `/dev/shm/claude_scratch_29521dc8/wt-qa13diag`에서 돌고 있다.
+
+### 3. commit
+- raw.txt 15개:
+  - `classification/results/flif-v1-mitbih-{kdabl,pe1,pe1sf,qa13-repro,rdo,tauh,teps,tok}/raw.txt`
+  - `forecasting/results/flif-v1-ett-{kdabl,nshuf96b,pe1,pe1sf,qa13-repro,tauh,teps}/raw.txt`
+- judge 출력 2개.
+- checkpoint, event, stdout, pool log는 local(`wt-qa13run`)에 둔다.
+- PAPER_DRAFT는 해석 항목에서 갱신한다.
