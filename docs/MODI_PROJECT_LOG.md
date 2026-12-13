@@ -23973,3 +23973,47 @@ energy는 module 이름이 아니라 실제 입력의 spike 여부로 집계해�
 ### 10. commit
 - 이 commit: `classification/fillpos_eval.py`, `classification/causal_eval.py`, `classification/scripts/qa13eval_run.sh`, Codex E 기록 `forecasting/qa_20261213/codex/{prompt_impl_E.md, out_impl_E.md}`, 이 항목. tag `exp/nsmt-flif-neo-20261213-qa13eval-prereg`(사전 등록 snapshot, 실행 결과 아님).
 - 학습 뒤 진단 script(`qa13_diag.py`: readout probe, PE 분해, token 수, teps, kd)는 아직 감사를 받지 않아 이 commit에 넣지 않는다. 감사 뒤 따로 등록한다.
+
+## 2026-12-13 17:40 KST — 절차 보강 (qa13eval 1부 결과 행 재검증; Codex 재감사 G) + 학습 뒤 진단 script `qa13_diag.py` 감사 F / G 반영 (진단은 아직 실행 안 함, 따로 사전 등록)
+
+### 0. 먼저: 감사가 찾은 결함과 내 실수
+- **Codex 구현 감사 F (`qa13_diag.py`, read-only): "수정 후 승인"; P1 3개, P2 5개, P3 1개.**
+  - P1: MIT-BIH task loss가 학습 criterion(class 가중 cross-entropy)과 달랐다(가중치 없음). smoke의 "λ·kd / task = 17.8"은 학습 objective의 비율이 아니었다. 가중 CE로 고친 값은 12.37.
+  - P1: eval mode 발화율을 잴 때 train mode pass가 갱신한 BatchNorm 통계를 그대로 썼다(복원이 끝에만 있었음). eval 전에 복원·확인하도록 고쳤다. MIT-BIH seed 42 eval 발화율 0.14232 → 0.14182.
+  - P1: 요약 단계가 행 내부를 검사하지 않았다(gate 삭제, part / sha 오기재가 통과). → `check_row`.
+  - P2: 순서 섞기 model의 train / eval 비교에는 BatchNorm 말고 순열 정책 차이도 들어 있다(기록). PE 복원 확인이 NaN을 놓침. τ 진단이 checkpoint에서 찾은 neuron만 봄. 평가 sha가 commit 안 된 변경을 못 잡음. PE 표에 MAE 없음. P3: attention 덧셈 수 합산이 float32(정확한 정수가 아님, 요약에 적음; 학습 pool이 같은 `layers.py`를 쓰는 중이라 code는 고치지 않음).
+  - **내 실수:** 감사 요청서에 readout smoke의 자기 query gate 오차를 "0.0"이라고 적었다. 실제는 9.5e-7 / 4.8e-7(허용 2.6e-4 안). 또 요청서에 `order_eval_ordctl.py` 위치를 forecasting 폴더로 잘못 적었다(실제 classification).
+  - 감사 D 12번 / F 마지막 문단의 요구 일부를 추가했다: Neocortex trainable parameter에 대한 task loss와 λ·kd의 gradient 크기와 cosine, kd target의 평균 제곱(0 예측), batch 안 평균 예측 baseline 2개. 학습 중 추적은 not run(마지막 checkpoint만 있음).
+- **Codex 재감사 G (E와 F의 고친 부분):**
+  - (가) fillpos / causal: **실행 결과는 그대로 사용 가능**(측정 code에서 재실행 사유 없음). 다만 결과 행 검사가 내부 범위와 파생값을 보지 않는다(P1 2개). 예: branch를 `{}`로 바꾸거나, 분산을 음수로, 첫 token R²를 2로, 0 token 비율을 7로, n_flip을 5000(flip 0)으로, 표준오차를 음수로, 모든 변화 0인데 carried 1로 바꿔도 통과했다. Codex 권고: 원 측정 행은 보존하고, 평가 commit과 검증 commit을 구분해 재검증·재집계한다.
+  - (나) `qa13_diag.py`: "수정 후 승인"; P1(part 내부 검증 불완전), P2 3개(0 attention 수를 거절, source 검사 범위, gradient 0일 때 cosine / 비율을 정상값처럼 기록), P3 1개(markdown 표 머리의 `|`).
+
+### 1. 고친 것 / 새로 만든 것
+- **`classification/qa13eval_validate.py` (새 파일): 등록된 평가(commit beee79650)의 행을 다시 재지 않고 다시 검사한다.**
+  - 0. 측정 code가 그 commit 뒤로 바뀌지 않았다(바뀐 .py / .sh는 이 검증기, 그 test, `qa13_diag.py`, 그 test, 진단 driver만 허용).
+  - 1. 각 script의 `load()` + `check_row()`(평가 sha = beee79650).
+  - 2. 깊은 검사: 모든 수치의 범위, 위치 list 길이, 정수 count, 그리고 저장값에서 다시 계산한 파생값.
+    - fillpos: share = V_pos / (V_pos + V_within), a = 1 − 1/τ, branch τ = 4 / 8 / 16 / 32, 공통 부분은 위치 안 분산 0, 편차 부분은 위치 간 분산 0, n_layers = 저장 config의 Neocortex 층 수.
+    - causal: d_rel = d / spread, carried = r 뒤 d_rel 평균, at_S = S 위 평균, flip = n_flip / n(0 ≤ n_flip ≤ n), 표준오차 ≥ 0, 한 행 안의 logit spread(dz / dz_rel)가 모든 조건에서 같음, source 앞 변화 0, 학습 전 행도 같은 규칙.
+  - 3. 다시 계산한 판정이 `readings.json`과 bit 단위로 같다.
+  - `validation.json`에 `eval_sha`(beee79650)와 `validator_sha`(이 commit)를 따로 적는다.
+- **`test_qa13eval_validate.py`:** 실제 MIT-BIH 행(fillpos 3, causal 3)은 통과하고, Codex G의 반례와 그 밖의 반례(fillpos 15개, causal 17개)는 거절한다.
+- **`qa13_diag.py` (F, G 반영):**
+  - 가중 CE(전체 training file의 class 수, `utils.get_class_weights`), eval 전 BatchNorm 복원.
+  - 행 검사 `check_row`: 쓸 때와 읽을 때 모두. 공통 field + part별 nested schema, judge 선택과의 식별자, RESULT 행 전체, judge가 계산한 weight sha256, gate를 저장된 입력에서 다시 유도(재생 허용오차 = 1e-5 × (1 + 기준 최댓값)), 범위, 파생값 재계산(attention 덧셈 = qk + av, energy, loss 비, gradient 비, 실효 τ = τ + tanh ε, 포화 수, PE 변화량).
+  - 0 attention 수 허용. gradient 0인 batch 수 / 쓰이지 않은 parameter 수 기록, 정의되지 않는 cosine / 비율은 None.
+  - `source_clean()`: tracked .py / .sh = HEAD, 이 파일이 tracked, runtime 출력 폴더 밖에 추적 안 된 .py 없음.
+  - 순열 정책 기록, PE 복원(finite, table bitwise, MIT-BIH 예측 bitwise), τ는 strict load된 model의 모든 Neocortex neuron에서, PE 표에 MAE 열과 칸 이름, token 수 기대값(11 / 46).
+- **`test_qa13_diag_rows.py` + fixture(`forecasting/qa_20261213/fixtures/`, seed-42 smoke 출력):** 정상 행 통과, 반례 거절 — **92 PASS**.
+
+### 2. 점검 결과
+- 재검증(개발 worktree, 아직 commit 전 code): fillpos MIT-BIH 3행 / ETT 12행, causal MIT-BIH 3행 / ETT 12행 모두 **VALIDATION PASS**, 판정 재계산 = `readings.json`(깊은 검사 수 5,877 / 23,670 / 9,390 / 22,464). `test_qa13eval_validate.py` **38 PASS**.
+- 이 commit 뒤, 평가를 돌린 worktree(`wt-qa13eval`, 원래 출력 위치)를 이 commit으로 옮겨 검증기를 다시 돌리고, 그 `validation.json`(validator_sha = 이 commit)을 결과 commit에 넣는다.
+- 진단 smoke(고친 code, seed 42): readout gate own 9.5e-7 / 4.8e-7, post identity 0; kd MIT-BIH 가중 CE 0.00746(가중치 없음 0.00520), λ·kd / task 12.37, gradient 비(kd / task) 0.228, cosine 0.0054, kd 0.0185 vs 위치·unit 평균 baseline 0.0446; kd ETT ETTh1 gradient 비 0.839, cosine 0.108, kd 0.0606 vs 0.0840; tok 46 token 기억 없는 대조 token 46, 덧셈 450,556 / beat. PE, τ smoke는 pool의 해당 run이 아직 없어 not run.
+
+### 3. 다음
+- 진단(`qa13_diag.py`)은 PE / τ smoke를 pool run으로 돌린 뒤 따로 사전 등록하고, pool이 끝난 뒤 실행한다.
+- qa13eval 1부 결과 기록은 Codex 결과 감사 뒤에 쓴다.
+
+### 4. commit
+- 이 commit: `qa13eval_validate.py`, `test_qa13eval_validate.py`, `qa13_diag.py`, `test_qa13_diag_rows.py`, fixture 4개, Codex 기록 `qa_20261213/codex/{prompt_impl_F.md, out_impl_F.md, prompt_recheck_G.md, out_recheck_G.md}`, 이 항목. 결과 폴더는 다음 commit.
