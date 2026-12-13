@@ -8,6 +8,8 @@ eval_sha stays the registered evaluation commit; this script's own commit is rec
   2. deep checks: every number in its range, every position list of length N, counts as integers, and every derived quantity
      recomputed from the stored ones (fillpos: share = V_pos / (V_pos + V_within), a = 1 - 1 / tau, the common part has no
      within-position variance and the deviation part no between-position variance, n_layers = the stored configs' Neocortex layers;
+     Codex results audit H (P2): V_within(first) = V_within(zero) + V_within(dev) + cross_within, |cross_within| and
+     |V_pos(first) - V_pos(zero) - V_pos(term)| within their Cauchy-Schwarz bounds, V_pos(term) = V_pos(common);
      causal: d_rel = d / spread, carried = mean d_rel after r, at_S = mean d_rel on S, flip = n_flip / n with 0 <= n_flip <= n, a
      non-negative standard error, the logit spread dz / dz_rel equal for every condition of a row, d = 0 before the source, the
      untrained rows the same way);
@@ -31,7 +33,8 @@ import cvp_eval as C  # noqa: E402
 REG = 'beee79650'                                                     # the registered evaluation commit (17:00 KST entry)
 ALLOWED_NEW = {'NSMT/nsmt_flif_v1/classification/qa13eval_validate.py', 'NSMT/nsmt_flif_v1/classification/test_qa13eval_validate.py',
                'NSMT/nsmt_flif_v1/classification/qa13_diag.py', 'NSMT/nsmt_flif_v1/classification/test_qa13_diag_rows.py',
-               'NSMT/nsmt_flif_v1/classification/scripts/qa13diag_run.sh'}
+               'NSMT/nsmt_flif_v1/classification/scripts/qa13diag_run.sh', 'NSMT/nsmt_flif_v1/classification/qa13eval_tables.py'}
+TOL_SUM = 1e-6        # Codex results audit H (P2): relative tolerance of the decomposition variance sums (stored MIT-BIH max 2.04e-10)
 
 
 def fail(msg):
@@ -131,6 +134,18 @@ def deep_fillpos(F, task, r, cfg_layers):
                 v.need(b['common']['v_within'] <= 1e-9 * (1. + b['common']['v_pos']), f'{wk}: common part has within-position variance')
                 v.need(b['dev']['v_pos'] <= 1e-9 * (1. + b['dev']['v_within']), f'{wk}: deviation part has between-position variance')
                 v.close(b['term']['v_within'], b['dev']['v_within'], f'{wk}: init-term within variance = deviation within variance', rel=1e-7)
+                # Codex results audit H (P2): the variance sums of first = zero + term (term = common + dev)
+                z, fi, tm, dv = b['zero'], b['first'], b['term'], b['dev']
+                sc_w = 1. + z['v_within'] + dv['v_within'] + fi['v_within']
+                v.need(abs(fi['v_within'] - (z['v_within'] + dv['v_within'] + b['cross_within'])) <= TOL_SUM * sc_w,
+                       f'{wk}: V_within(first) != V_within(zero) + V_within(dev) + cross ({fi["v_within"]} vs '
+                       f'{z["v_within"] + dv["v_within"] + b["cross_within"]})')
+                v.need(abs(b['cross_within']) <= 2. * math.sqrt(z['v_within'] * dv['v_within']) * (1. + 1e-6) + TOL_SUM * sc_w,
+                       f'{wk}: within cross term beyond the Cauchy-Schwarz bound')
+                v.close(tm['v_pos'], b['common']['v_pos'], f'{wk}: init-term between variance = common-part between variance', rel=1e-7)
+                sc_p = 1. + z['v_pos'] + tm['v_pos'] + fi['v_pos']
+                v.need(abs(fi['v_pos'] - z['v_pos'] - tm['v_pos']) <= 2. * math.sqrt(z['v_pos'] * tm['v_pos']) * (1. + 1e-6) + TOL_SUM * sc_p,
+                       f'{wk}: V_pos(first) - V_pos(zero) - V_pos(term) beyond the Cauchy-Schwarz bound')
                 taus.append(b['tau'])
             v.need(all(abs(t - u) <= 1e-9 * u for t, u in zip(taus, (4., 8., 16., 32.))), f'{w_} {j}: taus {taus}')
     return v.n

@@ -55,6 +55,19 @@ def main():
     fbad('stored-row gate', lambda x: x['gate']['base'].__setitem__('share', 1e-3))
     fbad('rate 1.5', lambda x: x['cells']['base/zero'].__setitem__('n0.rate', 1.5))
     fbad('position list short', lambda x: x['cells']['base/zero'].__setitem__('residue', [0.5] * 3))
+    # Codex results audit H (P2): the decomposition variance sums
+    fbad('cross term + 1e6 (Codex H counterexample)', lambda x: x['decomp']['fill']['n2']['branches'][3].__setitem__(
+        'cross_within', x['decomp']['fill']['n2']['branches'][3]['cross_within'] + 1e6))
+    fbad('first within variance off the sum', lambda x: x['decomp']['base']['n1']['branches'][1]['first'].update(
+        v_within=x['decomp']['base']['n1']['branches'][1]['first']['v_within'] * 1.01,
+        share=x['decomp']['base']['n1']['branches'][1]['first']['v_pos'] / (x['decomp']['base']['n1']['branches'][1]['first']['v_pos']
+                                                                         + x['decomp']['base']['n1']['branches'][1]['first']['v_within'] * 1.01)))
+    fbad('term V_pos != common V_pos', lambda x: x['decomp']['base']['n2']['branches'][0]['term'].update(
+        v_pos=x['decomp']['base']['n2']['branches'][0]['term']['v_pos'] * 1.5,
+        share=1.5 * x['decomp']['base']['n2']['branches'][0]['term']['v_pos'] / (1.5 * x['decomp']['base']['n2']['branches'][0]['term']['v_pos']
+                                                                              + x['decomp']['base']['n2']['branches'][0]['term']['v_within'])))
+    fbad('first V_pos beyond the bound', lambda x: x['decomp']['fill']['n0']['branches'][2]['first'].update(
+        v_pos=1e4, share=1e4 / (1e4 + x['decomp']['fill']['n0']['branches'][2]['first']['v_within'])))
     # ---------------------------------------------------------------- causal (MIT-BIH, all keys)
     rows = CE.load('mb')
     for r in rows:
