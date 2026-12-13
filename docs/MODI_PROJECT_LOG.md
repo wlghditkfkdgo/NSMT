@@ -24444,3 +24444,164 @@ energy는 module 이름이 아니라 실제 입력의 spike 여부로 집계해�
 - judge 출력 2개.
 - checkpoint, event, stdout, pool log는 local(`wt-qa13run`)에 둔다.
 - PAPER_DRAFT는 해석 항목에서 갱신한다.
+
+## 2026-12-14 02:29 KST — 사전 등록 (qa13tok0; 요청 6의 등록된 다음 단계, 6ea4f79c1 규칙 발동): 46 anchor + 32-sample 문맥 model(lp)과 그 기억 없는 / Neocortex 뺀 대조를 저장 protocol(VAL=0)로 다시 학습 — MIT-BIH 9 run + 재현 gate 1 run
+
+### 0. 먼저: 약한 점, 내 실수
+- **채택될 수 없는 설정이다.** lp의 syops energy는 11 token 기준의 약 4.3배다(qa13 validation run 33.2–34.1 µJ, 저장 기준 7.7–7.9 µJ). 그래서 정확도와 상관없이 채택 기준(1.5배 이하)을 넘지 못한다. 이 단계가 답하려는 질문은 두 가지다.
+  - ① patch 8에서 생긴 하락이, 46 token에 token마다 32-sample 문맥을 주었을 때 test에서도 보이지 않는가.
+  - ② 이 MIT-BIH protocol에서 46 anchor 설정의 Neocortex 몫이 11 token 설정보다 큰가.
+- **같은 protocol의 patch 8 대조가 없다.** 이번 9 run에는 VAL=0 patch 8 run이 없다. 그래서 같은 protocol에서 "patch 8 대비 회복량"을 직접 재는 것은 아니다. 상위 규칙의 대조가 빠진 것은 아니고, 주장 범위의 제한이다(Codex K).
+- **사전 예상은 맹검이 아니다.** 같은 설정을 VAL=1로 학습한 qa13 run의 test-file 점수를 본 뒤에 적었다(4절). 설정은 validation macro-F1로만 골랐다(02:03 항목). 이번 test 해석은 맹검 확증 시험이 아니다.
+- **T1이 "no clear difference"여도 같음이나 비열등을 보인 것이 아니다.** "하락을 해결했다"고 쓰지 않는다.
+- seed는 3개이고, 규칙은 운영 규칙이지 통계 검정이 아니다.
+- **내 실수 (Codex 계획 감사 K가 찾음; 아래 6절에서 모두 고침):**
+  - (P1) 반올림 경계 검사가 F1과 energy를 같은 방향으로만 흔들어, 채택 기준이 뒤집히는 경계를 "stable"로 둘 수 있었다.
+  - (P2) 새 명령줄 점검 파일을 code 같음 허용 목록에 넣지 않았다. 그대로 commit했으면 9 run이 끝난 뒤 판정 단계가 멈췄다.
+  - (P2) config 검사가 judge의 일부 key만 보았다(lr, batch, token_pad, dropout을 바꿔도 통과).
+  - (P2) weight hash를 결과에 남기지 않았다.
+  - (P2) 명령줄 점검기가 짧은 option(`-e`, `-lr`, `-bs`)을 읽지 못했다. epoch 검사는 없는 `--epochs`를 보고 기본값 30으로 통과했다.
+  - (P2) test의 validation 단계 전달 검사가 값을 고정하지 않았고, 모든 seed에 같은 offset을 심었다.
+  - (P2) driver가 이전 학습 폴더를 검사하지 않았다.
+  - (P2) Neocortex label에 "more tokens, larger contribution"을 붙였다. 이는 판정보다 넓은 말이다.
+- smoke 첫 시도는 개발 worktree에 없는 data 경로를 줘서 python 시작 직후 멈췄다(FileNotFoundError). 결과는 남지 않았고, main checkout data 경로로 다시 돌렸다(3절).
+
+### 1. 무엇을, 왜
+- **등록된 규칙** (2026-12-13 16:04 사전 등록 4절 요청 6, "해결 방안"): 부분 회복한 설정 중 val_f1 평균이 가장 높은 것을 고른다. 그 설정과 기억 없는 / Neocortex 뺀 대조를 저장 protocol(`VAL=0`, 전체 학습 file, 마지막 epoch test)로 다시 학습하는 단계를 따로 사전 등록한다.
+- **발동 (02:03 항목, judge 출력 그대로):** 회복률 r은 lp 1.117(부분 회복), e90 0.615(부분 회복), asm 0.059(회복 없음)다. 부분 회복 중 val_f1 평균이 가장 높은 것은 lp(0.91688; e90 0.90487)다. 그래서 "retrain at VAL=0 (later stage): lp"가 나왔다.
+- **재현 gate (1 run, suite `flif-v1-mitbih-tok0-repro`):** `rd_pop_lif_memd` seed 42, 11 token, 저장 protocol.
+  - 저장 `flif-v1-mitbih-rd` seed 42 행과 time_s / sha / dir 말고 모든 field가 글자 그대로 같아야 한다.
+  - 이 gate가 통과해야 9 run을 시작한다(Codex K 6번 의견: 지난 gate는 지금의 data 내용과 환경까지 보증하지 않는다).
+- **학습 (suite `flif-v1-mitbih-tok0`, seed 42 / 7 / 2026, 9 run):**
+
+  | 이름 | condition | 설정 | token |
+  |---|---|---|---|
+  | lp0 | `rd_pop_lif_memd` | PATCH=32 STRIDE=4 LPAD=24 VAL=0 | 46 끝점, 각 token은 마지막 32 sample |
+  | lpn0 | `rd_pop_lif_memd_nml` (기억 없는 대조) | 같음 | 46 |
+  | lpu0 | `rd_pop_lif_memd_nqu` (Neocortex 뺀 model) | 같음 | 46 |
+
+- **비교 대상 (새로 돌리지 않음, 저장 protocol 같은 행):** 11 token 행 셋이다.
+  - `flif-v1-mitbih-rd`: pop LIF (나), ebcf18399.
+  - `flif-v1-mitbih-ctl`: 기억 없는 대조, c75bce3a9.
+  - `flif-v1-mitbih-nqu`: Neocortex 뺀 model, 486de068d.
+  - 다른 점은 token 설정(`--token_step 4 --token_pad 1 --token_lpad 24`)뿐이다. lr 0.01, 30 epoch, cosine, batch 512, class-weighted CE, 마지막 epoch test는 같다(3절 명령줄 점검과 config 검사).
+
+### 2. 판정 (사전 고정, `forecasting/summarize_qa13_tok0.py`)
+- **먼저 qa13 judge 전체를 다시 만든다**(재현 gate, grid, 감사, 판정). 그 judge가 lp를 재학습 대상으로 내지 않으면 멈춘다.
+- **tok0 재현 gate:** 행 1개, 저장 행과 field가 같아야 하고, sha가 9 run과 같아야 한다.
+- **새 행 검사:**
+  - 등록된 condition과 정확히 맞아야 한다: cond / lr / val 0 / pe 0 / epochs 30 / extra field(patch 32, stride 4, lpad 24) / run 폴더 tag와 marker(`_nope_ _nromemd_ _lpad24_ _ts4_ _tp_`, + `_nomem_` / `_nqu_`) / seed 42, 7, 2026 / sha 하나.
+  - 그 sha는 이 사전 등록 commit이어야 한다. 학습 code는 6ea4f79c1과 같아야 한다(git; 다른 파일은 평가 / 진단 / 판정 / test / 점검 파일만 허용).
+  - 새 행 9개와 저장 행 9개는 judge의 감사를 통과해야 한다(RESULT schema, 범위, `config.pt` 대 등록 condition, weight 파일).
+  - **새 `config.pt`의 protocol 값(PROTO, 어떤 run과도 무관하게 고정):** lr 0.01, max_lr 0.005, batch 512, epoch 30, cosine, warm-up 0, weight decay 1e-4, 1-D wd 제외 1, cls head dropout 0, head wd 없음, seq_len 187, emb 384, head 8, 층 1, Neocortex 층 2, T_h 4, PE 0, patch 32, token_step 4, token_pad 1, token_lpad 24, token 섞기 없음, crop 없음, mitbih_val False, attention scale 1.
+  - 또 같은 condition과 seed의 qa13 validation 단계 run(VAL=1)의 `config.pt`와 key 전체가 같아야 한다. 다른 것은 validation 여부, 날짜, 출력 경로뿐이어야 한다.
+  - **weight:** 18 run의 weight sha256을 결과 json에 남긴다. 저장 행 9개의 hash는 commit된 qa13 판정 manifest(`flif-v1-qa13-decision.json`의 `weights_sha256`)와 같아야 한다(이전 기록과의 동일성 검사).
+- **판정 (test macro-F1 %p; MIT-BIH 규칙: 평균 ≥ 0.5 %p이고 2 / 3 seed가 같은 부호면 better / worse):**
+  - **T1** lp0 − 11 token 기준. 판정과 채택 기준(+0.1 %p 이상, energy ≤ 1.5배)을 함께 낸다.
+  - **T2** Neocortex gap.
+    - 46: lp0 − lpn0(기억 없는), lp0 − lpu0(Neocortex 뺀).
+    - 11: 기준 − 기억 없는, 기준 − Neocortex 뺀(저장 행).
+  - **T3** 상호작용 gap46 − gap11, seed별. 평균 ≥ +0.5 %p이고 2 / 3 seed > 0이면 "larger at 46 anchors", 반대면 "smaller at 46 anchors", 그 밖은 "no clear interaction".
+  - **T4 (보고만)** 대조끼리 46 − 11(lpn0 − 기억 없는 11, lpu0 − Neocortex 뺀 11). validation 단계(qa13 요청 6)의 판정을 옆에 적는다.
+- **반올림 경계:** 출력 마지막 자리의 반만큼 흔들어 판정이나 채택 기준이 바뀌면 보류한다. judge의 두 방향(F1과 energy를 함께)에 더해, F1과 energy를 독립으로 흔드는 네 모서리도 본다(Codex K P1).
+- **label:**
+  - 해결: T1이 worse면 "46 anchor model은 저장 protocol에서도 11 token보다 뚜렷이 낮다(하락의 해결 아님)", better면 "뚜렷이 높다". 그 밖이면 "뚜렷한 차이 없음(46 anchor + 32-sample 문맥에서 뚜렷한 하락 없음; 같음을 보인 것은 아님)". 채택 기준 결과를 붙인다.
+  - Neocortex: T3의 Neocortex 뺀 쪽이 "larger"면 "이 MIT-BIH protocol에서 46 anchor 설정의 Neocortex 뺀 gap이 저장 11 token 설정보다 크다(test)". "smaller"면 그 반대, 그 밖이면 "보이지 않음".
+  - 이 비교는 token 수와 함께 stride, padding, patch 겹침이 다른 두 설정의 비교다. token 수에 따른 일반 법칙, Neocortex의 필요성, 기억 기능의 기전은 말하지 않는다. 기억 기능의 해석에는 기억 없는 대조(T3 memoryless)가 따로 필요하다.
+
+### 3. 점검 (등록 전)
+- **판정 script test** `forecasting/test_summarize_qa13_tok0.py`: 44 PASS.
+  - seed마다 다른 값을 심었다. T1–T4의 seed별 값과 판정, validation 단계 판정 6개를 자리마다 고정해 확인했다.
+  - label 세 갈래와 "not shown"을 확인했다.
+  - 반올림 모서리: F1 +0.1 %p, energy 13.51 / 9.00이면 judge의 함께 흔들기로는 "below, stable"이지만, 독립 모서리에서 보류된다.
+  - 멈춤 26개가 모두 의도한 이유로 멈췄다:
+    - judge가 e90을 고름, sha가 등록 commit이 아님, seed 빠짐, 중복 행, VAL=1 행, lpad 16, `_lpad24_` 없는 폴더, sha 둘, 다른 stride의 `config.pt`, RESULT field 추가, 90 epoch
+    - PROTO 7개: lr 0.02, batch 256, token_pad 0, dropout 0.3, wd 1e-3, scheduler step, crop key 없음
+    - run에만 lr 0.02, 짝 검사의 추가 key, mitbih_val True
+    - 저장 weight hash가 manifest와 다름, manifest에 없음
+    - gate 행 없음, gate f1 다름, gate sha 다름
+  - 날짜만 다른 config는 통과했다. `code_same(6ea4f79c1)` 통과, `code_same(3f5d6ffe4)`는 멈췄다.
+- **명령줄 점검** `forecasting/scripts/check_qa13tok0_cmd.sh`(가짜 python, 짧은 / 긴 option 모두 읽음): 48 PASS.
+  - k1: 9줄 모두 같은 줄의 VAL=1(= qa13 validation 단계 줄)과 `--mitbih_val`과 이름만 다르다.
+  - k2: 9줄 모두 저장 11 token 줄과 `--token_step 4 --token_pad 1 --token_lpad 24`와 이름만 다르다. `--patch_size 32`는 둘 다다.
+  - kp: 모든 줄이 `-e 30 -lr 0.01 -bs 512`, cosine이고 head 정규화와 validation fold가 없다.
+  - k3: 9줄과 gate가 서로 다른 stdout 이름, condition마다 seed 42 / 7 / 2026.
+  - k4: gate 줄은 12-13 qa13 gate 줄과 log 폴더만 다르다.
+  - kn: 실제 명령줄을 바꾼 7가지(`-e 90`, `-lr 0.02`, `-bs 256`, `--cls_head_dropout 0.3`, `-e` 없음, `--token_lpad 16`, `--mitbih_val` 추가)를 점검기가 모두 거절했다.
+- **실제 결과로 사전 점검:** `summarize_qa13_tok0.py --precheck --sha 86a0934e1` → "PRECHECK PASS: qa13 retrain = lp, training code at 86a0934e1 = 6ea4f79c1". 저장 행 9개의 weight sha256이 commit된 qa13 manifest와 같다(9 / 9).
+- **PROTO 대조 (실제 config):** smoke run의 `config.pt`는 epoch(1, smoke)만 다르다. qa13 VAL=1 lpu seed 7의 `config.pt`는 mitbih_val(True)만 다르다.
+- **data와 환경 (기록; driver도 시작할 때 pool log에 남긴다):**
+  - `5class_mitbih_train_7_187.csv` sha256 211f0902…a8906, `5class_mitbih_test_3_187.csv` 39a4b250…a81e2. 두 파일 모두 2026-10-19 수정으로, 저장 run(11-28)보다 앞이다.
+  - python 3.10.18, torch 1.12.0+cu113, CUDA 11.3, cuDNN 8302, numpy 1.26.4, driver 535.113.01.
+- **smoke (1 epoch, EPOCHS=1, scratch RES / LOG, GPU 0, lp0 seed 42):** rc 0, 158 s(빈 GPU).
+  - stdout: "len of tokens in sequence >> 46". 학습 file 76,612 beat(VAL=0 = 학습 file 전체; class 수 63,412 / 1,946 / 5,065 / 562 / 5,627), test 32,833 beat(저장 행의 n_test와 같음).
+  - RESULT field는 qa13 lp 행과 같은 목록이고 val_f1이 없다(`val=0`, `patch=32 stride=4 lpad=24`). 1 epoch syn_energy_uJ 29.99.
+  - run 폴더에 `logargs.txt`, `model_state/{config.pt,best+model.pt}`가 있다.
+  - 최대 GPU memory 10.7 GB(2초 간격 nvidia-smi, 이 run 하나만 돈 GPU 0). GPU당 3 run이면 약 32 GB로 48 GB 안이다.
+
+### 4. 사전 예상 (VAL=1 qa13 run의 test-file 점수를 본 뒤 적음)
+- **참고값 (qa13 VAL=1 run, 학습 file의 80 %로 학습, test file은 보고만):**
+
+  | 비교 (test macro-F1, %p) | seed 42 / 7 / 2026 | 평균 |
+  |---|---|---|
+  | lp − b11 (둘 다 VAL=1) | +0.46 / +0.06 / +0.33 | +0.29 |
+  | 46: lp − lpn (기억 없는) | +0.02 / +0.07 / +0.04 | +0.04 |
+  | 46: lp − lpu (Neocortex 뺀) | −0.03 / +0.58 / +0.09 | +0.21 |
+  | 11: b11 − n11 (VAL=1) | +0.22 / +0.74 / +0.07 | +0.35 |
+  | 11: b11 − u11 (VAL=1) | −0.02 / +0.57 / −0.50 | +0.02 |
+  | 11 저장(VAL=0): 기준 − 기억 없는 | +0.67 / +0.16 / +0.22 | +0.35 |
+  | 11 저장(VAL=0): 기준 − Neocortex 뺀 | +0.92 / +0.46 / +0.64 | +0.67 |
+
+  - validation 단계에서는 46의 Neocortex 뺀 gap이 +0.74(better), 상호작용이 "larger at 46 anchors"(+0.55)였다. 같은 run의 test file에서는 +0.21, 상호작용 +0.19였다. 두 신호가 엇갈린다.
+- **P0 (gate):** 통과한다(12-13 qa13 gate와 같은 code, data, 환경).
+- **P1 (T1):** "no clear difference", 채택 기준 below(energy 약 4.3배).
+- **P2 (T2):** 46의 두 gap 모두 "no clear difference"다. 기억 없는 쪽은 강하게, Neocortex 뺀 쪽은 약하게 예상한다.
+- **P3 (T3):** 두 상호작용 모두 "no clear interaction"이다. 그래서 Neocortex label은 "보이지 않음"이다. 저장 11 token의 Neocortex 뺀 gap(+0.67)이 VAL=1(+0.02)보다 커서 기준선이 높다.
+- 예상이 틀리면 그대로 적는다. 예상에 맞추어 규칙을 바꾸지 않는다.
+
+### 5. 실행
+- 이 commit에서 깨끗한 detached worktree `wt-qa13tok0`를 만든다(dataset symlink만 더함).
+- 명령: `tmux new-session -d -s flif_tok0 "DATA=<main checkout의 MIT-BIH csv 폴더> bash nsmt_flif_v1/forecasting/scripts/qa13tok0_driver.sh 0,1,2,3,0,1,2,3,0"`.
+- driver 순서:
+  1. 시작 검사: 이전 결과와 학습 폴더(`classification/log/flif-v1-mitbih-tok0{,-repro}`)가 없음, tracked / untracked code가 깨끗함, HEAD가 이 tag의 commit.
+  2. data sha256과 환경을 pool log에 적는다.
+  3. `--precheck`
+  4. 1단계 gate run → RESULT 1 / SKIP 0 → `--gate-only`
+  5. 2단계 9 run(lp0 3개 먼저) → RESULT 9 / SKIP 0
+  6. 판정 → `forecasting/results/flif-v1-qa13-tok0/`, ALL DONE.
+  - 어느 단계든 실패하면 STOP 줄을 찍고 끝낸다. `gpu_pool2.sh`는 항상 rc 0을 내므로 RESULT / SKIP 수로 판단한다.
+- slot은 9개다(GPU 0에 3개, 나머지에 2개). qa13 pool은 GPU당 3 slot으로 같은 lp run을 돌렸다.
+- 도는 동안 그 checkout에서는 commit도 code 수정도 하지 않는다. watcher는 driver의 ALL DONE / STOP 줄을 본다.
+
+### 6. Codex 계획 감사 K (2026-12-14 02:14–02:21; prompt / 답 `forecasting/qa_20261213/codex/{prompt_plan_K,out_plan_K}.md`)
+- **판정:** "수정 후 승인". P1 1개, P2 7개.
+- 규칙 준수(선택과 9 run 구성), 비교 대상의 protocol, 저장 행 선택 순서, driver의 ALL DONE 조건은 맞다고 확인했다.
+- **지적과 반영:**
+
+  | 지적 | 내용 | 반영 |
+  |---|---|---|
+  | P1 반올림 | F1과 energy를 같은 방향으로만 흔든다. 반례: F1 0.901000 / 0.900000, energy 15.02 / 10.01이면 "below, stable"인데, 둘을 각각 유리하게 흔들면 pass | `vc`가 F1 · energy 독립 네 모서리를 더 본다. test에 같은 꼴의 모서리(13.51 / 9.00)를 넣었다 |
+  | P2 허용 목록 | 명령줄 점검 파일이 `NONTRAIN`에 없다. 등록 commit에서 판정이 멈춘다 | 더했다. driver가 학습 전에 `--precheck`(code 같음, judge의 lp 선택)를 돌린다 |
+  | P2 config | judge의 config 검사가 lr / batch / token_pad / dropout 등을 보지 않는다 | PROTO 고정값 검사 + validation 단계 run과 key 전체 대조. test에 위반 9가지 |
+  | P2 hash | weight hash가 결과에 남지 않는다. digest 계산은 동일성 검사가 아니다 | 18 run hash를 json에 남기고, 저장 9 run은 commit된 qa13 manifest와 대조 |
+  | P2 점검기 | 짧은 option을 읽지 않는다. 없는 `--epochs`를 기본 30으로 통과시킨다. dropout option 이름이 틀렸다 | 짧은 / 긴 option을 모두 읽고, 빠진 option은 실패, `--cls_head*` 검사. 바꾼 명령줄 7가지를 거절하는지 스스로 확인(kn) |
+  | P2 test | validation 단계 전달을 값으로 고정하지 않았다. seed마다 같은 offset이다 | seed마다 다른 값, 판정 6개를 자리마다 고정. 반올림, config, hash, 중복, gate 멈춤 추가 |
+  | P2 driver | 이전 학습 폴더를 검사하지 않는다 | `classification/log/{suite}`가 있으면 멈춘다 |
+  | P2 label | "more tokens, larger Neocortex contribution"은 판정보다 넓다 | "이 MIT-BIH protocol에서 46 anchor 설정의 Neocortex 뺀 gap이 저장 11 token 설정보다 크다"로 줄였다 |
+  | 6번 의견 (재현 gate) | 무조건 요구하지는 않는다. 다만 지난 gate는 지금의 CSV 내용과 환경까지 보증하지 않는다. 동일성 기록이 없으면 seed 42 기준 run 1개를 먼저 | 지난 gate의 data hash 기록이 없어 gate run을 넣었다. data hash와 환경도 기록한다 |
+
+- **수정은 따로 재감사하지 않았다.** tok0 결과 감사 때 함께 확인을 받는다.
+
+### 7. commit
+- 이 commit에 넣는 것:
+  - `forecasting/summarize_qa13_tok0.py`, `forecasting/test_summarize_qa13_tok0.py`
+  - `forecasting/scripts/qa13tok0_driver.sh`, `forecasting/scripts/check_qa13tok0_cmd.sh`
+  - Codex K 기록(`forecasting/qa_20261213/codex/{prompt_plan_K,out_plan_K}.md`)
+  - 이 항목, PAPER_DRAFT
+- tag `exp/nsmt-flif-neo-20261214-qa13tok0-prereg` (사전 등록 snapshot, 실행 결과 아님).
+- qa13 결과 해석과 학습 뒤 진단 결과는 Codex 결과 감사 L을 받은 뒤 따로 기록한다.
+
+### 8. PAPER_DRAFT 갱신
+- v0.3.21 → v0.3.22.
+- 실험 queue E14의 상태와 기록 칸에 이 사전 등록을 더했다.
+- 변경 기록 행을 더했다.
