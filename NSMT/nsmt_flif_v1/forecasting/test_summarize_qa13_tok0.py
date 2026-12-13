@@ -1,7 +1,11 @@
 """MODI 2026-12-14: summarize_qa13_tok0.py on planted trees (the qa13 judge's planted tree of test_summarize_qa13_judge.py, with lp as the
 item-6 retrain, plus a planted flif-v1-mitbih-tok0 suite and its reproduction gate): the registered readings T1-T4 and labels from planted
 seed-specific values, and a STOP for every fail-closed case (Codex audit K: independent rounding corners, the stored protocol in
-config.pt, the weight manifest, the gate). No GPU, no real checkpoint.
+config.pt, the weight manifest, the gate). Codex re-audit M1 (2026-12-14, after the run): the exact rounding-interval ends (F1 0.904999 /
+0.900000 and 0.500999 / 0.500000 must be withheld), strict parsing of the gate raw.txt (duplicate key, malformed token, 'RESULTjunk'),
+the stored protocol fixed here independently of K.PROTO (and compared with the real stored configs when they are on disk), weight files
+of the new suite (missing / empty / link), code_same at the registering commit, validation-stage verdicts carried with their rounding
+status. No GPU; no real checkpoint is loaded except the optional config.pt comparison.
 usage (forecasting folder): python test_summarize_qa13_tok0.py
 """
 import hashlib
@@ -70,9 +74,20 @@ def cfg_edit(cls, suite, pred, upd, missing_only=False):
             torch.save(c, q)
 
 
+# the stored MIT-BIH protocol + the 46-anchor token setting, written here independently of K.PROTO (Codex M1 P2-4): from the
+# pre-registration (30 epochs, lr 0.01, batch 512, cosine, weight decay 1e-4 without 1-dimensional parameters, no head regularisation,
+# 187 samples, embedding 384, 8 heads, 1 hippocampus layer, 2 Neocortex layers, T_h 4, no bias, patch 32 / stride 4 / pad 1 / left pad
+# 24, no shuffle, no crop, no validation fold, attention scale 1) and the stored configs (max_lr 0.005, warm-up 0 / -1)
+PROTO_T = {'lr': 0.01, 'max_lr': 0.005, 'batch_size': 512, 'epoch': 30, 'scheduler': 'cosine', 'warm_up_epoch': 0, 'lr_warmup': -1.0,
+           'weight_decay': 0.0001, 'wd_exclude_1d': 1, 'cls_head_dropout': 0.0, 'head_wd': None, 'seq_len': 187, 'embed_dim': 384,
+           'num_heads': 8, 'num_layers': 1, 'time_num_layers': 2, 'hippo_T': 4, 'ssa_pe': 0, 'patch_size': 32, 'token_step': 4,
+           'token_pad': 1, 'token_lpad': 24, 'token_shuffle': False, 'crop_tokens': 0, 'mitbih_val': False, 'attn_scale_mult': 1.0}
+
+
 def add_proto(cls):
-    """the stored-protocol keys that the judge's expect_cfg does not write, on the tok0 configs and their validation-stage pairs"""
-    p = {x: v for x, v in K.PROTO.items() if x != 'mitbih_val'}
+    """the stored-protocol keys that the judge's expect_cfg does not write, on the tok0 configs and their validation-stage pairs (values
+    from PROTO_T, not from K.PROTO)"""
+    p = {x: v for x, v in PROTO_T.items() if x != 'mitbih_val'}
     cfg_edit(cls, K.SUITE, lambda d: True, p, missing_only=True)          # keys the judge's expect_cfg wrote keep their planted values
     cfg_edit(cls, 'flif-v1-mitbih-tok', lambda d: d.get('lpad') == '24', p, missing_only=True)
 
@@ -118,6 +133,53 @@ def nearl(a, b, tol=1e-6):
     return len(a) == len(b) and all(near(x, y, tol) for x, y in zip(a, b))
 
 
+def run_gate(T, prep):
+    """write the planted tree and call the gate function alone (the --gate-only path calls the same function)"""
+    root = os.path.realpath(tempfile.mkdtemp(prefix='ttok0g_', dir='/dev/shm' if os.path.isdir('/dev/shm') else None))
+    try:
+        res, cls = TJ.write(T, root)
+        if prep:
+            prep(cls)
+        try:
+            return K.gate(cls), None
+        except SystemExit as e:
+            return None, str(e)
+    finally:
+        shutil.rmtree(root, ignore_errors=True)
+
+
+REAL_ABSENT = []
+
+
+def real_proto_check():
+    """K.PROTO against the real stored configs when they are on disk: the 11-token stored base seed 42 (protocol keys; its token keys
+    are the 11-token ones) and the validation-stage lp seed 42 (token keys; mitbih_val True there). None = files not here"""
+    import json
+    import torch
+    try:
+        man = json.load(open(K.MANIFEST))['weights_sha256']
+    except OSError:
+        return None
+    base = [p for p in man if f'+{Z.POP}_lr0.01_v0_wdx+seed42+' in p and '/flif-v1-mitbih-rd/' in p]
+    lpv = [p for p in man if '/flif-v1-mitbih-tok/' in p and f'+{Z.POP}_lr0.01_v1_wdx_p32_s4_lp24+seed42+' in p]
+    if len(base) != 1 or len(lpv) != 1:
+        return None
+    try:
+        a, b = (torch.load(os.path.join(p, 'model_state', 'config.pt'), map_location='cpu') for p in (base[0], lpv[0]))
+    except (OSError, RuntimeError):
+        return None
+    # the validation-stage lp config (same code as the tok0 runs) must hold every PROTO key (mitbih_val True there); the 11-token stored
+    # base (11-28 code) is checked on the protocol keys it has (options added later, e.g. cls_head_dropout / head_wd / attn_scale_mult,
+    # are absent there and run at their defaults)
+    tok = {'patch_size', 'token_step', 'token_pad', 'token_lpad', 'mitbih_val'}
+    bad = {f'{x} (validation-stage lp)': (b.get(x, '<absent>'), v) for x, v in K.PROTO.items() if x != 'mitbih_val' and not K.proto_ok(b, x, v)}
+    if b.get('mitbih_val') is not True:
+        bad['mitbih_val (validation-stage lp)'] = b.get('mitbih_val', '<absent>')
+    bad.update({f'{x} (stored base)': (a[x], v) for x, v in K.PROTO.items() if x not in tok and x in a and not K.proto_ok(a, x, v)})
+    REAL_ABSENT[:] = sorted(x for x in K.PROTO if x not in tok and x not in a)
+    return bad
+
+
 def main():
     t, err = run(plant0())
     ok('planted tree builds', t is not None, err or '')
@@ -140,9 +202,15 @@ def main():
        nearl(t['T4']['nml_46_11']['d'], [0.15, -0.25, 0.35]) and t['T4']['nml_46_11']['verdict'] == 'no clear difference'
        and nearl(t['T4']['nqu_46_11']['d'], [-0.5, -1.3, -0.3]) and t['T4']['nqu_46_11']['verdict'] == 'worse')
     v = t['T4']['val_stage']
-    ok('T4 validation-stage verdicts carried, each in place', v == dict(lp_vs_b11='no clear difference',
-       gaps=dict(nml46='better', nqu46='no clear difference', nml11='no clear difference', nqu11='better'),
-       I_nml='larger at 46 anchors', I_nqu='smaller at 46 anchors'), str(v))
+    vv = dict(lp_vs_b11=v['lp_vs_b11']['verdict'], gaps={k: x['verdict'] for k, x in v['gaps'].items()}, I_nml=v['I_nml']['verdict'],
+              I_nqu=v['I_nqu']['verdict'])
+    vs = [v['lp_vs_b11'], v['I_nml'], v['I_nqu']] + [x for k, x in v['gaps'].items() if k != 'nqu46']
+    # the planted nqu46 validation gap is +0.1 %p exactly (lp -0.003, lpu -0.004): an adoption-bar tie that the qa13 judge flags as a
+    # rounding boundary (before and after Codex M1 P1); before Codex M1 P2-5 this stage dropped that status and printed the bare verdict
+    ok('T4 validation-stage verdicts carried, each in place, with their rounding status (nqu46 = planted +0.1 %p bar tie, withheld)',
+       vv == dict(lp_vs_b11='no clear difference', gaps=dict(nml46='better', nqu46='no clear difference', nml11='no clear difference',
+       nqu11='better'), I_nml='larger at 46 anchors', I_nqu='smaller at 46 anchors') and all(x['rounding'] == 'stable' for x in vs)
+       and v['gaps']['nqu46']['rounding'].startswith('rounding boundary: bar'), str(v))
     ok('labels: no clear difference / larger (protocol-limited wording)', t['label_solution'].startswith('the 46-anchor model shows no clear')
        and 'adoption bar below' in t['label_solution'] and t['label_neocortex'].startswith('in this MIT-BIH protocol, the Neocortex-removal gap')
        and 'larger' in t['label_neocortex'] and 'more tokens' not in t['label_neocortex'])
@@ -216,6 +284,61 @@ def main():
         ok('code_same(3f5d6ffe4) stops', False, 'no STOP')
     except SystemExit as e:
         ok('code_same(3f5d6ffe4) stops', str(e).startswith('STOP') and 'differs from 6ea4f79c1' in str(e), str(e)[:160])
+    # ---------------------------------------------------------------- Codex re-audit M1 (2026-12-14)
+    ok('M1 P2-4: K.PROTO equals the independently written PROTO_T', K.PROTO == PROTO_T,
+       str({x: (K.PROTO.get(x, '<absent>'), PROTO_T.get(x, '<absent>')) for x in set(K.PROTO) | set(PROTO_T) if K.PROTO.get(x) != PROTO_T.get(x)}))
+    real = real_proto_check()
+    if real is None:
+        print('NOT RUN  M1 P2-4: real stored config.pt comparison (files not on disk here)')
+    else:
+        ok('M1 P2-4: K.PROTO matches the real configs (validation-stage lp seed 42: every key; 11-token stored base seed 42: the protocol '
+           'keys it has)', not real, str(real))
+        print(f'NOTE  keys absent from the 11-28 stored base config (added later, defaults): {REAL_ABSENT}')
+    # P1: exact rounding-interval ends (Codex M1 counterexamples), on T1 = lp0 - base with equal energy 9.00
+    tP, err = run(plant0(dict(TF, lp0=(0.004999,) * 3), energy=dict(lp0=9.0)))
+    ok('M1 P1: F1 +0.4999 %p per seed (interval end +0.5 exactly): verdict withheld', tP is not None
+       and tP['T1']['verdict'] == 'no clear difference' and tP['T1']['rounding'].startswith('rounding boundary') and 'verdict' in tP['T1']['rounding']
+       and tP['label_solution'].startswith('withheld'), err or (tP and str(tP['T1'])))
+    tP, err = run(plant0(dict(TF, lp0=(0.000999,) * 3), energy=dict(lp0=9.0)))
+    ok('M1 P1: F1 +0.0999 %p per seed (interval end +0.1 exactly): bar withheld', tP is not None and tP['T1']['bar'] == 'below'
+       and tP['T1']['rounding'].startswith('rounding boundary') and 'bar' in tP['T1']['rounding'], err or (tP and str(tP['T1'])))
+    tP, err = run(plant0(dict(TF, lp0=(0.004998,) * 3), energy=dict(lp0=9.0)))
+    ok('M1 P1: F1 +0.4998 %p per seed (interval end +0.4999): stable', tP is not None and tP['T1']['rounding'] == 'stable',
+       err or (tP and str(tP['T1'])))
+    # P2-5: a withheld validation-stage verdict stays withheld (lp - b11 at +0.5 %p exactly on validation; lp is still the retrain)
+    tV, err = run(plant0(vf=dict(VF_T, lp=0.005)))
+    ok('M1 P2-5: validation-stage lp - b11 at the rounding boundary is carried as withheld', tV is not None
+       and tV['T4']['val_stage']['lp_vs_b11']['rounding'].startswith('rounding boundary')
+       and 'withheld (rounding boundary)' in K.markdown(tV).split('validation stage (qa13 item 6): lp - b11 ')[1].split(';')[0],
+       err or (tV and str(tV['T4']['val_stage'])))
+    # P2-2: the gate raw.txt is parsed strictly before the gate compares fields (build path and the gate function used by --gate-only)
+    for name, how, frag in (('a wrong f1 before the right one (duplicate key)', lambda ln: ln.replace('RESULT ', 'RESULT f1=0.500000 ', 1), 'duplicate key'),
+                            ('a token without = (GARBAGE)', lambda ln: ln.rstrip('\n') + ' GARBAGE\n', 'not key=value'),
+                            ("'RESULTjunk' line start", lambda ln: ln.replace('RESULT ', 'RESULTjunk ', 1), 'not a RESULT line')):
+        def graw(cls, how=how):
+            q = os.path.join(cls, K.GM0, 'raw.txt')
+            ls = open(q).readlines()
+            open(q, 'w').writelines([how(ls[0])] + ls[1:])
+        expect_stop(f'M1 P2-2 gate raw.txt: {name} (build)', plant0(), frag, prep=graw)
+        t_, err = run_gate(plant0(), graw)
+        ok(f'M1 P2-2 gate raw.txt: {name} (gate function of --gate-only)', err is not None and err.startswith('STOP') and frag in err,
+           (err or 'no STOP')[:200])
+    t_, err = run_gate(plant0(), None)
+    ok('M1 P2-2: the clean gate raw.txt passes the gate function', err is None and t_ is not None and t_['fields'] > 30, err or '')
+    # P2-4: weight files of the new suite
+    for how in ('rm', 'empty', 'link'):
+        def wnew(cls, how=how):
+            d = [x for x in Z.Q.parse_cls(os.path.join(cls, K.SUITE, 'raw.txt')) if x['cond'] == Z.NQU and x['seed'] == '2026'][0]
+            q = os.path.join(d['dir'], 'model_state', 'best+model.pt')
+            if how == 'rm':
+                os.remove(q)
+            elif how == 'empty':
+                open(q, 'wb').close()
+            else:
+                os.remove(q); os.symlink('/dev/null', q)
+        expect_stop(f'M1 P2-4: new-suite best+model.pt {how}', plant0(), 'missing, empty or a link', prep=wnew)
+    # P2-4: training code identity at the registering commit of this run
+    ok('M1 P2-4: code_same(1dc0255c7) (the registering commit)', K.code_same('1dc0255c7') is True)
     print(f'{"ALL PASS" if not TJ.FAIL else f"FAILED {len(TJ.FAIL)}"}')
     return 1 if TJ.FAIL else 0
 

@@ -195,12 +195,17 @@ def scan_all(res, cls):
         strict_raw(os.path.join(cls, su, 'raw.txt'))
 
 
+OUTWARD = 1 + 1e-6   # Codex M1 P1 (2026-12-14): the half unit is widened by 1e-6 of itself (outward rounding) so that an exact end of
+#                      the rounding interval is not lost to float error (F1 0.904999 / 0.900000 gave +0.49999999999998934 %p and
+#                      'stable'); conservative: a reading whose interval end lies within 1e-6 of a half unit beyond a threshold is withheld
+
+
 def half(sv):
-    """half a unit of the last printed digit of a decimal string"""
+    """half a unit of the last printed digit of a decimal string, widened outward by OUTWARD (Codex M1 P1)"""
     m = re.fullmatch(r'[-+]?(\d*)(?:\.(\d*))?(?:[eE]([-+]?\d+))?', sv)
     if not m:
         stop(f'not a decimal number: {sv}')
-    return 0.5 * 10.0 ** (int(m.group(3) or 0) - len(m.group(2) or ''))
+    return 0.5 * 10.0 ** (int(m.group(3) or 0) - len(m.group(2) or '')) * OUTWARD
 
 
 def want_keys(task, x):

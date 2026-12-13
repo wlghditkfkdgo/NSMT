@@ -19,6 +19,10 @@ judge's audit (RESULT schema, ranges, config.pt vs the registered condition, wei
 protocol values (PROTO) and equals the qa13 validation-stage run of the same condition and seed apart from the validation switch, the
 date and the output paths; the stored rows' weight sha256 equal the committed qa13 manifest. Verdicts / bars / labels that flip when
 the printed values move by half their last digit (F1 and energy combined independently, Codex K P1) are withheld.
+Codex re-audit M1 (2026-12-14, after the run; the run itself used the registered 1dc0255c7 version, this version re-judges the stored
+rows post hoc): the half unit is widened outward by 1e-6 of itself (summarize_qa13_judge.OUTWARD) so that exact interval ends are not lost
+to float error (P1); the gate raw.txt is parsed strictly before its fields are compared (P2-2); validation-stage verdicts are carried with
+their rounding status (P2-5). The new runs' weight sha256 are first digests (no earlier reference to compare with).
 usage (forecasting folder): python summarize_qa13_tok0.py [--res R --cls C --out O --sha S] [--precheck | --gate-only]
 """
 import argparse
@@ -89,6 +93,7 @@ def qa13(res, cls):
 def gate(cls):
     """the tok0 reproduction gate: one row, stored-protocol pop LIF (나) seed 42 at 11 tokens, equal to the stored row but time_s / sha /
     dir"""
+    Z.strict_raw(os.path.join(cls, GM0, 'raw.txt'))                  # Codex M1 P2-2: duplicate keys / malformed tokens / 'RESULTjunk' first
     gc = Z.Q.parse_cls(os.path.join(cls, GM0, 'raw.txt'))
     if len(gc) != 1:
         stop(f'{GM0}: {len(gc)} rows, want 1')
@@ -180,6 +185,15 @@ def vc(A, B, where):
     return r
 
 
+def vr(c):
+    """a validation-stage reading carried with its rounding status (Codex M1 P2-5: a withheld verdict must stay withheld here)"""
+    return dict(verdict=c['verdict'], rounding=c['rounding'])
+
+
+def vtxt(c):
+    return c['verdict'] if c['rounding'] == 'stable' else f"withheld (rounding boundary): {c['verdict']}"
+
+
 def build(res, cls, sha, check_code=True, ref=None):
     o = qa13(res, cls)
     g = gate(cls)
@@ -217,9 +231,9 @@ def build(res, cls, sha, check_code=True, ref=None):
     t['T3'] = {c: Z.inter_cls([a - b for a, b in zip(gaps[f'{c}46'], gaps[f'{c}11'])], 'larger at 46 anchors', 'smaller at 46 anchors',
                               b=Z.addb(gb[f'{c}46'], gb[f'{c}11']), where=f'tok0 T3 {c}') for c in ('nml', 'nqu')}
     t['T4'] = dict(nml_46_11=vc(N['lpn0'], C['nml'], 'tok0 T4 lpn0-nml'), nqu_46_11=vc(N['lpu0'], C['nqu'], 'tok0 T4 lpu0-nqu'),
-                   val_stage=dict(lp_vs_b11=o['mit']['item6']['recovery']['lp']['vs_base']['verdict'],
-                                  gaps={k: v['verdict'] for k, v in o['mit']['item6']['gap_verdicts'].items()},
-                                  I_nml=o['mit']['item6']['I_nml']['verdict'], I_nqu=o['mit']['item6']['I_nqu']['verdict']))
+                   val_stage=dict(lp_vs_b11=vr(o['mit']['item6']['recovery']['lp']['vs_base']),
+                                  gaps={k: vr(v) for k, v in o['mit']['item6']['gap_verdicts'].items()},
+                                  I_nml=vr(o['mit']['item6']['I_nml']), I_nqu=vr(o['mit']['item6']['I_nqu'])))
     v1 = t['T1']['verdict']
     t['label_solution'] = ('the 46-anchor model stays clearly below the 11-token model on the stored protocol (not a fix of the drop)'
                            if v1 == 'worse' else
@@ -266,7 +280,8 @@ def markdown(t):
         L.append(f"| {nm} | {' / '.join(f'{v:+.2f}' for v in x['d'])} | {x['mean']:+.2f} | {x['verdict']} |"
                  + ('' if x['rounding'] == 'stable' else ' (rounding boundary)'))
     v = t['T4']['val_stage']
-    L += ['', f"validation stage (qa13 item 6): lp - b11 {v['lp_vs_b11']}; gaps {v['gaps']}; I_nml {v['I_nml']}; I_nqu {v['I_nqu']}", '',
+    L += ['', f"validation stage (qa13 item 6): lp - b11 {vtxt(v['lp_vs_b11'])}; gaps { {k: vtxt(x) for k, x in v['gaps'].items()} }; "
+          f"I_nml {vtxt(v['I_nml'])}; I_nqu {vtxt(v['I_nqu'])}", '',
           f"label (solution): {t['label_solution']}", '', f"label (Neocortex): {t['label_neocortex']}", '',
           '| model | F1 42 / 7 / 2026 | energy uJ | rho_neo |', '|---|---|---|---|']
     for k, rows in t['cells'].items():

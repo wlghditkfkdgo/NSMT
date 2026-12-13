@@ -315,6 +315,26 @@ def main():
     ok('rounding boundary: MIT tauh at +0.5 %p flagged', o2 is not None and any('MIT item1 tauh-base' in f for f in o2['rounding_boundaries'])
        and o2['mit']['item1']['tauh_base'].get('rounding', '').startswith('rounding boundary'), err or str(o2 and o2['rounding_boundaries'])[:200])
 
+    # Codex re-audit M1 P1 (2026-12-14): the exact ends of the rounding interval must be withheld (float error hid them before)
+    def mk(a, b, ea='9.00', eb='9.00'):
+        A = {s: dict(f1=a, syn_energy_uJ=ea, dir=f'/m1/A{s}') for s in SEEDS}
+        B = {s: dict(f1=b, syn_energy_uJ=eb, dir=f'/m1/B{s}') for s in SEEDS}
+        for X in (A, B):
+            for d in X.values():
+                Z.HALF[d['dir']] = {k: Z.half(d[k]) for k in ('f1', 'syn_energy_uJ')}
+        return A, B
+    for name, (a, b, ea, eb), lab in (('F1 0.904999 / 0.900000 (verdict interval end +0.5 exactly)', ('0.904999', '0.900000', '9.00', '9.00'), 'verdict'),
+                                      ('F1 0.500999 / 0.500000 (bar interval end +0.1 exactly)', ('0.500999', '0.500000', '9.00', '9.00'), 'bar'),
+                                      ('energy 13.49 / 9.00 (ratio interval end above 1.5)', ('0.910000', '0.900000', '13.49', '9.00'), 'bar')):
+        r = Z.vc(*mk(a, b, ea, eb), where='M1 unit')
+        ok(f'M1 P1 unit: {name} withheld ({lab})', r['rounding'].startswith('rounding boundary') and lab in r['rounding'], str(r))
+    for name, (a, b, ea, eb) in (('F1 0.904998 / 0.900000', ('0.904998', '0.900000', '9.00', '9.00')),
+                                 ('energy 13.495 / 9.000', ('0.910000', '0.900000', '13.495', '9.000'))):
+        r = Z.vc(*mk(a, b, ea, eb), where='M1 unit')
+        ok(f'M1 P1 unit: {name} stays stable', r['rounding'] == 'stable', str(r))
+    ok('M1 P1 unit: half() widens outward by 1e-6', abs(Z.half('0.904999') / 5e-7 - 1 - 1e-6) < 1e-12 and abs(Z.half('9.00') / 0.005 - 1 - 1e-6) < 1e-12)
+    Z.FLAGS[:] = [f for f in Z.FLAGS if not f.startswith('M1 unit')]
+
     # strict RESULT parsing, key sets, ranges (P2-7 / P2-8)
     expect_stop('duplicate key in a RESULT line', mod(lambda T: T[E_('pe1')].append({'_skip': 'RESULT seed=42 seed=42'})), 'duplicate key')
     expect_stop('junk line in raw.txt', mod(lambda T: T[M_('rdo')].append({'_skip': 'Traceback (most recent call last):'})), 'not a RESULT line')

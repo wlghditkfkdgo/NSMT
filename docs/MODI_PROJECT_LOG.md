@@ -24839,3 +24839,74 @@ energy는 module 이름이 아니라 실제 입력의 spike 여부로 집계해�
 - C4 근거에 [N49]를 더했다. C5에는 근거 [N50]을 더하고, 남은 실험을 고쳤다(E14 요청 3 끝).
 - 주장 요약표의 근거 · 남은 실험 칸, E14 행(해석 완료, 요청 6 재학습 진행 중), 변경 기록 행을 고쳤다.
 - 주장 문장, 상태, 등급은 그대로다.
+
+## 2026-12-14 03:03 KST — 절차 보강 (qa13tok0 판정기; Codex 재감사 M1 "추가 수정 필요"): 반올림 끝점 P1(qa13 판정기에도 있음), gate 원문 검사, 명령줄 alias, test 독립성, validation 판정 보류 표시 — 고친 판정기로 qa13을 다시 판정하니 출력이 byte 단위로 같음
+
+### 0. 나쁜 소식과 내 실수 먼저
+- **Codex 재감사 M1(K 수정분 재감사)의 판정은 "추가 수정 필요"다.** P1 1개, P2 4개, P3 1개가 나왔다. 학습 code의 결함은 없다고 했다.
+- **P1은 이미 결과를 낸 qa13 판정기(`summarize_qa13_judge.py`)에도 있는 결함이다.** 반올림 경계 검사가 출력값을 마지막 자리의 반 단위만큼 흔들어 판정이 바뀌는지 보는데, 흔든 구간의 끝점이 정확히 기준값에 닿으면 float 오차 때문에 놓쳤다.
+  - 예: F1 0.904999 / 0.900000(3 seed 모두), energy 9.00 / 9.00. 구간의 최대 차이는 정확히 +0.5 %p(뚜렷한 차이 기준)다. 그런데 code는 +0.49999999999998934로 계산해 "stable"을 냈다.
+  - 0.500999 / 0.500000이면 채택 기준(+0.1 %p) 끝점에서 같은 문제가 생긴다.
+  - 두 경우 모두 고치기 전 판정기로 재현했다.
+- **고친 판정기로 qa13 결과를 다시 판정했더니, 저장된 `flif-v1-qa13-decision.json`과 `flif-v1-qa13-summary.md`와 byte 단위로 같았다**(sha256 81d611206fb3…). 이 결함 때문에 바뀌는 qa13 판정, 채택 기준, 보류 표시는 없다.
+- **내 실수:** K 수정 때 "F1과 energy를 따로 흔드는 네 모서리"를 더하고 반올림 문제를 고쳤다고 적었다. float 끝점 문제는 그대로 남아 있었다. 또 test가 판정기의 `PROTO` 상수를 그대로 복사해 기대값을 만들어서, 상수가 틀려도 test가 잡지 못하는 구조였다(M1 P2-4).
+
+### 1. 목적
+- 요청 6 test 재학습(qa13tok0, 사전 등록 1dc0255c7)의 판정기와 명령줄 점검기를 M1 지적대로 고친다.
+- 학습은 등록된 1dc0255c7 code로 `/dev/shm/claude_scratch_29521dc8/wt-qa13tok0`에서 계속 돈다(02:44 시작, 9 run). 이 수정은 다른 worktree(`wt-dev13`)에서 했다.
+- pool의 driver는 끝에서 등록판(1dc0255c7) 판정기를 돌린다. 그 출력은 그대로 보존한다. 결과 읽기는 이 commit의 고친 판정기로 저장 행을 다시 판정한 출력으로 한다. 두 출력이 다르면 차이를 기록한다.
+  - 판정 규칙(뚜렷한 차이, 채택 기준, 반올림 경계 보류)은 바꾸지 않는다. 구현이 규칙을 더 정확히 따르게 한 것이다.
+
+### 2. M1이 본 K 수정 상태
+
+| K 지적 | M1 판단 | 이번 조치 |
+|---|---|---|
+| 1 P1 반올림(독립 네 모서리) | 부분: 끝점 float 오차 반례 남음 | 아래 3절 P1 |
+| 2 P2 허용 목록 / precheck | 맞음 | — |
+| 3 P2 config(PROTO + validation 짝 전체 key) | 맞음(test 독립성은 미완) | 3절 P2-4 |
+| 4 P2 weight hash | 맞음. 새 9 run의 hash는 비교 기준이 없는 첫 digest 기록 | 결과 기록에 그렇게 적음 |
+| 5 P2 명령줄 점검기 | 부분: short / long alias를 같은 인자로 보지 않음 | 3절 P2-3 |
+| 6 P2 test | 부분: config fixture가 정답을 복사, 새 suite weight 파일 사례 없음 | 3절 P2-4 |
+| 7 P2 driver | 맞음(환경 기록은 P3 예외) | 3절 P3 |
+| 8 P2 label | 맞음 | — |
+| 재현 gate | 부분: 원문 형식 검사 없음 | 3절 P2-2 |
+
+- M1은 0 · 2 · 4절의 해석 제한(같은 protocol의 patch 8 대조 없음, test 점수를 본 뒤 쓴 예상, "no clear difference" ≠ 동등, 3 seed 규칙 ≠ 유의성 검정, token 수와 stride · padding · overlap이 함께 바뀜)은 대체로 충분하다고 했다.
+- energy는 syops 기반 추정치라고 결과에 적으라고 했다.
+
+### 3. 지적과 조치
+
+| M1 | 등급 | 지적 | 조치 | 확인 |
+|---|---|---|---|---|
+| 1 | P1 | 반올림 구간의 정확한 끝점을 float 오차로 놓침(두 판정기 공통) | `summarize_qa13_judge.half()`가 반 단위를 1e-6배만큼 바깥으로 넓힌다(`OUTWARD = 1 + 1e-6`). 모든 흔들기(F1, energy, MSE / MAE, 회복률 모서리, 상호작용 한계)가 이 값을 쓴다. 보수적이라, 구간 끝이 기준 너머 반 단위의 1e-6 안에 있으면 보류된다 | Codex 반례 2개와 energy 끝점(13.49 / 9.00)은 보류되고, 바로 안쪽 값(0.904998 / 0.900000, 13.495 / 9.000)은 stable로 남는다(판정기 unit test, tok0 T1 test). 고치기 전 판정기에서는 두 T1 test가 실패한다 |
+| 2 | P2 | 새 재현 gate가 중복 key, `=` 없는 token, `RESULTjunk` 시작을 통과시킴(dict 변환 뒤에 비교) | `gate()`가 먼저 `strict_raw()`로 gate raw.txt를 검사한다. `--gate-only`와 전체 판정이 같은 함수를 부른다 | 세 경우 모두 build 경로와 gate 함수에서 STOP. 이 한 줄을 뺀 판정기에서는 6개 test가 실패한다 |
+| 3 | P2 | 명령줄 점검기가 alias(`-e` / `--epoch`, `-lr` / `--learning_rate`, `-bs` / `--batch_size`)를 다른 인자로 봄 | 점검기가 학습 parser(`classification/config.py` `parse_arguments`, snn_recall python)로 명령을 읽어 실제 값(dest)을 비교한다. 같은 dest가 다른 값으로 두 번 오면 거절하고, 같은 값의 반복은 허용한다 | 실제 명령 29줄(9 + VAL=1 짝 9 + 11 token 짝 9 + gate 2) ALL PASS. 변형 11개 거절(alias `--epoch 90` 등 양쪽 추가 3개, 충돌 1개 포함), alias 단독과 같은 값 반복은 허용 |
+| 4 | P2 | test fixture가 `K.PROTO`를 복사; 새 suite weight 파일 사례 없음; 등록 commit의 code_same test 없음 | test에 protocol을 따로 적은 `PROTO_T`를 두고 `K.PROTO == PROTO_T`를 확인. 가능하면 실제 config와도 비교: validation 단계 lp seed 42(모든 key), 11 token 저장 기준 seed 42(그 config에 있는 key). 새 suite `best+model.pt` 없음 / 빈 파일 / link는 STOP. `code_same('1dc0255c7')` | 실제 config 비교 PASS. 11-28 저장 config에는 `attn_scale_mult`, `cls_head_dropout`, `head_wd`가 없다(뒤에 생긴 option, 기본값으로 돔) |
+| 5 | P2 | validation 단계 판정을 옮길 때 반올림 보류 정보를 버림 | `val_stage`의 각 항목이 `{verdict, rounding}`을 갖는다. markdown은 보류된 항목을 "withheld (rounding boundary): …"로 쓴다 | 심은 tree의 nqu46 validation gap(+0.1 %p 동률)이 보류로 옮겨짐. validation lp − b11을 +0.5 %p 동률로 심은 경우도 보류로 표시됨. 실제 qa13 manifest에서는 이 판정들이 모두 stable이라 오표시는 없었다(M1도 같은 확인) |
+| 6 | P3 | 환경 기록 명령의 실패가 STOP이 아님 | driver는 고치지 않는다. 이번 run은 이미 돌았고, driver를 다시 쓰지 않는다. 기록은 pool log에 있다: data sha256 train 211f0902… / test 39a4b250…(사전 등록과 같음), python 3.10.18, torch 1.12.0+cu113, cuda 11.3, cudnn 8302, numpy 1.26.4, driver 535.113.01. "어느 단계든 실패하면 STOP"의 예외로 적는다 | — |
+
+**점검기에서 새로 드러난 것**
+- 실제 runner(`run_mitbih4.sh`) 명령에는 `--model myModel`이 두 번 들어 있다(기본 인자와 조건 인자). 값이 같아 실제 값은 바뀌지 않는다. 저장 run 모두 같은 runner 경로다.
+- 그래서 "같은 dest 두 번이면 무조건 거절"은 너무 엄격했다. 값이 다를 때만 거절하도록 정했다.
+
+### 4. 점검 결과
+- `test_summarize_qa13_tok0.py`: 61 PASS, ALL PASS(K 때 44). 실제 config 비교는 이 서버에서 실행됨.
+- `test_summarize_qa13_judge.py`: 82 PASS, ALL PASS. M1 unit test 6개 추가. 기존 "심은 tree의 반올림 경계 = 심은 동률 9개 정확히"는 그대로 통과한다(OUTWARD가 새 경계를 만들지 않음).
+- 고치기 전 판정기로 새 test 돌리기(검출력 확인):
+  - 1dc0255c7 판정기 + 새 tok0: M1 P1 T1 test 2개 실패.
+  - 새 판정기에서 gate `strict_raw` 줄만 뺀 판정기: P2-2 test 6개 실패.
+  - 나머지는 통과.
+- `check_qa13tok0_cmd.sh`(고친 판)를 `wt-dev13`에서 돌림: ALL PASS.
+  - driver, runner, `classification/config.py`, `scripts/gpu_pool2.sh`는 1dc0255c7 이후 바뀌지 않았다(`git diff` 빈 결과). 그래서 이 결과는 실제로 돈 명령에도 해당한다.
+  - fake run의 stdout 이름에는 `wt-dev13` HEAD(91a94e06e)가 찍힌다.
+- qa13 다시 판정(고친 판정기, `wt-dev13` 결과 사본, 같은 checkpoint와 config): 저장 decision / summary와 byte 단위로 같다.
+
+### 5. 한계
+- 이 수정은 Codex가 따로 재감사하지 않았다. 결과 감사(M2)에서 함께 확인받는다.
+- OUTWARD는 정확한 산술(Decimal)이 아니라 바깥 쪽으로 넓히는 방식이다. 기준 너머 반 단위의 1e-6 안의 값까지 보류할 수 있다(보수적).
+
+### 6. 산출물과 commit
+- code: `forecasting/summarize_qa13_judge.py`(OUTWARD), `forecasting/summarize_qa13_tok0.py`(gate strict parse, val_stage 보류 상태, docstring), `forecasting/test_summarize_qa13_tok0.py`, `forecasting/test_summarize_qa13_judge.py`, `forecasting/scripts/check_qa13tok0_cmd.sh`.
+- Codex 기록: `forecasting/qa_20261213/codex/{prompt_recheck_M1,out_recheck_M1}.md`.
+- PAPER_DRAFT 변경 없음(판정, 수치, 주장 모두 그대로).
+- 이 commit은 `exp/nsmt-flif-neo`에 push한다. tag는 붙이지 않는다(절차 보강). 결과 commit에 tag `exp/nsmt-flif-neo-20261214-qa13tok0`를 붙인다.
