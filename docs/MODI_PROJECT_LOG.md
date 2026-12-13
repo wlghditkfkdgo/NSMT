@@ -24605,3 +24605,237 @@ energy는 module 이름이 아니라 실제 입력의 spike 여부로 집계해�
 - v0.3.21 → v0.3.22.
 - 실험 queue E14의 상태와 기록 칸에 이 사전 등록을 더했다.
 - 변경 기록 행을 더했다.
+
+## 2026-12-14 02:44 KST — 결과 해석 (qa13 학습 pool, 사전 등록 6ea4f79c1 / 학습 뒤 진단 qa13diag, 사전 등록 f342105ba): 요청 1 / 3 / 5 / 6 / 7의 판정 읽기, 진단 결과와 사전 예상 대조, Codex 결과 감사 L 반영
+
+판정은 02:03 항목(judge 출력 그대로)이다. 이 항목은 그 읽기와 진단 결과이고, Codex 결과 감사 L(7절)의 수정을 모두 반영한 판이다. 이 항목에서 "no clear difference"는 사전 운영 기준을 충족하는 차이를 확인하지 못했다는 뜻이다. 같음(equivalence)이나 효과 없음을 보인 것이 아니다.
+
+### 0. 먼저: 나쁜 소식, 내 실수
+- **MIT-BIH에서 relative position bias를 켠 Spikformer(DE)가 우리 model보다 3 seed 모두 높다.** Spikformer(DE) bias 켬의 test macro-F1은 92.15 / 92.11 / 92.03 %(평균 92.09)로, 이 batch MIT-BIH 칸 중 가장 높다.
+  - 우리 기준 model(bias 없음) − Spikformer(DE) bias 켬 = −0.19 / −0.43 / −0.52 %p(평균 −0.38).
+  - 우리 model에 bias를 켜도 −0.54 / −0.14 / −0.54 %p(평균 −0.41)다.
+  - 규칙상 둘 다 "no clear difference"(평균 0.5 %p 미만)지만, 방향은 3 / 3 모두 우리가 낮다. syops energy 추정 비율은 0.998배 / 1.005배로 1에 가깝다.
+  - bias 없는 Spikformer(DE) 대비 관측했던 양의 평균 차이(+0.51 %p)는 bias를 켠 Spikformer(DE)와의 비교에서는 유지되지 않았다. 그 원인을 기능적 중복으로 확정할 수는 없다(3절).
+- **채택된 변경이 없다.** 요청 1(τ 절반, 학습 offset), 요청 3(reset 후 membrane / spike readout), 요청 7(아이디어 B = Neocortex spike로 hippocampus 출력을 재구성하는 보조 loss)은 모두 "no clear difference"이고 채택 기준 미달이다.
+- **ETT에서는 요청 5와 7의 모든 비교가 "no clear difference"다.** 순서 / 기억 / T = N / Neocortex ablation 어느 것도 ETT에서 사전 기준을 넘지 않았다.
+- **아이디어 B에서 MIT-BIH의 T = N gap이 +0.63에서 +0.01로 줄었다("kd gap smaller").** 이것은 전체 model 성능 하락(−0.19 %p)과 대조군 성능 상승(+0.43 %p)이 함께 만든 결과다(6절). 시간 정보나 기억 사용이 사라졌다는 뜻은 아니다.
+- **진단의 사전 예상 중 5개가 틀렸거나 일부 틀렸다**(4절 표). 이 예상은 사전 등록 문서가 밝히듯 일부 smoke 결과를 본 뒤 적었다.
+- **요청 6은 아직 끝나지 않았다.** validation 단계에서는 46 anchor + 32-sample 문맥 구성이 하락을 회복했다. 저장 protocol(test) 재학습은 돌고 있다(2026-12-14 02:34 시작, 이 항목을 쓰는 지금 재현 gate run 진행 중).
+- **내 실수 (Codex 결과 감사 L이 찾음, 모두 고침; 7절):**
+  - (P1) 해석 초안의 attention 덧셈 수 범위가 틀렸다. 11 token 하한 32,415는 어느 집계의 값도 아니었다(맞는 값 31,909). 46 token 상한 441,831은 attention scale 조건(570,050)을 빼고 적었는데, 같은 문장의 energy 상한에는 그 조건을 넣었다.
+  - (P2) "no clear difference"를 "같다", "상호작용도 없다", "이득 자체가 없다"로 바꿔 썼다. 그 밖의 과장은 다섯 가지다.
+    - readout 결론을 "연속값 readout을 쓰는 근거만 남는다"로 넓혔다.
+    - "겹치기 때문에 우위가 사라진다"로 원인을 단정했다.
+    - 회복 실험으로 "주된 원인"을 정하고 attention 합산 설명을 "맞지 않는다"고 기각했다.
+    - 아이디어 B의 gap 감소를 분해하지 않았다.
+    - 진단 집계 단위(조건 평균 / 개별 run)를 밝히지 않았다.
+  - (P2) 빠뜨린 것은 세 가지다.
+    - seed 민감도: 상호작용 문턱 충족이 seed 하나에 기댄다.
+    - ETT bias 개입의 칸별 쏠림: Spikformer(DE) 평균의 대부분이 ETTm1 seed 7 한 칸에서 온다.
+    - offset의 ETT 이동, 그리고 MIT-BIH의 큰 이동 비율.
+  - (P3) 반올림 셋(92.10 → 92.09, 0.026 → 0.025, 0.048 → 0.047), "학습 정확도" → test macro-F1, 답 문장의 약어(ncd, lp, asm, kd).
+- **내 실수 (감사 뒤 내가 찾음):** 해석 초안이 ablation gap과 bias 효과에 두 번째 판정(채택 기준: 평균 +0.1 %p / 0.001 이상, energy 1.5배 이하)을 적지 않았다. 판정 JSON에는 있다. 뚜렷한 차이는 아니지만 채택 기준을 통과하는 칸이 있다: MIT-BIH 기억 gap +0.35 %p(energy 1.04배), ETT Neocortex gap −0.629 %(MSE 0.43641 대 0.43919, MAE 0.42910 대 0.43034, energy 1.003배), MIT-BIH 기억 없는 대조의 bias 효과 +0.48 %p. 3 · 5 · 6절에 두 판정을 함께 적었다.
+
+### 1. 요청 1 — branch τ 절반(2 / 4 / 8 / 16)과 학습 가능한 offset
+- **판정:** 채택 안 함.
+  - ETT: τ 절반 − 기준 R +0.179 %(낮음 4 / 12), offset − τ 절반 −0.042 %. 모두 no clear difference, 채택 기준 fail.
+  - MIT-BIH: τ 절반 − 기준 −0.13 %p, offset − τ 절반 −0.17 %p, offset − 기준 −0.30 %p(−0.76 / −0.07 / −0.07). 모두 no clear difference.
+- **진단 (offset이 어디로 갔나; τ_eff = τ + tanh(ε)):**
+  - checkpoint는 ETT가 best-validation, MIT-BIH가 마지막 epoch다.
+  - ε는 제한 없는 학습 parameter이고, 실제 offset은 tanh(ε)라 ±1 안에 있다. 그래서 최대 |ε| > 1은 실제 offset의 ±1 제한을 넘었다는 뜻이 아니다.
+  - 포화(|tanh ε| > 0.9) branch는 168개 중 1개다(MIT-BIH seed 42 마지막 Neocortex 층의 τ 16 branch → 15.067).
+  - **ETT** (run별 최대 |ε| 0.025–0.974): ETTm1 첫 Neocortex 층(embedding LIF)의 빠른 branch가 더 빨라졌다(τ 2 → 1.346–1.517, τ 4 → 3.25–3.46). |tanh ε| > 0.5인 branch는 132개 중 9개다.
+  - **MIT-BIH** (run별 최대 |ε| 1.31–1.68): 마지막 층의 빠른 두 branch는 느려지고(τ 2 → 2.71–2.82, τ 4 → 4.80–4.88), 가장 느린 branch는 빨라졌다(τ 16 → 15.07–15.14). |tanh ε| > 0.5인 branch는 36개 중 16개다.
+  - 할 수 있는 말: "선택된 checkpoint에서 offset은 과제와 층에 따라 다르게 움직였고, 사전 정의한 포화 기준에 닿은 branch는 1개였다."
+  - 할 수 없는 말: ±1 범위가 충분했다, 데이터에 맞는 τ를 찾았다.
+- **답 (사용자 질문 1):**
+  - τ를 절반으로 바꾸어도, 각 τ에 ±1 안의 학습 offset(tanh로 제한)을 더해도 두 과제 모두 사전 기준을 넘는 정확도 차이가 없었다.
+  - offset은 실제로 움직였다. MIT-BIH 마지막 층에서는 빠른 두 branch가 느려지고 가장 느린 branch가 빨라졌다. ETTm1에서는 embedding의 빠른 branch가 더 빨라졌다.
+  - 이런 이동에도 채택 기준을 충족하는 성능 이득은 확인되지 않아 지금 고정값(4 / 8 / 16 / 32)을 유지한다.
+
+### 2. 요청 3 — readout(query 경로 BatchNorm만): reset 전 / reset 후 membrane / spike
+- **판정 (MIT-BIH 3 seed, test macro-F1):** 새 readout이 채택 기준을 넘지 못해 **reset 전 membrane을 유지**한다.
+  - reset 후 − reset 전 −0.34 %p(−0.74 / −0.47 / +0.19).
+  - spike − reset 전 −0.08 %p.
+  - 둘 다 no clear difference, 채택 기준 below다.
+  - (참고) spike − reset 후 +0.26 %p(no clear difference, 채택 기준 pass). 결정은 지금 readout(reset 전) 대비로만 한다.
+- **진단 (각 checkpoint와 입력을 고정하고, 마지막 Neocortex neuron에 같은 입력 전류를 재생; 사전 고정 linear probe):**
+  - **과거 token 복원(recall R², 2 / 3 / 4 token 전):** 27칸(9 checkpoint × lag 3) 모두 연속값 readout이 spike보다 높다.
+    - reset 전 − spike = 0.046–0.081. 0.05 미만인 칸은 lag 4의 3개다(reset 후 readout 학습 seed 2026 0.048, spike readout 학습 seed 42 0.047, seed 7 0.046).
+    - reset 후는 reset 전보다 27칸 중 25칸에서 조금 높다(최대 차 0.0082).
+  - **token 평균 class probe(macro-F1 %):** 9 checkpoint 모두 spike > reset 후 > reset 전이다(예: 기준 model 평균 55.37 / 59.58 / 60.72). 예상("순서가 일정하지 않다")이 틀렸다.
+  - 할 수 있는 말: 같은 checkpoint와 입력 전류에서 연속값 readout의 linear recall은 spike보다 높았고, token 평균 class probe는 spike가 높았다. 이것은 probe별 linear decodability 차이다.
+  - 할 수 없는 말: reset 전 readout이 정확도를 올린다, 정보가 더 많다, 유일하게 옳다, reset 후보다 낫다.
+- **답 (사용자 질문 3):**
+  - test macro-F1로는 세 readout을 가를 수 없다.
+  - "reset 전 membrane"은 설계상 정당한 선택이다. 그 이유는 셋이다.
+    - reset 전 soma membrane은 같은 step에서 읽을 수 있는 graded evidence다.
+    - 같은 step의 spike와 reset 후 값은 그 값의 결정적 함수다(spike = H(v_pre − θ), v_post = v_pre − θ·spike).
+    - subtractive reset은 recurrent state 갱신에 그대로 남는다.
+  - 다만 유일하게 옳은 선택이라거나 더 높은 정확도를 보장한다는 근거는 없다(16:04 ★ 항목, Codex 설계 감사 A와 같음).
+  - 진단은 이 결론을 바꾸지 않는다. 과거 복원은 연속값 readout이 높고 class probe는 spike가 높아, 한쪽의 일반적 우월성을 보여 주지 않는다.
+
+### 3. 요청 5 — Neocortex와 relative position bias
+- **ETT:**
+  - bias 켬 − 끔은 네 경로 모두 no clear difference다.
+  - Neocortex 효과는 bias 끔 −0.629 %(낮음 8 / 12, no clear difference; 채택 기준 pass: MSE 0.43641 대 0.43919, MAE 0.42910 대 0.43034, energy 1.003배), 켬 −0.101 %(낮음 5 / 12, 채택 기준 fail)다.
+  - 사전 기준을 충족하는 상호작용은 확인되지 않았다.
+  - label: "not identified in this setting"(같다 / 둘 다 필요 없다는 뜻이 아님).
+- **MIT-BIH:**
+  - bias는 Neocortex가 없는 경로에서만 뚜렷한 차이 기준을 넘었다: Neocortex 뺀 +0.57(better), Spikformer(DE) +0.89(better). 기억 없는 대조는 +0.48(no clear difference, 채택 기준 pass), 전체 model은 −0.03(no clear difference, 채택 기준 below)이다.
+  - Neocortex 효과는 bias 끔 +0.67(better, 채택 기준 pass), 켬 +0.08(no clear difference, 채택 기준 below)이다.
+  - 상호작용(bias 이득의 차)은 두 가지다.
+    - I_U(Neocortex 뺀 대조 기준): +1.05 / +0.28 / +0.44, 평균 +0.59.
+    - I_M(기억 없는 대조 기준): +0.99 / +0.14 / +0.40, 평균 +0.51.
+    - 둘 다 "positive"다.
+  - label: "consistent with partially overlapping task benefits (each helps alone; the bias helps less when the Neocortex is present)".
+  - **seed 민감도 (사후, 판정을 바꾸는 규칙 아님):** 상호작용 방향은 세 seed 모두 양수지만, seed 42를 빼면 평균이 I_U +0.361, I_M +0.270으로 등록 문턱 0.5 아래다. 문턱 충족은 seed 42에 기댄다. 출발 성능 차이, ceiling / error-floor 효과, 최적화 차이는 분리하지 않았다.
+- **진단 (test 때 bias 변형; 학습된 checkpoint에 대한 개입이지 인과 분해가 아님):**
+
+  | MIT-BIH macro-F1 변화(%p) | 전체 | 기억 없는 | Neocortex 뺀 | Spikformer(DE) |
+  |---|---|---|---|---|
+  | bias 전체 제거 | −10.16 | −24.60 | −23.48 | −22.42 |
+  | 위치 성분 제거('상수만') | −8.08 | −16.08 | −18.50 | −23.51 |
+  | 상수 성분 제거('위치만') | −5.76 | −4.27 | −2.66 | −5.25 |
+
+  - **ETT (12칸 평균 MSE %):** bias 전체 제거 시 전체 +2.363, 기억 없는 +0.517, Neocortex 뺀 +0.453, Spikformer(DE) +6.134다. 민감도는 dataset과 seed에 따라 크게 다르다.
+    - Spikformer(DE)의 +6.134에는 ETTm1 seed 7 한 칸(+41.234 %)이 크게 기여한다. 이 칸을 빼면 +2.944다.
+    - 전체 model의 '위치만' 평균 +0.693은 ETTh1 세 seed(+2.256 / +2.941 / +4.517)의 악화를 가린다.
+    - 전체 model의 bias 전체 제거 +2.363은 ETTm1(+2.289–9.546)과 ETTh1(+3.33–3.51)에서 온다.
+  - 학습된 위치 성분의 크기(head / module 평균 std): MIT-BIH 0.44–0.61, ETT 0.075–0.096.
+  - test 때 bias를 빼면 전체 model의 손해가 가장 작다(MIT-BIH −10 대 −22~−25 %p). 이것은 checkpoint마다 bias에 기대는 정도가 다르다는 것으로도 설명되므로, 기전이 겹친다는 독립 증거로 쓰지 않는다.
+- **답 (사용자 질문 5, "Neo의 역할이 PE의 역할과 겹친다는 주장"):**
+  - MIT-BIH에서는 좁은 형태로만 할 수 있다. "MIT-BIH 결과는 Neocortex 경로와 relative position bias의 task benefit이 부분적으로 겹친다는 해석과 일치한다. 각각은 혼자 있을 때 사전 기준을 넘고, 함께 있으면 한쪽이 더하는 몫이 기준을 넘지 않는다."
+  - 이 상호작용의 문턱 충족은 seed 하나에 기대므로 강한 근거가 아니다.
+  - 할 수 없는 말: 같은 정보 / 같은 기전이다, Neocortex가 PE를 대체한다, Neocortex가 위치를 인코딩해서 겹친다. 우리가 본 것은 task benefit의 겹침과 일치하는 관측뿐이다.
+  - ETT에서는 bias의 task benefit이 사전 기준으로 확인되지 않아 겹침을 판단할 수 없다.
+  - 0절의 나쁜 소식도 같은 결과의 한 면이다. bias 없는 Spikformer(DE) 대비 관측했던 양의 평균 차이는 bias를 켠 Spikformer(DE)와의 비교에서 유지되지 않았다. 다만 그 원인을 기능적 중복으로 확정하거나, Neocortex 자체의 이득이 사라졌다고 일반화할 수는 없다. Spikformer(DE)와의 차이는 Neocortex만의 효과가 아니라 architecture 수준의 비교다.
+
+### 4. 학습 뒤 진단 결과와 사전 예상 대조 (보고만; 사전 등록 f342105ba 5절)
+- **실행:** `/dev/shm/claude_scratch_29521dc8/wt-qa13diag`(f342105ba), 2026-12-14 02:00:58–02:05:59. 20 shard 모두 rc 0, 요약 5개 완료.
+  - 대상은 judge가 감사한 run이다(readout 9, pe 60, tok 27, teps 30, kd 60 행).
+  - 요약 단계는 행마다 검사(`check_row`)를 거친다. pe / tok / teps / kd 177행은 run의 `config.pt`와 weight로 model을 다시 만들어 module / neuron / parameter 이름과 T_h를 대조한다(Codex J 수정).
+  - Codex L은 감사 환경에서 새 checkpoint 경로에 접근할 수 없어 이 재구성 검사를 다시 돌리지 못했다. 그래서 내가 이 항목을 쓰기 전에 같은 load 검사를 다시 돌렸다: 186행 모두 통과(model 재구성 177).
+  - 이번 설정에서는 time_steps와 T_h가 모두 4라 attention 전류 원소 수만으로 두 구현을 구별할 수 없다(Codex L).
+
+  | part | 사전 예상 | 결과 | 맞음? |
+  |---|---|---|---|
+  | readout | 모든 checkpoint에서 recall R² reset 전 ≈ reset 후 > spike, 차 ≥ 0.05 | 방향은 27칸 모두 맞음; 차 0.046–0.081, lag 4의 3칸이 0.05 미만(24 / 27 충족) | 일부 틀림 |
+  | readout | class probe는 readout 사이 순서가 일정하지 않다 | 9개 모두 spike > reset 후 > reset 전 | 틀림 |
+  | pe | ETT '위치만' 12칸 평균 \|·\| < 1 %, 네 model 모두 | 전체 +0.693, 기억 없는 +0.441, Neocortex 뺀 +0.002, Spikformer(DE) +1.749 | 3 / 4 |
+  | pe | ETT '상수만' 12칸 평균 > 0 | +1.589 / +0.798 / +1.039 / +1.749 | 맞음 |
+  | pe | ETT '0'은 Spikformer(DE) > +3 %, 전체 < +1 % | +6.134 / +2.363 | 앞은 맞음, 뒤는 틀림 |
+  | tok | 46 / 11 token 짝 12개 중 10개 이상에서 attention 덧셈 수 비 ≥ 10배 | 12 / 12, 11.670–14.894배 | 맞음 |
+  | teps | 포화 branch < 10 % | 1 / 168 | 맞음 |
+  | teps | 최대 \|ε\| < 1, 모든 run | ETT 12 run 맞음, MIT-BIH 3 run 1.31 / 1.37 / 1.68 | 틀림 |
+  | kd | 정의된 batch cosine 평균 \|·\| < 0.2, model × dataset(3 seed 평균)마다 | 최대 0.138(ETTm2 아이디어 B) | 맞음 |
+  | kd | MIT-BIH gradient norm 합의 비 보조 / task < 1 | 0.118–0.700(12 run 모두) | 맞음 |
+
+- **tok 추가:** attention 덧셈 수 / beat는 조건별 3 seed 평균으로 11 token 31,909–33,586, 46 token 384,915–570,050이다(개별 run 30,082–35,311 / 359,652–623,769). 11 token 기준 model 하나는 33,586이다.
+  - 그 추정 energy(0.9 pJ / 덧셈)는 46 token에서 0.346–0.513 µJ로, syops energy(24.9–33.7 µJ)보다 훨씬 작다.
+  - module별 syops 분해는 하지 않았다.
+- **보조 재구성 loss(아이디어 B) 추가:**
+  - 집계 조건: 고정 training subset, BatchNorm train mode, Dropout 끔.
+  - 재구성 오차는 조건 평균에서 같은 batch의 위치 · unit별 평균 예측 baseline보다 낮다(MIT-BIH 아이디어 B 0.0193 대 0.0469; ETT 0.0497 대 0.0774). 개별 run에서는 ETT 두 개가 예외다.
+    - 기억 없는 대조 ETTh2 seed 7: 0.057139 > 0.049550.
+    - 순서 섞기 대조 ETTh2 seed 42: 0.052898 > 0.050376.
+  - λ × 보조 loss / task loss는 아래와 같다. MIT-BIH는 task loss가 0.007–0.015로 작아서 비율이 크다.
+
+    | 과제 | 조건 평균 | 개별 run |
+    |---|---|---|
+    | ETT | 0.082–0.157 | 0.041–0.289 |
+    | MIT-BIH | 6.18–13.32 | 5.28–14.00 |
+
+  - gradient cosine의 model × dataset 3 seed 평균 |·|은 최대 0.138이다. 개별 run 최대는 0.190이다.
+  - gradient norm 비(보조 / task)는 MIT-BIH에서 12 / 12가 1 미만(0.118–0.700)이다. ETT에서는 1을 넘는 run이 있다(최대 1.793).
+  - 할 수 없는 말: 이 비율과 cosine이 학습 전반의 영향이나 held-out 일반화를 뜻한다.
+
+### 5. 요청 6 — MIT-BIH token 수 (validation 단계 결과; test 재학습은 따로)
+- **하락 재현:** patch 8(46 token) − 기준(11 token) −2.39 %p(−2.69 / −2.93 / −1.54), worse다. energy 3.18배.
+- **원인 가르기 (회복률 = 회복량 / 하락량, validation macro-F1):**
+  - **같은 46 끝점, token마다 32-sample 문맥** (stride 4, 왼쪽 replication pad 24): 회복률 1.117이다.
+    - 기준 대비 +0.28 %p(+0.91 / −0.03 / −0.04, no clear difference). 하락의 회복과 기준보다 나음은 구분해야 한다.
+    - 이 결과는 "token 하나가 읽는 범위가 짧다(8 sample)" 가설을 지지한다.
+    - 다만 함께 바뀐 것이 있다: 왼쪽 padding, 입력 중복 / overlap, embedding 입력 차원, parameter 수(patch 8 1,055,616 → 1,083,264), 연산량(syops energy patch 8의 1.336배). 이들과 분리하지 않았으므로 주된 원인을 확정하지 못한다.
+  - **attention scale × 11/46:** 회복률 0.059(회복 없음). 이것은 그 보정의 실패다.
+    - attention neuron 입력의 평균 절댓값은 0.5471 → 0.2744로 줄었다. 그러나 학습된 발화 패턴도 함께 달라졌다.
+    - 그래서 attention 합산과 관련된 설명 전체를 기각하지 못한다.
+  - **90 epoch:** 회복률 0.615(부분 회복)이지만, 기준보다 여전히 −0.92 %p(worse)다. 학습량과 함께 learning-rate 궤적도 다르다.
+- **Neocortex 몫 (validation):**
+  - 46 끝점 구성에서 Neocortex 뺀 gap은 +0.74(better), 11 token에서는 +0.19(no clear difference)다. 상호작용 +0.55는 "larger at 46 anchors"이지만, seed 7을 빼면 약 +0.30이다(사후 민감도).
+  - 기억 없는 대조와의 gap은 46 / 11 모두 no clear difference다(46: +0.21, 11: +0.48). 채택 기준으로는 네 gap(Neocortex 뺀 / 기억 없는 × 46 / 11) 모두 pass다(validation).
+  - Neocortex 뺀 대조는 token 사이 state 전달뿐 아니라 층 깊이와 비선형 변환도 함께 뺀다.
+- **비용:** 46 끝점 + 32-sample 문맥 구성의 energy는 기준의 4.254배(33.2–34.1 µJ)다. 채택 기준(1.5배) 밖이다.
+- **답 (사용자 질문 6, validation 단계까지):**
+  - validation 단계에서는 46개 끝점과 긴 겹침 문맥을 쓰는 구성이 회복 후보로 선택됐다.
+  - 이 구성의 energy 추정치는 기준의 4.254배여서 채택 기준을 넘지 못한다.
+  - Neocortex 전체 경로의 이득은 관측했지만, recurrent memory만의 이득이나 token 수 자체의 효과는 분리하지 못했다.
+  - 저장 protocol 재학습 결과는 따로 판단한다(사전 등록 tag `exp/nsmt-flif-neo-20261214-qa13tok0-prereg`, 1dc0255c7).
+
+### 6. 요청 7 — 아이디어 B에서 대표 contribution ablation
+- **성능:** 아이디어 B − 기준은 ETT +0.281 %(no clear difference), MIT-BIH −0.19 %p(−0.34 / −0.22 / −0.01, no clear difference)다. 그래서 채택 안 함(12-12 fabk 결론 유지).
+- **ablation 정의:**
+  - 순서: Neocortex가 token을 섞인 순서로 읽고, 출력은 원래 자리로 되돌린다. 학습 때는 sample마다 무작위 순열, 평가 때는 고정 순열 하나다. hippocampus는 원래 순서다.
+  - 기억: token마다 상태 0에서 1 step(기억 없는 대조).
+  - T = N: token마다 따로, 상태 0에서 그 token 입력을 4번 반복한다(보통 SNN의 time step처럼). 마지막 반복의 reset 전 membrane이 query다.
+  - Neocortex: Neocortex 층을 뺀 model.
+- **기준 model의 ablation gap (model − ablation):**
+  - MIT-BIH: 순서 +0.67 better, T = N +0.63 better(기준 energy가 ablation의 0.80배), Neocortex +0.67 better, 기억 +0.35 no clear difference. 채택 기준은 네 gap 모두 pass다(기억 gap energy 1.04배).
+  - ETT: 네 gap 모두 no clear difference다(R 순서 −0.492 %, 기억 −0.103 %, T = N −0.323 %, Neocortex −0.629 %). 채택 기준은 Neocortex gap만 pass이고(energy 1.003배), 나머지 셋은 fail이다.
+- **아이디어 B model의 gap:** MIT-BIH 순서 +0.28, 기억 +0.18, T = N +0.01, Neocortex +0.48, 모두 no clear difference다. 채택 기준은 T = N만 below이고 나머지는 pass다. ETT는 순서 −0.963 %(낮음 8 / 12, 채택 기준 pass) 말고는 모두 fail이다.
+- **상호작용 (아이디어 B gap − 기준 gap):**
+  - T = N: −0.62, "kd gap smaller". 분해하면 (아이디어 B − 기준) − (반복 대조에 아이디어 B를 넣은 것 − 반복 대조) = −0.19 − (+0.43) = −0.62다. 전체 model 성능 하락과 대조군 성능 상승이 함께 만든 결과다.
+  - Neocortex: −0.19, no clear interaction. 양쪽이 같은 Neocortex 뺀 대조를 쓰므로 이 값은 정확히 아이디어 B − 기준이다. 독립된 contribution 증거가 아니다.
+  - 순서 / 기억: no clear interaction.
+  - ETT는 모두 no clear interaction이다. ETT 순서 gap은 수치상 −0.492 % → −0.963 %(낮음 8 / 12)로 커졌지만 문턱을 넘지 않았다. 그래서 "모든 과제에서 gap이 줄었다"고 쓰지 않는다.
+- **진단:** 보조 loss gradient와 task gradient의 cosine은 model × dataset 3 seed 평균에서 0 근처다(|·| ≤ 0.14; 개별 run 최대 0.19). 고정 training subset에서 잰 값이다. batch별 직교나 학습 전반의 신호 크기는 말할 수 없다.
+- **답 (사용자 질문 7):**
+  - 아이디어 B는 채택하지 않는다. 성능 채택 기준과, 사전 지정한 순서 상호작용의 기전 후보 기준을 모두 충족하지 못했다.
+  - MIT-BIH의 token별 반복 대조 gap 감소는 전체 model 성능 하락과 대조군 성능 상승이 함께 만든 결과다. 시간 정보나 기억 사용이 사라졌다는 뜻이 아니다.
+  - 이번 설정의 뚜렷한 차이 기준에서, 기준 model의 순서 · token별 반복 · Neocortex 전체 경로 대조에 대한 이득은 MIT-BIH에서만 판정됐다. recurrent memory(기억 없는 대조) 대비 이득과 ETT의 이득은 뚜렷하게 식별되지 않았다.
+  - 채택 기준(평균 이득 +0.1 %p / 0.001 이상, energy 1.5배 이하)으로는 MIT-BIH 네 gap 모두와 ETT Neocortex gap이 통과한다. 즉 기억 gap(MIT-BIH +0.35 %p)과 ETT Neocortex gap(−0.629 %)은 "효과 없음"이 아니라 "평균은 양(+)이지만 seed / 칸 사이 일관성이 기준에 못 미침"이다.
+
+### 7. Codex 결과 감사 L (2026-12-14 02:19–02:29; prompt / 답 `forecasting/qa_20261213/codex/{prompt_results_L,out_results_L}.md`)
+- **판정:** 여섯 항목(요청 1 / 3 / 5 / 6 validation 단계 / 7, 진단) 모두 "고쳐서 사용"이다. P1 1개, P2 10개, P3 표 1개.
+  - 기본 τ 유지, reset 전 membrane 유지, 아이디어 B 미채택이라는 결정은 유지할 수 있다고 했다.
+  - 고칠 것은 수치 범위 오류, 그리고 equivalence · 기전 · 원인에 대한 과장이다.
+- **Codex가 독립으로 확인한 것:**
+  - 새 raw 191행과 저장 비교 대상에서 판정용 273행(ETT 192, MIT-BIH 81)을 원 RESULT로 다시 계산했다. 모든 비교, 채택 기준, 상호작용, 회복률, 반올림 경계가 decision JSON과 같았다. 재현 RESULT 2개도 기준 조건과 같았다.
+  - 판정 md는 decision JSON에서, 진단 md 5개는 각 JSON에서 다시 만들었고 원문과 같았다.
+  - 진단 186행의 RESULT payload와 weight hash가 원 RESULT 및 판정 manifest와 같았다. 저장값만으로 가능한 schema · 등식 · 범위 검사에서 모순이 없었다.
+  - 4절 표의 "맞음?" 판정은 사전 등록 기준대로 유지할 수 있다.
+- **지적과 반영:** 아래 표의 수치는 모두 내가 원 JSON(decision, 진단 rows-all)에서 다시 계산해 같음을 확인한 뒤 적었다.
+
+  | 지적 | 내용 | 반영 |
+  |---|---|---|
+  | P1 tok 범위 | 11 token 하한 32,415는 어느 집계의 값도 아니다. 46 token 상한 441,831은 attention scale 조건을 뺐는데, 같은 문장의 energy 상한에는 넣었다 | 조건 평균 31,909–33,586 / 384,915–570,050, energy 0.346–0.513 µJ. 개별 run 범위와 기준 model 값(33,586)을 따로 적음(4절) |
+  | P2 equivalence | "같다", "상호작용도 없다", "이득 자체가 없다", "성능 이득이 없고" | 머리말에 정의를 두고, 해당 문장을 "사전 기준을 충족하는 차이를 확인하지 못했다"로 고침. energy는 "추정 비율이 1에 가깝다"로 고침 |
+  | P2 offset | ε는 제한 없는 parameter이고 실제 offset은 tanh(ε)다. "MIT-BIH에서만 움직였다"는 틀렸다(ETTm1 τ 2 → 1.346–1.517). MIT-BIH \|tanh ε\| > 0.5가 16 / 36이다 | 1절에 parameter와 offset을 구분하고, 과제 · 층별 이동, checkpoint 종류(ETT best-validation, MIT-BIH 마지막 epoch)를 적음 |
+  | P2 readout | "연속값 readout 근거만 남는다"는 진단보다 넓다. class probe는 9개 모두 반대이고, reset 후 recall이 reset 전보다 25 / 27칸에서 높다(최대 차 0.0082) | 2절 답을 "probe별 linear decodability 차이, 정확도 / 정보량 우월성 아님"과 설계 정당성(결정적 함수, 유일하게 옳음 아님)으로 나눔 |
+  | P2 겹침 | "겹친다", "겹치기 때문에 우위가 사라진다"는 단정이다. Spikformer(DE)와의 차이는 architecture 수준 비교다 | 3절 답을 "부분적으로 겹친다는 해석과 일치", "원인을 기능적 중복으로 확정 못 함"으로 고침. 0절의 나쁜 소식(3 / 3 낮음)은 그대로 둠 |
+  | P2 seed 민감도 | 상호작용은 3 seed 모두 양수지만, seed 42를 빼면 I_U +0.361, I_M +0.270으로 문턱 아래다 | 3절에 사후 민감도로 적음(판정은 그대로). bias 제거 손해가 작다는 진단은 기전 겹침의 독립 증거로 쓰지 않음 |
+  | P2 ETT bias 칸 | Spikformer(DE) +6.134의 큰 몫이 ETTm1 seed 7(+41.234)에서 온다(빼면 +2.944). 전체 model '위치만' +0.693은 ETTh1 +2.256–4.517을 가린다 | 3절 진단에 칸별 쏠림을 적음 |
+  | P2 원인 | 회복 실험으로 주된 원인을 정하거나 attention 합산 가설을 기각할 수 없다. padding · 중복 · embedding · parameter(1,055,616 → 1,083,264) · 연산량(1.336배)이 함께 바뀌었다. 90 epoch는 learning-rate 궤적도 다르다 | 5절을 "가설을 지지하나 확정 못 함", "그 보정의 실패"로 고침 |
+  | P2 해결 제약 | 기준 대비 +0.91 / −0.03 / −0.04(회복 ≠ 우월). 90 epoch는 기준보다 −0.92 worse. Neocortex 뺀 대조는 깊이와 비선형도 뺀다. 상호작용 +0.55는 seed 7을 빼면 약 +0.30 | 5절과 답에 모두 적음 |
+  | P2 아이디어 B 분해 | T = N gap 변화 = −0.1898 − (+0.4261) = −0.6159. Neocortex 상호작용은 같은 대조를 써서 정확히 아이디어 B − 기준이다. ETT 순서 gap은 −0.492 → −0.963 %로 커졌다 | 6절에 분해, 독립 증거 아님, ETT 방향을 적고, 답을 Codex 문장으로 고침 |
+  | P2 집계 단위 | 비율 · cosine · baseline 비교에서 조건 평균과 개별 run을 구분해야 한다. ETT 두 run은 baseline보다 오차가 크다 | 4절에 조건 평균 / 개별 run 범위, 예외 2개, 집계 조건을 적음 |
+  | P2 J 재검증 | 감사 환경에서 새 checkpoint 경로(/dev/shm)에 접근할 수 없어, 186행 전체의 model 재구성 검사를 다시 돌리지 못했다. 검사 경로와 행의 내부 정합성은 확인했다. time_steps = T_h = 4라 행 수치만으로는 구현을 구별할 수 없다 | 내가 감사 뒤에 같은 load 검사를 다시 돌렸다(`qa13_diag.load`, f342105ba checkout, GPU 3): 186행 모두 통과, 그중 177행은 model 재구성. 4절에 적음 |
+  | P3 | 92.10 → 92.09(raw 평균 92.0938), 0.026 → 0.025, 0.048 → 0.047, "학습 정확도" → test macro-F1, 답 문장의 약어 | 모두 고침. 답 문장에서 약어를 풀어 씀 |
+
+- **내 실수:** 0절에 적었다.
+
+### 8. commit
+- 진단 산출물(text): `forecasting/results/flif-v1-qa13-diag/{part}-rows-all.json`, `{part}-summary.md`(5 part).
+- local에 두는 것:
+  - shard jsonl(rows-all과 같은 내용, `wt-qa13diag`)
+  - driver log `classification/results/flif-v1-qa13diag-run.log`(`.gitignore`의 `*.log`; 시작 / 끝 시각은 4절)
+- Codex L 기록(`forecasting/qa_20261213/codex/{prompt_results_L,out_results_L}.md`), 이 항목, PAPER_DRAFT.
+- tag `exp/nsmt-flif-neo-20261214-qa13`(qa13 학습 pool과 학습 뒤 진단의 결과 기록; 요청 6 재학습은 아직 진행 중).
+
+### 9. PAPER_DRAFT 갱신
+- v0.3.22 → v0.3.23.
+- 6절 등록부에 N49(요청 1), N50(요청 3), N51(요청 5), N52(요청 6 validation 단계), N53(요청 7)을 더했다.
+- C1 근거에 세 bullet([N53] 대표 ablation, [N51] relative position bias와의 관계, [N52] token 수)을 더했다. C1 한계에는 한 bullet(bias를 켠 Spikformer(DE)가 3 seed 모두 높음)을 더했다.
+- C4 근거에 [N49]를 더했다. C5에는 근거 [N50]을 더하고, 남은 실험을 고쳤다(E14 요청 3 끝).
+- 주장 요약표의 근거 · 남은 실험 칸, E14 행(해석 완료, 요청 6 재학습 진행 중), 변경 기록 행을 고쳤다.
+- 주장 문장, 상태, 등급은 그대로다.
