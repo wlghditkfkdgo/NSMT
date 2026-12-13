@@ -24017,3 +24017,207 @@ energy는 module 이름이 아니라 실제 입력의 spike 여부로 집계해�
 
 ### 4. commit
 - 이 commit: `qa13eval_validate.py`, `test_qa13eval_validate.py`, `qa13_diag.py`, `test_qa13_diag_rows.py`, fixture 4개, Codex 기록 `qa_20261213/codex/{prompt_impl_F.md, out_impl_F.md, prompt_recheck_G.md, out_recheck_G.md}`, 이 항목. 결과 폴더는 다음 commit.
+
+## 2026-12-13 17:55 KST — 결과 (qa13eval 1부, 사전 등록 beee79650, tag `exp/nsmt-flif-neo-20261213-qa13eval-prereg`; 사용자 요청 12-12의 2번 fillpos, 4번 causal; 학습 없음): 등록 판정 F1 / F2 / F3(native) / K1 / K2 / K3 통과, F3(fill weight 안) not shown(ceiling), K4 자기 과거 특이성 없음, K5 척도에 따라 순위가 바뀜. Codex 결과 감사 H: 두 요청 모두 "고쳐서 사용", P1 없음
+
+### 0. 먼저: 나쁜 결과, 약한 점, 내 실수
+**나쁜 결과와 약한 점**
+- **K4 (자기 과거 특이성 없음):** 뒤 query에 다른 sample의 변화량을 넣어도 logit 변화 크기가 거의 같다(later / other 비 1.021 / 1.009 / 1.020). 정답 margin도 내려간다: other −0.0409 / −0.0151 / −0.0200, 자기 과거를 바꾼 later −0.0185 / −0.0176 / −0.0187. seed 42와 2026에서는 other가 더 많이 내리고, seed 7에서는 덜 내린다. 그래서 K3(실제 과거에 맞는 query가 margin이 더 크다)는 "뒤 query를 흔들면 평균 margin이 줄었다" 이상을 말하지 못한다.
+- **K5 (학습의 몫을 정할 수 없음):** 각 network 자신의 spread로 나눈 상대 변화는 학습 전이 크다(0.132 / 0.131 / 0.127 vs 학습 후 0.070 / 0.071 / 0.078). 그러나 절대 변화는 학습 후가 같거나 크다(2.465 / 2.667 / 2.871 vs 2.444 / 2.522 / 2.419). 학습 후 spread가 약 2배다(35.9–38.4 vs 18.6–19.4). 학습 전 network는 BatchNorm 통계도 다시 쟀으므로 parameter 학습만의 비교도 아니다.
+- **ETT:** 뒤 Neocortex 표현은 바뀌지만(carried 0.080–0.148), 뒤 query 경로의 MSE 변화는 source 평균 −0.041 % … +0.032 %로 부호가 섞인다(개별 source −0.076 … +0.074 %).
+- **F3 fill weight 안 교환 not shown은 ceiling 때문이다(Codex H):** fill weight + 0 시작의 첫 token R²가 이미 0.9537이라 가능한 최대 개선이 0.0463으로, 등록 기준 0.05에 닿을 수 없다. 등록 판정은 그대로 두고, 이 판정을 "잔여 효과가 없다"로 읽지 않는다. 기준은 바꾸지 않는다.
+- **2 × 2 교환 칸은 학습 때 보지 않은 상태다.** checkpoint를 바꾸면 weight와 BatchNorm 통계가 함께 바뀐다. 그래서 교환 결과는 "고정 checkpoint에서의 test 때 개입"이지, 학습 과정의 원인 분해나 weight 역할의 배제가 아니다.
+- **seed 42는 사전 예상 전에 봤다**(17:00 항목 0절).
+
+**내 실수 (Codex 결과 감사 H가 찾음)**
+1. 감사 요청에 "사전 예상은 모두 맞았다"고 썼다. 틀렸다. K3는 "불확실"로 예상했는데 shown이었다. ETT 뒤 경로 MSE 변화는 +0.03–0.05 %로 예상했는데 부호가 섞였다. 맞은 것은 F1–F3, K1, K2, K4, K5 예상이다.
+2. K4를 "다른 sample 변화량도 margin을 같거나 더 내린다"고 요약했다. seed 7에서는 덜 내린다.
+3. K5를 "학습 전 network가 더 많이 전달한다"고 썼다. 상대값에서만 맞다(위 K5).
+4. 영향 행렬(Neocortex token 하나를 다른 beat의 token으로 바꿈)에서 "source 2, 5는 학습 후가 비슷하거나 작다"고 썼다. lag 5에서는 0.325 > 0.309, 0.386 > 0.364로 학습 후가 크다.
+5. ETT 예측오차 변화를 "±0.04 % 안"이라고 썼다. source 평균 범위는 −0.0408 … +0.0321 %다.
+6. 감사용 표 script에서 뒤 위치의 전부 0인 원신호 token을 "left padding"이라고 적었다. 저장된 beat의 뒤쪽 0이다(model은 오른쪽을 복제해 채운다). `qa13eval_tables.py`에서 고쳤다.
+7. 요청 2 해석 초안의 "원인은 weight가 아니라 시작 state", "위치 정보가 사라진 것이 아니다", "warm-up 상쇄"가 자료보다 넓었다. 고친 문장은 4절에 있다.
+
+**검증기 공백 (Codex H P2) → 고침 (commit 8b725f34e)**
+- `qa13eval_validate.py`가 분해의 분산 합산 항등식을 검사하지 않았다. cross 항에 1e6을 더해도 통과했다.
+- 추가한 검사:
+  - V_within(first) = V_within(zero) + V_within(dev) + cross_within, 상대 허용 1e-6. 저장 행의 최대 잔차는 2.0e-10(MIT-BIH), 1.8e-10(ETT)이다.
+  - |cross_within|와 |V_pos(first) − V_pos(zero) − V_pos(term)|가 Cauchy–Schwarz 범위 안이다.
+  - V_pos(term) = V_pos(common).
+- `test_qa13eval_validate.py`: 반례 4개를 더해 42 PASS다. 새 반례는 모두 의도한 이유로 거절된다.
+
+### 1. 실행, gate, 재검증
+- **실행:** 17:02:26–17:38:23, worktree `/dev/shm/claude_scratch_29521dc8/wt-qa13eval`(detached beee79650), tmux `flif_qa13eval`.
+  - shard 14개 모두 rc 0, 요약 4개, ALL DONE.
+  - 시간: fillpos MIT-BIH 254–259 s / seed, causal MIT-BIH 560–630 s / seed, ETT 합계 fillpos 3017 s, causal 7559 s.
+  - 같은 GPU에서 qa13 학습 pool이 돌았다.
+- **gate (모두 통과):**
+  - fillpos: 저장 cvp_eval 행과 share / 위치 해독 차 최대 2.1e-17, 재생 identity 최대 2.7e-7(MIT-BIH) / 4.1e-7(ETT), 마지막 neuron 재생 = memd 최대 1.1e-7.
+  - causal: test 전체 RESULT 재현 MIT-BIH 1.0e-7 / 3.0e-7 / 2.5e-7, ETT 최대 4.9e-7. no-op 0, 저장 출력 재주입 0, test 때 기억을 끄면 r 뒤 변화 0, 영향 행렬 t < s 칸 0.
+- **재검증:** `qa13eval_validate.py`를 commit 8b725f34e의 깨끗한 checkout에서 다시 돌렸다. 4개 출력 모두 VALIDATION PASS, readings 일치.
+  - 깊은 검사 수: fillpos MIT-BIH 6,165, causal MIT-BIH 9,390, fillpos ETT 24,726, causal ETT 22,464.
+  - `validation.json`에 eval_sha beee79650와 validator_sha 8b725f34e를 따로 적었다. 측정 code는 beee79650 이후 바뀌지 않았다.
+- **Codex 결과 감사 H**(read-only, `forecasting/qa_20261213/codex/prompt_results_H.md` / `out_results_H.md`)가 저장 행에서 판정을 다시 계산했다. 네 `readings.json`과 정확히 일치했고, 등록 뒤 규칙이나 label을 바꾼 흔적은 없었다.
+
+### 2. 요청 2 결과 — 첫 token fill에서 위치 구조가 줄어든 이유 (MIT-BIH 판정, seed 42 / 7 / 2026)
+**memd(마지막 Neocortex 층의 reset 전 membrane, query BatchNorm 입력), seed 평균**
+
+| weight / branch 시작 | 위치 해독(11 위치, 우연 0.091) | share = V_pos / (V_pos + V_within) | V_pos | V_within |
+|---|---|---|---|---|
+| 기준 / 0 (native 기준) | 0.727 | 0.076 | 72.8 | 889 |
+| 기준 / 첫 token | 0.475 | 0.055 | 836 | 14,460 |
+| fill / 0 | 0.759 | 0.360 | 137.8 | 245 |
+| fill / 첫 token (native fill) | 0.505 | 0.015 | 78.1 | 4,967 |
+
+**판정 (사전 등록 규칙 그대로)**
+- **F1** "decrease criterion met in both weight sets":
+  - 시작 state만 0 → 첫 token으로 바꾼 효과 E(위치 해독)는 기준 weight −0.238 / −0.245 / −0.272(평균 −0.252), fill weight −0.261 / −0.257 / −0.247(평균 −0.255)이다.
+  - share 판정은 기준 "no clear"(평균 ln −0.324), fill "decrease"(평균 ln −3.140)다.
+  - seed별 효과 차이(fill − 기준)는 −0.023 / −0.012 / +0.026으로 보고만 한다.
+- **F2** "mainly the denominator (within-position variance up)": native fill / native 기준의 ln ρ_pos는 0.114 / 0.169 / −0.063(유지), ln ρ_within은 1.752 / 1.714 / 1.696(증가, 약 5.6배)이다.
+- **F3** (원신호 첫 token의 ridge R², t ≥ 3 평균):
+  - native 차이 0.0664 → shown.
+  - 기준 weight 안 교환 0.0632 → shown.
+  - fill weight 안 교환 0.0403 → not shown. 단 ceiling 때문에 0.05에 닿을 수 없었다(0절).
+
+**단계별 (seed 평균, share / 위치 해독)**
+- 원신호 token: 0.304 / 0.283. 입력 자체에 위치 구조가 있다.
+- 전부 0인 원신호 token의 비율이 뒤 위치일수록 커진다: 위치 7 / 8 / 9 / 10에서 0.545 / 0.776 / 0.884 / 0.944(저장된 beat의 뒤쪽 0).
+- 마지막 층 branch τ 4 / 8 / 16 / 32의 share:
+  - 기준 / 0: 0.092 / 0.067 / 0.058 / 0.056
+  - fill / 첫 token: 0.067 / 0.029 / 0.010 / 0.003
+  - fill / 0: 0.301 / 0.335 / 0.366 / 0.385
+- 느린 branch일수록 첫 token 시작에서 share가 크게 떨어진다.
+
+**재생 분해 (network를 0 시작으로 돌려 얻은 입력 전류를 고정하고 neuron 하나씩 다시 돌림)**
+- 첫 token 시작과 0 시작의 차 = a^(t+1) c_0(a = 1 − 1/τ, c_0 = 그 neuron의 token-0 입력 전류)이다. 이 잔여를 모든 sample에 같은 평균 부분(common)과 sample마다 다른 편차 부분(dev)으로 나눴다.
+- **위치 안 분산 (fill weight, 마지막 층):**
+  - dev가 V_within을 크게 더하고, τ가 클수록 크다. τ 4 / 8 / 16 / 32에서 53.6 / 129 / 230 / 320이다. 같은 칸의 0 시작 V_within은 186 / 86 / 31 / 9.6이다.
+  - 합산은 맞다. 예: τ 32에서 380.5 ≈ 9.6 + 320.1 + 50.9(마지막은 2 × 위치 안 공분산).
+- **위치 사이 분산:** 2cov_pos = V_pos(first) − V_pos(zero) − V_pos(term)(seed 평균)
+
+  | weight / 층 | τ 4 | τ 8 | τ 16 | τ 32 |
+  |---|---|---|---|---|
+  | 기준 / embedding | +19.5 | +8.1 | +2.1 | +0.43 |
+  | 기준 / Neocortex 1층 | +18.9 | +6.3 | +0.93 | −0.011 |
+  | 기준 / Neocortex 2층 | +25.3 | +6.8 | +0.17 | −0.44 |
+  | fill / embedding | +19.3 | +6.8 | +1.2 | +0.074 |
+  | fill / Neocortex 1층 | −4.5 | −13.5 | −8.6 | −3.3 |
+  | fill / Neocortex 2층 | −43.7 | −48.3 | −25.6 | −9.3 |
+
+  - fill weight의 Neocortex 층에서는 음수다. 0 시작 위치 profile과 잔여 평균 profile이 부분적으로 반대 방향이라는 뜻이다. 2층은 모든 τ와 seed에서 음수이고, 1층 τ 4는 seed 2026에서 양수다.
+  - embedding과 기준 weight에서는 대부분 양수다.
+  - 이 재생은 고정 전류다. 앞 층 변화, branch 섞임, soma 누적과 reset이 빠져 있으므로 표 위 memd 결과와 같은 것이 아니다.
+
+**ETT (판정 없이 수치만; 24 위치, 우연 0.042)**
+- native 기준 → native fill: share 0.0129 → 0.0125(ETTh1), 0.0054 → 0.0254(ETTh2), 0.0339 → 0.0209(ETTm1), 0.0209 → 0.0170(ETTm2). 위치 해독은 0.089–0.160 → 0.092–0.146이다.
+- V_pos 비(기하평균)는 8.7 / 54.1 / 4.4 / 6.2배, V_within 비는 8.6 / 11.3 / 7.3 / 7.6배다. 둘 다 크게 오른다.
+- 따라서 MIT-BIH의 "주로 분모" 결론을 ETT로 옮기지 않는다. ETTh2에서는 share가 오히려 오른다.
+
+### 3. 요청 4 결과 — 과거 원신호 한 구간을 바꾸면 뒤 Neocortex 출력과 예측이 바뀌는가 (MIT-BIH 판정)
+**개입**
+- 원신호 구간 [16k, 16k + 16)에 sin² 창의 bump(크기 0.3 × σ)를 더한다. 그러면 직접 바뀌는 Neocortex token은 S = {k − 1, k}이고, 관측 대상은 t > k다.
+- 뒤 token의 원신호와 hippocampus 입력은 그대로다(모든 sample에서 bit 단위로 확인). source는 k = 1..7이다.
+
+**판정 (bump 0.3, source 7개 평균; seed 42 / 7 / 2026)**
+- **K1 shown:** carried 0.0699 / 0.0709 / 0.0778.
+  - 정의: 뒤 위치마다 ‖memd′ − memd‖의 sample 평균을 그 위치에서 원래 표현의 sample 간 RMS spread로 나누고, 뒤 위치와 source에 대해 평균한 값이다.
+  - test 때 기억을 끄면 이 변화는 정확히 0이다.
+- **K2 shown (최소 존재 기준):**
+  - 뒤 query만 바꾼 logit 변화(평균 L2 / 원래 logit의 sample 간 RMS spread)는 0.0521 / 0.0465 / 0.0509다.
+  - 바뀐 예측은 77 / 70 / 57개다. 분모 28,672는 같은 4,096 beat에 source 7개를 각각 개입한 횟수다(0.27 / 0.24 / 0.20 %). 서로 다른 beat 수가 아니다.
+- **K3 shown (관측된 평균 방향):**
+  - 뒤 query 경로의 정답 margin 변화는 −0.0185 / −0.0176 / −0.0187이다.
+  - beat 단위 95 % 구간이 0 아래인 source는 5 / 6 / 5개(7개 중)다.
+  - 이 경로의 macro-F1 변화(source 평균)는 −0.48 / −0.27 / −0.45 %p다.
+- **K4 (보고):** other(다른 sample의 변화량을 뒤 위치에 넣음)의 margin 변화는 −0.0409 / −0.0151 / −0.0200이다. logit 변화 비 later / other는 1.021 / 1.009 / 1.020이고, query 공간 변화 크기 비는 약 1.00–1.007이다.
+- **K5 (보고):** 0절 표.
+
+**크기와 거리**
+- bump 0.1 → 0.3 → 1.0에서 carried(3 seed 평균)는 0.0405 → 0.0729 → 0.1688이다. 뒤 경로에서 바뀐 예측도 seed마다 늘어난다(예: seed 42에서 41 → 77 → 132). 선형 비례는 아니다.
+- donor family(다른 beat의 같은 구간): 뒤 경로 margin 변화는 −0.0431 / +0.0093 / +0.0363으로 부호가 다르다. 크기가 고정된 개입이 아니어서, source 7에서는 30.6 %의 beat가 원신호 변화 없음이었다. bump와 같은 조건처럼 비교하지 않는다.
+- source가 뒤로 갈수록 carried는 0.081–0.090(k = 1)에서 0.058–0.067(k = 7)로 줄어든다.
+- 바뀐 token 위치의 상대 변화(at_S)도 0.13 → 0.033으로 줄지만, 절대 변화는 커진다(seed 42: 0.79 → 1.16). 뒤 위치일수록 원래 spread가 커지기 때문이다. 기억을 끈 조건은 자기 spread로 따로 나누므로 직접 비교하지 않는다.
+
+**영향 행렬 (Neocortex token s 하나를 다른 beat의 token으로 바꿈; 각 network 자기 spread로 나눔; seed 평균)**
+- s = 0: lag 1 / 5 / 10에서 학습 후 0.844 / 0.482 / 0.373, 학습 전 0.861 / 0.361 / 0.286.
+- s = 2, 5의 lag 5: 학습 후 0.325 / 0.386, 학습 전 0.309 / 0.364.
+- 원신호 bump와 다른 개입이다. 정규화와 개입 종류에 따라 학습 전후의 순위가 바뀐다.
+
+**ETT (판정 없이 수치만; bump 0.3, source k = 4, 8, 12, 16, 20 평균)**
+- carried 0.080–0.148이다. ETTm1 / ETTm2에서는 끝 위치까지 거의 줄지 않는다(k = 4, ETTm1 / ETTm2 6개 key: r 바로 뒤 위치 0.095–0.153, 끝 위치 0.113–0.149).
+- 뒤 query 경로의 예측 vector 변화는 자기 spread의 0.9–2.8 %이고, MSE 변화는 −0.041 … +0.032 %다. other와 비슷하다(예측 vector 변화 비 later / other 0.89–1.40).
+- bump 1.0에서는 carried 0.187–0.268, MSE 변화 −0.051 … +0.113 %다.
+
+### 4. Codex 결과 감사 H와의 논의 → 확정한 해석
+**판정:** (가) 요청 2 해석 — 고쳐서 사용. (나) 요청 4 해석 — 고쳐서 사용. 현재 결과를 무효로 만드는 측정 결함은 없음.
+
+**요청 2 (내 초안 → 감사 → 확정)**
+
+| 초안 | 감사 | 확정한 문장 |
+|---|---|---|
+| 원인은 weight가 아니라 시작 state다 | 고칠 것: 고정 checkpoint의 test 때 개입이다. 교환 칸은 off-distribution이고, checkpoint 교환에는 BatchNorm 통계도 들어 있다 | 두 checkpoint 모두에서 parameter와 BatchNorm 통계를 고정한 채 branch 시작을 0에서 첫 token으로 바꾸면 위치의 ridge 선형 해독이 약 25 %p 낮아졌다. 학습된 checkpoint 차이만으로 native 감소를 설명하는 단순 가설은 지지되지 않는다 |
+| 줄어든 것은 V_pos가 아니라 V_within 증가 탓 | 동의, 단 variance share에 한정. 하나의 scalar 분해가 해독 정확도 감소를 완전히 설명하지는 않는다(분산은 학습 표본, 해독은 test 표본) | MIT-BIH에서 낮아진 share는 주로 위치 안 분산 증가(약 5.6배)와 함께 나타났다. V_pos는 등록 허용 범위 안에서 유지됐다 |
+| 잔여 dev가 V_within을 키우고, common은 warm-up을 상쇄한다 | dev 부분은 맞다. 상쇄는 fill weight의 Neocortex 층에서만 관측됐다. embedding과 기준 weight는 대부분 양수다. 입력 전류도 위치에 따라 달라 순수한 warm-up 성분을 식별한 것은 아니다 | 고정 전류 재생에서 느린 branch의 sample별 첫 token 잔여가 큰 위치 안 분산을 만들었다. fill weight의 Neocortex 층에서는 잔여 평균 profile이 0 시작 위치 profile과 부분적으로 반대 방향이었다 |
+| 위치 정보가 사라진 것이 아니라 묻힌 것 | 고칠 것: 0.727 → 0.505는 사용한 선형 probe에서 실제 감소다. 비선형 해독이나 정보량은 재지 않았다 | 위치 정보는 여전히 선형으로 해독되지만(0.505, 우연 0.091) 그 probe의 정확도는 낮아졌다. 이 변화는 위치 안 분산 증가 및 느린 branch에 남는 sample별 첫 token 잔여와 함께 관측됐다 |
+| (추가) | 입력 자체의 위치 구조(원신호 share 0.304, 뒤쪽 0 token)를 함께 적어야 한다. 출력 위치 해독 전체를 내부 시계나 충전 과정의 몫으로 읽으면 안 된다 | 출력의 위치 해독에는 입력의 위치별 차이(beat 정렬, 뒤쪽 0)와 state dynamics가 함께 들어 있다 |
+| ETT로 옮기지 않음 | 동의. ETT에서는 V_pos도 4–54배 오르고, ETTh2는 share가 오른다 | ETT는 수치만 보고한다. "fill이 위치 구조를 줄였다"로 묶지 않는다 |
+
+**요청 4 (내 초안 → 감사 → 확정)**
+
+| 초안 | 감사 | 확정한 문장 |
+|---|---|---|
+| 과거 token이 뒤 출력에 carried state로 인과 영향을 준다 | 동의, 단 대상과 분모를 명시. "현재 원신호 token이 과거 때문에 바뀐다"나 "source token 하나하나의 효과를 분리했다"는 아님 | 국소 과거 구간에 대한 Neocortex 입력 개입은 직접 바뀐 두 token 뒤의 Neocortex 표현을 바꿨다. 뒤 입력 token은 같았고, token 사이 state 전달을 끄면 뒤 변화는 정확히 0이었다. 뒤 표현에서 나온 query만 바꿔도 logit과 일부 예측이 바뀌었다(고정 model 안의 경로 개입 효과) |
+| fabk의 patch 불일치 문제를 해결했다 | 동의, 한정: 뒤 표현 변화에 patch 겹침 불일치가 필요 없게 됐다. 그러나 바뀐 Neocortex + 원래 hippocampus 결합이라 margin 하락을 자기 과거의 유용성으로 읽는 문제는 남는다 | 원신호와 맞는 과거 국소 개입만으로도 뒤 표현이 바뀌고, 그 변화가 뒤 query 경로로 예측까지 닿는다 |
+| K3는 "흔들면 margin이 준다" 이상이 아니다 | 고칠 것: K3는 이번 개입의 평균 방향으로 보고할 가치가 있다. K4 "같거나 더"는 seed 7에서 틀림 | bump 0.3의 source 평균에서 뒤 query 교체는 세 seed 모두 정답 margin을 낮췄다. 다른 sample의 변화량을 넣은 대조에서도 비슷한 크기의 logit 변화와 margin 감소가 있어, 자기 과거 특이성은 주장할 수 없다 |
+| K5: 학습 전이 더 전달 | 반드시 고칠 것: 상대값에서만. 절대 변화는 학습 후가 같거나 크고 spread가 약 2배. BatchNorm 재추정의 몫은 not run | 학습 전 network에도 상당한 전달이 있다. 학습 전후 비교는 척도(상대 / 절대)와 개입 종류에 따라 순위가 바뀐다. 학습이 전달을 만들었다 / 줄였다 모두 말하지 않는다 |
+| 크기 의존 | 동의. donor는 크기가 고정되지 않은 개입(source 7에서 30.6 % 무변화)이라 bump와 같은 조건으로 비교하지 않는다 | bump 크기가 커지면 carried와 바뀐 예측 수가 커진다(선형 비례 아님) |
+| ETT는 예측에 거의 닿지 않는다 | 고칠 것: 예측 vector는 자기 spread의 0.9–2.8 % 바뀐다. 작은 평균 MSE 변화가 정보 미사용을 뜻하지 않는다 | bump 0.3에서 뒤 표현과 예측 vector는 바뀌었으나, source 평균 예측오차 변화는 작고(−0.041 … +0.032 %) 부호가 섞였다 |
+
+**쓸 수 없는 말 (두 요청 공통)**
+- 위치 정보가 그대로 보존됐다.
+- 원인은 시작 state이고 weight는 관계없다.
+- 잔여가 최종 출력 차이 전부를 설명한다.
+- 현재 원신호 token의 물리적 원인이 과거 token이다.
+- 유용한 장기 기억 / 정확도 이득 / 자기 과거에 특이적인 이득.
+- 과거 입력의 전체 인과 효과를 쟀다.
+- 학습이 전달을 만들었다 / 줄였다.
+- ETT에서 전달된 표현은 예측에 쓰이지 않는다.
+
+**사용자의 걱정(요청 4: fabk "과거 바꾸기"가 우리 주장에 약간 역행하는가)에 대한 답 (감사와 합의)**
+- fabk의 큰 성능 하락은 여전히 patch 일관성, query 분포 변화, 과거 불일치를 섞고 있다. 이번 결과가 그 하락 전체를 과거 내용의 유용성으로 다시 읽게 해 주지는 않는다.
+- 하지만 이번 결과는 그와 따로, 원신호와 맞는 과거 국소 개입만으로도 뒤 표현이 바뀌고 그 변화가 뒤 query 경로로 예측까지 닿는다는 근거다. 따라서 "과거가 뒤 Neocortex 표현에 계산상 영향을 준다"는 주장에 역행하지 않는다.
+- "자기 과거의 의미 있는 내용을 학습해 정확도에 쓴다"는 더 강한 주장에 대한 걱정은 남는다.
+
+**다음에 필요한 대조 (모두 not run; Codex H 제안)**
+- 같은 sample과 source에서 ±bump를 짝지어 넣어 부호와 비선형 반응을 나눈다.
+- BatchNorm 뒤 query 공간에서 sample별·위치별 크기를 맞춘 무작위 방향을 여러 번 넣는다.
+- other도 같은 방식으로 크기를 다시 맞춘다.
+- query covariance를 반영한 무작위 방향 대조와 beat 단위 짝 비교.
+- BatchNorm을 통제한 학습 전후 비교.
+- F3는 ceiling을 고려한 지표로 다시 사전 등록한다.
+
+### 5. 기대효과 대비 결과
+- **요청 2:**
+  - 기대효과는 "위치 정보가 사라졌다"와 "sample마다 다른 첫 token 잔여가 위치 차이를 상대적으로 묻었다"를 구분하는 것이었다.
+  - 결과는 뒤쪽과 일치한다. 같은 checkpoint에서 시작 state만 바꾸면 해독이 떨어졌고, share 감소는 위치 안 분산 증가와 함께 나타났고, 느린 branch의 sample별 잔여가 그 분산을 만들었다.
+  - 다만 선형 probe의 정확도는 실제로 내려갔으므로 "정보 손실이 아니다"까지는 말하지 않는다. 가설 (가)는 고정 checkpoint의 test 때 개입 안에서 지지된다. 가설 (나)는 이 단순한 형태로는 지지되지 않는다. 가설 (다)(입력 자체의 위치 구조)는 두 model에 공통으로 있다.
+- **요청 4:**
+  - 기대효과 "past token interventions affect later Neocortex representations and predictions through carried state"는 MIT-BIH에서 얻었다(K1, K2).
+  - 자기 과거 특이성(K4)과 학습의 몫(K5)은 얻지 못했다.
+
+### 6. 산출물
+- 행, 판정, 재검증(이 commit):
+  - `classification/results/flif-v1-mitbih-fillpos/`, `classification/results/flif-v1-mitbih-causal/`, `forecasting/results/flif-v1-ett-fillpos/`, `forecasting/results/flif-v1-ett-causal/`
+  - 각 폴더에 rows-shard*.jsonl, `readings.json`(eval_sha beee79650), `validation.json`(validator_sha 8b725f34e).
+- 요약 표: `classification/results/flif-v1-qa13eval-part1-tables.md`(`qa13eval_tables.py` 출력, 8b725f34e).
+- Codex 결과 감사 H: `forecasting/qa_20261213/codex/prompt_results_H.md`, `out_results_H.md`. 감사에 넘긴 표는 고치기 전 판("left padding" 표기)이다.
+- local(커밋 안 함):
+  - driver log `/dev/shm/claude_scratch_29521dc8/wt-qa13eval/NSMT/nsmt_flif_v1/classification/results/flif-v1-qa13eval-run.log`
+  - shard stdout `.../classification/log/qa13eval/`
+
+### 7. commit
+- 8b725f34e: 검증기 보강(Codex H P2), 반례 test, `qa13eval_tables.py`.
+- 이 commit: 위 결과 폴더 4개, 요약 표, Codex H 기록, 이 항목, PAPER_DRAFT. annotated tag `exp/nsmt-flif-neo-20261213-qa13eval1`(학습 없는 평가 1부의 결과; qa13 학습 run은 아직 진행 중).
+- qa13 학습 pool은 계속 돈다(이 commit은 pool checkout과 무관). 학습 뒤 진단(`qa13_diag.py`)은 pool이 끝난 뒤 따로 사전 등록한다.
+- PAPER_DRAFT 갱신: v0.3.20 — N47(fill 위치 구조), N48(과거 → 뒤 표현 개입) 추가, C1 근거와 한계에 두 bullet, 주장 요약표 C1 근거 칸, E14 상태("사전 등록; 평가 1부 완료"). 주장 문장, 상태, 등급은 그대로.
