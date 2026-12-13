@@ -16,6 +16,8 @@
 #   --batch_size, ...) map to one destination and the compared values are the effective ones (argparse: the last one wins). kn adds the alias cases ('--epoch 90' / '--learning_rate 0.02' / '--batch_size 256' appended to the
 #   real line and to its 11-token line). A destination given more than once is accepted only with the same value each time (the runner
 #   itself passes '--model myModel' twice), else rejected as a conflict ('-e 30 ... --epoch 90').
+# Codex M2 (2026-12-14): the repeated values are compared as the typed values the parser sets for each occurrence (P2-3: '--no-bias'
+#   then '--bias' is a conflict although neither carries a value string; P3: '-lr 0.01' and '--learning_rate 0.010' are the same value).
 # usage (from NSMT/): bash nsmt_flif_v1/forecasting/scripts/check_qa13tok0_cmd.sh <scratch dir>
 set -u
 SP=${1:?scratch dir}; rm -rf "$SP"; mkdir -p "$SP/fakebin"
@@ -87,7 +89,10 @@ def opts(a):
             j = k + 1
             while j < len(argv) and not isopt(argv[j]):
                 j += 1
-            val = tuple(argv[k + 1:j])
+            try:     # the typed value this occurrence sets (Codex M2 P2-3 / P3: '--no-bias' vs '--bias', '0.01' vs '0.010')
+                val = getattr(CAP['p'].parse_known_args([x] + argv[k + 1:j])[0], d)
+            except SystemExit as e:
+                raise Bad(f'{x}: parse error {e}')
             if d in seen and seen[d][1] != val:
                 raise Bad(f'{d} given twice with different values ({seen[d][0]} {seen[d][1]}, {x} {val})')
             seen.setdefault(d, (x, val))
@@ -154,6 +159,16 @@ for name, m in (('alias --epoch 30 in place of -e 30', a1.replace(' -e 30 ', ' -
     ok(f'kn {name} is accepted', m != a1 and q is not None and k2(q, b)[0] and kp(q), eq or '')
 q, eq = safe(a1 + ' --epoch 31')
 ok('kn conflict message names the destination', q is None and 'epoch given twice with different values' in (eq or ''), eq or '')
+# Codex M2: a boolean conflict ('--bias' after the real '--no-bias', on both lines) is rejected; a typed-equal repeat is accepted
+ok('kn the real lines carry --no-bias (the boolean case below is a real conflict)', '--no-bias' in a1.split() and '--no-bias' in bl.split())
+q, eq = safe(a1 + ' --bias')
+b2, eb2 = safe(bl + ' --bias')
+ok('kn boolean conflict --no-bias then --bias (both lines) is rejected', q is None and b2 is None and 'bias given twice with different values' in (eq or ''),
+   eq or str(q and q.get('bias')))
+for name, m in (('repeat -lr 0.010 (typed 0.01)', a1 + ' -lr 0.010'), ('alias --learning_rate 0.010 (typed 0.01)', a1 + ' --learning_rate 0.010'),
+                ('repeat --no-bias', a1 + ' --no-bias')):
+    q, eq = safe(m)
+    ok(f'kn {name} is accepted', q is not None and k2(q, b)[0] and kp(q), eq or '')
 print('stdout names:', *sorted(set(qo)), sep='\n  ')
 print('ALL PASS' if not fail else f'FAILED {len(fail)}')
 sys.exit(1 if fail else 0)

@@ -505,9 +505,16 @@ def inter_ett(x, pos='positive', neg='negative', b=None, where='ETT interaction'
 
 
 def vc(A, B, key='f1', where='MIT-BIH'):
+    """the registered MIT-BIH comparison with its rounding check: F1 (or val_f1) and energy are moved independently by half their last
+    printed digit, 4 corners (Codex M2 P1, 2026-12-14: the 2 joint corners moved F1 for A together with energy against A, so a bar that
+    passes only with F1 for A and energy for A was missed; higher F1 and lower energy are both 'for A')"""
     r = _vc(A, B, key)
-    K = (key, 'syn_energy_uJ')
-    return flips(r, [_vc(pert(A, sg, K), pert(B, -sg, K), key) for sg in (1, -1)], ('verdict', 'bar'), where)
+    alt = []
+    for sf, se in itertools.product((1, -1), (1, -1)):
+        a = pert(pert(A, sf, (key,)), se, ('syn_energy_uJ',))
+        b = pert(pert(B, -sf, (key,)), -se, ('syn_energy_uJ',))
+        alt.append(_vc(a, b, key))
+    return flips(r, alt, ('verdict', 'bar'), where)
 
 
 def _vc(A, B, key='f1'):

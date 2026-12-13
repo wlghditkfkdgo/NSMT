@@ -226,11 +226,12 @@ def main():
     t3, err = run(plant0(dict(lp0=(0.008, 0.006, 0.009), lpn0=(0.004, 0.002, 0.005), lpu0=(0.001, -0.001, 0.002))))
     ok('T1 better; removed gap +0.70 at 46 and 11: no clear interaction, not shown', t3 is not None and t3['T1']['verdict'] == 'better'
        and t3['T3']['nqu']['verdict'] == 'no clear interaction' and 'not shown' in t3['label_neocortex'], err or '')
-    # Codex K P1: a bar that flips only when F1 and energy move independently within their rounding
+    # Codex K P1: a bar that flips only when F1 and energy move independently within their rounding (since Codex M2 P1 the common judge's
+    # vc() checks the independent corners itself and flags it first; this stage's own 4-corner check then adds nothing)
     t5, err = run(plant0(dict(TF, lp0=(0.001, 0.001, 0.001)), energy=dict(lp0=13.51)))
     ok('rounding corner (F1 +0.1 %p, energy 13.51 / 9.00): bar withheld', t5 is not None and t5['T1']['bar'] == 'below'
        and t5['T1']['rounding'].startswith('rounding boundary') and 'bar' in t5['T1']['rounding']
-       and t5['label_solution'].startswith('withheld') and any('independent' in f for f in t5['rounding_flags']),
+       and t5['label_solution'].startswith('withheld') and any(f.startswith('tok0 T1 lp0-base') for f in t5['rounding_flags']),
        err or (t5 and str((t5['T1'], t5['rounding_flags']))))
     # fail-closed cases
     expect_stop('qa13 retrain is not lp (e90 above lp on validation)', plant0(vf=dict(lp=-0.008, lpu=-0.004, u11=-0.012)), 'retrain = e90')

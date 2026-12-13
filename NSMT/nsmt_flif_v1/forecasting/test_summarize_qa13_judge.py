@@ -333,6 +333,22 @@ def main():
         r = Z.vc(*mk(a, b, ea, eb), where='M1 unit')
         ok(f'M1 P1 unit: {name} stays stable', r['rounding'] == 'stable', str(r))
     ok('M1 P1 unit: half() widens outward by 1e-6', abs(Z.half('0.904999') / 5e-7 - 1 - 1e-6) < 1e-12 and abs(Z.half('9.00') / 0.005 - 1 - 1e-6) < 1e-12)
+    # Codex M2 P1 (2026-12-14): F1 and energy moved independently (F1 for A with energy for A); both keys (test f1, validation val_f1)
+    def mkk(a, b, ea, eb, key):
+        A = {s: {key: a, 'syn_energy_uJ': ea, 'dir': f'/m2/{key}A{s}'} for s in SEEDS}
+        B = {s: {key: b, 'syn_energy_uJ': eb, 'dir': f'/m2/{key}B{s}'} for s in SEEDS}
+        for X in (A, B):
+            for d in X.values():
+                Z.HALF[d['dir']] = {k: Z.half(d[k]) for k in (key, 'syn_energy_uJ')}
+        return A, B
+    for key in ('f1', 'val_f1'):
+        r = Z.vc(*mkk('0.901000', '0.900000', '13.51', '9.00', key), key=key, where='M1 unit')
+        ok(f'M2 P1 unit ({key}): F1 +0.1 %p, energy 13.51 / 9.00 -> bar withheld (independent corners)', r['bar'] == 'below'
+           and r['rounding'].startswith('rounding boundary') and 'bar' in r['rounding'], str(r))
+        r = Z.vc(*mkk('0.901000', '0.900000', '13.49', '9.00', key), key=key, where='M1 unit')
+        ok(f'M2 P1 unit ({key}): F1 +0.1 %p, energy 13.49 / 9.00 -> bar withheld (F1 end)', r['rounding'].startswith('rounding boundary'), str(r))
+        r = Z.vc(*mkk('0.902000', '0.900000', '13.40', '9.00', key), key=key, where='M1 unit')
+        ok(f'M2 P1 unit ({key}): F1 +0.2 %p, energy 13.40 / 9.00 -> pass, stable', r['bar'] == 'pass' and r['rounding'] == 'stable', str(r))
     Z.FLAGS[:] = [f for f in Z.FLAGS if not f.startswith('M1 unit')]
 
     # strict RESULT parsing, key sets, ranges (P2-7 / P2-8)

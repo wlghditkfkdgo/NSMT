@@ -24910,3 +24910,196 @@ energy는 module 이름이 아니라 실제 입력의 spike 여부로 집계해�
 - Codex 기록: `forecasting/qa_20261213/codex/{prompt_recheck_M1,out_recheck_M1}.md`.
 - PAPER_DRAFT 변경 없음(판정, 수치, 주장 모두 그대로).
 - 이 commit은 `exp/nsmt-flif-neo`에 push한다. tag는 붙이지 않는다(절차 보강). 결과 commit에 tag `exp/nsmt-flif-neo-20261214-qa13tok0`를 붙인다.
+
+## 2026-12-14 04:22 KST — 결과 (qa13tok0, 사전 등록 1dc0255c7, tag `exp/nsmt-flif-neo-20261214-qa13tok0-prereg`; 요청 6의 저장 protocol 재학습): 46 anchor + 32-sample 문맥 model은 11 token과 뚜렷한 차이 없음(+0.06 %p, 채택 기준 미달, energy 4.21배); 46에서 Neocortex를 뺀 대조와의 gap은 뚜렷하지 않음(+0.33), 설정 간 상호작용(−0.34)은 등록 기준 미충족 → token을 늘릴 때 Neocortex 기여가 커지는 것을 확인하지 못함(커지지 않음을 입증한 것은 아님)
+
+### 0. 나쁜 소식과 내 실수 먼저
+- **요청 6의 "해결책"은 나오지 않았다.**
+  - 46 anchor model(patch 32 / stride 4 / 왼쪽 padding 24)은 저장 protocol test macro-F1에서 11 token 기준과 뚜렷한 차이가 없다(+0.22 / −0.27 / +0.24, 평균 +0.06 %p).
+  - 채택 기준은 미달이다. 평균은 +0.1 %p에 못 미치고, energy(syops 추정치)는 4.21배다.
+  - "no clear difference"는 같음이나 비열등을 보인 것이 아니다. 판정은 seed 3개의 운영 규칙이고 통계적 유의성 검정이 아니다.
+- **validation 단계에서 관측한 Neocortex 신호가 저장 protocol 재학습의 test 평가에서 확인되지 않았다.**
+  - validation에서는 46 anchor의 Neocortex 뺀 gap이 +0.74(better)였고, 상호작용이 "larger at 46 anchors"(+0.55)였다.
+  - test에서는 gap이 +0.33(no clear difference)이다. 상호작용은 −0.31 / −0.57 / −0.16(평균 −0.34)으로 관측 평균의 부호가 반대이고, 등록 기준을 충족하지 않았다(no clear interaction).
+  - 그래서 이 비교에서 token을 늘릴 때 Neocortex 기여가 커지는 것을 확인하지 못했다. 커지지 않음을 입증한 것은 아니다. 사용자가 지적한 "11 token은 Neocortex 주장에 약점"이라는 문제를 이 실험이 풀지 못했다.
+  - 학습량, 평가 집합, 저장 비교 run, 선택 과정이 두 단계에서 달라, 이 엇갈림의 원인을 seed 변동 하나로 설명할 수 없다(4절).
+- **46 anchor model도 relative position bias를 켠 Spikformer(DE)보다 낮다**(보고만). 차이는 +0.03 / −0.70 / −0.28, 평균 −0.32 %p이고, energy는 4.20배다.
+- **사전 예상 P2가 틀렸다.**
+  - 46 anchor의 기억 없는 대조와의 gap을 "no clear difference"로 강하게 예상했지만, 결과는 "better"였다(+1.10 / +0.22 / +0.22, 평균 +0.51 %p).
+  - 이 판정은 seed 42에 기댄다. seed 42를 빼면 +0.22다. 기준 +0.5 %p를 0.013 넘는다(반올림 경계는 아님).
+- **Codex 재감사 M1이 판정기 결함(반올림 끝점 P1 등)을 찾았다.** 03:03 항목에서 고쳤다(386767b0f).
+- **Codex 결과 감사 M2가 판정기 결함을 하나 더 찾았다(P1).** 공통 MIT-BIH 판정기(`summarize_qa13_judge.vc`)의 반올림 검사는 F1과 energy를 한 방향으로만 함께 흔들었다(F1은 A에 유리, energy는 A에 불리, 또는 그 반대). 그래서 둘 다 A에 유리할 때만 넘는 채택 기준을 놓쳤다(예: F1 0.901000 / 0.900000, energy 13.51 / 9.00 → "below, stable"). 재학습 판정기에는 K 때 넣은 네 모서리 검사가 있었지만, qa13 판정기에는 없었다. 이 commit에서 고쳤다(6절).
+  - 고친 판정기로 qa13과 이번 결과를 다시 판정했더니, 두 출력 모두 앞의 출력과 byte 단위로 같았다. 이 결함 때문에 바뀐 판정은 없다.
+  - 이 결과는 고친 판정기로 저장 행을 다시 판정해 읽었다.
+  - pool이 돌린 등록판(1dc0255c7) 판정기의 출력과 판정, 수치, 보류 표시가 모두 같다. summary는 byte 단위로 같다.
+  - decision JSON은 validation 단계 판정에 반올림 상태(모두 stable)가 붙은 것만 다르다.
+- **내 실수 (M2가 찾음):**
+  - 4절 보고용 평균 두 곳을 반올림한 seed별 값으로 평균해 틀리게 적었다. bias 없는 Spikformer(DE) 대비 +0.57 → **+0.58**(+0.575366), 11 token 기준 − patch 8 +2.04 → **+2.03**(+2.034800). 판정과 무관하다.
+  - 7절 요청 6의 "부분 회복" 예상을 "방향은 맞음, 크기는 예상보다 큼"으로 적었다. 등록된 부분 회복 기준(회복률 ≥ 0.5, 평균 회복 ≥ +0.5 %p, 양수 seed ≥ 2)에는 상한이 없다. 그래서 "맞음"이다.
+  - "no clear interaction"을 "상호작용 없음", "커지지 않음", "근거가 강해지지 않음을 보였다"로 썼다. 등록 판정보다 강한 문장이다.
+  - 03:03 항목에서 명령줄 점검기가 "같은 dest가 다른 값으로 두 번 오면 거절한다"고 적었다. 값 문자열만 비교해서 `--no-bias` 뒤 `--bias`(둘 다 값 문자열 없음)를 놓쳤다. 또 `-lr 0.01`과 `--learning_rate 0.010`(같은 값)을 충돌로 거절했다. 실제로 돈 29개 명령에는 충돌이 없었다. 이 commit에서 고쳤다(6절).
+- **내 누락:** 02:44 해석 항목에서 qa13 학습 pool의 사전 예상(16:04 항목 10절)을 결과와 대조하지 않았다. 7절에서 보충한다. 틀린 예상이 넷이다(요청 1의 ε 크기, 요청 5 MIT-BIH 둘, 요청 6의 Neocortex gap 차이).
+
+### 1. 실행
+- worktree `/dev/shm/claude_scratch_29521dc8/wt-qa13tok0`(detached 1dc0255c7, dataset symlink만 더함), tmux `flif_tok0`.
+- data sha256: train 211f0902…, test 39a4b250…(사전 등록과 같음). 환경: python 3.10.18, torch 1.12.0+cu113, cuda 11.3, cudnn 8302, numpy 1.26.4, GPU driver 535.113.01.
+- 순서와 결과:
+  - 02:34:07 시작 검사, `PRECHECK PASS`(qa13 retrain = lp, 1dc0255c7의 학습 code = 6ea4f79c1).
+  - 02:34:11–02:44:41 재현 gate 1 run: RESULT 1 / 1, SKIP 0. `GATE PASS`: `flif-v1-mitbih-tok0-repro` seed 42 = 저장 `flif-v1-mitbih-rd` 행, 39 field 일치(f1 0.919580).
+  - 02:44:44–04:19:38 9 run(GPU 0에 3개, 1–3에 2개씩): RESULT 9 / 9, SKIP 0.
+  - 04:19:41 판정, ALL DONE.
+- run 시간(time_s): 46 anchor model 4417–5692 s, 대조 1849–3164 s. 모두 30 epoch, sha 1dc0255c7.
+- 판정기가 18행(새 9 + 저장 11 token 9)을 감사했다: RESULT schema, 값 범위, `config.pt`, weight 파일.
+  - 새 9 run의 `config.pt`는 저장 protocol(PROTO)을 지키고, 같은 조건 · seed의 validation 단계 run과 validation switch, 날짜, 출력 경로 외에는 같다.
+  - 저장 run의 weight sha256은 qa13 manifest와 같다.
+  - 새 9 run의 weight sha256은 비교할 이전 기록이 없는 첫 digest다(decision JSON `weights_sha256`).
+
+### 2. 판정 출력 (`forecasting/results/flif-v1-qa13-tok0-m1/` = 고친 판정기 386767b0f; 등록판 출력 `flif-v1-qa13-tok0/`와 판정 · 수치 동일)
+
+| 비교 (test macro-F1, %p) | seed 42 / 7 / 2026 | 평균 | 판정 | energy | 채택 기준 |
+|---|---|---|---|---|---|
+| T1 46 anchor − 11 token (lp0 − 기준) | +0.22 / −0.27 / +0.24 | +0.06 | no clear difference | 4.207배 | 미달 |
+| T2 46: model − 기억 없는 | +1.10 / +0.22 / +0.22 | +0.51 | better | 1.036배 | 통과 |
+| T2 46: model − Neocortex 뺀 | +0.61 / −0.11 / +0.48 | +0.33 | no clear difference | 1.061배 | 통과 |
+| T2 11: model − 기억 없는 (저장) | +0.67 / +0.16 / +0.22 | +0.35 | no clear difference | 1.042배 | 통과 |
+| T2 11: model − Neocortex 뺀 (저장) | +0.92 / +0.46 / +0.64 | +0.67 | better | 1.048배 | 통과 |
+| T4 기억 없는 46 − 11 (보고만) | −0.21 / −0.32 / +0.25 | −0.10 | no clear difference | 4.232배 | 미달 |
+| T4 Neocortex 뺀 46 − 11 (보고만) | +0.52 / +0.30 / +0.40 | +0.41 | no clear difference | 4.157배 | 미달 |
+
+| 상호작용 (gap46 − gap11, %p) | seed 42 / 7 / 2026 | 평균 | 판정 |
+|---|---|---|---|
+| T3 기억 없는 대조 | +0.43 / +0.06 / −0.01 | +0.16 | no clear interaction |
+| T3 Neocortex 뺀 대조 | −0.31 / −0.57 / −0.16 | −0.34 | no clear interaction |
+
+- label(해결): "46 anchor model은 저장 protocol에서 11 token과 뚜렷한 차이가 없다(32-sample 문맥의 46 anchor에서 뚜렷한 하락 없음; 같음을 보인 것은 아님); 채택 기준 미달(평균 +0.06 %p, energy 4.21배)".
+- label(Neocortex): "46 anchor와 11 token 설정 사이에 Neocortex 뺀 gap의 뚜렷한 차이 없음(보이지 않음)".
+- 반올림 경계: 없음(등록판, 고친 판 모두).
+
+| model | macro-F1 42 / 7 / 2026 (%) | energy (µJ) | Neocortex 발화율 |
+|---|---|---|---|
+| 46 anchor model (lp0) | 92.17 / 91.40 / 91.75 | 32.52 / 33.21 / 33.46 | 0.090 / 0.087 / 0.084 |
+| 46 기억 없는 (lpn0) | 91.07 / 91.18 / 91.53 | 31.74 / 32.12 / 31.86 | 0.004 / 0.003 / 0.004 |
+| 46 Neocortex 뺀 (lpu0) | 91.56 / 91.52 / 91.27 | 31.46 / 31.33 / 30.70 | — |
+| 11 token 기준 (저장) | 91.96 / 91.67 / 91.51 | 7.71 / 7.93 / 7.94 | 0.076 / 0.083 / 0.087 |
+| 11 기억 없는 (저장) | 91.28 / 91.51 / 91.29 | 7.46 / 7.66 / 7.50 | 0.003 / 0.003 / 0.003 |
+| 11 Neocortex 뺀 (저장) | 91.04 / 91.22 / 90.87 | 7.39 / 7.45 / 7.65 | — |
+
+### 3. 사전 예상(02:29 항목 4절)과 대조
+
+| 예상 | 결과 | 맞음? |
+|---|---|---|
+| P0 gate 통과 | 39 field 일치 | 맞음 |
+| P1 T1 "no clear difference", 채택 기준 미달(energy 약 4.3배) | +0.06, no clear difference, 미달(4.21배) | 맞음 |
+| P2 46의 두 gap 모두 "no clear difference"(기억 없는 쪽은 강하게) | 기억 없는 +0.51 better; Neocortex 뺀 +0.33 no clear difference | **기억 없는 쪽 틀림** |
+| P3 두 상호작용 모두 "no clear interaction" → Neocortex label "보이지 않음" | 둘 다 no clear interaction, label "보이지 않음" | 맞음 |
+
+### 4. 보고만 (판정 아님)
+- **validation 단계(qa13, val macro-F1)와 test(이번) 비교:**
+
+  | 값 (%p) | validation 단계 | test (저장 protocol) |
+  |---|---|---|
+  | 46 − 11 (lp − b11) | +0.28 no clear difference | +0.06 no clear difference |
+  | 46: model − 기억 없는 | +0.21 no clear difference | +0.51 better |
+  | 46: model − Neocortex 뺀 | +0.74 better | +0.33 no clear difference |
+  | 상호작용(기억 없는) | −0.26 no clear interaction | +0.16 no clear interaction |
+  | 상호작용(Neocortex 뺀) | +0.55 larger at 46 anchors | −0.34 no clear interaction |
+
+  - validation에서 관측한 Neocortex 뺀 gap 증가 label은 저장 protocol 재학습의 test 평가에서 확인되지 않았다. 두 단계는 다음이 다르므로, 원인을 seed 변동 하나로 설명할 수 없다.
+    - 학습 data: 학습 file의 80 % vs 전체. 같은 30 epoch여도 optimizer update 수가 다르다.
+    - 평가 data: validation fold vs test file.
+    - 11 token 비교 대상: VAL=1 run(같은 batch) vs 저장 run. 저장 run은 기준 11-28(ebcf18399), 기억 없는 대조 11-30(c75bce3a9), Neocortex 뺀 대조 12-11(486de068d)로 서로 다른 batch와 commit에서 왔다. 기준 seed 42를 재현 gate로 다시 맞췄지만, 모든 대조 · seed의 batch 차이를 없애지는 않는다.
+    - Neocortex 뺀 쪽 상호작용의 변화에는 46 anchor gap의 감소(+0.74 → +0.33)뿐 아니라, 11 token gap이 커진 것(validation +0.19 → 저장 test +0.67)도 들어 있다.
+    - validation의 상호작용 +0.55도 seed 7을 빼면 +0.30(0.2972)이다. seed에 민감한 것은 이번 기억 없는 gap만이 아니다.
+    - 이번 사전 예상은 VAL=1 run의 test-file 점수를 본 뒤에 적었다. 설정은 validation으로 골랐지만, 이 단계는 맹검 확증 시험이 아니다.
+- **Spikformer(DE)와 비교 (qa13 행, 같은 저장 protocol):**
+  - bias 없는 판: lp0 − Spikformer(DE) = +0.72 / +0.14 / +0.86(평균 +0.58), energy 4.38배.
+  - relative position bias 판: +0.03 / −0.70 / −0.28(평균 −0.32), energy 4.20배.
+  - 11 token 기준은 bias 판보다 −0.38이었다(02:44 항목). 46 anchor에서도 bias 판보다 낮다.
+- **저장 patch 8 run(`flif-v1-mitbih-p8`, sha 6d891801d, 다른 code 시점이라 등록 비교 대상 아님):**
+  - macro-F1 90.19 / 89.28 / 89.57(평균 89.68), energy 평균 24.56 µJ.
+  - lp0 − patch 8 = +1.98 / +2.13 / +2.18(평균 +2.10), energy 1.35배.
+  - 11 token 기준 − patch 8 = +1.77 / +2.40 / +1.94(평균 +2.03).
+  - 32-sample 문맥 설정이 patch 8보다 높았던 validation 결과와 방향이 같다. 이번 저장 protocol 비교만으로 하락의 해결이나 단일 원인을 확정하지 않는다. padding, 입력 중복, embedding 입력 차원, code 시점이 함께 다르다.
+- **사전 등록 때 참고값(VAL=1 run의 test file)과 이번 값:**
+  - 46 − 11: +0.29 → +0.06.
+  - 46 기억 없는 gap: +0.04 → +0.51.
+  - 46 Neocortex 뺀 gap: +0.21 → +0.33.
+- Neocortex 발화율은 46 anchor model 0.084–0.090, 11 token 기준 0.076–0.087이다.
+
+### 5. 읽기
+- **할 수 있는 말:**
+  - 저장 protocol에서 46 anchor + 32-sample 문맥 model은 11 token model과 뚜렷한 차이가 없다(같음은 아님). 다른 code 시점의 patch 8 run보다는 약 2 %p 높다(보고만).
+  - 46 anchor 설정은 등록된 정확도 · 비용 기준에서 채택 가능한 해결책이 아니다(energy 4.21배, 채택 기준 미달). 모든 응용에서의 실용성을 판정한 것은 아니다.
+  - 46 anchor에서 Neocortex를 뺀 대조와의 gap은 뚜렷하지 않다(+0.33). 관측 평균은 11 token의 gap(+0.67, better)보다 작았지만, 설정 간 상호작용(−0.34)은 등록 기준을 충족하지 않았다. 따라서 이 비교에서 Neocortex 기여 증가를 확인하지 못했다. 증가가 없음을 입증한 것은 아니다.
+  - 46 anchor에서 기억 없는 대조와의 gap은 등록 규칙으로 "better"다(+0.51). 다만 seed 42가 끌어올렸다(빼면 +0.22). 11 token의 gap(+0.35)과의 상호작용(+0.16)은 등록 기준을 충족하지 않았다.
+- **할 수 없는 말:**
+  - "token을 늘리면 Neocortex(또는 기억)의 기여가 커진다", 그리고 그 반대 "커지지 않는다". 두 상호작용 모두 등록 기준을 충족하지 않았다.
+  - "46 anchor가 11 token만큼 좋다"(동등), "하락의 원인은 token 문맥 길이다"(padding · 중복 · embedding과 분리 안 됨).
+  - token 수에 따른 일반 법칙, Neocortex의 필요성, 기억 기능의 기전.
+- **요청 6의 판단:**
+  - 기존 11 token 설정에는 그 조건에서의 ablation(저장 protocol에서 Neocortex 뺀 gap +0.67, better)과 과거 입력 개입(요청 4) 근거가 있다. 이는 많은 token에서의 기여나 token 수와 무관한 일반 법칙을 입증하지 않는다. Neocortex 제거는 기억뿐 아니라 층 깊이와 비선형 변환도 없앤다.
+  - 그래서 "11 token은 약점"이라는 지적을 이번 실험으로 해소했다고 말할 수 없다. 근거는 11 token 설정에서 관측한 ablation · 개입 결과의 범위로 제시해야 한다.
+  - 남은 선택지(사용자 결정 필요; 둘 다 아직 안 돌림):
+    - (가) 중간 token 수. 미검증 후속 후보다. padding을 포함한 설정부터 고정해야 한다. 예: patch 32 / stride 8은 오른쪽 padding을 켜고 왼쪽 padding 24를 유지하면 24개, 왼쪽 padding 16이면 23개다(`classification/model.py`의 token 수 식). 비용을 token 수에 단순 비례로 가정하면 약 2.1–2.2배다. 실측이 아니고, 두 점만으로 비례를 검증할 수 없으며, syops 추정에는 attention 행렬 연산이 따로 빠져 있다. 이 가정에서도 1.5배 채택 기준을 넘는다.
+    - (나) 11 token을 유지한다. 논문에는 token 수가 적다는 한계를 그대로 적는다. Neocortex 근거는 11 token 설정에서 관측한 ablation · 개입 결과의 범위로 제시한다.
+
+### 6. Codex 결과 감사 M2
+- 2026-12-14 04:23–04:32, 읽기 전용, HEAD 386767b0f. prompt / 답: `forecasting/qa_20261213/codex/{prompt_results_M2,out_results_M2}.md`.
+- **판정: "고쳐서 사용"**(결과 숫자와 판정, 사전 예상 대조, 해석, M1 수정 모두 "고쳐서 사용").
+- Codex가 확인한 것:
+  - 2절의 seed별 차이, 평균, energy 비율, 채택 여부, 상호작용, model별 macro-F1과 발화율이 raw와 맞다. run 시간, 환경 기록, gate 39 field, 9 / 9, SKIP 0, ALL DONE도 맞다.
+  - 등록판과 고친 판의 summary는 byte 단위로 같다. JSON 차이는 validation 판정 7곳이 `{verdict, rounding}`으로 바뀐 것뿐이고, 모두 stable이다.
+  - 접근 가능한 저장 weight 9개의 hash가 두 manifest와 9 / 9 같다. 새 9 run과 validation run의 artifact 경로는 Codex 환경에서 읽을 수 없어 전체 artifact 검사 재실행은 not run이다.
+  - test 61 / 82 PASS, 명령줄 점검 55 PASS(감사 시점).
+- 지적과 조치:
+
+| M2 | 등급 | 지적 | 조치 |
+|---|---|---|---|
+| 1 | P1 | 4절 보고용 평균 두 곳이 반올림한 seed별 값의 평균(+0.57, +2.04) | 원 정밀도로 다시 계산: +0.58, +2.03. 0절에 내 실수로 적음 |
+| 2 | P1 | 공통 MIT-BIH 판정기 `vc()`의 반올림 검사가 F1과 energy를 한 방향으로만 함께 흔듦(F1 0.901000 / 0.900000, energy 13.51 / 9.00 → "below, stable"; 독립 조합에서는 +0.100100 %p, 1.499722배로 pass) | `vc()`가 F1(또는 validation F1)과 energy를 따로 흔드는 네 모서리를 본다. 판정기 test에 f1 / val_f1 각 3개 추가(88 PASS). 고치기 전 판정기에서는 두 test가 실패한다. qa13과 이번 결과를 다시 판정: 두 출력 모두 앞 출력과 byte 단위로 같음 |
+| 3 | P2 | 명령줄 점검기의 같은 dest 충돌 검사가 값 문자열만 비교해 boolean option 충돌(`--no-bias` 뒤 `--bias`)을 놓침 | 각 출현이 parser에서 실제로 정하는 typed value를 비교한다(`parse_known_args`). 실제 명령에 `--no-bias`가 있음을 확인하고, `--bias`를 붙이면 거절, `-lr 0.010` / `--learning_rate 0.010` / `--no-bias` 반복은 허용(P3도 해결). 실제 29줄 포함 60 PASS |
+| 4 | P2 | 7절 요청 6 "부분 회복" 예상에 사후 상한을 붙임 | "맞음"으로 고침(등록 기준에 상한 없음) |
+| 5 | P2 | "no clear interaction"을 부재로 바꿔 씀; 결과 항목에 "운영 규칙, 유의성 검정 아님"이 없음 | 제목, 0 · 4 · 5절 문장을 "등록 기준을 충족하지 않았다 / 확인하지 못했다(없음을 입증한 것은 아님)"로 고침. 0절에 운영 규칙 문장 추가 |
+| 6 | P2 | validation 대 test의 엇갈림에 대한 설명과 비교 한계 부족 | 4절에 사실 6개 추가: 학습량(update 수), 평가 집합, 저장 비교 run의 batch와 commit(ebcf18399 / c75bce3a9 / 486de068d), 11 token gap의 변화(+0.19 → +0.67), validation 상호작용의 seed 민감도(seed 7을 빼면 +0.30), 예상 작성 시점. "patch 8의 하락이 사라진다"를 방향 일치로 좁힘 |
+| 7 | P2 | 실용성 판단과 중간 token 수의 energy 투영 범위 | "등록된 정확도 · 비용 기준에서"로 좁힘. 11 token 근거는 그 조건의 범위로 한정(Neocortex 제거는 깊이와 비선형 변환도 없앰). 선택지 (가)에 padding 의존 token 수(24 / 23), 단순 비례 가정 약 2.1–2.2배(실측 아님, attention 행렬 연산 제외), 그 가정에서도 1.5배 기준 초과를 적음 |
+| 8 | P3 | 같은 값 반복 허용이 같은 문자열에만 해당 | 3번 조치로 해결 |
+
+- M1 수정 확인: P1 끝점(해당 반례 수정 확인), P2-2 gate strict parse(확인), P2-3(수치 alias 확인, boolean 미완 → 위 3번), P2-4(확인), P2-5(확인), P3 문서화(확인).
+- M2 수정은 따로 재감사하지 않았다. 판정 출력이 바뀌지 않았고, 수정은 test로 확인했다.
+
+### 7. (보충) qa13 사전 예상(16:04 항목 10절)과 결과 대조 — 02:44 항목에서 빠뜨린 것
+**내 누락:** 02:44 해석 항목은 학습 뒤 진단의 예상만 결과와 맞췄다. 학습 pool 자체의 사전 예상(16:04 항목 10절)과는 대조하지 않았다. 여기서 보충한다. 값은 `flif-v1-qa13-decision.json`과 `flif-v1-qa13-diag/teps-rows-all.json`에서 다시 계산했다.
+
+| 요청 | 사전 예상 | 결과 | 맞음 / 틀림 |
+|---|---|---|---|
+| 1 | tauh − 기준, teps − tauh: 두 과제 모두 "no clear difference", 채택 기준 미달 | ETT R +0.179 % / −0.042 %, MIT-BIH −0.13 / −0.17 %p, 모두 "no clear difference", 기준 미달 | 맞음 |
+| 1 | ε는 0 근처에 머문다(층별 \|tanh ε\| 중앙값 < 0.3) | 42개 층 중 12개가 0.3 이상(ETTm1 6 / 9, MIT-BIH 6 / 9, ETTh1 · ETTh2 · ETTm2 0). 층별 중앙값들의 중앙값은 0.063 | **틀림**(ETTm1, MIT-BIH) |
+| 3 | memr − memd "no clear difference"(\|평균\| < 0.5 %p) | −0.34 %p, "no clear difference" | 맞음 |
+| 3 | spkd − memd 평균 음수, "no clear difference" 또는 "worse" | −0.08 %p, "no clear difference" | 맞음 |
+| 3 | 결정: reset 전 membrane 유지 | 같음 | 맞음 |
+| 5 (ETT) | 모든 경로에서 \|R\| < 1 %, "이 설정에서는 식별 못 함" | 전체 +0.32 %, Neocortex 뺌 −0.20 %, 기억 없음 +0.62 %, Spikformer(DE) −0.16 %; 해석 "식별 못 함" | 맞음 |
+| 5 (MIT-BIH) | 전체 경로의 bias 이득 평균이 양수 | −0.03 %p(−0.35 / +0.30 / −0.03) | **틀림** |
+| 5 (MIT-BIH) | I_U 평균 양수지만 뚜렷하지 않음 → "섞임" 또는 "식별 못 함" | I_U +0.59 %p, 3 / 3 양수 → "부분적으로 겹치는 이득과 일치" | **틀림**(뚜렷함; 조건 충족은 seed 42에 기댐, 02:44 항목) |
+| 6 | validation에서도 patch 8 하락이 뚜렷("worse") | −2.39 %p, 3 / 3, "worse" | 맞음 |
+| 6 | lp, e90 부분 회복; asm 회복 안 함 | 세 설정 모두 등록된 부분 회복 기준(회복률 ≥ 0.5, 평균 회복 ≥ +0.5 %p, 양수 seed ≥ 2; 상한 없음)대로: lp 충족(pooled 회복률 1.117, seed별 1.34 / 0.99 / 0.97), e90 충족(0.615), asm 미충족(0.059) | 맞음 |
+| 6 | 46 끝점 Neocortex gap과 11 token gap의 차이가 뚜렷하지 않음 | I_nqu +0.55 %p, 3 / 3 → "46 끝점에서 더 큼" | **틀림** |
+| 7 | 순서 상호작용 두 과제 모두 "no clear interaction" → 기전 변형 후보 아님, 성능 채택 미달 | ETT, MIT-BIH 모두 "no clear interaction"; "not a mechanistic-variant candidate"; 채택 안 됨 | 맞음 |
+
+- 틀린 것 넷은 모두 MIT-BIH(과 ETTm1의 ε)에서 나왔다. 예상은 "학습이 구조 parameter를 거의 안 바꾸고, 작은 효과들은 뚜렷하지 않다"는 쪽으로 기울어 있었는데, MIT-BIH에서는 ε 이동과 상호작용이 예상보다 컸다.
+- 이 대조는 판정을 바꾸지 않는다(판정은 등록된 규칙의 출력이다).
+
+### 8. 산출물
+- `classification/results/flif-v1-mitbih-tok0/raw.txt`(9행), `classification/results/flif-v1-mitbih-tok0-repro/raw.txt`(1행).
+- 판정: `forecasting/results/flif-v1-qa13-tok0/`(pool의 등록판 1dc0255c7 출력 그대로), `forecasting/results/flif-v1-qa13-tok0-m1/`(고친 판정기 386767b0f로 같은 행을 다시 판정; `wt-dev13`의 결과 사본으로 다시 돌려도 byte 단위로 같음).
+- code(M2 조치): `forecasting/summarize_qa13_judge.py`(`vc()` 독립 네 모서리), `forecasting/test_summarize_qa13_judge.py`(88 PASS), `forecasting/test_summarize_qa13_tok0.py`(61 PASS; flag 문구 기대값만 바뀜), `forecasting/scripts/check_qa13tok0_cmd.sh`(typed value 비교, 60 PASS).
+- local: checkpoint, event, stdout(`wt-qa13tok0/NSMT/nsmt_flif_v1/classification/log/flif-v1-mitbih-tok0{,-repro}/`), pool log `forecasting/results/flif-v1-qa13tok0-pool.log`.
+
+### 9. PAPER_DRAFT 갱신
+- `NSMT/docs/PAPER_DRAFT_FOR_NSMT_POP_LIF_MEM_QUERY.md` v0.3.23 → v0.3.24.
+- 6절 등록부에 N54(요청 6 저장 protocol 재학습)를 더했다.
+- C1 근거의 [N52] 문장에서 "재학습은 진행 중"을 "저장 protocol(test) 재학습에서는 이 label이 확인되지 않았다 [N54]"로 바꿨다. [N54] bullet(한계 포함)을 더했다.
+- 주장 요약표 C1 근거 칸에 N54, E14 행에 "완료 [N54]"와 기록을 더했다. 변경 기록 행을 더했다.
+- 주장 문장, 상태, 등급은 그대로다.
+
+### 10. commit
+- 이 항목, 결과 파일, M2 조치 code와 test, Codex M2 기록(`forecasting/qa_20261213/codex/{prompt_results_M2,out_results_M2}.md`), PAPER_DRAFT를 한 commit에 넣는다. tag `exp/nsmt-flif-neo-20261214-qa13tok0`(이 commit).
