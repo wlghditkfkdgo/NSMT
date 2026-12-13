@@ -1,4 +1,13 @@
 #!/usr/bin/env bash
+# MODI 2026-12-13 (user requests 12-12 items 1, 3, 5, 6, 7; pre-registered in docs/MODI_PROJECT_LOG.md): rd_pop_lif_memd also takes the
+#   last suffixes _tepsl / _tepsu (--neo_tau_eps layer / unit: branch time constants tau_k + tanh(eps), eps learnable from 0, one per
+#   branch per neuron / per unit and branch; WDX=1), _ntrep (--neo_trep 4: every token alone, its input repeated 4 times, the last
+#   repeat's reset-before membrane is the query source) and the combinations with idea B _kd_nml / _kd_nshuf / _kd_ntrep (--neo_kd_w
+#   KDW plus --neo_memoryless / --neo_shuffle / --neo_trep 4); rd_pop_lif_memr / rd_pop_lif_spkd = the readouts after reset / spikes
+#   (BatchNorm-only query path as memd; no suffix). Env ASM = --attn_scale_mult (a number > 0, not 1; rd_* only) and LPAD =
+#   --token_lpad (left padding, needs PATCH and STRIDE; 1 <= LPAD < PATCH); EPOCHS other than 30 now also enters the names. Set:
+#   stdout name, --tag and the run folder lookup gain _asm<ASM> / _lp<LPAD> / _e<EPOCHS> (after every other component), RESULT gains
+#   asm= / lpad= (epochs= is always there). Unset, and every other condition: unchanged.
 # MODI 2026-12-11 (user requests 12-11 items 2, 3, ideas A / B): rd_pop_lif_memd also takes a last suffix _fill (--neo_init first),
 #   _hq (--neo_from_hippo 1) or _kd (--neo_kd_w KDW; env KDW required, a plain decimal > 0, WDX=1); env PT = --pop_taus (4 time
 #   constants > 1, population Neocortex only). Set: stdout name / --tag / run folder lookup gain _pt<a-b-c-d> / _kdw<KDW>, RESULT gains
@@ -178,7 +187,10 @@ case $COND in
     [ -n "${ML:-}" ] && LAYERS=${ML#L} ;;
   rd_*)                                                               # MODI 2026-11-27 (approved plan 1-snuggly-galaxy.md):
     RB=${COND#rd_}; RX=""; AUX=0                                      # rd_<lif|flif|pop_lif>_<spk|mem|memd>[_acc] = the msn SpikeDE
-    CX=""; case $RB in *_nml) RB=${RB%_nml}; CX="--neo_memoryless" ;; *_nshuf) RB=${RB%_nshuf}; CX="--neo_shuffle" ;; *_bdmean|*_bdsum|*_bdbnsum|*_bdhalf|*_bdgate) BM=${RB##*_bd}; RB=${RB%_bd*}; CX="--neo_bidir_merge $BM" ;;
+    CX=""; case $RB in *_kd_nml) RB=${RB%_kd_nml}; CX="--neo_kd_w ${KDW:-} --neo_memoryless" ;; *_kd_nshuf) RB=${RB%_kd_nshuf}; CX="--neo_kd_w ${KDW:-} --neo_shuffle" ;;   # MODI 2026-12-13
+      *_kd_ntrep) RB=${RB%_kd_ntrep}; CX="--neo_kd_w ${KDW:-} --neo_trep 4" ;; *_ntrep) RB=${RB%_ntrep}; CX="--neo_trep 4" ;;   # MODI 2026-12-13
+      *_tepsl) RB=${RB%_tepsl}; CX="--neo_tau_eps layer" ;; *_tepsu) RB=${RB%_tepsu}; CX="--neo_tau_eps unit" ;;   # MODI 2026-12-13
+      *_nml) RB=${RB%_nml}; CX="--neo_memoryless" ;; *_nshuf) RB=${RB%_nshuf}; CX="--neo_shuffle" ;; *_bdmean|*_bdsum|*_bdbnsum|*_bdhalf|*_bdgate) BM=${RB##*_bd}; RB=${RB%_bd*}; CX="--neo_bidir_merge $BM" ;;
       *_ltau) RB=${RB%_ltau}; CX="--neo_learn_tau 1" ;; *_nqu) RB=${RB%_nqu}; CX="--neo_query_u0 1" ;;
       *_fill) RB=${RB%_fill}; CX="--neo_init first" ;; *_hq) RB=${RB%_hq}; CX="--neo_from_hippo 1" ;; *_kd) RB=${RB%_kd}; CX="--neo_kd_w ${KDW:-}" ;; esac   # MODI 2026-12-11   # MODI 2026-11-30 (bidirectional / learnable tau)   # MODI 2026-11-30
     [[ $RB == *_acc ]] && { RB=${RB%_acc}; RX="--aux_past rand"; AUX=0.1; }   # base (rd_pop_lif_spk = nsmt4q_pop_lif_msn_sde) with that
@@ -189,7 +201,9 @@ case $COND in
       selflif) ALPHA=0.7; NF="--neo_neuron sel_flif --neo_where both --neo_alpha 0.7 --neo_sel_q 0.5 --neo_sel_stat pearson --neo_sel_axis shared" ;;
       dh) NF="--neo_neuron pop_lif --neo_where both --pop_soma_init 0.5 --neo_dh 1 --tau_lr 0.02" ;;
       *) echo "bad cond $COND"; exit 1 ;; esac
-    case $RR in spk) ;; mem|memd) RX="--neo_readout $RR${RX:+ $RX}" ;; *) echo "bad cond $COND"; exit 1 ;; esac
+    case $RR in spk) ;; mem|memd|memr|spkd) RX="--neo_readout $RR${RX:+ $RX}" ;; *) echo "bad cond $COND"; exit 1 ;; esac   # MODI 2026-12-13: + memr / spkd
+    if { [ "$RR" = memr ] || [ "$RR" = spkd ]; } && { [ "$RN" != pop_lif ] || [ -n "$CX" ] || [ "$RX" != "--neo_readout $RR" ]; }; then echo "bad cond $COND: rd_pop_lif_memr / rd_pop_lif_spkd only"; exit 1; fi   # MODI 2026-12-13
+    if [[ $CX == *"--neo_trep"* || $CX == --neo_tau_eps* ]] && { [ "$RN" != pop_lif ] || [ "$RR" != memd ] || [ "$RX" != "--neo_readout memd" ]; }; then echo "bad cond $COND: _ntrep / _teps* for rd_pop_lif_memd only"; exit 1; fi   # MODI 2026-12-13
     if [ "$RN" = dh ] && { [ "$RR" != memd ] || [ -n "$CX" ] || [ "$RX" != "--neo_readout memd" ]; }; then echo "bad cond $COND: rd_dh_memd only"; exit 1; fi   # MODI 2026-12-02
     if [[ $CX == --neo_bidir_merge* ]] && { [ "$RR" != memd ] || [[ $RX == *aux_past* ]]; }; then echo "bad cond $COND: _bd<m> needs the memd readout without _acc"; exit 1; fi   # MODI 2026-11-30
     if [ "$CX" = "--neo_learn_tau 1" ] && [ "$RN" != lif ] && [ "$RN" != pop_lif ]; then echo "bad cond $COND: _ltau for lif / pop_lif only"; exit 1; fi   # MODI 2026-11-30
@@ -206,6 +220,7 @@ PEF=""; [ "$PE" = 0 ] && PEF="--ssa_pe 0"
 WDX=${WDX:-1}                           # MODI 2026-11-21: default = hyperparameter range 1 (adopted); WDX=0 = before 11-21
 if [ "$WDX" != 0 ] && [ "$WDX" != 1 ]; then echo "WDX: 1 (default, BN / bias without weight decay) or 0 (as before 11-21)"; exit 1; fi
 if [[ $CF == *"--neo_learn_tau 1"* ]] && [ "$WDX" != 1 ]; then echo "_ltau needs WDX=1 (no weight decay on the time constants)"; exit 1; fi   # MODI 2026-11-30
+if [[ $CF == *"--neo_tau_eps"* ]] && [ "$WDX" != 1 ]; then echo "_teps* needs WDX=1 (no weight decay on the time constants)"; exit 1; fi   # MODI 2026-12-13
 R1F=""; WXT=""; [ "$WDX" = 1 ] && { R1F="--wd_exclude_1d 1"; WXT=_wdx; }
 if [ -n "${VPE:-}" ]; then echo "VPE: ETT only"; exit 1; fi
 BS=${BS:-}; WU=${WU:-}                  # MODI 2026-11-23 (hyperparameter range 2): unset = unchanged
@@ -239,6 +254,12 @@ if [ -n "$PT" ]; then [[ $CF == *"--neo_neuron pop_lif"* || $CF == *"--neo_neuro
 if [ -n "$KDW" ] && [[ $CF != *"--neo_kd_w"* ]]; then echo "KDW: _kd conditions only"; exit 1; fi
 if [[ $CF == *"--neo_kd_w"* ]] && [ "$WDX" != 1 ]; then echo "_kd needs WDX=1"; exit 1; fi
 NX="$NX${PT:+_pt${PT//,/-}}${KDW:+_kdw$KDW}"; NXF="$NXF${PT:+ --pop_taus $PT}"
+ASM=${ASM:-}; LPAD=${LPAD:-}            # MODI 2026-12-13 (user request 12-12 item 6): unset = unchanged
+if [ -n "$ASM" ]; then [[ $ASM =~ ^[0-9]*\.?[0-9]+$ ]] && awk -v v="$ASM" 'BEGIN{exit !(v+0>0 && v+0!=1)}' || { echo "ASM: a plain decimal > 0, not 1"; exit 1; }
+  [[ $COND == rd_* ]] || { echo "ASM: rd_* conditions only"; exit 1; }; fi
+if [ -n "$LPAD" ]; then [[ $LPAD =~ ^[1-9][0-9]*$ ]] && [ -n "$PATCH" ] && [ -n "$STRIDE" ] && [ "$LPAD" -lt "$PATCH" ] || { echo "LPAD: a whole number 1 .. PATCH-1, with PATCH and STRIDE set"; exit 1; }; fi
+EX=""; [ "$EPOCHS" != 30 ] && EX="_e$EPOCHS"
+NX="$NX${ASM:+_asm$ASM}${LPAD:+_lp$LPAD}$EX"; NXF="$NXF${ASM:+ --attn_scale_mult $ASM}${LPAD:+ --token_lpad $LPAD}"
 TG=${COND}_lr${LR}_v${VAL}${AUXS:+_s$AUXS}$WXT${BS:+_b$BS}${WU:+_w$WU}$NX
 RES=${RES:-$W/results/$SUITE}; LOG=${LOG:-$W/log/$SUITE}
 DATA=${DATA:-$R/nsmt_base/classification/ECG/data}          # 5class_mitbih_{train_7,test_3}_187.csv (local, not in Git)
@@ -284,4 +305,4 @@ fi
 LRS=$(grep -aoE '^epoch +[0-9]+ \(lr=[0-9.e-]+\)' "$OUT" | grep -oE 'lr=[0-9.e-]+' | cut -d= -f2)
 EP=$(echo "$LRS" | grep -c .); LR_FINAL=$(echo "$LRS" | tail -1)
 PAR=$(grep -a 'number of parameters' "$OUT" | grep -oE '[0-9]+' | tail -1); t1=$(date +%s)
-echo "RESULT exp=nsmt_flif_v1_cls cond=$COND dataset=MITBIH seed=$S lr=$LR val=$VAL $VV $VALS epochs=$EPOCHS epochs_run=$EP lr_final=$LR_FINAL params=$PAR time_s=$((t1-t0)) pe=$PE${AUXS:+ auxs=$AUXS} wdx=$WDX${BS:+ bs=$BS}${WU:+ wu=$WU}${PATCH:+ patch=$PATCH}${STRIDE:+ stride=$STRIDE}${TAULR:+ taulr=$TAULR}${HWD:+ hwd=$HWD}${DROP:+ hdrop=$DROP}${PT:+ pt=$PT}${KDW:+ kdw=$KDW} sha=$SHA alpha=$ALPHA aux=$AUX dir=$D" | tee -a "$RES/raw.txt"
+echo "RESULT exp=nsmt_flif_v1_cls cond=$COND dataset=MITBIH seed=$S lr=$LR val=$VAL $VV $VALS epochs=$EPOCHS epochs_run=$EP lr_final=$LR_FINAL params=$PAR time_s=$((t1-t0)) pe=$PE${AUXS:+ auxs=$AUXS} wdx=$WDX${BS:+ bs=$BS}${WU:+ wu=$WU}${PATCH:+ patch=$PATCH}${STRIDE:+ stride=$STRIDE}${TAULR:+ taulr=$TAULR}${HWD:+ hwd=$HWD}${DROP:+ hdrop=$DROP}${PT:+ pt=$PT}${KDW:+ kdw=$KDW}${ASM:+ asm=$ASM}${LPAD:+ lpad=$LPAD} sha=$SHA alpha=$ALPHA aux=$AUX dir=$D" | tee -a "$RES/raw.txt"

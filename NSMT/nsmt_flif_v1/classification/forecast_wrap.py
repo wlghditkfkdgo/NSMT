@@ -130,6 +130,8 @@ class Forecaster(nn.Module):
         self._kd = None
         tgt = out.detach().mean(0)                                         # [B', N, D]
         pred = self.inner.neo_kd_dec(spk[:, :, 0].transpose(0, 1))         # [N, B', 1, D] -> [B', N, D]
+        if pred.shape != tgt.shape:                                        # MODI 2026-12-13 (Codex audit P2-12): no silent broadcasting
+            raise RuntimeError(f'aux_kd_loss: decoder output {tuple(pred.shape)} != target {tuple(tgt.shape)}')
         return ((pred - tgt) ** 2).mean()
 
     def aux_past_loss(self):

@@ -255,7 +255,7 @@ def make_adamw(model, lr, weight_decay, exclude_1d=False, tau_lr=0., dh_lr=0., h
     rule); False = torch.optim.AdamW(model.parameters(), lr, weight_decay) exactly as before."""
     # MODI 2026-11-30 (learnable tau): the time-constant parameters (names ending in 'tau_rho' / 'tau_s_rho') never get weight decay
     # (decay would pull every tau toward 2); they need exclude_1d. No model before 11-30 has them: grouping unchanged.
-    has_rho = any(n.endswith(('tau_rho', 'tau_s_rho')) for n, _ in model.named_parameters())
+    has_rho = any(n.endswith(('tau_rho', 'tau_s_rho', 'tau_eps')) for n, _ in model.named_parameters())   # MODI 2026-12-13: + tau_eps
     # MODI 2026-12-05 (head weight decay, user decision 12-05 "body와 head의 weight decay를 따로 설정하고 전체 end-to-end 학습"):
     # head_wd not None moves the forecasting head's weights (names 'head.*' with >= 2 dimensions = Forecaster.head.weight) out of the
     # weight-decay group into their own last group with weight decay head_wd (same lr, same schedule); a head bias stays without decay.
@@ -279,6 +279,8 @@ def make_adamw(model, lr, weight_decay, exclude_1d=False, tau_lr=0., dh_lr=0., h
     if tau_lr > 0:
         if kd_wd is not None:                                          # MODI 2026-12-11 (idea B): not combined
             raise ValueError('kd_wd: not with --tau_lr')
+        if any(n.endswith('tau_eps') for n, _ in model.named_parameters()):   # MODI 2026-12-13 (Codex audit P2-5): tau_eps is grouped
+            raise ValueError('--neo_tau_eps: not with --tau_lr')                 # only on the path below (weight decay 0, model lr)
         if not exclude_1d:
             raise ValueError('--tau_lr needs --wd_exclude_1d 1')
         if not (has_rho or has_dh):
@@ -330,7 +332,7 @@ def make_adamw(model, lr, weight_decay, exclude_1d=False, tau_lr=0., dh_lr=0., h
         if is_kd(n):
             kds.append(p)
             continue
-        (no_decay if (p.ndim <= 1 or n.endswith('.bias') or n.endswith(('tau_rho', 'tau_s_rho'))) else (heads if is_head(n) else decay)).append(p)
+        (no_decay if (p.ndim <= 1 or n.endswith('.bias') or n.endswith(('tau_rho', 'tau_s_rho', 'tau_eps'))) else (heads if is_head(n) else decay)).append(p)
     return torch.optim.AdamW([{'params': decay, 'weight_decay': weight_decay}, {'params': no_decay, 'weight_decay': 0.}]
                              + ([{'params': heads, 'weight_decay': float(head_wd)}] if head_wd is not None else [])
                              + ([{'params': kds, 'weight_decay': float(kd_wd)}] if kd_wd is not None else []),

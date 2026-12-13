@@ -272,9 +272,24 @@ class LIFNeuron(nn.Module):
         if self.has_soma:
             self.soma.enable_learnable_tau()
 
+    def enable_tau_eps(self, per_unit=True):
+        """MODI 2026-12-13 (user request 12-12 item 1, "{2+a, 4+b, 8+c, 16+d}, -1 < a, b, c, d < 1의 학습가능한 epsilon"): every member
+        time constant becomes tau_k + tanh(eps), eps a learnable offset initialised to 0 (so the model starts exactly as the fixed
+        buffer), one per unit and member ([D, K], per_unit) or one per member for the whole neuron ([K]). The soma keeps its fixed
+        tau_s. Needs every fixed tau >= 2 (so every tau stays > 1). Without this call rhs reads the buffer exactly as before."""
+        if self._parameters.get('tau_rho') is not None:
+            raise ValueError('tau_eps: not with the learnable tau (tau_rho)')
+        if not bool((self.tau >= 2.).all()):
+            raise ValueError('tau_eps needs every fixed tau >= 2')
+        shape = (self.size, self.num_members) if per_unit else (self.num_members,)
+        self.tau_eps = nn.Parameter(torch.zeros(shape, dtype=self.tau.dtype))
+
     def current_tau(self):
         rho = self._parameters.get('tau_rho')                       # MODI 2026-11-30: None unless enable_learnable_tau()
-        return self.tau if rho is None else 1. + torch.exp(rho)
+        if rho is not None:
+            return 1. + torch.exp(rho)
+        eps = self._parameters.get('tau_eps')                       # MODI 2026-12-13: None unless enable_tau_eps()
+        return self.tau if eps is None else self.tau + torch.tanh(eps)
 
     @property
     def num_members(self):

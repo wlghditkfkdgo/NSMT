@@ -1,6 +1,6 @@
 # 논문 초안 — NSMT 개정판 (population LIF Neocortex + membrane query)
 
-- 문서 버전: v0.3.18 (2026-12-09 생성, 2026-12-10 E1 / E2 결과 반영, 2026-12-10 17:12 E3 / AD 결과 반영, 2026-12-10 19:30 E4 상태, 2026-12-10 20:42 MIT-BIH ETT recipe / patch 8 결과, 2026-12-10 21:40 MIT-BIH (A)+(B) 결과, 2026-12-10 23:11 C3 등급 정정, 2026-12-10 23:18 MIT-BIH 약한 head 정규화 결과, 2026-12-10 23:36 MIT-BIH Neocortex 발화 / 의존도 측정, 2026-12-10 23:41 E6 사전 등록, 2026-12-11 00:56 E7 / E8 사전 등록, 2026-12-11 01:37 E8 (a) 결과, 2026-12-11 02:15 MIT-BIH 약한 head 정규화 + patch 8 결과, 2026-12-11 02:30 MIT-BIH head dropout만 / wd만 결과, 2026-12-11 02:33 E8 (b) 결과, 2026-12-11 02:43 E6 결과, 2026-12-11 19:12 입력 336 checkpoint 선택 분석 / Codex 감사 2건 / 문헌 조사 반영, 2026-12-11 19:47 E8 (c) MIT-BIH 부분 사전 등록, 2026-12-11 19:59 E8 (c) MIT-BIH 결과, 2026-12-11 21:31 E13 사전 등록, 2026-12-12 01:24 E13 결과)
+- 문서 버전: v0.3.19 (2026-12-09 생성, 2026-12-10 E1 / E2 결과 반영, 2026-12-10 17:12 E3 / AD 결과 반영, 2026-12-10 19:30 E4 상태, 2026-12-10 20:42 MIT-BIH ETT recipe / patch 8 결과, 2026-12-10 21:40 MIT-BIH (A)+(B) 결과, 2026-12-10 23:11 C3 등급 정정, 2026-12-10 23:18 MIT-BIH 약한 head 정규화 결과, 2026-12-10 23:36 MIT-BIH Neocortex 발화 / 의존도 측정, 2026-12-10 23:41 E6 사전 등록, 2026-12-11 00:56 E7 / E8 사전 등록, 2026-12-11 01:37 E8 (a) 결과, 2026-12-11 02:15 MIT-BIH 약한 head 정규화 + patch 8 결과, 2026-12-11 02:30 MIT-BIH head dropout만 / wd만 결과, 2026-12-11 02:33 E8 (b) 결과, 2026-12-11 02:43 E6 결과, 2026-12-11 19:12 입력 336 checkpoint 선택 분석 / Codex 감사 2건 / 문헌 조사 반영, 2026-12-11 19:47 E8 (c) MIT-BIH 부분 사전 등록, 2026-12-11 19:59 E8 (c) MIT-BIH 결과, 2026-12-11 21:31 E13 사전 등록, 2026-12-12 01:24 E13 결과, 2026-12-13 E14 사전 등록 / C5 문장 v2)
 - 원 논문: NSMT preprint "Fast Spikes, Slow Trends: Neuro-Inspired Spiking Memory Transformer for Time-Series Analysis".
   - 사용자 본인의 논문이고 아직 출판되지 않았다. 파일은 main checkout의 `NSMT/papers/NSMT.pdf`다(local 파일, Git에 없음).
 - 이 문서의 목적: NSMT를 고쳐 더 완성된 논문을 쓰기 위해, 논문 전체를 관통하는 **주장**과 그 **근거 상태**를 한곳에 모은다.
@@ -103,11 +103,11 @@
 | ID | 짧은 이름 | 상태 | 등급 | 핵심 근거 | 남은 실험 |
 |---|---|---|---|---|---|
 | T0 | 전체 주장 | partial | C | C1–C6 | E4, E5 |
-| C1 | token 시간 축 spiking memory | partial (담음·씀 supported, 정확도 이득 not shown) | B (담음·씀) / C (이득) | N19, N20, N21, N22, N06, N07, N08, N09, N34, N37, N38, N39, N41, N42, N43, N45, N46 | E4 |
+| C1 | token 시간 축 spiking memory | partial (담음·씀 supported, 정확도 이득 not shown) | B (담음·씀) / C (이득) | N19, N20, N21, N22, N06, N07, N08, N09, N34, N37, N38, N39, N41, N42, N43, N45, N46 | E4, E14 |
 | C2 | CLS = spiking 시간의 두 쓰임 | partial | B | N03, N04, N06, N19, N20, N24, N40 | E11 (제안) |
 | C3 | 문맥 길이에 따라 커지는 Neocortex 기여 | partial (입력 336, 4 dataset 평균 supported; ETTh2 / ETTm2만 not supported; 입력 720 성립 안 함) | C (입력 336, 4 dataset 평균; E2는 12쌍 중 6쌍이 등록 전에 본 결과라 집계) / not supported (ETTh2 / ETTm2만; E1) | N04, N05, N24, N30, N31, N38, N40 | E9 (제안); 철회 권고: log 2026-12-10 19:48, 23:11, 2026-12-11 19:12; 사용자 결정 대기 |
-| C4 | 다중 시간척도 population neuron | partial | C | N11, N12, N44 | E4 |
-| C5 | sub-threshold membrane query | partial | C | N10, N38, N39, N44 | E4 |
+| C4 | 다중 시간척도 population neuron | partial | C | N11, N12, N44 | E4, E14 |
+| C5 | pre-reset membrane query (v0.3.19: 이름 정정, 이전 'sub-threshold membrane query') | partial | C | N10, N38, N39, N44 | E4, E14 |
 | C6 | 저전력 + 과제 범용 | partial (예측 supported, AD는 Spikformer(DE) 대비 이점 없음) | A (예측) / C (분류) / D (AD) | N01, N02, N06, N16, N18, N25, N26, N27 | E4, E5 |
 | C7 | 기억 주장을 반증하는 절차 (분석 기여) | partial | B | N09, N15, N16, N20, N21, N22, N27 | — |
 
@@ -206,17 +206,20 @@
   - "on par"는 "뚜렷한 차이 없음"을 뜻한다. 우월하다고 쓰지 않는다.
   - 구 설정(patch 32)의 근거다.
 
-### C5. Sub-threshold membrane readout as the attention query
+### C5. Pre-reset membrane readout as the attention query (v0.3.19: 제목 정정, 이전 'Sub-threshold membrane readout as the attention query')
 
-**문장 (v1)**
-> We propose a sub-threshold readout that passes the soma's pre-reset membrane potential, a graded summary of the token history, directly as the attention query of the fast pathway, without a query projection or query neuron. Membrane shortcuts keep inter-layer signals binary. The graded readout matches a spike readout in accuracy at lower energy.
+**문장 (v2; v1은 8절 변경 이력)**
+> We read the soma's pre-reset membrane potential of the last neocortical layer, a graded summary of the token history, and pass it after BatchNorm directly as the attention query of the fast pathway, without a query projection or query neuron, while retaining subtractive reset in the recurrent state update. Against a spike readout through a query projection and query neuron, this pre-reset membrane readout showed no clear difference in accuracy under the predefined criterion, at lower energy.
+
+- **v2로 고친 이유 (log 2026-12-13 ★ 항목, Codex 설계 감사 A):** (1) 읽는 값은 threshold 이상도 포함하므로 "sub-threshold"가 틀렸다. (2) "matches … in accuracy"는 동등성을 입증한 표현인데 근거는 사전 기준의 "no clear difference"다. (3) "Membrane shortcuts keep inter-layer signals binary"는 2.1의 v0.3.14 정정(실수값 stream u가 층 사이로 전달됨)과 맞지 않아 뺐다. (4) [N10]의 spike readout은 query 경로(Linear → BatchNorm → query LIF)도 달랐다. 같은 경로에서 읽는 값만 바꾼 비교는 E14(요청 3)다.
+- **쓸 수 있는 근거 문장 (Codex A):** "For a fixed trajectory and threshold, the same-step spike and post-reset membrane are deterministic functions of the pre-reset membrane." 정확도 우위의 근거로는 쓰지 않는다.
 
 - **근거:** [N10] MIT-BIH에서 memd는 spike readout보다 macro-F1 평균이 높고(뚜렷한 차이는 아님) energy가 낮다(7.86 vs 8.85 µJ).
 - **한계:** "더 정확하다"고 쓰지 않는다(MIT-BIH, ETT 모두 no clear difference; ETT는 spike 쪽이 낮은 쌍이 더 많다). 구 설정의 근거다.
 - **근거 (E6, 사전 등록; v0.3.13):** [N39] MIT-BIH에서 Neocortex membrane을 query로 쓰는 model이 Neocortex 입력 전류(u0)를 바로 query로 쓰는 model보다 뚜렷하게 낫다(3 / 3). 인터페이스만 남긴 model은 Spikformer(DE)와 같다. [N38] ETT에서는 입력 96 / 336 모두 뚜렷한 차이가 없다(점추정은 membrane 쪽이 낮은 오차, 채택 기준 통과).
   - 한계: U는 Neocortex 전체를 뺀 것이라 F − U는 "Neocortex 동역학 + membrane readout"의 합이다. membrane readout과 spike readout의 비교([N10])가 아니다.
 - **보고 (E13; v0.3.18):** [N44] Neocortex를 hippocampus embedding에 붙이고 hippocampus step마다 query를 내는 변형(아이디어 A)은 ETT에서 worse, MIT-BIH에서 no clear difference다. 지금처럼 Neocortex가 따로 embedding을 갖는 설계를 유지한다.
-- **남은 실험:** 없음(E6 완료).
+- **남은 실험:** E14 요청 3(query 경로를 BatchNorm만으로 고정하고 reset 전 / reset 후 membrane / spike를 비교, MIT-BIH 3 seed; 사전 등록 2026-12-13).
 
 ### C6. Efficiency with task generality
 
@@ -288,6 +291,7 @@
 | E11 | 두 경로 contribution 대조: 지금 recipe의 Spikformer(DE) + relative positional encoding, Neocortex 단독 model (조건당 ETT 12 + MIT-BIH 3 = 15 run, 합 30); 이어서 membrane query 대 binary query, 단순 결합 | C2, C5 | **제안, 등록 전** (사용자 결정 대기) | log 2026-12-11 19:12 3절 |
 | E12 | local-context 대조: token 축 causal depthwise Conv(kernel 3)를 F / M / Spikformer(DE)에 넣기, MIT-BIH 9 + ETT 36 + 재현 6 = 51 run; probe는 4 token 전부터 | C1 | **제안, 등록 전** (사용자 결정 대기; 추천은 E11 뒤) | log 2026-12-11 19:12 4절 |
 | E13 | pop LIF (나)에 변경 하나씩: (1) 첫 token으로 branch 채우기, (2) 짧은 branch 시간 상수(연속 0.5 / 1 / 2 / 4의 Euler 값), (3) 아이디어 A: Neocortex를 hippocampus embedding에서 받고 hippocampus step마다 query, (4) 아이디어 B: 마지막 Neocortex 층 spike → hippocampus 출력(T 평균, detach) MSE 보조 loss. ETT 입력 96 / H720 12 run + MIT-BIH 3 run씩 = 60 run + 재현 2; 학습 없는 '과거 내용 vs 위치 신호' 분석(swap / 평균 위치 profile 되돌리기, 기준 model과 (1) model) 18 job | C1, C4, C5 | **완료**: 학습 변경 4개 모두 채택 안 됨, hq는 ETT worse [N44]; 과거 내용 R1 기준 model 두 과제 모두 shown, 위치 profile R2 MIT-BIH 기준만 shown(경계) [N45]이나 회복 대부분은 위치가 아닌 평균 수준 [N46] | 사전 등록 2026-12-11 21:31 (tag `exp/nsmt-flif-neo-20261211-fabk-prereg`); 결과 2026-12-12 01:24 (tag `exp/nsmt-flif-neo-20261212-fabk`) |
+| E14 | 사용자 요청 12-12 묶음 (pop LIF (나)에 변경 하나씩, 저장 run과 비교): (1) branch τ 2 / 4 / 8 / 16 고정과 그 위 층별 학습 offset tanh(ε); (3) MIT-BIH readout 비교(query 경로 BatchNorm만, reset 전 / reset 후 membrane / spike); (5) relative position bias를 전체 / Neocortex 뺀 / 기억 없는 경로와 Spikformer(DE)에 켜기(2 × 2 + 1); (6) MIT-BIH token 수(11 vs 46)와 하락 원인 분리(32 sample 문맥, attention scale × 11/46, 90 epoch), 46 끝점에서의 Neocortex 기여, validation fold로 판정; (7) 아이디어 B의 순서 / 기억 / T = N ablation. ETT 126 + MIT-BIH 63 = 189 run + 재현 2. 학습 없는 평가(요청 2 fill 위치 구조 분해, 요청 4 과거 → 현재 개입, readout probe, bias 분해)는 따로 등록 | C1, C4, C5 | **사전 등록** | 사전 등록 2026-12-13 (tag `exp/nsmt-flif-neo-20261213-qa13-prereg`) |
 
 ---
 
@@ -385,3 +389,4 @@
 | 2026-12-11 | v0.3.16: E8 (c) MIT-BIH 결과. N42, N43 추가. C1 근거(분류 후보 설정 probe)와 그 한계, 주장 요약표 C1 근거 칸, E8 행 갱신. 주장 문장, 상태, 등급은 그대로 | E8 행 (c) 사전 등록 → 완료(MIT-BIH 부분) | 2026-12-11 19:59 |
 | 2026-12-11 | v0.3.17: E13 사전 등록(5절 행 추가). E10 행에 (다)가 E13에서 진행된다는 줄 추가. 주장 문장, 상태, 등급, 수치 등록부는 그대로 | E10 상태 칸 "제안, 등록 전 (사용자 결정 대기)" → 같은 문장 + E13 연결 | 2026-12-11 21:31 |
 | 2026-12-12 | v0.3.18: E13 결과. N44–N46 추가. C1 근거(과거 내용 vs 위치 신호)와 한계, C4 근거(짧은 τ), C5 보고(아이디어 A), 주장 요약표 C1 / C4 / C5 근거 칸, E13 행 갱신. 주장 문장, 상태, 등급은 그대로 | E13 상태 "사전 등록" → "완료" | 2026-12-12 01:24 |
+| 2026-12-13 | v0.3.19: E14 사전 등록(5절 행). C5 문장 v1 → v2, 제목과 주장 요약표 이름 정정, C5 남은 실험, 주장 요약표 C1 / C4 / C5 남은 실험 칸에 E14. 상태, 등급, 수치 등록부는 그대로 | C5 v1: "We propose a sub-threshold readout that passes the soma's pre-reset membrane potential, a graded summary of the token history, directly as the attention query of the fast pathway, without a query projection or query neuron. Membrane shortcuts keep inter-layer signals binary. The graded readout matches a spike readout in accuracy at lower energy." | 2026-12-13 |

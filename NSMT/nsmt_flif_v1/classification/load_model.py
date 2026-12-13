@@ -29,12 +29,16 @@ def _neo_kwargs(args):
                 neo_from_hippo=int(getattr(args, 'neo_from_hippo', 0) or 0),                       # MODI 2026-12-11 (idea A)
                 neo_kd_w=float(getattr(args, 'neo_kd_w', 0.) or 0.), neo_kd_rank=int(getattr(args, 'neo_kd_rank', 0) or 0),   # idea B
                 neo_kd_drop=float(getattr(args, 'neo_kd_drop', 0.1)),
+                neo_tau_eps=getattr(args, 'neo_tau_eps', 'none') or 'none',                        # MODI 2026-12-13 (item 1: tau + tanh(eps))
+                neo_trep=int(getattr(args, 'neo_trep', 0) or 0),                                   # MODI 2026-12-13 (item 7: T = N ablation)
+                attn_scale_mult=float(getattr(args, 'attn_scale_mult', 1.0) or 1.0),               # MODI 2026-12-13 (item 6: attention scale)
                 neo_shuffle=getattr(args, 'neo_shuffle', False),                                   # MODI 2026-11-02
                 aux_shift=int(getattr(args, 'aux_shift', 0)),                                      # MODI 2026-11-20 (aux-target memory check)
                 head_pool=getattr(args, 'head_pool', 'mean'),                                      # MODI 2026-11-04 (H2)
                 cls_head_dropout=float(getattr(args, 'cls_head_dropout', 0.0) or 0.0),            # MODI 2026-12-10 (MIT-BIH recipe)
                 token_step=int(getattr(args, 'token_step', 0) or 0),                               # MODI 2026-11-26 (Sleep-EDF)
                 token_pad=int(getattr(args, 'token_pad', 0) or 0),                                 # MODI 2026-11-29 (patch x stride grid)
+                token_lpad=int(getattr(args, 'token_lpad', 0) or 0),                               # MODI 2026-12-13 (item 6: wider context)
                 neo_readout=getattr(args, 'neo_readout', 'spike'), aux_past=getattr(args, 'aux_past', 'none'),   # MODI 2026-11-27
                 neo_bidir_merge=getattr(args, 'neo_bidir_merge', 'none'), neo_learn_tau=int(getattr(args, 'neo_learn_tau', 0)),   # MODI 2026-11-30
                 neo_dh=int(getattr(args, 'neo_dh', 0) or 0), neo_sel_q=float(getattr(args, 'neo_sel_q', 0.5)),     # MODI 2026-12-02 (neuron swap)

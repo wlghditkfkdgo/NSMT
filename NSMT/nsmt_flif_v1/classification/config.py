@@ -223,12 +223,25 @@ def parse_arguments():
     snn_arg.add_argument('--token_pad', type=int, choices=[0, 1], default=0,
                          help='MODI 2026-11-29 (patch x stride grid): with --token_step > 0, 1 = replication pad of one token step at the end '
                               '(PatchTST-style, as the default patch // 2 path); 0 = no padding (default, unchanged)')
-    snn_arg.add_argument('--neo_readout', choices=['spike', 'mem', 'memd'], default='spike',
+    snn_arg.add_argument('--neo_readout', choices=['spike', 'mem', 'memd', 'memr', 'spkd'], default='spike',   # MODI 2026-12-13: + memr / spkd
                          help='MODI 2026-11-27: Neocortex output to the hippocampus queries: spikes (default) or the last layer soma membrane before reset '
                               '(mem: through q_linear -> BN -> LIF; memd: BN only, used directly as the real-valued queries)')
     snn_arg.add_argument('--neo_bidir_merge', choices=['none', 'mean', 'sum', 'bnsum', 'half', 'gate'], default='none',
                          help='MODI 2026-11-30: MUX-free bidirectional Neocortex with --neo_readout memd; merge of the forward / reverse last-layer '
                               'soma membranes into the query input (none = unidirectional, unchanged)')
+    snn_arg.add_argument('--neo_tau_eps', choices=['none', 'unit', 'layer'], default='none',
+                         help='MODI 2026-12-13 (user request 12-12 item 1): every Neocortex population branch time constant = --pop_taus value + '
+                              'tanh(eps), eps learnable from 0 (unit: one per unit and branch; layer: one per branch per neuron); soma fixed; none = unchanged')
+    snn_arg.add_argument('--neo_trep', type=int, default=0,
+                         help='MODI 2026-12-13 (user request 12-12 item 7, T = N ablation): R >= 1 = every Neocortex token alone (state 0 at each '
+                              'token), its input repeated R times; the last repeat\'s reset-before membrane is the query source (as the base '
+                              'model); R = 1 equals --neo_memoryless; 0 = unchanged')
+    snn_arg.add_argument('--token_lpad', type=int, default=0,
+                         help='MODI 2026-12-13 (user request 12-12 item 6): left replication padding of the series before patching (needs '
+                              '--token_step and --token_pad 1); with --patch_size W and lpad = W - P, the tokens keep the end points (and count) of '
+                              'patch P at the same step, each reading the W samples that end where the patch-P token ends; 0 = unchanged')
+    snn_arg.add_argument('--attn_scale_mult', type=float, default=1.0,
+                         help='MODI 2026-12-13 (user request 12-12 item 6): hippocampus attention score scale dim^-0.5 times this value; 1 = unchanged')
     snn_arg.add_argument('--neo_learn_tau', type=int, choices=[0, 1], default=0,
                          help='MODI 2026-11-30: 1 = every Neocortex neuron learns its time constants per unit (and branch; soma tau_s per unit), '
                               'tau = 1 + exp(rho), no weight decay (needs --wd_exclude_1d 1); 0 = fixed (unchanged)')
@@ -383,6 +396,12 @@ class Config():
             _iso += "_tshuf"
         if getattr(args, 'neo_shuffle', False):                           # MODI 2026-11-02
             _iso += "_nshuf"
+        if int(getattr(args, 'neo_trep', 0) or 0):                          # MODI 2026-12-13 (item 7, T = N ablation)
+            _iso += f"_ntrep{int(args.neo_trep)}"
+        if int(getattr(args, 'token_lpad', 0) or 0):                        # MODI 2026-12-13 (item 6)
+            _iso += f"_lpad{int(args.token_lpad)}"
+        if float(getattr(args, 'attn_scale_mult', 1.0) or 1.0) != 1.0:          # MODI 2026-12-13 (item 6)
+            _iso += f"_asm{float(args.attn_scale_mult):g}"
         if getattr(args, 'head_pool', 'mean') != 'mean':                  # MODI 2026-11-04 (H2)
             _iso += f"_hp{args.head_pool}"
         if getattr(args, 'fc_head', 'flat') == 'mean':                    # MODI 2026-12-01 (order-blind head; fc_head_dim unused)
@@ -415,6 +434,8 @@ class Config():
             _iso += f"_bd{args.neo_bidir_merge}"
         if int(getattr(args, 'neo_learn_tau', 0) or 0):                     # MODI 2026-11-30
             _iso += "_ltau"
+        if getattr(args, 'neo_tau_eps', 'none') not in (None, 'none'):       # MODI 2026-12-13 (item 1)
+            _iso += f"_teps{args.neo_tau_eps}"
         if int(getattr(args, 'neo_dh', 0) or 0):                            # MODI 2026-12-02 (neuron swap)
             _iso += "_dh"
         if float(getattr(args, 'tau_lr', 0.) or 0.) > 0:

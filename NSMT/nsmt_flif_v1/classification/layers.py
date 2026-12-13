@@ -540,7 +540,9 @@ class NeoNeuron(nn.Module):
             if self.layout != 'ND' or x.ndim != 4:
                 raise ValueError("membrane readout: layout 'ND', [T, B, N, D] only")
             T, B, N1, D = x.shape
-            s, aux = self.neuron(x.reshape(T, B * N1, D), analog='pre')
+            mode = getattr(self, '_want_mem_mode', 'pre')                # MODI 2026-12-13 (--neo_readout memr): 'analog' = after reset
+            self._want_mem_mode = 'pre'
+            s, aux = self.neuron(x.reshape(T, B * N1, D), analog=mode)
             self._mem_out = aux['analog'].reshape(T, B, N1, D)
             return s.reshape(T, B, N1, D)
         if x.ndim == 5:                                               # MODI 2026-11-13: per-member currents [T, B, N', D, K]
@@ -635,7 +637,8 @@ def spikes_and_charge(n, x):
 
 
 def build_neo_neuron(kind, size, T, layout, tau=2., alpha=.5, method='pred', step=1., memory=0, pop_taus=(4., 8., 16., 32.),
-                     pop_soma_init=None, reset='spikede', pop_soma='lif', learn_tau=False, sel_q=.5, sel_stat='pearson', sel_axis='shared'):
+                     pop_soma_init=None, reset='spikede', pop_soma='lif', learn_tau=False, sel_q=.5, sel_stat='pearson', sel_axis='shared',
+                     tau_eps='none'):
     """'lif' / 'flif': neurons.py classes wrapped in NeoNeuron; `T` = spiking steps (sizes the kernel table).
     'sj_lif' is handled by the callers (they keep their own spikingjelly LIF, constructed exactly as in nsmt_base)."""
     common = dict(tau=tau, threshold=1., surrogate_scale=5., step=step, max_length=int(T), reset=reset)   # reset: MODI 2026-10-31
@@ -671,6 +674,10 @@ def build_neo_neuron(kind, size, T, layout, tau=2., alpha=.5, method='pred', ste
         if kind not in ('lif', 'pop_lif') or pop_soma != 'lif':       # (and member), the soma's tau_s per unit (neurons.py)
             raise NotImplementedError("learnable tau: 'lif' / 'pop_lif' (with its soma) only")
         n.enable_learnable_tau()
+    if tau_eps != 'none':                                             # MODI 2026-12-13 (learnable offset tau_k + tanh(eps), item 1)
+        if kind != 'pop_lif' or pop_soma != 'lif' or learn_tau or tau_eps not in ('unit', 'layer'):
+            raise NotImplementedError("tau_eps 'unit' / 'layer': 'pop_lif' with its soma, not with learn_tau")
+        n.enable_tau_eps(per_unit=(tau_eps == 'unit'))
     return NeoNeuron(n, layout)
 
 

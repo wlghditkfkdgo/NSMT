@@ -510,6 +510,8 @@ class NeoLayer(nn.Module):
         u = u + cur
         if mem:                                              # MODI 2026-11-27 (--neo_readout mem): also the soma membrane before reset
             self.lif._want_mem = True
+            if mem == 'post':                                # MODI 2026-12-13 (--neo_readout memr): the soma membrane after its reset
+                self.lif._want_mem_mode = 'analog'
             s = self.lif(u)
             return u, s, self.lif._mem_out
         return u, self.lif(u)
@@ -588,11 +590,16 @@ class TemporalBlock(nn.Module):
         if u0 is not None:                               # MODI 2026-11-08 (Neocortex membrane shortcut): the stream starts at the
             u = u0                                       # embedding neuron's input current; layer i: u <- u + BN_i(W_i s), s = n_i(u)
             for i in range(self.num_layers):
-                if readout in ('mem', 'memd') and i == self.num_layers - 1:   # MODI 2026-11-27: the last layer's soma membrane before reset
-                    u, x, m = self.Mem[i].forward_ms(x, u, mem=True)
+                if readout in ('mem', 'memd', 'memr') and i == self.num_layers - 1:   # MODI 2026-11-27: the last layer's soma membrane before reset
+                    u, x, m = self.Mem[i].forward_ms(x, u, mem=('post' if readout == 'memr' else True))   # MODI 2026-12-13: memr = after reset
                     if getattr(self, '_keep_spk', False):        # MODI 2026-12-11 (idea B, neo_kd_w > 0): the last layer's spikes
                         self._last_spk = x                       # (unused by the memd query) feed myModel.neo_kd_dec
                     return m
+                if readout == 'spkd' and i == self.num_layers - 1:   # MODI 2026-12-13 (--neo_readout spkd): the last layer's soma spikes
+                    u, x = self.Mem[i].forward_ms(x, u)          # (0 / 1) are the query source, through q_bn only (as memd)
+                    if getattr(self, '_keep_spk', False):
+                        self._last_spk = x
+                    return x
                 u, x = self.Mem[i].forward_ms(x, u)
             return x
         if readout != 'spike':
@@ -657,8 +664,11 @@ class myModel(nn.Module):
         
         _ps = int(kwargs.get('token_step', 0) or 0)
         _tp = int(kwargs.get('token_pad', 0) or 0)    # MODI 2026-11-29 (patch x stride grid): 1 = pad one token step at the end
+        _lp = int(kwargs.get('token_lpad', 0) or 0)   # MODI 2026-12-13 (item 6): left replication pad (wider context, same token end points)
         if _tp and _ps <= 0:
             raise ValueError('token_pad needs token_step > 0 (the default path already pads one stride)')
+        if _lp < 0 or (_lp and not (_ps > 0 and _tp and _lp < data_patch_size)):
+            raise ValueError('token_lpad: 0 <= lpad < patch_size, with token_step > 0 and token_pad 1')
         if _ps > 0:                                   # MODI 2026-11-26 (Sleep-EDF, (나)): token step = token_step, no end padding
             self.stride = _ps                         # (patch 1 + stride 1 on [B, C, L] = one token per time step, here one per epoch)
             self.num_patches = int((seq_len - data_patch_size) / (self.stride) + 1)
@@ -666,10 +676,14 @@ class myModel(nn.Module):
             if _tp:                                   # MODI 2026-11-29: as the default path, with this step (PatchTST-style end padding)
                 self.padding_patch_layer = nn.ReplicationPad1d((0, self.stride))
                 self.num_patches = self.num_patches + 1
+            if _lp:                                   # MODI 2026-12-13: + lpad samples on the left (replication of the first sample)
+                self.num_patches = int((seq_len + _lp - data_patch_size) / (self.stride) + 1) + 1
+                self.padding_patch_layer = nn.ReplicationPad1d((_lp, self.stride))
         else:                                         # default (unchanged): stride = patch // 2, replication pad of one stride
             self.num_patches = int((seq_len - data_patch_size) / (self.stride) + 1)
             self.padding_patch_layer = nn.ReplicationPad1d((0, self.stride))
             self.num_patches = self.num_patches + 1
+        self.token_lpad = _lp
         self.T = self.num_patches
         # stage 9: multichannel tokens (a token = P time steps x C channels, flattened) and a Spikformer-style Hippo-only
         # with its own number of repetitions T_h (SSA does not need T = N). Defaults keep the ECG model unchanged.
@@ -810,6 +824,12 @@ class myModel(nn.Module):
             _neo.update(sel_q=float(kwargs.get('neo_sel_q', 0.5)), sel_stat=str(kwargs.get('neo_sel_stat', 'pearson')),
                         sel_axis=str(kwargs.get('neo_sel_axis', 'shared')))
         _lt = {'learn_tau': True} if self.neo_learn_tau else {}        # MODI 2026-11-30: Neocortex neurons only (not swap_sj_neurons)
+        self.neo_tau_eps = str(kwargs.get('neo_tau_eps', 'none') or 'none')   # MODI 2026-12-13 (item 1): learnable offset tau_k + tanh(eps)
+        if self.neo_tau_eps != 'none':
+            if self.neo_tau_eps not in ('unit', 'layer') or neo_neuron != 'pop_lif' or neo_where != 'both' or self.neo_learn_tau \
+                    or self.neo_streams or self.neo_band != 'none' or self.neo_pop != 'soma':
+                raise NotImplementedError("neo_tau_eps unit / layer: a 'pop_lif' Neocortex (neo_where both, soma), not with neo_learn_tau")
+            _lt = {'tau_eps': self.neo_tau_eps}
         if self.neo_learn_tau and (neo_neuron not in ('lif', 'pop_lif') or neo_where != 'both' or self.neo_streams or self.neo_band != 'none'
                                    or self.neo_pop != 'soma'):
             raise NotImplementedError("neo_learn_tau: a 'lif' / 'pop_lif' Neocortex (neo_where both, soma, no streams / bands)")
@@ -1035,9 +1055,14 @@ class myModel(nn.Module):
         # MODI 2026-11-27 (approved plan 1-snuggly-galaxy.md, user decision 11-27 "1. 둘다"): neo_readout 'memd' = the same membrane used
         # directly as the queries: q = q_bn(membrane) (real-valued), no q_linear and no query LIF (both removed below, after every module is
         # built, so every other parameter starts as with 'mem'); the attention score q k^T then only adds the real q over the key spikes.
-        if self.neo_readout not in ('spike', 'mem', 'memd') or self.aux_past not in ('none', 'rand'):
-            raise ValueError("neo_readout in {spike, mem, memd}, aux_past in {none, rand}")
-        if self.neo_readout in ('mem', 'memd') or self.aux_past != 'none':
+        # MODI 2026-12-13 (user request 12-12 item 3, readout comparison with the query path fixed to BatchNorm only): 'memr' = the last
+        # layer's soma membrane AFTER its subtractive reset (charge - theta s), 'spkd' = the last layer's soma spikes (0 / 1); both go to
+        # q_bn exactly as 'memd' (q_direct; q_linear / q_lif built, then removed), so the three differ only in the value read out.
+        if self.neo_readout not in ('spike', 'mem', 'memd', 'memr', 'spkd') or self.aux_past not in ('none', 'rand'):
+            raise ValueError("neo_readout in {spike, mem, memd, memr, spkd}, aux_past in {none, rand}")
+        if self.neo_readout in ('memr', 'spkd') and not (neo_neuron == 'pop_lif' and neo_where == 'both' and self.aux_past == 'none'):
+            raise NotImplementedError('neo_readout memr / spkd: the pop LIF Neocortex (neo_where both), no aux_past')
+        if self.neo_readout in ('mem', 'memd', 'memr', 'spkd') or self.aux_past != 'none':
             if not (self.hippo_xattn and self.hippo_xattn_mode == 'query' and getattr(self, 'neo_res', 'none') == 'ms' and not self.neo_streams
                     and not self.neo_bidir and self.neo_band == 'none' and not self.neo_current and neo_neuron in ('pop_lif', 'pop_flif', 'lif', 'flif', 'sel_flif')):
                 raise NotImplementedError('neo_readout mem / aux_past: the query form with the Neocortex membrane shortcut, one unidirectional '
@@ -1045,7 +1070,7 @@ class myModel(nn.Module):
         if self.neo_readout == 'mem':
             for blk in self.data_block:
                 blk.ssa.q_once = True
-        if self.neo_readout == 'memd':
+        if self.neo_readout in ('memd', 'memr', 'spkd'):                # MODI 2026-12-13: + memr / spkd (same query path as memd)
             for blk in self.data_block:
                 if not blk.ssa.q_from_kv or blk.ssa.score != 'dot' or blk.ssa.kv_cat:
                     raise NotImplementedError("neo_readout memd: queries from the Neocortex, score 'dot', no kv_cat")
@@ -1129,12 +1154,33 @@ class myModel(nn.Module):
         self.neo_init = str(kwargs.get('neo_init', 'zero'))
         self.neo_from_hippo = bool(int(kwargs.get('neo_from_hippo', 0) or 0))
         self.neo_kd_w = float(kwargs.get('neo_kd_w', 0.0) or 0.0)
+        # MODI 2026-12-13 (user request 12-12 item 7, T = N ablation; design revised after the Codex design audit): neo_trep R >= 1 =
+        # every Neocortex token runs alone (state 0 at each token), its input repeated R times (the usual SNN time steps; no state
+        # carried from token to token); the reset-before membrane of the last repeat goes to q_bn and is copied to every hippocampus step
+        # exactly as in the base model (same query path). R = 1 equals neo_memoryless (checked). Construction and RNG use unchanged.
+        # kd (neo_kd_w > 0) may now be combined with the three token-axis controls (neo_memoryless / neo_shuffle / neo_trep):
+        # neo_forward puts the kd spikes back on the token positions.
+        self.neo_trep = int(kwargs.get('neo_trep', 0) or 0)
+        if self.neo_trep < 0:
+            raise ValueError('neo_trep: a whole number >= 0 (0 = off)')
+        _ctl = [self.neo_memoryless, self.neo_shuffle is not None, self.neo_trep > 0]
+        if sum(_ctl) > 1:
+            raise NotImplementedError('neo_memoryless, neo_shuffle and neo_trep: one at a time')
+        _kd_only = self.neo_kd_w > 0 and self.neo_init == 'zero' and not self.neo_from_hippo
         if self.neo_init not in ('zero', 'first') or not (math.isfinite(self.neo_kd_w) and self.neo_kd_w >= 0):
             raise ValueError('neo_init in {zero, first}; neo_kd_w a finite number >= 0')
+        if self.neo_trep and not (neo_neuron == 'pop_lif' and neo_where == 'both' and self.neo_readout == 'memd' and self.neo_res == 'ms'
+                                  and self.hippo_xattn and self.hippo_xattn_mode == 'query' and not self.neo_learn_tau
+                                  and self.token_shuffle is None and self.neo_bidir_merge == 'none' and not self.neo_bidir
+                                  and not self.neo_streams and self.neo_band == 'none' and not self.neo_current and not self.neo_dh
+                                  and not self.neo_query_u0 and self.aux_past == 'none' and self.encoding_neo.pos is None
+                                  and self.neo_init == 'zero' and not self.neo_from_hippo):
+            raise NotImplementedError('neo_trep: on the pop LIF memd query model only (kd may be added; no other Neocortex option)')
         if self.neo_init != 'zero' or self.neo_from_hippo or self.neo_kd_w > 0:
             if not (neo_neuron == 'pop_lif' and neo_where == 'both' and self.neo_readout == 'memd' and self.neo_res == 'ms'
-                    and self.hippo_xattn and self.hippo_xattn_mode == 'query' and not self.neo_learn_tau and not self.neo_memoryless
-                    and self.neo_shuffle is None and self.token_shuffle is None and self.neo_bidir_merge == 'none' and not self.neo_bidir
+                    and self.hippo_xattn and self.hippo_xattn_mode == 'query' and not self.neo_learn_tau
+                    and (_kd_only or not any(_ctl))
+                    and self.token_shuffle is None and self.neo_bidir_merge == 'none' and not self.neo_bidir
                     and not self.neo_streams and self.neo_band == 'none' and not self.neo_current and not self.neo_dh
                     and not self.neo_query_u0 and self.aux_past == 'none' and self.encoding_neo.pos is None):
                 raise NotImplementedError('neo_init first / neo_from_hippo / neo_kd_w: on the pop LIF memd query model only (no learnable '
@@ -1166,6 +1212,16 @@ class myModel(nn.Module):
                 self.neo_kd_dec.apply(self._init_weights)
             self.time_block._keep_spk = True                           # TemporalBlock keeps the last-layer spikes (memd path)
             self._kd_loss = None
+        # MODI 2026-12-13 (user request 12-12 item 6, MIT-BIH token count): attn_scale_mult m != 1 multiplies the hippocampus attention
+        # score scale (dim^-0.5) by m (a plain float, no parameter; same construction and RNG use). 1 (default): unchanged.
+        self.attn_scale_mult = float(kwargs.get('attn_scale_mult', 1.0) or 1.0)
+        if not (math.isfinite(self.attn_scale_mult) and self.attn_scale_mult > 0):
+            raise ValueError('attn_scale_mult: a finite number > 0')
+        if self.attn_scale_mult != 1.0:
+            if not (self.hippo_xattn and self.hippo_xattn_mode == 'query'):
+                raise NotImplementedError('attn_scale_mult: the hippocampus query-form attention only')
+            for blk in self.data_block:
+                blk.ssa.scale = blk.ssa.scale * self.attn_scale_mult
 
         if ((self.train_mode != 'training') and (self.train_mode != 'pre_training')):
             for module in self.modules():
@@ -1415,11 +1471,25 @@ class myModel(nn.Module):
         if getattr(self, 'neo_query_u0', False):                       # MODI 2026-12-10 (condition U): no Neocortex neuron runs; the
             u0 = self.encoding_neo.current(neo_in)                      # query source is the input current u0 [N, B, D, 1] -> [N, B, 1, D]
             return None, u0.transpose(-1, -2).contiguous()              # (no embedding spikes: None)
+        keep = getattr(self.time_block, '_keep_spk', False)            # MODI 2026-12-13 (item 7): kd spikes back on the token positions
+        if getattr(self, 'neo_trep', 0):                                # MODI 2026-12-13 (item 7, T = N ablation): every token alone
+            N, B = neo_in.shape[0], neo_in.shape[1]                     # (branches and soma start at 0 for each token), its input repeated
+            R = int(self.neo_trep)                                      # R times (the usual SNN time steps; no state carried from token
+            rep = neo_in.reshape(1, N * B, *neo_in.shape[2:]).expand(R, -1, *neo_in.shape[2:]).contiguous()   # to token). The
+            e, u0 = self.encoding_neo(rep, return_pre=True)             # reset-before membrane of the LAST repeat is the query source,
+            m = self.time_block(e, org_seq, u0=u0, readout=getattr(self, 'neo_readout', 'spike'))   # copied to every hippocampus
+            if keep:                                                    # step as in the base model (q_direct). kd: the last repeat's
+                s = self.time_block._last_spk                           # last-layer spikes, back on the token positions [N, B, 1, D]
+                self.time_block._last_spk = s[-1].reshape(N, B, *s.shape[2:])
+            return e[-1].reshape(N, B, *e.shape[2:]), m[-1].reshape(N, B, *m.shape[2:])   # R = 1: the neo_memoryless path
         if getattr(self, 'neo_memoryless', False):                     # MODI 2026-10-26 (B control): each token alone, 1 step
             N, B = neo_in.shape[0], neo_in.shape[1]
             if getattr(self, 'neo_res', 'none') == 'ms':                   # MODI 2026-11-16: the msn path on 1-step sequences
                 e, u0 = self.encoding_neo(neo_in.reshape(1, N * B, *neo_in.shape[2:]), return_pre=True)
                 o = self.time_block(e, org_seq, u0=u0, readout=getattr(self, 'neo_readout', 'spike'))
+                if keep:                                                # MODI 2026-12-13: kd spikes [1, N * B, 1, D] -> [N, B, 1, D]
+                    s = self.time_block._last_spk
+                    self.time_block._last_spk = s.reshape(N, B, *s.shape[2:])
                 return e.reshape(N, B, *e.shape[2:]), o.reshape(N, B, *o.shape[2:])
             e = self.encoding_neo(neo_in.reshape(1, N * B, *neo_in.shape[2:]))
             o = self.time_block(e, org_seq)
@@ -1430,6 +1500,8 @@ class myModel(nn.Module):
                 e, u0 = self.encoding_neo(permute_tokens_det(neo_in, perm), return_pre=True)
                 o = self.time_block(e, org_seq, u0=u0, readout=getattr(self, 'neo_readout', 'spike'))
                 inv = torch.argsort(perm, dim=1)
+                if keep:                                                # MODI 2026-12-13: kd spikes back to the original token positions
+                    self.time_block._last_spk = permute_tokens_det(self.time_block._last_spk, inv)
                 return permute_tokens_det(e, inv), permute_tokens_det(o, inv)
             e = self.encoding_neo(permute_tokens_det(neo_in, perm))
             o = self.time_block(e, org_seq)
@@ -1508,7 +1580,13 @@ class myModel(nn.Module):
         if getattr(self, 'neo_kd_w', 0.) > 0:           # MODI 2026-12-11 (idea B): decoder(last-layer Neocortex spikes [N, B, 1, D]) vs the
             spk = self.time_block._last_spk             # hippocampus output, T_h mean, detached (x_data); train.py adds neo_kd_w * this
             self.time_block._last_spk = None            # (training forwards only: MIT-BIH validation also runs _training, under eval())
-            self._kd_loss = ((self.neo_kd_dec(spk) - x_data) ** 2).mean() if self.training else None
+            if self.training:                           # MODI 2026-12-13 (Codex audit P2-12): no silent broadcasting
+                pred_ = self.neo_kd_dec(spk)
+                if pred_.shape != x_data.shape:
+                    raise RuntimeError(f'kd: decoder output {tuple(pred_.shape)} != target {tuple(x_data.shape)}')
+                self._kd_loss = ((pred_ - x_data) ** 2).mean()
+            else:
+                self._kd_loss = None
         if getattr(self, 'neo_from_hippo', False):      # MODI 2026-12-11 (idea A): no reconstruction aux (train.py: --alpha 0, mse = 0)
             return self.head(self._pool(x_hippo)).mean(0), x_data, x_neo, self.org_x, self.org_x
         if getattr(self, 'aux_past', 'none') == 'rand':  # MODI 2026-11-27: accumulation aux (Trinh et al. 2018 style, random anchor + lag)
