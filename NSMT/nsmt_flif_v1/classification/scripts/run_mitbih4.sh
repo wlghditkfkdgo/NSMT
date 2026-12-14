@@ -1,4 +1,8 @@
 #!/usr/bin/env bash
+# MODI 2026-12-15 (user request 12-15 item 4, the 24-anchor context cells; pre-registered in docs/MODI_PROJECT_LOG.md): STRIDE equal to
+#   patch / 2 is now accepted when LPAD is set (PATCH=16 STRIDE=8 LPAD=8: the 24 token end points of patch 8 / stride 8, each token the
+#   last 16 samples; the default path cannot take a left padding). Without LPAD the rule is unchanged (leave STRIDE unset for patch / 2).
+#   Every command line the runner accepted before is produced unchanged (check_qa15_cmd.sh).
 # MODI 2026-12-13 (user requests 12-12 items 1, 3, 5, 6, 7; pre-registered in docs/MODI_PROJECT_LOG.md): rd_pop_lif_memd also takes the
 #   last suffixes _tepsl / _tepsu (--neo_tau_eps layer / unit: branch time constants tau_k + tanh(eps), eps learnable from 0, one per
 #   branch per neuron / per unit and branch; WDX=1), _ntrep (--neo_trep 4: every token alone, its input repeated 4 times, the last
@@ -237,7 +241,7 @@ LR=${LR:-0.01}; VAL=${VAL:-0}; VF=""; [ "$VAL" = 1 ] && VF="--mitbih_val"
 PATCH=${PATCH:-}; STRIDE=${STRIDE:-}; TAULR=${TAULR:-}   # MODI 2026-12-02 (neuron swap): unset = unchanged
 if [ -n "$PATCH" ]; then [[ $PATCH =~ ^[1-9][0-9]*$ ]] && [ $((PATCH % 2)) -eq 0 ] && [ "$PATCH" -le 48 ] || { echo "PATCH: an even number 2-48 (unset = 32)"; exit 1; }; fi
 if [ -n "$STRIDE" ]; then PEFF=${PATCH:-32}
-  [[ $STRIDE =~ ^[1-9][0-9]*$ ]] && [ "$STRIDE" -le "$PEFF" ] && [ $((STRIDE * 2)) -ne "$PEFF" ] || { echo "STRIDE: a positive integer <= the patch $PEFF, not patch / 2 (the default: leave STRIDE unset)"; exit 1; }; fi
+  [[ $STRIDE =~ ^[1-9][0-9]*$ ]] && [ "$STRIDE" -le "$PEFF" ] && { [ $((STRIDE * 2)) -ne "$PEFF" ] || [ -n "${LPAD:-}" ]; } || { echo "STRIDE: a positive integer <= the patch $PEFF, not patch / 2 (the default: leave STRIDE unset) unless LPAD is set"; exit 1; }; fi   # MODI 2026-12-15: patch / 2 allowed with LPAD
 if [ -n "$TAULR" ]; then [[ $TAULR =~ ^[0-9]*\.?[0-9]+([eE]-?[0-9]+)?$ ]] && awk -v v="$TAULR" 'BEGIN{exit !(v+0>0)}' || { echo "TAULR: a number > 0"; exit 1; }
   [[ $CF == *"--neo_learn_tau 1"* ]] || { echo "TAULR: _ltau conditions only"; exit 1; }; fi
 if [[ $CF == *"--tau_lr"* || -n "$TAULR" ]] && [ "$WDX" != 1 ]; then echo "--tau_lr needs WDX=1 (no weight decay on the time constants)"; exit 1; fi

@@ -25103,3 +25103,244 @@ energy는 module 이름이 아니라 실제 입력의 spike 여부로 집계해�
 
 ### 10. commit
 - 이 항목, 결과 파일, M2 조치 code와 test, Codex M2 기록(`forecasting/qa_20261213/codex/{prompt_results_M2,out_results_M2}.md`), PAPER_DRAFT를 한 commit에 넣는다. tag `exp/nsmt-flif-neo-20261214-qa13tok0`(이 commit).
+
+## 2026-12-15 01:41 KST — 사전 등록 (qa15; 사용자 요청 12-15의 4 · 5번): MIT-BIH에서 (4) token 끝점 수와 token당 sample 수를 따로 바꾸는 짝 실험(끝점 24개, token당 8 / 16 / 32 sample)과 그 설정에서의 Neocortex 대조 · Spikformer(DE) 기준, (5) relative position bias를 켠 순서 섞기 / token별 반복 대조와 seed 3 → 5 확장 — 93 run + 재현 gate 7 run
+
+### 0. 먼저: 약한 점, 내 실수
+- **이 실험은 원인을 "하나로" 가려내지 못한다.** token당 sample 수를 8 → 16 → 32로 늘리면 같은 끝점을 유지하기 위해 겹침(0 / 50 / 75 %), 왼쪽 padding(0 / 8 / 24 sample), embedding 입력 크기(parameter 수)가 함께 바뀐다. 그래서 label은 "같은 끝점에서 token당 sample을 늘린 효과"까지만 말한다(Codex 설계 논의 N의 지적, 9절).
+- **4번 부분(A)은 validation 단계다.** 학습 file의 fold 0을 떼어 validation macro-F1로 판정한다(seed 3개). 12-14 04:22 결과에서 validation 단계의 Neocortex label이 저장 protocol(test) 재학습에서 확인되지 않은 전례가 있다. 그래서 A의 label은 "다음에 무엇을 시험할지"를 정하는 데만 쓰고, 논문 주장의 근거로는 쓰지 않는다.
+- **5번 부분(B)의 seed 5개는 새 test set이 아니다.** 같은 test file에서 학습 난수 seed만 다섯 개로 늘린 것이다(seed는 초기화, 학습 sample 순서, 순서 섞기 대조의 난수를 함께 바꾼다). 이미 여러 번 읽은 test 결과의 사후 선택 문제는 그대로 남는다. 새 seed 두 개(123, 1024)의 평균을 따로 보고한다.
+- **판정 규칙은 운영 규칙이지 통계 검정이 아니다.** "no clear difference"는 같음이나 비열등을 뜻하지 않는다.
+- **읽기가 많다.** A 약 60개, B 약 25개의 비교를 다중 비교 보정 없이 읽는다. 주 질문은 3절에 표시한 것만이고, 나머지는 보고용이다.
+- **사전 예상은 맹검이 아니다.** 저장된 11 / 23 / 46 token 결과와 12-14의 bias 결과를 본 뒤에 적었다.
+- **사용자가 말한 것보다 넓힌 부분(내 판단으로 더한 것):** ① token당 16 sample 칸(c16; 중간 지점), ② 끝점 24개 설정에서의 Neocortex 대조(기억 없음 / Neocortex 제거 / 순서 섞기)와 bias를 켠 같은 run들(요청 2의 방향을 정하기 위한 것), ③ 같은 token 설정의 Spikformer(DE)(bias 끔 / 켬; Codex N의 요구), ④ bias를 켠 model · 기억 없음 · Neocortex 제거 · Spikformer(DE)의 새 seed 두 개(그래야 bias를 켠 gap도 seed 5개가 된다), ⑤ 재현 gate 7개(저장 대조 run들이 서로 다른 commit에서 나온 점을 닫기 위한 것).
+- **내 실수 (이 등록을 준비하며):**
+  - 직전 답변(12-14)에서 "Neocortex의 energy 몫이 약 5 %"라고 썼다. Codex N · O가 틀렸다고 지적했다. 전체 model과 Neocortex 제거 대조의 energy 차이(평균 0.36 µJ)는 Neocortex 비용이 아니다. 제거 대조에서도 Neocortex 입력 embedding과 query BatchNorm은 실행되고, 두 model은 따로 학습되어 발화율도 다르다. layer별 출력으로 분해하면 Neocortex 경로의 syops 몫은 약 10.8 %(입력 embedding 약 0.661 µJ + 두 layer 약 0.188 µJ, 전체 7.860 µJ; layer별 값이 반올림되어 근삿값)다. "약 5 %"는 철회한다.
+  - 같은 답변에서 "τ 16까지는 11 step에 정상상태의 절반 이하"라고 썼다. 일정 입력 기준으로 τ 16은 11 step 뒤 50.83 %라 "절반 이하"가 아니다(τ 32는 29.48 %). 또 이 값은 실제 신호의 측정이 아니라 일정 전류에 대한 계산이다.
+  - 같은 답변의 "Neocortex는 token 수에 선형 시간"은 현재 code에 대해 틀렸다. population LIF가 상속한 `FLIFNeuron.integrate()`는 매 step 과거 증분을 다시 더하므로 현재 구현의 그 부분은 token 수에 이차다(수식은 Euler recurrence와 같지만 구현 비용은 다르다; `classification/neurons.py`).
+  - 판정기 초안의 시험값이 판정 경계(0.1 / 0.5 %p)에 정확히 놓여 있어 한 검사가 의미 없이 통과했다(값을 옮기고 검사를 좁힘). 명령줄 점검기 초안은 줄마다 다른 출력 폴더 때문에 "고치기 전 / 뒤 같은 명령" 비교가 실패했다(폴더를 정규화함). 저장된 옛 pool의 MIT-BIH 줄 수를 90으로 잘못 적었다(63 + 9 = 72).
+  - Spikformer(DE) smoke 첫 시도는 runner의 둘째 인자(GPU 번호)를 빼서 시작 직후 멈췄다. 결과는 남지 않았고 다시 돌렸다.
+- **내 실수 (Codex 계획 감사 P가 찾음; 10절에서 모두 고침):**
+  - (P1) 방향 label이 서로 다른 후보를 섞었다. 기억 gap과 Spikformer(DE) 대비는 bias를 켠 c8으로 보면서, 11 token 대비 정확도는 bias를 끈 c8으로 봤다. bias를 켠 c8만 정확도가 회복되는 경우에도 "dual resolution"이 나왔다.
+  - (P1) 기록에는 "등록 밖 option과 범위 밖 값을 거절한다"고 썼지만 판정기는 일부 field만 봤다. 모르는 field, 틀린 `aux`, `overall_acc=99`, `rho_neo=NaN`이 통과했고, 저장 행의 `aux`를 바꿔도 받았다.
+  - (P1) 반올림 보류가 "monotone" 읽기와 3 seed 대 5 seed 비교에 전달되지 않았다(F1 0.900000 / 0.900001 / 0.900002가 "monotone"; 3 seed 판정이 경계에 걸려도 "같음").
+  - (P2) 폴더 검사가 문자열 포함만 봐서 `…/suite/MITBIH/../…`, `_ts8_ts4_`가 통과했고, 저장 행은 폴더를 검사하지 않았다.
+  - (P2) 판정기 시험이 판정기의 표에서 가짜 결과를 만들어 등록표 자체의 오류를 잡지 못했고, test 점수를 모두 validation − 0.004로 심어 열을 잘못 읽어도 드러나지 않았다. 가짜 Spikformer(DE) 행이 실제 출력(`aux=0.1`, `rho_neo=None`)과 달랐다. 명령줄 점검기는 parser가 돌려주지 않는 key를 건너뛰었다.
+  - (P2) 판정기 문구 "neither comparison is clear"는 두 비교가 반대 방향으로 뚜렷한 경우에도 나왔다. 사전 예상에서 평균 범위와 판정을 한 괄호에 섞어 썼다.
+  - (P2) 한계에 validation fold가 patient 단위가 아니라는 점, seed가 바꾸는 것, Spikformer(DE)의 auxiliary loss, 실제 warm-up을 적지 않았다.
+
+### 1. 무엇을, 왜
+- **사용자 요청 (12-15):**
+  - 4번: "(1-1) 짝 실험을 진행해보자. 그리고 정확한 원인을 규명해서 지금 프롬프트의 2번을 탐색에 도움이 되는 방향성을 찾자."
+  - 5번: "(1-2) (b)와 (c)를 진행해보자." — (b) = relative position bias를 켠 상태의 순서 섞기 / token별 반복 대조, (c) = seed 3 → 5.
+  - 2번(방향을 정할 대상): "11개의 token은 아무리 성능이 좋아도 채택하기에는 contribution과 어긋나는 선택으로 보여지는 것같아. … 어떤 수정 방안을 통해서 이러한 contribution을 지지할 수 있는 구조와 학습 방법으로 변경할 수 있을까?"
+- **배경 (저장 결과):** 기준 model(pop LIF (나), MIT-BIH patch 32 / stride 16 = token 11개)을 patch 8 / stride 4(token 46개)로 바꾸면 validation macro-F1이 −2.39 %p 내려간다. 같은 46 끝점에서 token마다 32 sample을 읽게 하면 그 하락이 보이지 않았다(12-14). 하지만 그 비교에서는 "token 수"와 "token당 sample 수"가 겹침과 함께 묶여 있었고, 겹치지 않는 patch 8 / stride 8은 돌린 적이 없다.
+- **A (요청 4)가 답하려는 것:**
+  1. 겹치지 않는 patch 8 / stride 8(끝점 24개)에서도 정확도가 내려가는가.
+  2. 끝점을 24개로 고정하고 token당 sample만 8 → 16 → 32로 늘리면 회복되는가.
+  3. token당 sample을 8로 고정하고 끝점만 24 → 46으로 늘리면 달라지는가.
+  4. (요청 2의 방향) token이 짧을 때 Neocortex의 몫(기억 없음 / Neocortex 제거 / 순서 섞기 대조와의 gap)이 커지는가. bias를 켠 뒤에도 남는가. 같은 token의 Spikformer(DE)보다 정확한가.
+- **B (요청 5)가 답하려는 것:** 저장 protocol(token 11개)에서 bias를 켠 뒤에도 순서 섞기 / token별 반복 대조와의 gap이 남는가. seed 5개에서도 지금까지의 gap 판정이 유지되는가.
+
+### 2. 설정과 run
+- **model:** `rd_pop_lif_memd`(pop LIF (나)), MIT-BIH 저장 설정 그대로(lr 0.01, cosine 30 epoch, batch 512, emb 384, head_pool mean, pos_emb 없음). 바꾸는 것은 token 설정, bias 유무, 대조 종류, seed뿐이다.
+- **대조:** 기억 없음 `_nml`(token마다 state를 새로 시작), 순서 섞기 `_nshuf`(Neocortex에 token을 섞인 순서로 넣음), Neocortex 제거 `_nqu`(입력 embedding의 전류를 BatchNorm만 거쳐 query로 씀), token별 반복 `_ntrep`(각 token을 혼자 4번 반복), Spikformer(DE) `spkall_lif`(runner 설정대로 aux 0.1).
+- **token 칸 (끝점 = token window의 마지막 sample index, 0부터):**
+
+| 이름 | runner env | 끝점 | token 수 | token당 sample | 겹침 | 왼쪽 padding | 비고 |
+|---|---|---|---|---|---|---|---|
+| b11 | (기본) patch 32 / stride 16 | 31, 47, …, 191 | 11 | 32 | 50 % | 0 | 저장 |
+| p8 | PATCH=8 (stride 4) | 7, 11, …, 187 | 46 | 8 | 50 % | 0 | 저장 |
+| lp | PATCH=32 STRIDE=4 LPAD=24 | 7, 11, …, 187 | 46 | 32 | 87.5 % | 24 | 저장 |
+| **c8** | PATCH=8 STRIDE=8 | 7, 15, …, 191 | 24 | 8 | 0 % | 0 | 새로 |
+| **c16** | PATCH=16 STRIDE=8 LPAD=8 | 7, 15, …, 191 | 24 | 16 | 50 % | 8 | 새로 |
+| **c32** | PATCH=32 STRIDE=8 LPAD=24 | 7, 15, …, 191 | 24 | 32 | 75 % | 24 | 새로 |
+
+  - 길이 187의 beat 끝에는 기존 규칙대로 한 stride만큼 replication padding이 붙는다(끝점 191). 왼쪽 padding은 첫 sample의 복사다.
+  - smoke에서 c8 / c16 / c32 모두 token 24개임을 확인했다(5절).
+- **stage 1, 재현 gate (7 run, seed 42, suite `flif-v1-mitbih-qa15-repro`):** 저장 protocol의 model, `_nml`, `_nshuf`, `_nqu`, `_ntrep`, `spkall_lif`(VAL=0)와 validation 단계 11 token model(VAL=1). 각 행이 저장 행과 time_s / sha / dir 말고 모든 field에서 글자 그대로 같아야 다음으로 넘어간다.
+- **stage 2 (93 run):**
+
+| 부분 | suite | bias | 내용 | seed | run |
+|---|---|---|---|---|---|
+| A | `flif-v1-mitbih-qa15v` | 끔 | c8 · c32 × {model, 기억 없음, Neocortex 제거, 순서 섞기, Spikformer(DE)}, c16 × model | 42 / 7 / 2026 | 33 |
+| A | `flif-v1-mitbih-qa15vb` | 켬 | c8 · c32 × {model, 기억 없음, Neocortex 제거, 순서 섞기, Spikformer(DE)} | 42 / 7 / 2026 | 30 |
+| B | `flif-v1-mitbih-qa15t` | 끔 | 11 token × {model, 기억 없음, 순서 섞기, Neocortex 제거, token별 반복, Spikformer(DE)} | 123 / 1024 | 12 |
+| B | `flif-v1-mitbih-qa15tb` | 켬 | 11 token × {순서 섞기, token별 반복} | 42 / 7 / 2026 / 123 / 1024 | 10 |
+| B | `flif-v1-mitbih-qa15tb` | 켬 | 11 token × {model, 기억 없음, Neocortex 제거, Spikformer(DE)} | 123 / 1024 | 8 |
+
+  - A는 `VAL=1`(학습 file의 fold 0을 validation으로 뗌; test file도 채점하지만 판정에 쓰지 않음), B는 `VAL=0`(전체 학습 file, 마지막 epoch test = 저장 protocol)이다.
+  - bias를 켠 run과 끈 run은 run tag가 같아서 suite를 나눴다.
+  - B에서 다시 쓰는 저장 행(seed 42 / 7 / 2026): model `flif-v1-mitbih-rd`(ebcf18399), 기억 없음 · 순서 섞기 `flif-v1-mitbih-ctl`(c75bce3a9), Neocortex 제거 `flif-v1-mitbih-nqu`(486de068d), token별 반복 `flif-v1-mitbih-kdabl`(6ea4f79c1), Spikformer(DE) `flif-v1-mitbih-r1`(546d16ba5), bias 켠 model · 기억 없음 · Neocortex 제거 `flif-v1-mitbih-pe1`, bias 켠 Spikformer(DE) `flif-v1-mitbih-pe1sf`(6ea4f79c1). A에서 다시 쓰는 저장 행: `flif-v1-mitbih-tok`(6ea4f79c1)의 b11, p8, lp와 b11 · lp의 두 대조.
+
+### 3. 판정 규칙 (결과를 보기 전에 고정; `forecasting/summarize_qa15.py`가 그대로 계산)
+- **공통:** macro-F1 차이(%p)를 seed별로 낸다.
+  - seed 3개: "better / worse" = |평균| ≥ 0.5 %p이고 3개 중 2개 이상이 그 방향. 그 밖은 "no clear difference".
+  - seed 5개: |평균| ≥ 0.5 %p이고 5개 중 4개 이상이 그 방향(이 log의 2026-10-20 16:18 항목이 같은 seed 다섯 개로 쓴 규칙).
+  - 채택 기준(adoption bar): 평균 ≥ +0.1 %p이고 syops energy가 1.5배 이하이면 "pass".
+  - gap의 읽기: "shown"(better) / "bar only"(no clear difference이지만 채택 기준 pass) / "not shown" / "reversed"(worse).
+  - 출력된 F1과 energy를 마지막 자리의 절반만큼 따로 움직였을 때(네 모서리) 판정이나 채택 여부가 바뀌면 그 판정은 보류한다.
+- **A (validation macro-F1 `val_f1`, seed 42 / 7 / 2026). 주 질문은 ★:**
+  - A1 ★ 각 칸 − b11: c8, c16, c32(새로), p8, lp(저장).
+  - A2 ★ 끝점 고정, token당 sample 증가: c32 − c8, c16 − c8, c32 − c16(끝점 24개), lp − p8(끝점 46개, 저장).
+  - A3 ★ token당 sample 고정, 끝점 증가: p8 − c8(8 sample), lp − c32(32 sample). b11 − c32는 보고만.
+  - A4 상호작용 (lp − p8) − (c32 − c8).
+  - **label (A2 c32 − c8, A3 p8 − c8에서):** c32 − c8이 better이고 p8 − c8이 worse이면 "both", c32 − c8만 better이면 "samples per token (with the overlap that follows from it)", p8 − c8만 worse이면 "number of token end points", 둘 다 아니면 "not identified". c16 − c8과 c32 − c16이 모두 평균 양수이고 2 / 3 seed 이상 양수이면 "monotone"(출력 반올림 안에서 뒤집히면 보류). label 문구는 "두 등록 설명 중 어느 것이 지지되는가"만 말한다.
+  - A5 ★ Neocortex gap: c8과 c32에서, bias 끔 / 켬 각각, model − 기억 없음, model − Neocortex 제거, model − 순서 섞기. 저장된 b11, lp의 gap(bias 끔, 순서 섞기 없음)도 옆에 둔다.
+  - A6 bias 효과(켬 − 끔): model별(Spikformer(DE) 포함), c8과 c32.
+  - A7 읽기: bias를 켠 gap의 읽기(shown / bar only / not shown / reversed); gap(c8) − gap(c32)(bias 켬 / 끔); gap(bias 켬) − gap(bias 끔)(칸별). 상호작용의 판정도 ±0.5 %p와 seed 방향 수로 한다.
+  - A8 ★ 같은 token의 Spikformer(DE) 대비: model − Spikformer(DE)를 둘 다 bias 끔, 둘 다 bias 켬, model bias 끔 − Spikformer(DE) bias 켬으로 본다(c8, c32).
+  - A9 bias를 켠 칸 − 저장된 11 token model(bias 없음): c8, c32. 방향 label의 정확도 비교다(Codex P: 기억 이득을 보인 바로 그 후보의 정확도를 본다).
+  - 같은 표를 test file 점수로도 낸다(보고만, label에 쓰지 않음).
+- **방향 label (요청 2의 다음 구조 단계를 정하는 규칙; Codex N의 결정표를 고정하고 Codex P의 지적으로 고친 것).** 후보는 **bias를 켠 c8 model**이다. 모두 validation macro-F1이다.
+  - m = 후보 − 기억 없음(bias 켬), n = 후보 − Neocortex 제거(bias 켬), s = 후보 − Spikformer(DE)(같은 token, bias 켬), a = 후보 − 저장된 11 token model(bias 없음).
+  - "정확도 유지(kept)" = 평균 ≥ −0.1 %p이고 3 seed 중 2개 이상이 ≥ −0.1 %p. 운영 규칙이며 비열등 검정이 아니다.
+
+| 조건 | label | 뜻 |
+|---|---|---|
+| m이 shown이고, s와 a가 모두 kept | short tokens | 짧은 token 설정을 저장 protocol에서 먼저 시험 |
+| m이 shown이고, s 또는 a가 worse | dual resolution | attention token 11개는 두고 Neocortex만 더 촘촘히 읽는 구조를 먼저 |
+| m이 shown이고, 위 둘이 아님 | undecided | 이 단계로는 방향을 정하지 않음 |
+| m이 bar only | weak | 이 단계로는 구조 주장 없음. dual resolution은 자체 결정 대조가 필요한 후보로 남음 |
+| m이 not shown / reversed이고 n이 shown | no memory-claim extension at 8-sample tokens | 이득이 전달된 state가 아니라 추가 변환 · 깊이 · query 경로에서 올 수 있음 |
+| 그 밖 | no basis at 8-sample tokens for extending the memory claim | token 수만 늘리는 것은 이 단계가 지지하지 않음 |
+
+  - 이 label은 **token당 8 sample 설정에 한정**한다. 다른 후보(c32의 기억 · Neocortex gap, c8 · c32의 순서 섞기 gap; 모두 bias 켬)의 읽기를 label 옆에 함께 적고, 그것들은 각자의 gap으로 따로 판단한다.
+  - m, n의 판정이나 (m이 shown일 때) s, a의 판정 · kept 여부가 반올림 경계에 걸리면 label을 보류한다.
+  - 3 seed의 "shown"(평균 ≥ 0.5 %p, 2 / 3 seed)은 다음 확인 실험을 고르는 데만 쓴다. 구조 채택은 저장 protocol의 후속 단계에서 따로 판정한다.
+- **B (저장 protocol의 test macro-F1 `f1`, token 11개, seed 42 / 7 / 2026 / 123 / 1024):**
+  - B1 ★ gap(bias 끔 / 켬 각각): model − 순서 섞기, − 기억 없음, − token별 반복, − Neocortex 제거, − Spikformer(DE). seed 5개 판정 옆에 원래 seed 3개 판정과 새 seed 두 개의 평균을 둔다.
+  - B3 bias 효과(켬 − 끔): model, 순서 섞기, 기억 없음, token별 반복, Neocortex 제거, Spikformer(DE).
+  - B4 상호작용 gap(bias 켬) − gap(bias 끔).
+  - B5 (보고만) bias 없는 model − bias 켠 Spikformer(DE); bias 켠 기억 없음 − bias 없는 model; bias 켠 Neocortex 제거 − bias 없는 model.
+  - 읽기: bias를 켠 각 gap의 읽기, bias를 끈 각 gap의 읽기, 3 seed 판정과 5 seed 판정이 같은지(둘 중 하나라도 반올림 경계에 걸리면 "undetermined").
+- **멈추는 경우 (fail-closed):**
+  - 줄: RESULT가 아닌 줄(SKIP 포함), key 중복, `key=value`가 아닌 token.
+  - 행(새 행과 저장 행 모두): 등록되지 않은 조건, 등록된 field 집합과 다른 field(더 있거나 빠짐), 고정값 불일치(`exp`, `alpha` 0.5, `aux`는 Spikformer(DE) 0.1 · 나머지 0, `lr_final` 0, `n_test` 32833), 범위 밖 값(정확도 · F1 · precision · sensitivity · `rho_hippo`는 0–1, energy > 0, `firing_rate`는 0–100 %, `params` · `time_s`는 양의 정수), `rho_neo`가 Neocortex 제거 · Spikformer(DE)에서 None이 아니거나 그 밖에서 0–1의 수가 아닌 경우, NaN.
+  - seed 누락 · 중복 · 등록 밖 seed, 등록 commit이 아닌 sha(저장 행은 그 행의 등록 sha).
+  - 폴더: suite 밖, `..` 포함, tag 불일치, 표식이 조건과 정확히 같지 않은 이름(`_nope_`, `_nomem_`, `_nshuf_`, `_nqu_`, `_mbval_`, `_tp_`는 있어야 할 때 한 번만; `_ts<S>_`, `_lpad<L>_`, `_ntrep<K>_`는 등록 값 하나만), 같은 폴더를 두 번 쓴 경우. artifact를 검사할 때는 실제 경로가 그 suite의 log 폴더 아래의 link 아닌 폴더여야 한다.
+  - 저장 행: 등록 시점에 고정한 내용 hash(sha256, 조건 17개)와 다르면 멈춘다.
+  - artifact(새 run): config.pt가 등록 값과 다른 경우(model 45 key, Spikformer(DE) 39 key), weight file 없음 / 빔 / link.
+  - gate 불일치, 학습 code가 6ea4f79c1과 다른 경우.
+  - 이때는 판정을 내지 않는다.
+
+### 4. 사전 예상 (결과를 보기 전에 적음; 맹검 아님)
+평균 범위, seed 방향 수, 판정을 따로 적는다. 판정 예상은 "평균과 seed 수가 예상대로면 규칙상 나오는 것"이 아니라 내가 따로 거는 예상이다.
+
+| 비교 | 평균 (%p) | seed 방향 | 판정 예상 |
+|---|---|---|---|
+| A1 c8 − b11 | −2.5 … −1.5 | 음수 3 / 3 | worse |
+| A1 c16 − b11 | (c8 − b11의 평균)과 (c32 − b11의 평균) 사이, 음수 | 음수 ≥ 2 / 3 | 예상 안 함 |
+| A1 c32 − b11 | −0.5 … +0.3 | — | no clear difference |
+| A2 c32 − c8 | ≥ +1.0 | 양수 3 / 3 | better |
+| A2 c16 − c8, c32 − c16 | 둘 다 양수 | 각 양수 ≥ 2 / 3 | "monotone" |
+| A3 p8 − c8 | −0.5 … +0.5 | — | no clear difference |
+| label | — | — | "samples per token (with the overlap that follows from it)" |
+| A5 c8, bias 끔: Neocortex 제거 gap | ≥ +0.5 | 양수 ≥ 2 / 3 | shown |
+| A5 c8, bias 끔: 순서 섞기 gap | ≥ +0.5 | 양수 ≥ 2 / 3 | shown |
+| A5 c8, bias 끔: 기억 없음 gap | +0.1 … +0.5 | — | bar only |
+| A5 c8, bias 켬: 기억 없음 gap | < +0.1 | — | not shown |
+| A5 c8, bias 켬: Neocortex 제거 gap | +0.1 … +0.5, bias 끔의 gap보다 작음 | — | bar only |
+| A5 c32, 모든 gap(bias 끔 / 켬) | < +0.5 | — | shown 아님 |
+| A6 c8 bias 효과: 기억 없음, Neocortex 제거, Spikformer(DE) | 각 ≥ +0.5 | 양수 ≥ 2 / 3 | better |
+| A6 c8 bias 효과: model | 위 셋의 각 평균보다 작음 | — | 예상 안 함 |
+| A7 bias 켬, gap(c8) − gap(c32) | \|평균\| < 0.5 (세 gap 모두) | — | no clear interaction |
+| A8 c8, 둘 다 bias 끔 | ≥ +0.5 | 양수 ≥ 2 / 3 | better |
+| A8 c8, 둘 다 bias 켬 | −0.5 … +0.5 | — | no clear difference |
+| A8 c8, model bias 끔 − Spikformer(DE) bias 켬 | 음수 | — | 예상 안 함 |
+| 방향 label | — | — | "no basis at 8-sample tokens …"(가장 그럴듯함), 다음이 "weak" |
+| B1 bias 끔: 순서 섞기 gap, token별 반복 gap | 각 ≥ +0.5 | 양수 ≥ 4 / 5 | better |
+| B1 bias 끔: 기억 없음 gap, Neocortex 제거 gap | 각 ≥ +0.1 | — | bar only 또는 shown |
+| B1 bias 끔: model − Spikformer(DE) | +0.3 … +0.6 | — | 예상 안 함 |
+| B1 bias 켬: 순서 섞기 gap, token별 반복 gap | 각 < +0.5 | — | bar only 또는 not shown |
+| B1 bias 켬: 기억 없음 gap, Neocortex 제거 gap | 각 < +0.1 | — | not shown |
+| B1 bias 켬: model − Spikformer(DE) | −0.5 … −0.2 | 음수 ≥ 3 / 5 | no clear difference |
+| B3 bias 효과: 순서 섞기, token별 반복, 기억 없음, Neocortex 제거, Spikformer(DE) | 각 +0.4 … +0.9 | — | 예상 안 함 |
+| B3 bias 효과: model | \|평균\| < 0.2 | — | no clear difference |
+| B4 gap(bias 켬) − gap(bias 끔), 다섯 gap | 각 음수 | — | 예상 안 함 |
+| 3 seed 대 5 seed | — | — | bias 끔의 Neocortex 제거 gap(3 seed +0.67 better)은 5 seed에서 판정이 바뀔 수 있다 |
+
+### 5. 점검 (모두 통과한 뒤에 등록)
+- `forecasting/test_summarize_qa15.py`: **109 PASS, 0 FAIL**(Codex P 반영 뒤; 그 전 82). 가짜 결과 tree에 심은 값으로 A1–A9, label, 방향 label의 여섯 갈래와 보류(kept 경계 포함), B1–B5, 5 seed 규칙(4 / 5), 반올림 경계(0.5, 0.1, 0 경계의 monotone, 한쪽만 보류인 3 / 5 seed 비교), energy 기준을 확인한다. 멈춰야 하는 경우 40가지와 artifact 검사 7가지(config.pt 값 4, weight file 2, link 폴더 1)를 각각 한 번씩 일으킨다. test 점수는 validation과 다른 결론이 나오게 심었고(열을 잘못 읽으면 드러남), 가짜 행은 runner가 쓰는 그대로다(Spikformer(DE) `aux=0.1`, `rho_neo=None`). 등록표는 판정기 상수와 따로 적은 manifest(93줄)와 대조한다.
+- `forecasting/scripts/check_qa15_cmd.sh`: **705 PASS, 0 FAIL.**
+  - k0: 고치기 전 runner(1ac4b8a4b)와 지금 runner가 gate 7줄, c16을 뺀 stage 2 90줄, 옛 pool의 MIT-BIH 72줄(qa13 63 + tok0 9)에서 같은 명령을 낸다. c16 3줄은 고치기 전 runner가 거절하고 지금 runner가 받는다.
+  - k1: 100줄 모두 학습 parser(`classification/config.py`)로 읽은 실제 option 값이 판정기의 등록 값(`expect_cfg`)과 같고, run tag가 판정기의 tag와 같다. 등록 key가 parser 결과에 없으면 실패로 친다(건너뛰지 않음).
+  - k2: 대기열이 등록표와 정확히 같고(suite × 조건 × seed마다 한 줄, 7 + 93), stdout 이름이 모두 다르다.
+  - k3: bias 켬 / 끔 짝은 `ssa_pe`만 다르고, 칸과 11 token 짝은 token option만 다르다.
+  - kn: 잘못된 명령 12가지(epoch, lr, batch, 왼쪽 padding, stride, bias, 대조 표식 등)를 거절하고, runner가 PATCH=16 STRIDE=8(LPAD 없음), STRIDE 없는 LPAD, LPAD = PATCH를 거절한다.
+- **smoke (1 epoch, 개발 worktree, 결과는 /dev/shm scratch):** 10 run 모두 RESULT를 냈다.
+  - 첫 8 run(GPU당 2개): c8 model, c16 model, c32 model(bias 켬), c8 순서 섞기(bias 켬), 11 token token별 반복(bias 켬), c32 Neocortex 제거(bias 켬), c8 기억 없음, Spikformer(DE)(bias 켬). 칸 run 6개는 token 24개, 11 token run 2개는 11개. 1 epoch + validation + test에 48–101초. GPU당 2개일 때 최대 memory 7,974–9,726 MiB(run당 약 4.9 GB) → GPU당 4개가 들어간다(약 20 GB / 48 GB).
+  - 추가 2 run(Spikformer(DE)를 칸에 넣은 뒤): c8 bias 끔, c32 bias 켬. 둘 다 token 24개, 37–38초, 폴더 표식과 config.pt가 판정기의 등록 값과 같고 weight file이 있다.
+  - 1 epoch energy(학습된 값이 아님): c8 model 9.73, c16 11.51, c32(bias 켬) 14.74, Spikformer(DE) c8 9.04, c32(bias 켬) 14.10 µJ. parameter 수(model, bias 끔): c8 1,055,616, c16 1,064,832, c32 1,083,264. bias를 켜면 24 token에서 376개가 더해진다(c32 1,083,640).
+  - **GPU당 4개 동시 실행(Codex P의 P3):** c32 model · 순서 섞기 · 기억 없음 · Neocortex 제거(모두 bias 켬)를 GPU 한 장에 함께 올렸다. 최대 memory 19,060 MiB / 48 GB, 1 epoch + validation + test에 97–160초. 같은 c32 model run을 다른 GPU에서 혼자 돌리면 62초이고, **결과는 time_s / dir 말고 45 field가 글자 그대로 같다**(동시 실행이 결과를 바꾸지 않음을 이 한 쌍에서 확인). GPU당 처리량은 혼자 1 / 62초, 2개 약 2 / 101초, 4개 4 / 160초로 4개가 가장 높다.
+- **저장 행:** 판정기가 다시 쓰는 17개 조건(51행)이 모두 seed 42 / 7 / 2026, 등록 sha, 등록 field 집합 · 고정값 · 범위, 폴더 이름 규칙을 통과하고, 내용 hash를 판정기에 고정했다(`--precheck`가 driver에서 다시 확인).
+- **code 같음:** 6ea4f79c1(qa13 pool) 이후 `NSMT/nsmt_flif_v1`, `NSMT/scripts`에서 바뀐 것은 평가 · 판정 · test · driver 파일과 runner의 STRIDE 규칙 한 줄뿐이다. 학습 code(model, neuron, layer, train, config)는 같다. 판정기가 commit에서 다시 확인한다.
+
+### 6. code 변경
+- `classification/scripts/run_mitbih4.sh`: STRIDE = PATCH / 2를 LPAD가 있을 때만 받는다(c16: PATCH=16 STRIDE=8 LPAD=8). LPAD가 없으면 규칙은 그대로다. 이전에 받던 줄은 모두 같은 명령을 낸다(k0).
+- 새 파일: `forecasting/scripts/qa15_driver.sh`(precheck → stage 1 gate → stage 2 → 판정, `ALL DONE` / `STOP`), `forecasting/summarize_qa15.py`(판정기), `forecasting/test_summarize_qa15.py`, `forecasting/scripts/check_qa15_cmd.sh`.
+- 학습 code는 바꾸지 않았다.
+
+### 7. 환경, data, 명령
+- branch `exp/nsmt-flif-neo`, base commit 1ac4b8a4b. 이 등록 commit에 tag `exp/nsmt-flif-neo-20261215-qa15-prereg`를 붙인다. driver는 HEAD가 이 tag가 아니면 시작하지 않는다.
+- data: MIT-BIH `5class_mitbih_train_7_187.csv`, `5class_mitbih_test_3_187.csv`(driver가 sha256을 pool log에 적음). 전처리는 없다: csv의 한 행(187 sample + label)을 그대로 float32 tensor로 읽는다(resampling, 정규화, oversampling 없음; `sampling='None'`).
+- split: 저장 protocol은 전체 학습 file → test file. validation 단계는 학습 file을 label로 층화한 5-fold(`StratifiedKFold`, shuffle, random_state 42)의 fold 0을 뗀다(`--mitbih_val`, 80 / 20). **행 단위 분할이며 patient 단위 분리를 보장하지 않는다.**
+- 학습 recipe(저장 설정 그대로): AdamW lr 0.01, weight decay 1e-4(1차원 parameter와 bias는 decay 없음, `wd_exclude_1d 1`), class 가중 cross entropy, batch 512, 30 epoch, cosine schedule. `warm_up_epoch 0`과 별개로 scheduler의 기본 warm-up은 epoch의 20 % = 6 epoch이다(`utils.get_scheduler`, `--lr_warmup` 미지정). Spikformer(DE)만 auxiliary loss 가중치 0.1을 쓴다(runner 설정).
+- 환경: conda env `snn_recall`(python 3.10, torch 1.12.0+cu113), RTX A6000 4장. driver가 버전을 pool log에 적는다.
+- 실행(깨끗한 detached worktree `/dev/shm/claude_scratch_29521dc8/wt-qa15`, `NSMT/`에서):
+  `tmux new-session -d -s flif_qa15 "DATA=<main checkout>/NSMT/nsmt_base/classification/ECG/data bash nsmt_flif_v1/forecasting/scripts/qa15_driver.sh 0,1,2,3,0,1,2,3,0,1,2,3,0,1,2,3"`
+- 줄마다의 명령은 `QONLY=<file> STAGE=1|2 bash nsmt_flif_v1/forecasting/scripts/qa15_driver.sh`가 써 주는 대기열 그대로다(예: `COND=rd_pop_lif_memd PATCH=32 STRIDE=8 LPAD=24 PE=1 VAL=1 SUITE=flif-v1-mitbih-qa15vb bash nsmt_flif_v1/classification/scripts/run_mitbih4.sh 42`).
+- 규모: 100 run(7 + 93), GPU당 4개 × 4장 = 16 slot(driver 기본값도 16 slot). 3–5시간은 **재지 않은 어림**이다(저장 run 시간과 5절의 1 epoch 시간에서). DataLoader worker가 run당 8개라 16 run이면 최대 128개가 뜬다(CPU 112 core).
+- 기록 위치: 이 workstream의 정본 log는 사용자 지시에 따라 `docs/MODI_PROJECT_LOG.md`다(`AGENTS.md`의 `docs/PROJECT_LOG.md`는 다른 workstream의 log이며 여기서 쓰지 않는다).
+- 산출물: `classification/results/flif-v1-mitbih-qa15{-repro,v,vb,t,tb}/raw.txt`, 판정 `forecasting/results/flif-v1-qa15/`. checkpoint, event, stdout, pool log(`forecasting/results/flif-v1-qa15-pool.log`)는 local에 둔다.
+
+### 8. 한계
+- 0절의 것 모두. 더해서:
+- c8 / c16 / c32의 끝점(7 … 191)은 저장된 p8 / lp의 끝점(7 … 187)과 마지막 token이 다르고, b11은 31에서 시작한다. 끝점 수 비교(A3)에는 이 범위 차이가 섞여 있다.
+- A의 Neocortex 대조 중 Neocortex 제거는 Spikformer(DE)와 query 경로가 다르다(BatchNorm만 거친 전류). 그래서 A8의 Spikformer(DE)를 따로 뒀다.
+- 순서 섞기 대조는 "순서 정보 없음"이 아니라 "state를 틀린 순서로 전달"이다. 평가 때는 고정 순열을 쓴다.
+- 저장 설정(patch 32, lr 0.01 등)은 test로 고른 것이다. B의 새 seed도 그 설정을 그대로 쓴다.
+- validation fold는 행 단위 층화 분할이다. patient가 겹치지 않는 일반화는 이 실험이 검증하지 않는다.
+- seed는 초기화뿐 아니라 학습 sample 순서와 순서 섞기 난수도 바꾼다.
+- Spikformer(DE)는 auxiliary loss 가중치 0.1로 학습한다(저장 recipe). model과의 gap을 architecture만의 효과로 읽을 수 없다.
+- stride를 바꾸면 같은 τ가 덮는 물리적 시간도 바뀐다(stride 16 → 8이면 절반). A3의 끝점 수 비교와 A5의 gap에는 이 차이가 섞여 있다. 물리적 시간척도를 맞춘 대조는 후속 단계의 일이다(9절).
+- 방향 label은 token당 8 sample 설정만 본다. "kept"와 "shown"은 운영 규칙이다.
+- B의 저장 행은 서로 다른 commit에서 학습됐다. gate 7개가 seed 42에서 같은 결과를 다시 내는지 확인하지만, seed 7 / 2026은 다시 돌리지 않는다.
+- energy는 syops 추정값이다(실측 전력 아님). attention 행렬 연산과 population LIF의 과거 재합산 비용은 들어 있지 않다.
+
+### 9. Codex 설계 논의 N(요청 2)과 contribution 논의 O(요청 6) — 이 등록에 반영한 것
+- 기록: `forecasting/qa_20261215/codex/{prompt_design_N,out_design_N,prompt_contrib_O,out_contrib_O}.md`(읽기 전용, HEAD 1ac4b8a4b). 전체 정리는 결과 항목에서 한다. 여기에는 이 실험 설계에 반영한 것만 적는다.
+- **N의 결론:** "token 11개 자체가 contribution을 무너뜨리지는 않는다. 문제는 그 과제에서 state가 강한 대조보다 유용한지와 주장 범위다." 가장 먼저 검증할 구조 수정으로 **dual resolution**(hippocampus는 token 11개 그대로, Neocortex만 patch 8 / stride 4로 읽고 coarse token 끝점의 membrane만 query로 전달)을 꼽았다. 결정 대조는 "각 coarse token의 32-sample 구간 이전 state를 버리는 model"이다.
+- **반영 1 (Spikformer(DE) 기준):** N은 준비 중인 24 끝점 비교에 "같은 tokenization의 bias 켠 Spikformer(DE)가 성능 기준으로 필요하다"고 했다 → c8 · c32 × bias 끔 / 켬 × 3 seed = 12 run을 더했다(A8).
+- **반영 2 (결정 규칙):** N의 결정표("짧은 문맥에서 bias를 켜도 기억 이득이 남고 정확도도 좋으면 짧은 token 우선; 이득은 남지만 정확도가 낮으면 dual resolution; Neocortex 제거 대비만 이기면 기억 주장을 넓히지 않음; bias를 켜면 gap이 모두 사라지면 주장 축소")를 3절의 방향 label로 고정했다. "이득이 남는다"의 기준은 기존 운영 규칙(shown = better)으로 정했다.
+- **반영 3 (해석 범위):** "주된 원인을 식별했다"가 아니라 "같은 끝점에서 token당 sample을 늘린 효과"로 읽는다(0절, 판정기 label 문구).
+- **반영 4 (seed):** 새 seed 두 개의 평균을 따로 보고한다. seed 5개가 새 test set이 아님을 적었다.
+- **반영하지 않은 것:** dual resolution 구현과 그 결정 대조는 이 pool에 넣지 않았다. model code를 바꿔야 하고(기본 경로의 bit 단위 보존 검사 포함), 이 pool의 방향 label과 사용자 결정을 본 뒤에 따로 등록한다. stride를 줄일 때 물리적 시간척도를 맞추는 τ 대조(a_new = a_old^(4/16))도 그때 다룬다.
+- **N · O가 고치라고 한 내 직전 답변의 문장:** 0절의 세 가지(energy 몫 5 %, τ 16 "절반 이하", 선형 시간).
+
+### 10. Codex 계획 감사 P
+- 2026-12-15 01:45–02:00쯤, 읽기 전용, HEAD 1ac4b8a4b + 미commit 사본(Codex 환경에서 개발 worktree가 읽히지 않아 사본을 봄). prompt / 답: `forecasting/qa_20261215/codex/{prompt_plan_P,out_plan_P}.md`.
+- **판정: "고친 뒤 승인".** "100 run의 구성은 질문 A · B를 대체로 충족한다. 정상적인 93 run이 마지막 판정에서 반드시 STOP할 결함은 발견하지 못했다."
+- Codex가 확인한 것: 대기열 100줄이 등록문에서 따로 만든 조건 집합과 같다(7 + 33 / 30 / 12 / 18). token 표를 code 산식으로 다시 계산했다(b11 11, p8 / lp 46, c8 / c16 / c32 24, 끝점 7 … 191, 겹침과 왼쪽 padding 맞음). 비교의 뺄셈 방향, 3 / 5 seed 규칙, 채택 기준, 네 모서리 반올림, 재현 gate가 저장 행과 실제로 비교하는 것, code 같음 허용 목록, 실제 저장 17조건 읽기, 0절의 정정 세 숫자(10.8015 %, 50.8318 %, 29.4773 %)가 맞다.
+- 지적과 조치:
+
+| P | 등급 | 지적 | 조치 |
+|---|---|---|---|
+| 1 | P1 | 방향 label이 bias 켠 c8의 gap과 bias 끈 c8의 정확도를 섞음. "worse가 아님"은 정확도 유지의 조건으로 약함(−3.10 / +0.01 / +0.01도 통과) | 후보를 bias 켠 c8로 고정하고 a = 후보 − b11(A9)로 바꿈. "kept"(평균 ≥ −0.1 %p, 2 / 3 seed ≥ −0.1 %p)를 도입. "undecided" 갈래 추가. Codex의 반례(b11 91.4, c8 bias 끔 89.5, bias 켬 92.0, 기억 없음 91.0, Spikformer(DE) 89.92)가 이제 "short tokens"로 나옴(시험에 넣음) |
+| 2 | P1 | field 집합, 고정값, 값 범위를 검사하지 않음. 저장 행의 `aux` 변경도 통과 | `check_row`가 정확한 field 집합, `exp` / `alpha` / `aux` / `lr_final` / `n_test`, 범위, 정수, 조건별 `rho_neo`를 검사(새 행, 저장 행, gate 행 모두). 저장 51행의 내용 hash를 판정기에 고정(`STORED_HASH`). 실제 저장 행은 모두 통과 |
+| 3 | P1 | 반올림 보류가 `dose`와 3 / 5 seed 안정성에 전달되지 않음 | `dose`에 0 경계 검사, `stab()`이 한쪽이라도 보류면 "undetermined", 표에 3 seed와 5 seed의 보류를 각각 표시 |
+| 4 | P2 | 폴더 검사가 문자열 포함만 봄(`..`, 복수 stride 표식, 저장 행 미검사, 상위 link) | `..`와 비정규 경로 거절, 표식을 값과 개수로 검사, 저장 행에도 폴더 이름 검사, artifact 검사 때 실제 경로가 suite log 폴더 아래의 link 아닌 폴더인지 확인, 중복은 실제 경로로 비교. 실제 smoke 폴더 10개와 저장 51행 통과 |
+| 5 | P2 | 시험과 점검기가 판정기와 기대값을 공유 | 독립 manifest, validation과 다른 test 점수, 실제 형태의 Spikformer(DE) 행, 음성 시험 17개 추가(109 PASS). 점검기 `cfg_ok`는 parser에 없는 등록 key를 실패로 침(705 PASS; 빠지는 key 없음) |
+| 6 | P2 | 3 seed의 shown은 후보 선별에는 쓸 수 있으나 탐색 중단에는 강함. label이 c8의 두 gap만 봄 | label을 "token당 8 sample에서 기억 주장을 넓힐 근거 없음"으로 한정하고 다른 gap의 읽기를 옆에 적음. 구조 채택은 후속 단계로 남김 |
+| 7 | P2 | `cause()` 마지막 문구가 틀림. 사전 예상에서 평균과 판정이 섞임 | 문구를 "두 등록 설명 중 어느 것도 지지되지 않음"으로 바꿈. 4절을 평균 / seed 방향 / 판정 표로 다시 씀. c16의 "사이"를 평균 두 개의 사이로 정의 |
+| 8 | P2 | 한계와 recipe 기록 부족 | 7절(전처리 없음, 층화 5-fold와 patient 미분리, AdamW decay 제외 규칙, 실제 warm-up 6 epoch, class 가중 loss, Spikformer(DE) aux 0.1), 8절(한계 다섯 줄), 0절(seed가 바꾸는 것) |
+| 9 | P3 | GPU당 4개의 memory · 속도 · 재현성을 gate가 검증하지 않음. 기본 slot 12와 기록의 16이 다름 | 4개 동시 smoke(5절: 19,060 MiB, 혼자 돌린 run과 45 field 같음). driver 기본값을 16 slot으로 맞춤. 시간은 재지 않은 어림으로 적음 |
+| 10 | P3 | 기록 정본 위치, parameter 수 표기 | 7절에 정본 log를 적음. parameter 수를 bias 끔 / 켬으로 나눠 적음 |
+
+- P의 조치는 따로 재감사하지 않았다. 판정기 시험과 명령줄 점검으로 확인했고, 결과 감사 때 함께 본다.
+
+### 11. PAPER_DRAFT 갱신
+- `NSMT/docs/PAPER_DRAFT_FOR_NSMT_POP_LIF_MEM_QUERY.md` v0.3.24 → v0.3.25: 실험 대기열에 E15(이 사전 등록) 행과 변경 이력 행을 더했다. 등록부, 주장 문장, 상태, 등급은 그대로다.
+
+### 12. commit
+- 이 항목, code(6절), Codex 기록(`forecasting/qa_20261215/codex/`: 설계 논의 N, contribution 논의 O, 계획 감사 P의 prompt와 답), PAPER_DRAFT를 한 commit에 넣는다. tag `exp/nsmt-flif-neo-20261215-qa15-prereg`(이 commit; 사전 등록 snapshot이며 학습 결과가 아니다).
