@@ -25344,3 +25344,347 @@ energy는 module 이름이 아니라 실제 입력의 spike 여부로 집계해�
 
 ### 12. commit
 - 이 항목, code(6절), Codex 기록(`forecasting/qa_20261215/codex/`: 설계 논의 N, contribution 논의 O, 계획 감사 P의 prompt와 답), PAPER_DRAFT를 한 commit에 넣는다. tag `exp/nsmt-flif-neo-20261215-qa15-prereg`(이 commit; 사전 등록 snapshot이며 학습 결과가 아니다).
+
+## 2026-12-15 07:14 KST — 결과 (qa15, 사전 등록 6de61f99b, tag `exp/nsmt-flif-neo-20261215-qa15-prereg`; 사용자 요청 12-15의 4 · 5번)와 ★ 요청 2 · 6번 정리: relative position bias를 켜면 token 11개에서 기준 model의 다섯 gap이 모두 보이지 않음(5 seed); 순서 섞기 gap은 5 seed에서 뚜렷한 차이가 아님(+0.67 → +0.43); patch 8의 하락은 token 수보다 token당 sample 수와 함께 감(같은 24 끝점에서 8 < 16 < 32 sample); 짧은 token에서 Neocortex gap은 bias가 없을 때만 큼(+2 %p 안팎, bias를 켜면 +0.3); 방향 label "weak" → contribution을 뒷받침하는 구조 수정은 현재 근거로는 없음; contribution은 세 축(membrane-state query / within-window history representation / ETT의 낮은 추정 synaptic 비용)으로 정리
+
+### 0. 나쁜 소식과 내 실수 먼저
+- **요청 5 (b) — relative position bias를 켠 대조와 비교하면, token 11개에서 기준 model의 이점이 보이지 않는다.**
+  - bias를 켠 조건에서 전체 model − 대조의 5-seed 평균은 순서 섞기 −0.207, 기억 없음 −0.135, token별 4회 반복 −0.104, Neocortex 제거 −0.002, Spikformer(DE) −0.398 %p다. 등록된 읽기는 다섯 모두 "not shown"이다.
+  - 5-seed 평균으로는 다섯 대조가 모두 전체 model 이상이다(모든 seed에서 그렇다는 뜻은 아니다).
+  - bias를 켠 Spikformer(DE)는 bias 없는 기준 model보다 평균 0.458 %p 높고(5 / 5 seed), 둘 다 bias를 켜도 0.398 %p 높다(5 / 5). 평균이 0.5 %p에 못 미쳐 등록 판정은 "no clear difference"다. syops energy는 거의 같다(1.001배, 1.008배).
+  - 그래서 "bias를 넘어서는 순서 이득"이나 "bias를 넘어서는 T = N 이득"을 token 11개에서 주장할 근거가 없다.
+- **요청 5 (c) — seed를 5개로 늘리자 순서 섞기 gap의 판정이 바뀌었다.** bias 없는 조건의 전체 model − 순서 섞기는 3 seed +0.673(better)에서 5 seed +0.434(no clear difference, 채택 기준만 통과)가 됐다. 새 seed 두 개의 평균은 +0.08이고, seed 123에서는 순서 섞기 대조(91.92)가 전체 model(91.82)보다 높다. 12-14까지의 답과 contribution 논의 2차(Q)가 쓴 "+0.673"은 5-seed 값으로 바꿔야 한다.
+- **요청 4 — token을 늘려서 채택할 수 있는 설정은 없다.** token당 8 sample(끝점 24개)은 기준보다 2.36 %p, 16 sample은 1.05 %p 낮다(worse). 32 sample을 유지한 24 / 46 끝점은 뚜렷한 차이가 없고 energy가 2.16배 / 4.25배라 채택 기준(1.5배) 밖이다.
+- **방향 label은 "weak"다.** bias를 켠 8-sample token에서 기억 없는 대조와의 gap은 +0.33 %p로 채택 기준만 통과한다. 등록 규칙상 이 단계에서 구조 주장으로 넘어갈 근거가 없다. Codex R의 판단도 같다: "정확도와 비용을 유지하면서 positional information 이상의 유용한 기억 이득까지 입증한 구조 수정은 현재 없다"(8절).
+- **짧은 token에서의 큰 gap(+2 %p 안팎)은 bias가 없는 조건, validation 단계의 값이다.** bias를 켜면 기억 없음 gap +0.33, Neocortex 제거 gap +0.31로 줄고, 같은 token의 bias 켠 Spikformer(DE) 대비는 validation +0.48, test file −0.23으로 엇갈린다.
+- **사전 예상 여덟 항목이 틀렸다**(5절). 짧은 token에서 bias가 없을 때의 기억 없음 gap과 c32의 bias 없는 gap을 작게 잡았고, 순서 섞기 gap(3 seed +0.67)을 안정된 값으로 보았다.
+- **내 실수 (Codex 결과 감사 R이 찾음, 7절):**
+  - 해석 과장 셋(P1). (i) "Neocortex 경로가 주는 것은 대부분 relative position bias가 주는 것과 같은 종류(순서 · 위치 정보)"라고 썼다. bias는 attention score에 더해져 query를 거치지 않는 value 혼합 경로(BV)를 따로 만든다(`classification/layers.py` 274행 부근, 내가 code에서 확인). 그래서 gap이 줄어든 것을 "같은 정보의 대체"로 식별할 수 없다. 쓸 수 있는 문장은 "partially overlapping task benefits"까지다. (ii) "c32에서도 bias를 켜면 모든 gap이 사라진다"고 썼다. 기억 없음 gap은 +0.384(3 / 3 양수, 채택 기준 통과)로 남는다. 맞는 문장은 "bias를 켠 c32에서 뚜렷한 차이 기준을 넘는 gap이 없다"다. (iii) "원인은 token 수가 아니라 sample 수"라고 배타적으로 썼다. 함께 바뀐 것(overlap, padding, embedding 차원)이 있고, 끝점 수 비교의 "no clear difference"는 같음을 보인 것이 아니다.
+  - 해석 과장 넷(P2). 순서 섞기 대조를 "틀린 history"만의 효과로 읽었다(학습 때 sample마다 무작위 순열, 평가 때 고정 순열 하나를 쓰는 재학습 대조라 학습 난도 등이 섞인다; `classification/token_order.py`, 내가 확인). 낮은 Neocortex 발화율을 "학습이 bias에 기댄다"의 근거로 썼다(query는 spike가 아니라 membrane이다). "token이 짧을수록 gap이 크다"를 validation의 c8 / c32와 test의 11-token 값을 한 줄에 놓아 썼다(학습량과 평가 집합이 다르고, c16에는 대조가 없어 단조 증가를 말할 수 없다). bias의 parameter(+168 / +376)와 Spikformer(DE)의 aux 0.1을 해석에서 빼놓았다.
+  - 표기(P3). Codex에 준 표에 −0.208, −0.136으로 적었다. raw 값은 −0.20746, −0.13548이라 −0.207, −0.135가 맞다(반올림한 평균끼리 다시 뺀 실수). 이 항목은 고친 값으로 썼다.
+- **내 실수 (Codex contribution 논의 Q가 찾음, 9 · 10절):**
+  - 2차 논의에 낸 주장안에서 SpikF를 "the spiking Transformer baseline"이라고 불렀다. SpikF는 attention이 없는 Spiking Fourier Network다.
+  - SpikF의 energy(약 908 µJ)를 출처 구분 없이 썼다. 이 값은 논문 값이 아니라 SpikF 구현에 같은 syops 계산을 적용한 저장 추정치이고, 16 설정 중 학습된 checkpoint를 쓴 것은 H720의 4개다(나머지 12개는 H720 checkpoint에 출력층 크기만 바꿈; `wt-flif-pop-v3/NSMT/cinc_mixer_v1/results/ett-full16-20261124/count_spikf16.py` docstring, 내가 확인).
+  - recall R²를 "0.721"로 적었다(raw 평균 0.7205). "27 / 27"을 독립 학습 27회처럼 읽히게 썼다(checkpoint 9개 × lag 3개).
+  - PAPER_DRAFT C6 문장의 "the strongest published spiking forecaster (SpikF)"는 근거 없는 최상급이다(11절에서 v2로 고침).
+- 12-14 답변의 오류 셋(Neocortex energy 몫 5 % → 약 10.8 %, "τ 16은 11 step에서 절반 이하" → 50.83 %, "현재 구현이 token 수에 선형" → 과거 증분을 다시 더하므로 아님)은 사전 등록 항목(01:41) 0절에 이미 적었다.
+
+### 1. 실행
+- worktree `/dev/shm/claude_scratch_29521dc8/wt-qa15`(detached 6de61f99b = tag `exp/nsmt-flif-neo-20261215-qa15-prereg`, dataset symlink만 더함), tmux `flif_qa15`, driver `forecasting/scripts/qa15_driver.sh`, GPU 4장 × 4 slot = 16 slot.
+- data sha256: train 211f0902…, test 39a4b250…(사전 등록과 같음). 환경: python 3.10.18, torch 1.12.0+cu113, cuda 11.3, cudnn 8302, numpy 1.26.4, GPU driver 535.113.01.
+- 순서와 결과(pool log `forecasting/results/flif-v1-qa15-pool.log`, local):
+  - 02:07:38 시작 검사, `PRECHECK PASS`(저장 17 조건 / 51행: seed, sha, field 집합, 고정값, 범위, 폴더 이름, 내용 hash; 6de61f99b의 학습 code = 6ea4f79c1).
+  - 02:07:39–02:27:53 1단계 재현 확인 7 run: RESULT 7 / 7, SKIP 0. `GATE PASS`: 전체 model 0.919580, 기억 없음 0.912847, 순서 섞기 0.911485, Neocortex 제거 0.910392, token별 4회 반복 0.911913, Spikformer(DE) 0.914525(이상 seed 42, 저장 protocol), validation 단계 전체 model의 test file f1 0.906880 — 저장 행과 time_s / sha / dir 말고 모든 field가 같다.
+  - 02:27:53–06:56:26 2단계 93 run: `flif-v1-mitbih-qa15v` 33 / 33, `-qa15vb` 30 / 30, `-qa15t` 12 / 12, `-qa15tb` 18 / 18, SKIP 0. DONE(rc=0) 100줄.
+  - 06:56:27 판정, `ALL DONE`. 반올림 경계에 걸린 판정 없음("rounding boundaries: none").
+- run 시간(time_s, GPU당 4개 동시): 24-token 전체 model / 순서 섞기 4097–4280 s, 24-token 기억 없음 / Neocortex 제거 / Spikformer(DE) 1262–2045 s, 11-token 전체 model / 순서 섞기 / 반복 2243–3405 s, 11-token 나머지 1155–1410 s. 모두 30 epoch, sha 6de61f99b.
+- parameter 수: 11-token 전체 계열 1,083,264(bias 켬 +168), 24-token 8-sample 1,055,616 / 16-sample 1,064,832 / 32-sample 1,083,264(bias 켬 +376), Spikformer(DE) 904,320(11-token, 24-token 32-sample) / 895,104(24-token 8-sample)(bias 켬 +168 / +376).
+- 판정 script가 93 run의 폴더(`config.pt`, weight 파일)를 확인했다. 개발용 worktree에 raw 행을 옮겨 다시 판정한 출력은 pool의 출력과 같다(summary는 run 폴더 확인 수를 적는 머리말 한 줄만 다르고, decision JSON은 weight hash 목록만 다르다).
+- 내가 판정 code와 따로 쓴 parser로 raw 행에서 표를 다시 계산했다(`forecasting/qa_20261215/recompute_qa15.py`, 출력 `recompute_qa15.txt`; 저장 행의 선택만 판정 code의 hash 고정 선택을 씀). 평균, seed별 차이, 판정, energy 비율이 summary와 모두 같다.
+
+### 2. 요청 4 — 정확도 하락의 원인: token 끝점 수인가, token당 sample 수인가 (Part A, validation macro-F1, seed 42 / 7 / 2026)
+이 절의 수치는 학습 file의 80 %로 학습해 남긴 20 %에서 잰 것이다. 저장 protocol의 test 결과가 아니다.
+
+| 설정 | token 끝점 | token당 sample | overlap | 전체 model 평균 (%) | b11 대비 (%p) | 판정 | energy |
+|---|---|---|---|---|---|---|---|
+| b11 (기준, 저장) | 11 | 32 | 50 % | 91.408 | — | — | 7.91 µJ |
+| c8 | 24 | 8 | 0 % | 89.048 | −1.88 / −2.44 / −2.76, −2.360 | worse | 1.591배 |
+| c16 | 24 | 16 | 50 % | 90.357 | −0.67 / −1.62 / −0.87, −1.051 | worse | 1.732배 |
+| c32 | 24 | 32 | 75 % | 91.695 | +0.90 / −0.55 / +0.51, +0.287 | no clear difference, 채택 기준 미달(energy) | 2.164배 |
+| p8 (저장) | 46 | 8 | 50 % | 89.019 | −2.69 / −2.93 / −1.54, −2.389 | worse | 3.184배 |
+| lp (저장) | 46 | 32 | 87.5 % | 91.688 | +0.91 / −0.03 / −0.04, +0.280 | no clear difference, 채택 기준 미달(energy) | 4.254배 |
+
+| 비교 | seed별 (%p) | 평균 | 판정 |
+|---|---|---|---|
+| 같은 24 끝점: 32 − 8 sample | +2.78 / +1.89 / +3.27 | +2.647 | better |
+| 같은 24 끝점: 16 − 8 sample | +1.21 / +0.82 / +1.89 | +1.309 | better |
+| 같은 24 끝점: 32 − 16 sample | +1.57 / +1.07 / +1.38 | +1.338 | better |
+| 같은 46 끝점: 32 − 8 sample (저장) | +3.61 / +2.90 / +1.50 | +2.670 | better |
+| 같은 8 sample: 46 − 24 끝점 | −0.82 / −0.49 / +1.22 | −0.029 | no clear difference |
+| 같은 32 sample: 46 − 24 끝점 | +0.01 / +0.52 / −0.55 | −0.007 | no clear difference |
+| 같은 32 sample: 11 token − 24 끝점 | −0.90 / +0.55 / −0.51 | −0.287 | no clear difference |
+| interaction (lp − p8) − (c32 − c8) | +0.83 / +1.01 / −1.77 | +0.02 | no clear interaction |
+
+- **등록된 label: "samples per token (with the overlap that follows from it)"**, sample 수 단계는 "monotone"(8 < 16 < 32, 두 단계 모두 평균 양수이고 3 / 3 seed 양수).
+- 읽기(Codex R의 P1 지적을 반영한 문장): 같은 끝점에서 token당 sample 수를, 그에 따라 바뀌는 overlap과 padding과 함께 늘리면 validation 정확도가 올랐다. 같은 sample 수에서 끝점 수(11 / 24 / 46)를 늘려도 뚜렷한 평균 이득이 없었다. patch 8에서의 하락은 token 수보다 token 하나가 보는 구간(8 sample, 약 64 ms)과 함께 간다.
+- **단일 원인을 식별한 것이 아니고, "token 수의 효과가 없다"를 보인 것도 아니다.** sample 수를 늘리면 overlap(0 → 50 → 75 %), 왼쪽 replication padding(0 → 8 → 24 sample), embedding 입력 차원과 parameter 수, 같은 raw sample이 여러 token에 반복해 들어가는 정도가 함께 바뀐다. 끝점 수 비교의 "no clear difference"는 같음을 보인 것이 아니다(p8 − c8은 seed별 −0.82 / −0.49 / +1.22로 흩어져 있다). b11과 c32는 끝점 위치(31, 47, … 대 7, 15, …)가 다르고, p8 / lp와 c8 / c32는 마지막 끝점(187 대 191)이 다르다.
+- 같은 model들의 test file 점수(보고만)도 같은 방향이다: c8 − b11 −2.98, c16 − b11 −1.28, c32 − b11 −0.08, c32 − c8 +2.90, c16 − c8 +1.69, c32 − c16 +1.20.
+
+### 3. 요청 4 — 24-token 설정에서의 Neocortex gap, relative position bias 끔 / 켬 (Part A, validation macro-F1)
+
+cell 평균(%):
+
+| 설정 | bias | 전체 model | 기억 없음 | Neocortex 제거 | 순서 섞기 | Spikformer(DE) |
+|---|---|---|---|---|---|---|
+| c8 (24 끝점, 8 sample) | 끔 | 89.048 | 87.093 | 86.738 | 86.914 | 87.427 |
+| c8 | 켬 | 90.489 | 90.163 | 90.183 | 89.280 | 90.007 |
+| c32 (24 끝점, 32 sample) | 끔 | 91.695 | 91.105 | 91.296 | 91.046 | 91.085 |
+| c32 | 켬 | 91.980 | 91.596 | 91.960 | 91.942 | 92.101 |
+
+gap = 전체 model − 대조(seed별, 평균, 뚜렷한 차이 판정 / 채택 기준):
+
+| 설정, bias | 기억 없음 | Neocortex 제거 | 순서 섞기 | Spikformer(DE), 같은 token · 같은 bias |
+|---|---|---|---|---|
+| c8, 끔 | +2.91 / +1.25 / +1.70, **+1.955**, better / 통과 | +3.32 / +2.37 / +1.24, **+2.310**, better / 통과 | +2.61 / +1.78 / +2.02, **+2.134**, better / 통과 | +1.89 / +1.48 / +1.49, **+1.621**, better / 통과 |
+| c8, 켬 | +0.24 / +0.71 / +0.03, +0.326, no clear difference / 통과 | −0.42 / +0.65 / +0.69, +0.306, no clear difference / 통과 | +1.95 / +1.32 / +0.36, **+1.209**, better / 통과 | +0.77 / +0.63 / +0.04, +0.483, no clear difference / 통과(energy 0.864배) |
+| c32, 끔 | +0.52 / −0.01 / +1.25, **+0.590**, better / 통과 | +0.17 / −0.11 / +1.14, +0.399, no clear difference / 통과 | +1.11 / +0.20 / +0.64, **+0.649**, better / 통과 | +1.08 / +0.05 / +0.70, **+0.610**, better / 통과 |
+| c32, 켬 | +0.40 / +0.55 / +0.21, +0.384, no clear difference / 통과 | +0.51 / −0.18 / −0.27, +0.019, no clear difference / 미달 | +0.36 / −0.21 / −0.03, +0.038, no clear difference / 미달 | +0.47 / −0.60 / −0.23, −0.121, no clear difference / 미달 |
+
+bias 효과(켬 − 끔, 평균 %p, 판정):
+
+| 설정 | 전체 model | 기억 없음 | Neocortex 제거 | 순서 섞기 | Spikformer(DE) |
+|---|---|---|---|---|---|
+| c8 | +1.442 better | +3.070 better | +3.445 better | +2.367 better | +2.580 better |
+| c32 | +0.285 no clear difference | +0.491 no clear difference | +0.665 better | +0.895 better | +1.016 better |
+
+- 등록된 interaction: bias 끔에서는 세 gap 모두 "gap larger at 8-sample tokens"(기억 없음 +1.36, Neocortex 제거 +1.91, 순서 섞기 +1.49). bias 켬에서는 순서 섞기 gap만 "larger at 8-sample tokens"(+1.17)이고 기억 없음(−0.06), Neocortex 제거(+0.29)는 no clear interaction. c8에서 bias를 켜면 세 gap 모두 "gap smaller with the bias"(−1.63 / −2.00 / −0.93). c32에서는 순서 섞기 gap만 "smaller"(−0.61).
+- bias를 끈 전체 model − bias를 켠 Spikformer(DE)(같은 token): c8 −0.959(worse, 0 / 3 양수), c32 −0.406(no clear difference).
+- bias를 켠 설정 − 저장된 11-token 기준(bias 끔): c8 −0.919(worse), c32 +0.572(better이지만 energy 2.164배로 채택 기준 미달).
+- **등록된 방향 label: "weak"** — "the memory gap with the bias on passes the adoption bar only (no clear difference) -> no structural claim from this stage; dual resolution stays a candidate that needs its own decisive control". 근거 값: bias 켠 c8에서 기억 없음 gap +0.33(bar only), Neocortex 제거 gap +0.31(bar only), 같은 token의 bias 켠 Spikformer(DE) 대비 +0.48(유지), 11-token 기준 대비 −0.92(유지 안 됨).
+- 같은 model들의 test file 점수(보고만): c8 bias 끔 gap +1.61 / +1.69 / +1.35(better), Spikformer(DE) 대비 +0.69(better); c8 bias 켬 +0.38 / +0.20(no clear difference), 순서 섞기 +0.83(better), Spikformer(DE) 대비 −0.23; c32 bias 켬 −0.06 / −0.27 / −0.23, Spikformer(DE) 대비 −0.40.
+
+### 4. 요청 5 — bias 켠 순서 섞기 / token별 반복 대조, seed 3 → 5 (Part B, 저장 protocol, token 11개, test macro-F1)
+
+cell 값(%; seed 42 / 7 / 2026 / 123 / 1024, 5 seed 평균, energy µJ):
+
+| model | bias 끔 | 평균 | energy | bias 켬 | 평균 | energy |
+|---|---|---|---|---|---|---|
+| 전체 model | 91.96 / 91.67 / 91.51 / 91.82 / 91.00 | 91.592 | 7.85 | 91.61 / 91.97 / 91.48 / 91.55 / 91.65 | 91.652 | 7.90 |
+| 기억 없음 | 91.28 / 91.51 / 91.29 / 91.27 / 91.20 | 91.311 | 7.55 | 91.92 / 91.94 / 91.66 / 91.95 / 91.46 | 91.788 | 7.66 |
+| 순서 섞기 | 91.15 / 90.96 / 91.01 / 91.92 / 90.75 | 91.158 | 7.75 | 91.83 / 92.12 / 91.81 / 92.04 / 91.49 | 91.860 | 7.82 |
+| Neocortex 제거 | 91.04 / 91.22 / 90.87 / 90.80 / 91.35 | 91.055 | 7.47 | 91.74 / 91.79 / 91.29 / 91.67 / 91.78 | 91.654 | 7.59 |
+| token별 4회 반복 | 91.19 / 91.40 / 90.66 / 91.34 / 90.62 | 91.043 | 9.81 | 91.47 / 91.87 / 91.97 / 91.57 / 91.90 | 91.756 | 10.02 |
+| Spikformer(DE) | 91.45 / 91.26 / 90.89 / 90.84 / 90.75 | 91.037 | 7.50 | 92.15 / 92.11 / 92.03 / 91.93 / 92.04 | 92.050 | 7.84 |
+
+gap = 전체 model − 대조(같은 bias 조건):
+
+| gap | bias 끔: seed별, 평균, 5-seed 판정 / 채택 기준 | 3-seed 판정 | 새 seed 2개 평균 | bias 켬: seed별, 평균, 판정 / 채택 기준 |
+|---|---|---|---|---|
+| 순서 섞기 | +0.81 / +0.71 / +0.50 / −0.09 / +0.25, +0.434, **no clear difference** / 통과 | better (+0.673) | +0.08 | −0.22 / −0.16 / −0.33 / −0.50 / +0.16, −0.207, no clear difference / 미달 |
+| 기억 없음 | +0.67 / +0.16 / +0.22 / +0.55 / −0.21, +0.281, no clear difference / 통과 | no clear difference (+0.353) | +0.17 | −0.31 / +0.02 / −0.18 / −0.40 / +0.19, −0.135, no clear difference / 미달 |
+| token별 4회 반복 | +0.77 / +0.27 / +0.85 / +0.48 / +0.38, +0.549, better / 통과(energy 0.801배) | better (+0.630) | +0.43 | +0.14 / +0.10 / −0.49 / −0.02 / −0.25, −0.104, no clear difference / 미달 |
+| Neocortex 제거 | +0.92 / +0.46 / +0.64 / +1.02 / −0.35, +0.537, better / 통과 | better (+0.671) | +0.34 | −0.13 / +0.18 / +0.20 / −0.12 / −0.13, −0.002, no clear difference / 미달 |
+| Spikformer(DE) | +0.51 / +0.41 / +0.62 / +0.99 / +0.25, +0.555, better / 통과 | better (+0.513) | +0.62 | −0.54 / −0.14 / −0.54 / −0.38 / −0.39, −0.398, no clear difference / 미달 |
+
+bias 효과(켬 − 끔)와 interaction(gap(bias 켬) − gap(bias 끔)):
+
+| model | bias 효과: seed별, 평균, 판정 | 해당 gap의 interaction: 평균, 판정 |
+|---|---|---|
+| 전체 model | −0.35 / +0.30 / −0.03 / −0.28 / +0.65, +0.060, no clear difference(채택 기준 미달) | — |
+| 순서 섞기 | +0.68 / +1.16 / +0.80 / +0.13 / +0.74, +0.702, better | −0.642 (5 / 5 음수), gap smaller with the bias |
+| 기억 없음 | +0.64 / +0.44 / +0.37 / +0.68 / +0.25, +0.477, no clear difference(5 / 5 양수, 0.5 미만; 채택 기준 통과) | −0.416, no clear interaction |
+| token별 4회 반복 | +0.28 / +0.46 / +1.32 / +0.23 / +1.28, +0.714, better | −0.653 (5 / 5), gap smaller with the bias |
+| Neocortex 제거 | +0.70 / +0.58 / +0.42 / +0.87 / +0.43, +0.599, better | −0.539, gap smaller with the bias |
+| Spikformer(DE) | +0.70 / +0.85 / +1.14 / +1.10 / +1.29, +1.013, better | −0.953 (5 / 5), gap smaller with the bias |
+
+- 등록된 읽기: bias 켬에서 다섯 gap 모두 "not shown". bias 끔에서 순서 섞기 · 기억 없음 gap은 "bar only", 반복 · Neocortex 제거 · Spikformer(DE) gap은 "shown".
+- 3-seed 대 5-seed: bias 끔의 순서 섞기 gap만 판정이 바뀌었다(better → no clear difference). 나머지 아홉은 같다.
+- 보고만(등록): 전체 model(bias 끔) − Spikformer(DE)(bias 켬) −0.19 / −0.43 / −0.52 / −0.11 / −1.04, −0.458(no clear difference; 5 / 5 음수). 기억 없음(bias 켬) − 전체 model(bias 끔) +0.196(4 / 5 양수, energy 0.976배, 채택 기준 통과). Neocortex 제거(bias 켬) − 전체 model(bias 끔) +0.062.
+- 등록 밖에서 내가 더 계산한 것(같은 raw): 순서 섞기(bias 켬) − 전체 model(bias 끔) +0.268(4 / 5 양수), token별 반복(bias 켬) − 전체 model(bias 끔) +0.164(3 / 5, energy 1.276배).
+- Neocortex 발화율 평균: 전체 model bias 끔 0.0852, bias 켬 0.0590.
+
+### 5. 사전 예상(등록 4절)과 결과
+
+| 예상 | 결과 | 채점 |
+|---|---|---|
+| c8 − b11: −2.5…−1.5, 3 / 3 음수, worse | −2.360, 3 / 3, worse | 맞음 |
+| c16 − b11: c8과 c32 사이의 음수, 음수 ≥ 2 / 3 | −1.051, 3 / 3 | 맞음 |
+| c32 − b11: −0.5…+0.3, no clear difference | +0.287, no clear difference | 맞음 |
+| c32 − c8: ≥ +1.0, 3 / 3, better | +2.647, 3 / 3, better | 맞음 |
+| c16 − c8, c32 − c16 둘 다 양수, "monotone" | +1.309, +1.338, monotone | 맞음 |
+| p8 − c8: −0.5…+0.5, no clear difference | −0.029 | 맞음 |
+| label "samples per token (with the overlap…)" | 그 label | 맞음 |
+| c8, bias 끔: Neocortex 제거 gap ≥ +0.5, shown | +2.310 shown | 맞음(크기는 하한의 4배 이상) |
+| c8, bias 끔: 순서 섞기 gap ≥ +0.5, shown | +2.134 shown | 맞음 |
+| c8, bias 끔: 기억 없음 gap +0.1…+0.5, bar only | +1.955, shown | **틀림** |
+| c8, bias 켬: 기억 없음 gap < +0.1, not shown | +0.326, bar only | **틀림** |
+| c8, bias 켬: Neocortex 제거 gap +0.1…+0.5(bias 끔보다 작음), bar only | +0.306, bar only | 맞음 |
+| c32: 모든 gap < +0.5, shown 아님 | bias 끔의 기억 없음 +0.590, 순서 섞기 +0.649가 shown(나머지 넷은 예상대로) | **6개 중 2개 틀림** |
+| c8 bias 효과: 기억 없음, Neocortex 제거, Spikformer(DE) 각 ≥ +0.5, better | +3.070 / +3.445 / +2.580, better | 맞음 |
+| c8 bias 효과: 전체 model은 위 셋보다 작음 | +1.442 | 맞음 |
+| bias 켬, gap(c8) − gap(c32): 셋 다 \|평균\| < 0.5 | 기억 없음 −0.06, Neocortex 제거 +0.29, 순서 섞기 **+1.17**(larger at 8-sample tokens) | **3개 중 1개 틀림** |
+| c8, 둘 다 bias 끔, model − Spikformer(DE): ≥ +0.5, better | +1.621, better | 맞음 |
+| c8, 둘 다 bias 켬: −0.5…+0.5, no clear difference | +0.483, no clear difference | 맞음 |
+| c8, model bias 끔 − Spikformer(DE) bias 켬: 음수 | −0.959 | 맞음 |
+| 방향 label: "no basis at 8-sample tokens …"(가장 그럴듯), 다음이 "weak" | "weak" | **1순위 틀림**, 2순위로 적은 것이 나옴 |
+| 11-token, bias 끔: 순서 섞기 gap, 반복 gap 각 ≥ +0.5, ≥ 4 / 5, better | 순서 섞기 +0.434(4 / 5, no clear difference), 반복 +0.549(5 / 5, better) | **순서 섞기 틀림**, 반복 맞음 |
+| 11-token, bias 끔: 기억 없음, Neocortex 제거 gap 각 ≥ +0.1, bar only 또는 shown | +0.281 bar only, +0.537 shown | 맞음 |
+| 11-token, bias 끔: model − Spikformer(DE) +0.3…+0.6 | +0.555 | 맞음 |
+| 11-token, bias 켬: 순서 섞기, 반복 gap 각 < +0.5, bar only 또는 not shown | −0.207, −0.104, not shown | 맞음 |
+| 11-token, bias 켬: 기억 없음, Neocortex 제거 gap 각 < +0.1, not shown | −0.135, −0.002, not shown | 맞음 |
+| 11-token, bias 켬: model − Spikformer(DE) −0.5…−0.2, 음수 ≥ 3 / 5, no clear difference | −0.398, 5 / 5 음수, no clear difference | 맞음 |
+| bias 효과: 다섯 대조 각 +0.4…+0.9 | +0.702 / +0.714 / +0.477 / +0.599 / Spikformer(DE) **+1.013** | **Spikformer(DE) 틀림**(범위 위), 넷 맞음 |
+| bias 효과: 전체 model \|평균\| < 0.2, no clear difference | +0.060 | 맞음 |
+| gap(bias 켬) − gap(bias 끔): 다섯 모두 음수 | −0.642 / −0.416 / −0.653 / −0.539 / −0.953 | 맞음 |
+| 3 seed 대 5 seed: Neocortex 제거 gap의 판정이 바뀔 수 있다(가능성 언급) | 그 판정은 유지(better). 실제로 경계를 넘은 것은 **순서 섞기 gap** | **경계를 넘을 비교를 짚지 못함** |
+
+- 틀린 예상의 공통점: (i) 짧은 token에서 bias가 없을 때의 기억 없음 gap과 c32의 bias 없는 gap을 작게 잡았다 — "Neocortex가 주는 것은 주로 Neocortex 제거 대조와의 차이로 나타나고 기억 없음 대조와는 작다"는 11-token에서의 관찰을 그대로 옮겼다. (ii) 11-token의 순서 섞기 gap(+0.67, 3 seed)을 안정된 값으로 보았다.
+
+### 6. 해석과 한계 (Codex R의 지적을 반영한 문장)
+**해석**
+1. **patch 8의 하락(요청 4의 "정확한 원인").** 같은 끝점에서 token당 sample 수(와 그에 따르는 overlap, padding)를 늘리면 validation 정확도가 단계마다 약 1.3 %p씩 올랐고, 끝점 수(11 / 24 / 46)를 늘려도 뚜렷한 평균 이득이 없었다. 하락은 token 수보다 token 하나가 보는 구간의 길이와 함께 간다. 단일 원인 식별도, token 수 효과가 없다는 증명도 아니다(2절).
+2. **bias가 없을 때.** Neocortex 경로가 있는 전체 model이 대조보다 높다. token 11개(test, 5 seed)에서는 반복 +0.549, Neocortex 제거 +0.537, Spikformer(DE) +0.555가 뚜렷하고, 순서 섞기 +0.434와 기억 없음 +0.281은 채택 기준만 통과한다. 24 끝점의 validation 단계에서는 8-sample token에서 gap이 +2 %p 안팎, 32-sample token에서 +0.4…+0.65다. 같은 validation protocol 안의 c8 대 c32 비교로는 세 gap 모두 8-sample token에서 더 크다(+1.36 / +1.91 / +1.49). c16에는 대조가 없어 "token이 짧을수록 단조롭게 커진다"고는 말할 수 없고, test의 11-token 값을 같은 줄에 놓아 하나의 경향으로 쓸 수도 없다(학습량과 평가 집합이 다르다).
+3. **bias를 켰을 때.** token 11개에서는 다섯 gap 모두 not shown이다. 24 끝점 32-sample에서는 뚜렷한 차이 기준을 넘는 gap이 없다(기억 없음 +0.384는 3 / 3 양수로 채택 기준만 통과). 24 끝점 8-sample에서는 순서 섞기 gap(+1.209)만 뚜렷하고 기억 없음 +0.326, Neocortex 제거 +0.306은 채택 기준만 통과한다.
+4. **bias와 Neocortex 경로의 관계.** 쓸 수 있는 문장은 "the tested relative position bias and the recurrent pathway exhibit partially overlapping task benefits"까지다. token 11개에서 bias는 전체 model을 +0.060, 다섯 대조를 +0.477…+1.013 올렸고, gap(bias 켬) − gap(bias 끔)은 다섯 모두 음수다(넷이 "gap smaller with the bias"). 그러나 "Neocortex가 주던 것이 위치 정보였다"로 좁힐 수는 없다. bias는 attention score에 더해지므로 출력에 BV(query와 무관한 value 혼합) 항이 생기고, 그 효과가 위치 단서인지, 내용과 무관한 시간축 혼합인지, 출력 크기나 gradient 경로의 변화인지 이 실험으로 가를 수 없다. 8-sample token에서는 전체 model도 bias로 +1.442를 얻으므로 "bias가 불필요하다"는 문장은 쓸 수 없다.
+5. **"위치 정보를 넘어서는 기억 내용의 정확도 이득"은 이번에도 확립되지 않았다**(Codex R도 동의). bias를 켠 8-sample token에서 기억 없음 − 순서 섞기가 +0.883 %p이므로, 전체 − 순서 섞기 +1.209를 유용한 기억의 이득으로 읽을 수 없다. 다만 순서 섞기 대조는 학습 때 sample마다 무작위 순열, 평가 때 고정 순열을 쓰는 재학습 대조라 "틀린 history의 해로움" 말고도 학습 난도, 순열 분포의 차이가 섞인다. "기억 없음" 대조도 현재 patch 안의 시간 순서와 overlap 단서는 갖고 있다(없어지는 것은 token 사이의 state 전달이다).
+6. **bias를 켠 전체 model의 Neocortex 발화율이 낮다**(0.0852 → 0.0590). 이전 진단에서 bias를 켜고 학습한 model은 평가 때 bias를 빼면 10.16 %p 떨어졌다. 두 관찰은 "bias가 있는 계산에 함께 적응했다"와 양립하지만, 학습이 유용한 정보를 bias 쪽에 우선 실었다는 증거는 아니다(query는 spike가 아니라 연속값 membrane이고, 재학습 없이 한 경로를 빼면 activation 분포도 바뀐다).
+7. **3 seed 대 5 seed.** 열 가지 model − 대조 판정 중 bias 없는 순서 섞기 gap 하나만 바뀌었다(better → no clear difference). 새 seed는 새 test set이 아니다(학습 난수의 안정성만 더 본다).
+
+**한계 (결과표 가까이에 둘 것; Codex R 목록)**
+- Part A는 고정된 validation fold 하나(학습 file의 20 %, stratified, 행 단위)의 결과다. 마지막 epoch 점수이고, 여러 조건을 비교한 선별 단계다. patient-disjoint 일반화는 보지 않았다.
+- Part A와 Part B는 학습 자료량과 평가 자료가 다르다. Part A의 test file 점수도 이미 보았으므로 다음 설계에 대해 손대지 않은 test가 아니다.
+- Part B의 설정은 과거 test 결과를 보고 고른 것이다. test file은 이 workstream에서 여러 번 읽었다.
+- 0.5 %p · 방향 수 규칙과 채택 기준은 운영 규칙이다. 유의성, 동등성, 비열등 검정이 아니다. "no clear difference"는 같음을 뜻하지 않는다.
+- token 설정을 바꾸면 overlap, padding, embedding 차원, 끝점 범위, stride에 따른 물리적 decay 시간(같은 τ라도 stride 8에서는 stride 16의 절반 시간)이 함께 바뀐다.
+- Spikformer(DE)는 auxiliary loss 0.1로, 다른 model은 0으로 학습했다(저장 recipe 그대로). architecture만의 비교가 아니다.
+- Neocortex 제거 대조는 입력 embedding과 BatchNorm query 경로를 유지한다. "Neocortex 비용 전체를 뺀 model"이 아니다.
+- bias를 켜면 parameter가 168개(token 11개) / 376개(24개) 늘고, 구조화된 시간축 혼합 경로가 하나 생긴다.
+- energy는 syops 추정치다. attention 행렬 연산과 population LIF의 과거 재합산 비용을 포함하지 않고, 실측 전력이 아니다.
+- 저장 비교 행은 여러 commit에서 만들어졌고, 재현 확인은 seed 42만 다시 돌렸다(7행 모두 일치).
+- dataset 하나(MIT-BIH), bias 종류 하나(학습되는 relative position bias)다.
+
+### 7. Codex 결과 감사 R ("정정 후 사용")
+prompt와 답: `forecasting/qa_20261215/codex/{prompt_results_R,out_results_R}.md`. Codex는 raw 사본을 별도 parser로 읽었다(새 93행 + 저장 51행; 저장 17조건의 등록 hash 일치; 재현 7행 일치; 짝 비교와 interaction 158개의 수치와 판정이 JSON과 일치; 판정 code와 test가 6de61f99b의 Git object와 byte 단위로 같음; START 100 / DONE(rc=0) 100 / 실패 0). checkpoint와 config 파일은 직접 보지 않았고(sandbox 밖), test suite 재실행은 not run이다.
+
+| 지적 | 등급 | 내용 | 반영 |
+|---|---|---|---|
+| 1 | P1 | "대부분 같은 종류의 순서 · 위치 정보"는 이 개입으로 식별되지 않는다(bias의 BV 경로) | 6절 4번 문장으로 낮춤. code 확인(`layers.py`: `attn_scores = (q @ kᵀ) * scale + relative_bias`) |
+| 2 | P1 | "c32에서도 모든 gap이 사라진다"는 틀림(기억 없음 +0.384, 3 / 3, bar only) | 0절, 6절 3번 |
+| 3 | P1 | "원인은 token 수가 아니라 sample 수"는 배타적 판정으로 강함 | 2절 읽기, 6절 1번 |
+| 4 | P2 | 순서 섞기 결과의 "틀린 history" 설명도 확정 기전이 아님(재학습 대조, 순열 정책) | 6절 5번. code 확인(`token_order.py`) |
+| 5 | P2 | 낮은 발화율은 "bias에 기댐"의 직접 증거가 아님 | 6절 6번 |
+| 6 | P2 | "짧을수록 이득이 크다"는 조건부 finding(validation c8 대 c32; c16 대조 없음; test 값과 섞지 말 것) | 6절 2번, 9절 |
+| 7 | P2 | parameter 수, aux 0.1, 제거 대조의 잔존 경로를 밝힐 것 | 1절, 6절 한계 |
+| 8 | P3 | −0.208 → −0.207, −0.136 → −0.135 | 4 · 5절 표 |
+| 9 | P3 | 방향 label 채점은 "1순위 틀림, 2순위 실현"; 3 → 5 seed는 "경계를 넘을 비교를 짚지 못함" | 5절 |
+| — | — | 등록 label "samples per token …", "monotone", "weak", 반올림 경계 없음: 모두 등록 규칙대로 나옴. `weak`에서 이중 해상도 분기로 올리면 등록 규칙의 사후 변경 | 3절, 8절 |
+
+### 8. 요청 2 — contribution을 뒷받침하는 구조 / 학습 수정이 있는가 (Codex 설계 논의 N + 결과 감사 R)
+**결론: 현재 근거로는 없다.** Codex R의 문장 그대로: "현재 자료로 정확도와 비용을 유지하면서 positional information 이상의 유용한 기억 이득까지 입증한 구조 수정은 없습니다. 타당한 미검증 후보는 있지만, 이미 contribution을 뒷받침하는 성공한 수정처럼 제시할 수는 없습니다."
+
+**"token 11개는 contribution과 어긋난다"의 재평가 (Codex R):** 어긋나는 것은 token 수보다 주장 문장이다. "membrane-state query"와 "within-window history representation"에는 token 11개가 모순되지 않는다. "long-term memory가 positional information을 넘어 예측을 개선한다"에는 지금의 과제와 대조 결과가 부족하고, token을 24개나 47개로 늘리는 것만으로는 풀리지 않는다(이번 결과: 끝점을 늘려도 뚜렷한 이득 없음, bias를 켜면 gap이 줄어듦).
+
+**N의 결정 규칙 표에 이번 결과를 넣으면**
+| N의 조건 | 이번 결과 | 따르는 선택 |
+|---|---|---|
+| 짧은 token에서 bias를 켜도 기억 없음 대비 이득이 남고 강한 기준 대비 정확도도 좋음 | 기억 없음 gap +0.326은 bar only; 11-token 기준 대비 −0.919 | 해당 없음 |
+| 기억 이득은 남지만 절대 정확도가 낮음 → 이중 해상도 우선 | 전제(뚜렷한 기억 이득)가 bar only로 약함 | 등록 label "weak": 이중 해상도로 올리지 않음 |
+| bias를 켜면 관련 gap이 모두 사라짐 → 주장 축소, token 수만 늘리는 탐색 중단 | token 11개: 다섯 gap not shown. 24 끝점 32-sample: 뚜렷한 gap 없음 | **해당** |
+| bias 켠 11 token에서 순서 섞기 · 반복 gap은 남고 기억 gap만 약함 | −0.207, −0.104(남지 않음) | 해당 없음 |
+
+**후보 순위 (Codex R이 결과를 보고 다시 매김; "현재 논문을 가장 적은 추가 비용으로 타당하게 만드는 순서")**
+비용의 R = token 11개 30 epoch 학습 한 번(이번 pool에서 GPU당 4개를 겹쳐 19–57분).
+
+| 순위 | 후보 | 타당한 설계인가 | 성공하면 지지하는 문장 | 이번 결과가 바꾼 전망 | 결정적 대조, 최소 규모, 위험 |
+|---|---|---|---|---|---|
+| 1 | (A) 구조 유지, 주장을 다시 잡음 | 지금 바로 타당 | "A token-stepped neuronal pathway supplies order-sensitive membrane-state queries without an explicit positional module." | 좁은 주장의 적합성은 올라감, "useful memory" 주장은 약해짐 | 추가 run 0. 위험: contribution의 크기와 선행 연구 대비 차별성 |
+| 2 | (G, Codex 추가) query 연결 위치 검증: direct membrane query 대 late additive fusion(현재 token에서 만든 query로 attention을 한 뒤 Neocortex state를 출력에 더함) | 자연스러운 설계 비교 | "Direct membrane-state queries provide a useful coupling interface between recurrent dynamics and spiking attention." | 검증 우선도가 올라감(bias를 켜면 경로 제거 gap이 −0.002라 연결 방식의 독립적 장점이 미확인). 성공 가능성이 올라간 것은 아님 | 연결 위치 × state 전달 유무. 저장 행을 재사용하면 새 10R(2 조건 × 5 seed), 구현 반나절–하루. 위험: late fusion이 같거나 더 좋음 |
+| 3 | (C) 긴 prefix는 Neocortex만 읽고 attention은 고정된 최근 구간만 | 실제 streaming, 지연, memory 예산이 있으면 타당 | "Recurrent membrane states condition predictions on history outside a bounded attention context." | 직접 근거 없음. global attention에서 bias 켠 gap이 약하다는 결과가 이 질문의 필요성을 키움 | 전체 prefix state / prefix reset / 내용 없는 같은 길이 prefix / 작은 recurrent 대조 / 전체 문맥 attention. 3 seed pilot 15–18 run, 구현과 검증 수일. 위험: 인위적 attention 제한, 우회 경로(여러 layer, token 평균 head, normalization), query만으로 내용을 전달하는 병목 |
+| 4 | (B) 이중 해상도 | 타당하지만 지금은 약한 후보 | "Fine-resolution neuronal integration supplies membrane queries at coarse attention endpoints." | **내려감**: bias 켠 기억 gap이 8-sample +0.326, 32-sample +0.384로 짧은 token에서 더 크지 않음 | 이중 해상도 전체 / coarse token의 32-sample 구간만 fine step으로 읽는 대조 / fine 기억 없음 / 기존 11-token / bias 켠 Spikformer(DE). 3 seed 15 run 규모, run당 비용 상승. 위험: 중복 문맥, 시간척도, 비용 |
+| 5 | (D) 연속 beat 사이로 state 전달 | rhythm 문맥이 목표면 자연스러움 | "Beat-spanning neuronal state supplies rhythm context for causal beat classification." | 직접 근거 없음 | 원본 record와 timestamp부터 다시 만들어야 함. 최소 20–25 run 전에 data 작업 수일–수주 |
+| 6 | (F) 학습 방법(bias dropout 등) | robustness 목적이면 타당. 두 경로를 쓰게 만드는 것 자체는 contribution이 아님 | "Bias-path regularization improves the task accuracy or robustness of membrane-conditioned attention." | 약한 동기만 더해짐 | 3 seed 18 run(저장 대조 재사용 시 새 9R). 위험: gap만 커지고 절대 정확도 하락 |
+| 7 | (E) 8-sample token + bias를 논문 설정으로 | 구조는 타당, 채택 근거 부족 | "The recurrent pathway remains order-sensitive under short-token processing." | **내려감**: 11-token 대비 −0.919, 비용 1.581배, 같은 token의 Spikformer(DE) 대비 validation +0.483이 test file에서는 −0.226 | 저장 protocol 5 seed 15 run. 지금은 권하지 않음 |
+
+**Codex R이 "가장 먼저 할 실험 하나"로 든 것: (G)를 bias를 켠 token 11개에서.**
+- 조건 넷: 기존 전체 model(state 전달, direct membrane query) / 기존 기억 없음(같은 query interface) / 새 late-fusion model(state 전달) / 새 late-fusion 기억 없음. bias 켠 Spikformer(DE)는 성능 기준으로 함께 보고. width, 학습 recipe, normalization을 맞추고 fusion scaling은 결과를 보기 전에 하나로 고정.
+- 판정 뼈대: (1) 주 비교 direct − late fusion, 평균 ≥ +0.5 %p이고 4 / 5 양수일 때만 shown. (2) 채택 기준(≥ +0.1 %p, 비용 ≤ 1.5배)은 따로 보고하고 bar only를 우월성 주장으로 올리지 않음. (3) 연결 방식마다 state 전달 − 기억 없음 gap과 그 interaction. (4) direct가 이겨도 기억 없음 gap이 없으면 "memory improves accuracy"는 쓰지 않음. (5) 차이가 없으면 direct interface는 설계 특징으로만 남김; late fusion이 좋으면 수정 후보로 후속 검증. (6) 확정 성능 주장은 별도 고정 split이나 dataset에서.
+- (C)를 한다면: 최근 구간의 출력만 평가하고, 그 출력으로 가는 모든 attention 경로와 normalization 범위를 추적하고, prefix reset 대조에 더해 "같은 길이의 내용 없는 prefix" 대조를 둘 것(reset은 내용뿐 아니라 지난 step 수 정보도 바꾼다).
+- (B)를 한다면: fine 끝점 47개(마지막 191까지), stride에 맞춘 raw-sample 단위 decay 시간, 32-sample 구간만 읽는 대조의 state와 입력 범위, 겹치는 patch를 다시 처리하는 실제 계산량을 고정할 것. 현재 구현은 과거 증분을 다시 더하므로 Neocortex 비용이 step 수에 선형이라고 가정할 수 없다.
+
+**내 의견 (Codex 감사를 거치지 않은 제안; 사용자 결정 사항으로 올림)**
+- (G)는 bias를 끈 조건도 함께 돌리는 편이 낫다고 본다. Neocortex 경로가 정확도에 차이를 만드는 것이 bias 없는 조건(+0.537)이므로, 연결 위치의 효과도 그 조건에서 드러날 가능성이 높다. 그러면 새 20R(2 조건 × bias 끔 / 켬 × 5 seed)이다.
+- (C)는 MIT-BIH의 beat 하나(187 sample)보다 ETT의 긴 입력에서 더 자연스럽다: attention은 최근 96 step만 보고 Neocortex만 336 / 720 step의 prefix를 읽는 구성. 이전 ETT 실험에서 Neocortex 제거 gap이 입력 336에서만 보였던 것(C3, [N38] 등; checkpoint가 첫 epoch에 몰려 잠정이고 철회 권고 상태)과 이어지는 질문이지만, 그 결과를 근거로 쓸 수는 없다. 새 구조와 새 사전 등록이 필요하다.
+
+### 9. ★ 요청 6 — 기준 model의 contribution 정리 (Codex 논의 O → Q → R, 선행 연구 조사)
+자료: `forecasting/qa_20261215/codex/{prompt,out}_contrib_O.md`(1차), `{prompt,out}_contrib_Q.md`(2차), `{prompt,out}_results_R.md`(3차, 이번 결과 반영), `forecasting/qa_20261215/lit_novelty_check.md`(선행 연구 조사: 조사 agent가 web에서 약 45건 검색; 주 세션은 원문을 다시 열지 않았고, Codex Q가 TIM, LRF-Dyn, SpikeGPT, DH-SNN, R-Transformer, SeqSNN, CPG-PE, SpikeSCR, DA-RNN을 직접 확인해 조사 판정 두 곳을 고쳤다). 사용자 조건: 3–5개, 실험 protocol은 contribution에서 제외, 근거가 약하거나 표현을 조금 키우는 것은 허용.
+
+**구성: 세 축 + 그 아래의 finding 둘.** 세 개의 따로 선 발명이 아니라, 하나의 interface를 구조 / 표현 / 성능과 비용으로 보이는 구성이다(Codex Q, R 모두 같은 권고).
+
+#### ① Direct pre-reset membrane-state querying (핵심)
+- (a) 강한 문장: "We turn accumulated neuronal state into attention control by directly using the pre-reset membrane potential of a token-stepped spiking pathway as the query, after BatchNorm alone, against spike keys and values."
+- (b) 방어 문장: "Our interface exposes the last recurrent spiking layer's pre-reset membrane to attention without a separate query projection or query neuron. Earlier path-specific interventions establish a computational route from past inputs to later queries and predictions, while qa15 shows that the pathway's accuracy advantage depends on positional-bias configuration."
+- novelty 문장(Codex Q): "TIM constructs history-conditioned queries through recurrent mixing of spike-query features, ST-SSA inserts representative temporal spike tokens into query–key interactions, and LRF-Dyn replaces explicit attention computation with neuronal dynamics. Our distinguishing interface retains spike-key/value attention and directly exposes the pre-reset membrane of a separate token-stepped recurrent pathway as its BatchNorm-only query."
+  - "과거가 query를 조건화한다"는 TIM(IJCAI 2024)이 먼저다. recurrent state를 attention의 기준으로 쓰는 일반 원리도 DA-RNN 등에 있다. 남는 차이는 "token마다 한 step 도는 별도 recurrent spiking 경로의 reset 전 membrane을 projection 없이 query로, key / value는 spike"라는 조합이다. "membrane과 attention을 처음 연결했다"로 넓히면 안 된다.
+- 근거:
+
+| 근거 | 값 | 지지하는 범위 |
+|---|---|---|
+| 전체 model − Neocortex 제거(query interface 유지), token 11개, 5 seed | bias 없음 +0.537 %p(4 / 5, shown); bias 켬 −0.002(not shown) | 경로 전체의 기여, bias 설정에 의존. readout만의 효과가 아님 |
+| 과거 입력을 바꾸고 뒤 query만 전달하는 개입 | 예측 변경 77 / 70 / 57건(seed별 28,672 평가쌍); state 전달을 끄면 변화 0 | 과거 → state → query → 예측의 계산 경로 |
+| 기준 checkpoint의 lag-2 recall R² | reset 전 membrane 0.7969, spike 0.7205 | reset 전 membrane에서 과거 token이 선형으로 더 잘 읽힘 |
+| readout 비교(checkpoint 9개 × lag 3개) | reset 전 > spike 27 / 27; reset 후 > reset 전 25 / 27 | 연속값 readout의 recall 이점. reset 전의 독점적 우월은 아님 |
+| 같은 interface에서 재학습 | spike − reset 전 −0.0839 %p; reset 후 − reset 전 −0.3389 %p | 둘 다 뚜렷한 차이 아님 |
+
+- 써도 되는 강조: "the state itself becomes the query", "projection-free query interface", "direct neuronal-state conditioning", "causal computational pathway".
+- 쓰면 안 되는 것: "pre-reset is the best readout", "sub-threshold query", "lossless memory", "fully spike-driven communication", 정확도 이득 전부를 query readout에 돌리는 것, "first to connect membrane and attention".
+- 가장 값싼 보강: 8절의 (G) direct query 대 late additive fusion(새 10R). 이것이 양수여야 "유용한 연결 방식"이라고 쓸 수 있다.
+
+#### ② Intrinsic within-window history representation (과제 이득은 설정에 따라 다름)
+- (a) 강한 문장: "A token-stepped spiking pathway exposes an intrinsic, order-sensitive history representation to attention, with task benefits that depend on token context and explicit relative position bias."
+- (b) 방어 문장: "In 11-token MIT-BIH without relative position bias, the model exceeds the order-shuffled and independent four-repeat controls by 0.434 and 0.549 macro-F1 percentage points over five seeds; only the latter meets the preregistered clear-benefit criterion. With the bias enabled, these differences become −0.207 and −0.104 points, and none of the five control comparisons shows a positive benefit under that criterion."
+  - 2차(Q)의 "0.673 and 0.629"는 이 5-seed 값으로 바꾼다.
+- novelty 문장(Codex Q): "SpikeGPT already advances spiking computation along the token sequence, DH-SNN establishes multi-timescale dendritic dynamics, and R-Transformer combines recurrence with attention without positional embeddings. Our contribution is the integration and mechanistic characterization of a token-stepped population-neuron history pathway that supplies membrane-state queries to a separate parallel attention pathway."
+  - "neuron time = token index"는 원리로는 선행 연구가 있다(SeqSNN, SpikeGPT, spiking state space model). 독립된 novelty로 세지 않는다.
+- 근거:
+
+| 근거 | 값 | 해석과 제한 |
+|---|---|---|
+| 전체 − token별 독립 4회 반복, 5 seed, bias 없음 | +0.549 %p(5 / 5, shown), syops energy 0.8005배(19.95 % 낮음) | 그 반복 대조보다 나은 성능과 비용의 조합 |
+| 전체 − 순서 섞기, 5 seed, bias 없음 | +0.434(4 / 5, 채택 기준만 통과) | 3 seed의 +0.673(better)에서 내려옴 |
+| 전체 − 기억 없음, 5 seed, bias 없음 | +0.281(4 / 5, 채택 기준만 통과) | 가장 직접적인 기억 대조는 뚜렷한 차이 아님 |
+| 위 세 gap, bias 켬 | −0.104 / −0.207 / −0.135(not shown) | bias를 주면 이점이 확립되지 않음 |
+| 학습 전 state의 lag 2 / 3 / 4 recall R² | 0.7171 / 0.6996 / 0.6827(state 전달을 끄면 0.3953 / 0.2333 / 0.1498) | 과제 학습 전에도 history가 표현에 있음(BatchNorm 통계는 다시 쟀고 probe는 학습함) |
+| 학습 후 recall R² | 0.7969 / 0.7765 / 0.7714; lag 10은 0.8973(현재 token 0.0366) | lag 10은 대상 위치가 하나뿐 |
+| branch τ를 절반으로 | MIT-BIH −0.1323 %p, ETT 상대 MSE +0.179 % | 두 설정 사이 뚜렷한 차이 없음(다중 시간척도의 필요성 증명 아님) |
+
+- 써도 되는 강조: "built-in history representation", "memory by construction", "order-sensitive within-window dynamics", 명시한 반복 대조 대비 "19.95 % lower estimated synaptic energy".
+- **이번 결과로 새로 쓰면 안 되는 것:** "memory improves accuracy beyond positional information", "explicit positional bias is redundant", "neuronal dynamics replace positional encoding". 그 밖에 "first token-aligned SNN", "long-term memory capacity", "multi-timescale dynamics are essential", "linear-time"(현재 구현은 과거 증분을 다시 더함).
+  - "memory improves accuracy"는 조건을 정확히 붙이면 보고할 수 있다(예: bias 없는 8-sample token에서 기억 없는 대조 대비 validation 이득). model 전체의 일반 인과 주장으로 쓰면 안 된다.
+- 가장 값싼 보강: 현재 token 입력은 그대로 두고 history 대신 "내용과 무관한 진행 위치 state"를 query에 주는 대조(3 seed, 약 3–5R). 정상 recurrence와 비교하면 "과거 내용"과 "진행 위치"를 지금보다 직접 가를 수 있다.
+
+**finding 1 (②에 넣음; 독립 contribution으로 올리지 않음) — relative position bias의 효과는 구조와 token 설정에 따라 다르다**
+- 문장: "The effect of relative position bias is architecture- and tokenization-dependent: it improves the five 11-token controls more than the full model, while substantially benefiting the full model under short-token processing."
+- 값: token 11개(test, 5 seed)에서 bias 효과는 전체 +0.060, 기억 없음 +0.477, Neocortex 제거 +0.599, 순서 섞기 +0.702, 반복 +0.714, Spikformer(DE) +1.013. 24 끝점 32-sample(validation)에서 전체 +0.285, 대조 +0.491…+1.016. 24 끝점 8-sample에서 전체 +1.442, 대조 +2.367…+3.445.
+- 올리지 않는 이유(Codex R): dataset 하나와 split 하나의 반복이다. 8-sample token에서는 전체 model도 bias로 크게 오른다. bias의 BV 경로 때문에 "정보의 대체"가 식별되지 않았다. recurrence와 attention을 합쳐 positional embedding 없이 sequence를 다루는 원리는 선행 연구(R-Transformer)가 있고, 반대 방향의 문헌도 있다(CPG-PE가 Spike-RNN에서도 이득, SpikeSCR에서 RoPE가 이득).
+- **함께 반드시 밝힐 결과:** token 11개에서 bias를 켜면 다섯 대조의 평균이 모두 전체 model 이상이다. bias 켠 Spikformer(DE)는 bias 없는 전체 model보다 +0.458 %p(5 / 5), 둘 다 bias를 켜면 +0.398(5 / 5) 높다(0.5 %p 문턱에는 못 미치므로 "clearly superior"는 아님). 이 비교에서 syops 비용 우위도 없다(1.001배).
+- 독립 contribution으로 올리려면: 새 고정 dataset에서 전체 / 기억 없음 × bias 끔 / 켬을 재현(5 seed면 20 run)하고, "실질적 추가 이득 없음"을 말하려면 equivalence margin을 미리 정할 것. 그래도 보편적 대체 원리까지는 아니다.
+
+**finding 2 (②에 넣음) — 짧은 token에서는 bias가 없을 때 Neocortex 경로의 상대 이득이 커진다**
+- (a) "Short-token processing amplifies the relative benefit of the recurrent pathway when explicit relative position bias is absent."
+- (b) "At 24 fixed endpoints in the validation study, reducing samples per token from 32 to 8 increases the full-model gaps over the memoryless, Neocortex-removed, and order-shuffled controls by 1.365, 1.911, and 1.486 percentage points without relative position bias. With the bias enabled, only the order-shuffled interaction meets the preregistered clear-difference criterion."
+- 제한: 짧은 token의 절대 정확도가 좋다는 뜻이 아니다(8-sample은 기준보다 2.36 %p 낮다). validation 단계, 조건 둘(8, 32 sample)뿐이라 "monotonic"은 쓰지 않는다. 확인 실험: 새 고정 split에서 8 / 32 sample × 전체 / 기억 없음 × bias 끔 / 켬 × 3 seed = 24 run.
+
+#### ③ Competitive forecasting at low estimated synaptic cost (이번 실험과 무관, 2차의 범위 그대로)
+- (a) "Across 16 ETT dataset–horizon settings, membrane-conditioned spiking attention achieves competitive forecasting accuracy at approximately 2.22% of the archived synaptic-operation energy estimate for SpikF."
+- (b) "Across 48 runs on 16 Electricity Transformer Temperature settings, our model averages 0.36817 mean squared error and 0.38038 mean absolute error, compared with SpikF's published 0.37000 and 0.38188. Separately archived operation-based estimates average 20.13 and 907.99 μJ, respectively."
+- 근거: 16 설정 × 3 seed = 48 run; MSE 0.368168625 대 0.370000(−0.495 %), MAE 0.380384083 대 0.381875(−0.390 %); MSE가 낮은 설정 10 / 16; syops 추정 20.1336 대 약 907.99 µJ(비율 약 0.0222).
+- **반드시 붙일 제한:** SpikF는 attention이 없는 Spiking Fourier Network다("spiking Transformer baseline"이라고 부르지 않는다). SpikF의 정확도는 논문 표 값이고 energy는 SpikF 구현에 같은 syops 계산을 적용한 저장 추정치다. 16 설정 중 학습된 checkpoint를 쓴 것은 H720의 4개이고, 나머지 12개는 H720 checkpoint에 출력층 크기만 바꿨다(출력층의 dense 연산 수는 weight와 무관해 추정이 무효는 아니다). 같은 틀의 Spikformer(DE)와는 energy가 약 0.999배라 45배 차이를 membrane 경로의 효과로 돌릴 수 없다. recipe(head dropout)는 test를 보고 골랐다.
+- 써도 되는 강조: "approximately 2.2 %", "about 45-fold lower estimated synaptic-operation energy", "competitive long-horizon forecasting"(비교 대상과 집계 조건을 붙여서). 쓰면 안 되는 것: 실제 전력 98 % 감소, 45배 빠름, 시스템 전체 energy 45배 절감, "strongest published baseline", "16 independent datasets", "linear-time".
+- 가장 값싼 보강: 학습된 SpikF H720 checkpoint가 있는 ETT 설정 하나에서 두 model을 같은 연산 포함 범위(attention 행렬 연산, population state 갱신, normalization, 출력층)로 다시 계측(재학습 없이 1 GPU-hour 이내 + 계측 구현 반나절).
+
+**제목과 abstract 단락 (Codex R 갱신안)**
+- 제목: "Membrane-State Queries for Spiking Attention in Time-Series Learning". ("Positional-Encoding-Free", "Long-Term Memory", "Beyond Positional Information"을 제목에 올리지 않는다.)
+- abstract의 contribution 단락: "We introduce a membrane-state query interface that directly exposes the pre-reset potential of a token-stepped recurrent spiking pathway to spike-key/value attention through batch normalization alone. The pathway provides an order-sensitive representation of within-window history, supported by earlier frozen-state probes and path-specific interventions. In five-seed 11-token MIT-BIH experiments without relative position bias, the model exceeds an independent four-repeat control by 0.549 macro-F1 percentage points while using 19.95% less estimated synaptic energy; its 0.434-point advantage over an order-shuffled control does not meet the preregistered clear-benefit criterion. These advantages are not established when the tested relative position bias is enabled, and a validation study shows that pathway benefits depend on token context. Across 16 ETT dataset–horizon settings and three seeds, the model achieves mean MSE and MAE of 0.3682 and 0.3804, competitive with SpikF's published results. Under separately archived synaptic-operation accounting, its estimated energy averages 20.13 μJ, approximately 2.22% of the corresponding SpikF implementation estimate."
+
+**내 판단 (사용자 결정 사항):** 사용자는 3–5개를 원했다. Codex의 권고는 세 축이고, finding 1 · 2는 ② 아래에 둔다. 다섯으로 세려면 finding 1 · 2를 따로 번호를 붙여 적을 수는 있지만, finding 1은 "bias 켠 대조가 전체 model 이상"이라는 결과를 같은 자리에 적어야 하므로 독립 항목으로 세우면 방어할 범위가 근거보다 커진다. 내 권고는 "세 축 + 이름 붙인 finding 둘"이다.
+
+### 10. 이전 답변과 기록의 정정
+- contribution 논의에서 SpikF를 "the spiking Transformer baseline"이라고 부른 것, SpikF energy의 출처를 구분하지 않은 것, "0.721", "27 / 27"의 뜻: 0절과 9절에 정정.
+- 12-14 02:44 항목과 12-14 답변의 "순서 섞기 대조보다 뚜렷하게 낫다(+0.67)": 3 seed의 판정이다. 5 seed에서는 +0.434로 뚜렷한 차이 기준에 못 미친다(4절). [N53]의 3-seed 값은 그대로 두고 [N57]에 5-seed 값을 더했다.
+- 12-14 답의 "46 끝점에서 token마다 32-sample 문맥을 주면 patch 8의 하락이 회복된다"(validation)와 이번 짝 실험(같은 24 끝점에서 8 < 16 < 32 sample)은 같은 방향이다. 그때 가르지 못한 "끝점 수의 몫"은 이번에 뚜렷한 차이가 없는 것으로 나왔다(2절).
+
+### 11. PAPER_DRAFT 갱신 (v0.3.26)
+- 6절 수치 등록부: N55(token 끝점 × token당 sample), N56(24 끝점에서의 Neocortex gap, bias 끔 / 켬), N57(token 11개, 5 seed, bias 끔 / 켬) 추가.
+- C1: 근거에 [N55]–[N57] bullet, 한계에 "bias를 켜면 token 11개에서 다섯 gap not shown" bullet을 더하고, 주장 요약표의 근거 칸과 남은 실험 칸을 갱신. 상태와 등급은 그대로(정확도 이득 not shown).
+- C5: 근거에 [N57](경로 제거 gap이 bias 설정에 의존) 한 줄.
+- C6: 문장 v2 — "the strongest published spiking forecaster"를 빼고 energy를 "archived synaptic-operation estimate"로 고침(v1은 8절 변경 이력에 보존). 한계에 SpikF energy의 출처 bullet.
+- 5절: E15 완료. 제안 실험 E16(direct query 대 late fusion), E17(내용 없는 진행 위치 state 대조)을 "제안, 사용자 결정 대기"로 추가.
+- 8절 변경 이력 한 줄.
+
+### 12. 파일과 commit
+- 결과: `classification/results/flif-v1-mitbih-qa15{-repro,v,vb,t,tb}/raw.txt`(7 + 33 + 30 + 12 + 18행), `forecasting/results/flif-v1-qa15/flif-v1-qa15-{summary.md,decision.json}`(pool이 만든 것 그대로).
+- 논의 자료: `forecasting/qa_20261215/lit_novelty_check.md`, `forecasting/qa_20261215/codex/{prompt_contrib_Q,out_contrib_Q,prompt_results_R,out_results_R}.md`, `forecasting/qa_20261215/recompute_qa15.{py,txt}`(내 별도 재계산).
+- checkpoint, TensorBoard event, stdout, pool log는 `/dev/shm/claude_scratch_29521dc8/wt-qa15`에 local로 둔다.
+- 점검: 판정 test 109 PASS(등록 때), 명령 점검 705 PASS(등록 때); 이번에 다시 돌린 것은 재판정(출력 일치)과 별도 재계산(일치)이다. 판정 code는 등록 뒤 바꾸지 않았다.
+- 하지 않은 것(not run): (G) late fusion 비교, 내용 없는 진행 위치 state 대조, 이중 해상도, bounded attention + prefix, SpikF 재계측, 새 dataset에서의 bias 재현. 모두 사용자 결정 대기.
+- commit: 이 항목과 결과 파일, PAPER_DRAFT를 한 commit으로 `exp/nsmt-flif-neo`에 올린다. tag `exp/nsmt-flif-neo-20261215-qa15`(이 항목이 든 commit).

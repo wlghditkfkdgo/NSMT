@@ -1,0 +1,144 @@
+conditions 40 rows 144
+
+== Part B: 11 tokens, test macro-F1, 5 seeds (42 / 7 / 2026 / 123 / 1024)
+F0: 91.958 / 91.672 / 91.510 / 91.825 / 90.996 | mean5 91.5920 | mean3 91.7133 | energy5 7.8500
+M0: 91.285 / 91.509 / 91.287 / 91.272 / 91.204 | mean5 91.3112 | mean3 91.3600 | energy5 7.5480
+S0: 91.148 / 90.963 / 91.008 / 91.919 / 90.750 | mean5 91.1577 | mean3 91.0400 | energy5 7.7540
+U0: 91.039 / 91.217 / 90.870 / 90.800 / 91.348 | mean5 91.0548 | mean3 91.0420 | energy5 7.4720
+R0: 91.191 / 91.405 / 90.656 / 91.344 / 90.618 | mean5 91.0426 | mean3 91.0838 | energy5 9.8060
+D0: 91.453 / 91.260 / 90.888 / 90.837 / 90.747 | mean5 91.0370 | mean3 91.2004 | energy5 7.4960
+F1: 91.613 / 91.968 / 91.483 / 91.549 / 91.649 | mean5 91.6523 | mean3 91.6879 | energy5 7.9020
+M1: 91.925 / 91.945 / 91.660 / 91.952 / 91.458 | mean5 91.7878 | mean3 91.8431 | energy5 7.6580
+S1: 91.833 / 92.124 / 91.809 / 92.044 / 91.488 | mean5 91.8598 | mean3 91.9222 | energy5 7.8240
+U1: 91.744 / 91.793 / 91.286 / 91.673 / 91.775 | mean5 91.6541 | mean3 91.6073 | energy5 7.5880
+R1: 91.473 / 91.869 / 91.973 / 91.570 / 91.896 | mean5 91.7562 | mean3 91.7717 | energy5 10.0180
+D1: 92.149 / 92.106 / 92.026 / 91.933 / 92.037 | mean5 92.0504 | mean3 92.0938 | energy5 7.8420
+bias off: model - order-shuffled                           +0.809 / +0.709 / +0.502 / -0.094 / +0.246 | mean +0.4344 | +4 -1 | ncd | energy 1.0124x
+bias off: model - memoryless                               +0.673 / +0.163 / +0.224 / +0.553 / -0.208 | mean +0.2808 | +4 -1 | ncd | energy 1.0400x
+bias off: model - per-token repeat                         +0.767 / +0.267 / +0.855 / +0.481 / +0.378 | mean +0.5494 | +5 -0 | better | energy 0.8005x
+bias off: model - Neocortex removed                        +0.919 / +0.455 / +0.640 / +1.024 / -0.352 | mean +0.5372 | +4 -1 | better | energy 1.0506x
+bias off: model - Spikformer(DE)                           +0.505 / +0.411 / +0.622 / +0.988 / +0.248 | mean +0.5550 | +5 -0 | better | energy 1.0472x
+bias on: model - order-shuffled                            -0.221 / -0.156 / -0.326 / -0.496 / +0.161 | mean -0.2075 | +1 -4 | ncd | energy 1.0100x
+bias on: model - memoryless                                -0.312 / +0.023 / -0.177 / -0.403 / +0.192 | mean -0.1355 | +2 -3 | ncd | energy 1.0319x
+bias on: model - per-token repeat                          +0.139 / +0.099 / -0.490 / -0.021 / -0.246 | mean -0.1038 | +2 -3 | ncd | energy 0.7888x
+bias on: model - Neocortex removed                         -0.131 / +0.175 / +0.197 / -0.125 / -0.126 | mean -0.0017 | +2 -3 | ncd | energy 1.0414x
+bias on: model - Spikformer(DE)                            -0.536 / -0.138 / -0.543 / -0.385 / -0.387 | mean -0.3980 | +0 -5 | ncd | energy 1.0077x
+bias effect: model                                         -0.345 / +0.296 / -0.027 / -0.276 / +0.654 | mean +0.0603 | +2 -3 | ncd | energy 1.0066x
+bias effect: order-shuffled                                +0.685 / +1.161 / +0.801 / +0.126 / +0.739 | mean +0.7021 | +5 -0 | better | energy 1.0090x
+bias effect: memoryless                                    +0.640 / +0.436 / +0.373 / +0.680 / +0.254 | mean +0.4766 | +5 -0 | ncd | energy 1.0146x
+bias effect: per-token repeat                              +0.282 / +0.464 / +1.317 / +0.226 / +1.278 | mean +0.7136 | +5 -0 | better | energy 1.0216x
+bias effect: Neocortex removed                             +0.704 / +0.576 / +0.416 / +0.873 / +0.427 | mean +0.5992 | +5 -0 | better | energy 1.0155x
+bias effect: Spikformer(DE)                                +0.696 / +0.846 / +1.138 / +1.097 / +1.290 | mean +1.0133 | +5 -0 | better | energy 1.0462x
+interaction gap(on) - gap(off) S: -1.030 / -0.865 / -0.828 / -0.402 / -0.085 | mean -0.6418 | +0 -5
+interaction gap(on) - gap(off) M: -0.986 / -0.140 / -0.400 / -0.956 / +0.400 | mean -0.4163 | +1 -4
+interaction gap(on) - gap(off) R: -0.627 / -0.168 / -1.344 / -0.502 / -0.624 | mean -0.6533 | +0 -5
+interaction gap(on) - gap(off) U: -1.050 / -0.280 / -0.443 / -1.149 / +0.226 | mean -0.5389 | +1 -4
+interaction gap(on) - gap(off) D: -1.042 / -0.550 / -1.165 / -1.373 / -0.636 | mean -0.9530 | +0 -5
+model no bias - Spikformer(DE) with bias                   -0.191 / -0.434 / -0.516 / -0.109 / -1.041 | mean -0.4583 | +0 -5 | ncd | energy 1.0010x
+memoryless with bias - model no bias                       -0.033 / +0.273 / +0.150 / +0.127 / +0.462 | mean +0.1958 | +4 -1 | ncd | energy 0.9755x
+Neocortex removed with bias - model no bias                -0.214 / +0.121 / -0.224 / -0.151 / +0.779 | mean +0.0620 | +2 -3 | ncd | energy 0.9666x
+order-shuffled with bias - model no bias                   -0.125 / +0.453 / +0.299 / +0.220 / +0.492 | mean +0.2678 | +4 -1 | ncd | energy 0.9967x
+per-token repeat with bias - model no bias                 -0.485 / +0.197 / +0.463 / -0.255 / +0.900 | mean +0.1641 | +3 -2 | ncd | energy 1.2762x
+model with bias - Spikformer(DE) with bias                 -0.536 / -0.138 / -0.543 / -0.385 / -0.387 | mean -0.3980 | +0 -5 | ncd | energy 1.0077x
+
+== Part A: validation macro-F1, 3 seeds (42 / 7 / 2026)
+b11: val 91.222 / 91.692 / 91.310 | mean 91.4078 | test-file mean 90.8090 | energy 7.9100
+n11: val 90.597 / 90.947 / 91.247 | mean 90.9306 | test-file mean 90.4612 | energy 7.5100
+u11: val 90.787 / 91.380 / 91.483 | mean 91.2169 | test-file mean 90.7909 | energy 7.4500
+p8: val 88.527 / 88.765 / 89.765 | mean 89.0189 | test-file mean 88.9442 | energy 25.1867
+lp: val 92.133 / 91.664 / 91.269 | mean 91.6884 | test-file mean 91.0952 | energy 33.6467
+lpn: val 91.053 / 91.765 / 91.611 | mean 91.4761 | test-file mean 91.0508 | energy 32.1667
+lpu: val 91.461 / 90.291 / 91.085 | mean 90.9460 | test-file mean 90.8831 | energy 31.3000
+c16F0: val 90.553 / 90.077 / 90.441 | mean 90.3569 | test-file mean 89.5242 | energy 13.7033
+c8F0: val 89.343 / 89.254 / 88.546 | mean 89.0478 | test-file mean 87.8312 | energy 12.5833
+c8M0: val 86.437 / 88.000 / 86.842 | mean 87.0929 | test-file mean 86.2193 | energy 10.8067
+c8U0: val 86.019 / 86.884 / 87.310 | mean 86.7375 | test-file mean 86.1421 | energy 11.0400
+c8S0: val 86.737 / 87.476 / 86.528 | mean 86.9135 | test-file mean 86.4852 | energy 12.1367
+c8D0: val 87.451 / 87.777 / 87.053 | mean 87.4271 | test-file mean 87.1444 | energy 11.9867
+c8F1: val 90.704 / 90.359 / 90.405 | mean 90.4892 | test-file mean 89.8482 | energy 12.5067
+c8M1: val 90.466 / 89.644 / 90.378 | mean 90.1628 | test-file mean 89.4689 | energy 12.0300
+c8U1: val 91.125 / 89.708 / 89.716 | mean 90.1829 | test-file mean 89.6493 | energy 12.0433
+c8S1: val 88.758 / 89.041 / 90.042 | mean 89.2802 | test-file mean 89.0183 | energy 12.3400
+c8D1: val 89.930 / 89.729 / 90.362 | mean 90.0067 | test-file mean 90.0740 | energy 14.4767
+c32F0: val 92.121 / 91.147 / 91.817 | mean 91.6950 | test-file mean 90.7286 | energy 17.1133
+c32M0: val 91.598 / 91.153 / 90.564 | mean 91.1048 | test-file mean 90.4333 | energy 16.2233
+c32U0: val 91.952 / 91.260 / 90.675 | mean 91.2958 | test-file mean 90.3481 | energy 16.0400
+c32S0: val 91.009 / 90.948 / 91.181 | mean 91.0463 | test-file mean 90.2090 | energy 17.2933
+c32D0: val 91.042 / 91.095 / 91.117 | mean 91.0848 | test-file mean 90.5382 | energy 16.7833
+c32F1: val 92.294 / 91.756 / 91.889 | mean 91.9797 | test-file mean 90.8042 | energy 17.1167
+c32M1: val 91.899 / 91.206 / 91.683 | mean 91.5961 | test-file mean 90.8668 | energy 16.8600
+c32U1: val 91.784 / 91.937 / 92.161 | mean 91.9604 | test-file mean 91.0774 | energy 16.6233
+c32S1: val 91.935 / 91.967 / 91.923 | mean 91.9417 | test-file mean 91.0373 | energy 17.2433
+c32D1: val 91.826 / 92.357 / 92.120 | mean 92.1010 | test-file mean 91.2047 | energy 17.5433
+c8 - b11                                                   -1.878 / -2.438 / -2.763 | mean -2.3600 | +0 -3 | worse | energy 1.5908x
+c16 - b11                                                  -0.669 / -1.615 / -0.869 | mean -1.0509 | +0 -3 | worse | energy 1.7324x
+c32 - b11                                                  +0.899 / -0.545 / +0.507 | mean +0.2872 | +2 -1 | ncd | energy 2.1635x
+c32 - c8                                                   +2.778 / +1.893 / +3.271 | mean +2.6472 | +3 -0 | better | energy 1.3600x
+c16 - c8                                                   +1.209 / +0.823 / +1.894 | mean +1.3091 | +3 -0 | better | energy 1.0890x
+c32 - c16                                                  +1.568 / +1.070 / +1.376 | mean +1.3381 | +3 -0 | better | energy 1.2488x
+lp - p8                                                    +3.606 / +2.899 / +1.504 | mean +2.6695 | +3 -0 | better | energy 1.3359x
+p8 - c8                                                    -0.817 / -0.489 / +1.219 | mean -0.0289 | +1 -2 | ncd | energy 2.0016x
+lp - c32                                                   +0.012 / +0.517 / -0.548 | mean -0.0066 | +2 -1 | ncd | energy 1.9661x
+b11 - c32                                                  -0.899 / +0.545 / -0.507 | mean -0.2872 | +1 -2 | ncd | energy 0.4622x
+c8+bias - b11                                              -0.518 / -1.333 / -0.905 | mean -0.9185 | +0 -3 | worse | energy 1.5811x
+c32+bias - b11                                             +1.072 / +0.064 / +0.579 | mean +0.5719 | +3 -0 | better | energy 2.1639x
+c8 bias off: model - memoryless                            +2.906 / +1.254 / +1.704 | mean +1.9549 | +3 -0 | better | energy 1.1644x
+c8 bias off: model - Neocortex removed                     +3.325 / +2.370 / +1.236 | mean +2.3102 | +3 -0 | better | energy 1.1398x
+c8 bias off: model - order-shuffled                        +2.606 / +1.778 / +2.019 | mean +2.1342 | +3 -0 | better | energy 1.0368x
+c8 bias off: model - Spikformer(DE) same bias              +1.892 / +1.477 / +1.493 | mean +1.6207 | +3 -0 | better | energy 1.0498x
+c8 bias on: model - memoryless                             +0.238 / +0.715 / +0.027 | mean +0.3264 | +3 -0 | ncd | energy 1.0396x
+c8 bias on: model - Neocortex removed                      -0.421 / +0.651 / +0.689 | mean +0.3063 | +2 -1 | ncd | energy 1.0385x
+c8 bias on: model - order-shuffled                         +1.946 / +1.318 / +0.363 | mean +1.2090 | +3 -0 | better | energy 1.0135x
+c8 bias on: model - Spikformer(DE) same bias               +0.774 / +0.630 / +0.043 | mean +0.4825 | +3 -0 | ncd | energy 0.8639x
+c8: model no bias - Spikformer(DE) with bias               -0.586 / -0.475 / -1.816 | mean -0.9590 | +0 -3 | worse | energy 0.8692x
+c8 bias effect: model                                      +1.360 / +1.105 / +1.859 | mean +1.4415 | +3 -0 | better | energy 0.9939x
+c8 bias effect: memoryless                                 +4.029 / +1.645 / +3.537 | mean +3.0699 | +3 -0 | better | energy 1.1132x
+c8 bias effect: Neocortex removed                          +5.106 / +2.824 / +2.406 | mean +3.4454 | +3 -0 | better | energy 1.0909x
+c8 bias effect: order-shuffled                             +2.021 / +1.565 / +3.514 | mean +2.3667 | +3 -0 | better | energy 1.0168x
+c8 bias effect: Spikformer(DE)                             +2.478 / +1.952 / +3.309 | mean +2.5797 | +3 -0 | better | energy 1.2077x
+c8: memoryless with bias - model no bias                   +1.122 / +0.391 / +1.832 | mean +1.1150 | +3 -0 | better | energy 0.9560x
+c8: Neocortex removed with bias - model no bias            +1.781 / +0.454 / +1.170 | mean +1.1352 | +3 -0 | better | energy 0.9571x
+c32 bias off: model - memoryless                           +0.523 / -0.005 / +1.253 | mean +0.5902 | +2 -1 | better | energy 1.0549x
+c32 bias off: model - Neocortex removed                    +0.168 / -0.113 / +1.142 | mean +0.3992 | +2 -1 | ncd | energy 1.0669x
+c32 bias off: model - order-shuffled                       +1.112 / +0.199 / +0.636 | mean +0.6487 | +3 -0 | better | energy 0.9896x
+c32 bias off: model - Spikformer(DE) same bias             +1.078 / +0.052 / +0.700 | mean +0.6102 | +3 -0 | better | energy 1.0197x
+c32 bias on: model - memoryless                            +0.395 / +0.550 / +0.205 | mean +0.3836 | +3 -0 | ncd | energy 1.0152x
+c32 bias on: model - Neocortex removed                     +0.510 / -0.180 / -0.272 | mean +0.0192 | +1 -2 | ncd | energy 1.0297x
+c32 bias on: model - order-shuffled                        +0.359 / -0.211 / -0.034 | mean +0.0379 | +1 -2 | ncd | energy 0.9927x
+c32 bias on: model - Spikformer(DE) same bias              +0.468 / -0.601 / -0.231 | mean -0.1213 | +1 -2 | ncd | energy 0.9757x
+c32: model no bias - Spikformer(DE) with bias              +0.295 / -1.210 / -0.303 | mean -0.4060 | +1 -2 | ncd | energy 0.9755x
+c32 bias effect: model                                     +0.173 / +0.609 / +0.072 | mean +0.2847 | +3 -0 | ncd | energy 1.0002x
+c32 bias effect: memoryless                                +0.301 / +0.053 / +1.120 | mean +0.4913 | +3 -0 | ncd | energy 1.0392x
+c32 bias effect: Neocortex removed                         -0.169 / +0.676 / +1.486 | mean +0.6646 | +2 -1 | better | energy 1.0364x
+c32 bias effect: order-shuffled                            +0.925 / +1.019 / +0.742 | mean +0.8954 | +3 -0 | better | energy 0.9971x
+c32 bias effect: Spikformer(DE)                            +0.784 / +1.262 / +1.003 | mean +1.0162 | +3 -0 | better | energy 1.0453x
+c32: memoryless with bias - model no bias                  -0.222 / +0.059 / -0.134 | mean -0.0989 | +1 -2 | ncd | energy 0.9852x
+c32: Neocortex removed with bias - model no bias           -0.337 / +0.789 / +0.344 | mean +0.2654 | +2 -1 | ncd | energy 0.9714x
+
+== Part A, same comparisons on the test file (report only)
+c8 bias off: model - memoryless [test file]                +2.047 / +1.076 / +1.712 | mean +1.6119 | +3 -0 | better | energy 1.1644x
+c8 bias off: model - Neocortex removed [test file]         +2.332 / +1.630 / +1.105 | mean +1.6891 | +3 -0 | better | energy 1.1398x
+c8 bias off: model - order-shuffled [test file]            +1.813 / +0.957 / +1.268 | mean +1.3460 | +3 -0 | better | energy 1.0368x
+c8 bias off: model - Spikformer(DE) same bias [test file]  +0.962 / +0.422 / +0.676 | mean +0.6868 | +3 -0 | better | energy 1.0498x
+c8 bias on: model - memoryless [test file]                 +0.310 / -0.060 / +0.888 | mean +0.3793 | +2 -1 | ncd | energy 1.0396x
+c8 bias on: model - Neocortex removed [test file]          +0.439 / -0.433 / +0.591 | mean +0.1989 | +2 -1 | ncd | energy 1.0385x
+c8 bias on: model - order-shuffled [test file]             +0.684 / +1.026 / +0.780 | mean +0.8299 | +3 -0 | better | energy 1.0135x
+c8 bias on: model - Spikformer(DE) same bias [test file]   +0.304 / -0.654 / -0.327 | mean -0.2258 | +1 -2 | ncd | energy 0.8639x
+c8 bias effect: model [test file]                          +1.737 / +1.815 / +2.499 | mean +2.0170 | +3 -0 | better | energy 0.9939x
+c8 bias effect: memoryless [test file]                     +3.474 / +2.951 / +3.324 | mean +3.2495 | +3 -0 | better | energy 1.1132x
+c8 bias effect: Neocortex removed [test file]              +3.630 / +3.878 / +3.014 | mean +3.5072 | +3 -0 | better | energy 1.0909x
+c8 bias effect: order-shuffled [test file]                 +2.866 / +1.746 / +2.987 | mean +2.5330 | +3 -0 | better | energy 1.0168x
+c8 bias effect: Spikformer(DE) [test file]                 +2.395 / +2.891 / +3.502 | mean +2.9296 | +3 -0 | better | energy 1.2077x
+c32 bias off: model - memoryless [test file]               +0.138 / +0.101 / +0.646 | mean +0.2953 | +3 -0 | ncd | energy 1.0549x
+c32 bias off: model - Neocortex removed [test file]        -0.150 / +0.164 / +1.127 | mean +0.3804 | +2 -1 | ncd | energy 1.0669x
+c32 bias off: model - order-shuffled [test file]           +0.505 / +0.297 / +0.757 | mean +0.5195 | +3 -0 | better | energy 0.9896x
+c32 bias off: model - Spikformer(DE) same bias [test file] -0.094 / +0.344 / +0.321 | mean +0.1904 | +2 -1 | ncd | energy 1.0197x
+c32 bias on: model - memoryless [test file]                -0.575 / -0.220 / +0.608 | mean -0.0626 | +1 -2 | ncd | energy 1.0152x
+c32 bias on: model - Neocortex removed [test file]         -0.707 / -0.071 / -0.042 | mean -0.2732 | +0 -3 | ncd | energy 1.0297x
+c32 bias on: model - order-shuffled [test file]            -0.831 / -0.230 / +0.362 | mean -0.2331 | +1 -2 | ncd | energy 0.9927x
+c32 bias on: model - Spikformer(DE) same bias [test file]  -0.896 / -0.740 / +0.435 | mean -0.4005 | +1 -2 | ncd | energy 0.9757x
+c32 bias effect: model [test file]                         -0.062 / +0.120 / +0.168 | mean +0.0756 | +2 -1 | ncd | energy 1.0002x
+c32 bias effect: memoryless [test file]                    +0.652 / +0.442 / +0.206 | mean +0.4335 | +3 -0 | ncd | energy 1.0392x
+c32 bias effect: Neocortex removed [test file]             +0.495 / +0.355 / +1.337 | mean +0.7292 | +3 -0 | better | energy 1.0364x
+c32 bias effect: order-shuffled [test file]                +1.274 / +0.648 / +0.563 | mean +0.8283 | +3 -0 | better | energy 0.9971x
+c32 bias effect: Spikformer(DE) [test file]                +0.741 / +1.205 / +0.054 | mean +0.6665 | +3 -0 | better | energy 1.0453x
