@@ -1222,6 +1222,40 @@ class myModel(nn.Module):
                 raise NotImplementedError('attn_scale_mult: the hippocampus query-form attention only')
             for blk in self.data_block:
                 blk.ssa.scale = blk.ssa.scale * self.attn_scale_mult
+        # MODI 2026-12-15 (user request 12-15 item 1 (가); pre-registered in docs/MODI_PROJECT_LOG.md 2026-12-15; Codex discussion R, G):
+        #  neo_late_fuse 1 = late additive fusion: every hippocampus attention block takes its queries from q_bn(u0) (u0 = the Neocortex
+        #    embedding input current of the current token, the query of the Neocortex-removed control U) and receives the Neocortex state
+        #    (the last layer's reset-before soma membrane, the base model's query source) after attention: its output projection neuron
+        #    reads BN(W_proj a) + lf_bn(state) (layers.SSA_rel_scl; lf_bn = BatchNorm1d(D), default affine 1 / 0, as q_bn). With
+        #    neo_memoryless the state is the memoryless one (every token alone).
+        #  neo_qpos 1 (position-only control) = the memoryless model plus a learned absolute position vector per token (zeros at the
+        #    start, [N, 1, 1, D]) added to the Neocortex membrane before q_bn: the query sees the current token and its position, no history.
+        #  Both are built after every other module and use no RNG (zeros / BatchNorm defaults): every other parameter starts as in the
+        #  pop LIF memd query model, and the data order is unchanged. 0 (default): no change.
+        self.neo_late_fuse = bool(int(kwargs.get('neo_late_fuse', 0) or 0))
+        self.neo_qpos = bool(int(kwargs.get('neo_qpos', 0) or 0))
+        if self.neo_late_fuse or self.neo_qpos:
+            if not (neo_neuron == 'pop_lif' and neo_where == 'both' and self.neo_readout == 'memd' and self.neo_res == 'ms'
+                    and self.hippo_xattn and self.hippo_xattn_mode == 'query' and not self.neo_learn_tau
+                    and self.neo_tau_eps == 'none' and self.neo_shuffle is None and not self.neo_trep and self.token_shuffle is None
+                    and self.neo_bidir_merge == 'none' and not self.neo_bidir and not self.neo_streams and self.neo_band == 'none'
+                    and not self.neo_current and not self.neo_dh and not self.neo_query_u0 and self.aux_past == 'none'
+                    and self.encoding_neo.pos is None and self.neo_init == 'zero' and not self.neo_from_hippo and self.neo_kd_w == 0
+                    and self.attn_scale_mult == 1.0 and getattr(self, 'res_mode', 'iand') == 'iand'):
+                raise NotImplementedError('neo_late_fuse / neo_qpos: on the pop LIF memd query model only (neo_memoryless allowed; no '
+                                          'other Neocortex option, control, attention scale or hippocampus membrane shortcut)')
+            if self.neo_late_fuse and self.neo_qpos:
+                raise NotImplementedError('neo_late_fuse and neo_qpos: one at a time')
+            if self.neo_qpos and not self.neo_memoryless:
+                raise NotImplementedError('neo_qpos: with neo_memoryless only (the position-only control)')
+        if self.neo_late_fuse:
+            for blk in self.data_block:
+                if not (blk.ssa.q_direct and blk.ssa.score == 'dot' and not blk.ssa.kv_cat):
+                    raise NotImplementedError('neo_late_fuse: q_direct dot-score attention')
+                blk.ssa.late_fuse = True
+                blk.ssa.lf_bn = nn.BatchNorm1d(embed_dim)
+        if self.neo_qpos:
+            self.neo_qpos_table = nn.Parameter(torch.zeros(self.num_patches, 1, 1, embed_dim))
 
         if ((self.train_mode != 'training') and (self.train_mode != 'pre_training')):
             for module in self.modules():
@@ -1368,7 +1402,11 @@ class myModel(nn.Module):
                 self._neo_in = neo_in
             _, x_neo = self.neo_forward(neo_in, org_seq)   # [N B 1 D]
 
-        x_hippo = self.hippo_blocks(x_hippo, x_neo)
+        if getattr(self, 'neo_late_fuse', False):           # MODI 2026-12-15: [u0; state] to the attention blocks, the state alone onward
+            x_hippo = self.hippo_blocks(x_hippo, x_neo)
+            x_neo = x_neo[..., x_neo.shape[-1] // 2:]
+        else:
+            x_hippo = self.hippo_blocks(x_hippo, x_neo)
 
         if self.train_mode == 'training':
             
@@ -1490,6 +1528,10 @@ class myModel(nn.Module):
                 if keep:                                                # MODI 2026-12-13: kd spikes [1, N * B, 1, D] -> [N, B, 1, D]
                     s = self.time_block._last_spk
                     self.time_block._last_spk = s.reshape(N, B, *s.shape[2:])
+                if getattr(self, 'neo_late_fuse', False):               # MODI 2026-12-15: [u0; memoryless state] [N, B, 1, 2D]
+                    return e.reshape(N, B, *e.shape[2:]), torch.cat([u0.reshape(N, B, *u0.shape[2:]), o.reshape(N, B, *o.shape[2:])], dim=-1)
+                if getattr(self, 'neo_qpos', False):                    # MODI 2026-12-15: + the learned position vector of each token
+                    return e.reshape(N, B, *e.shape[2:]), o.reshape(N, B, *o.shape[2:]) + self.neo_qpos_table
                 return e.reshape(N, B, *e.shape[2:]), o.reshape(N, B, *o.shape[2:])
             e = self.encoding_neo(neo_in.reshape(1, N * B, *neo_in.shape[2:]))
             o = self.time_block(e, org_seq)
@@ -1511,6 +1553,8 @@ class myModel(nn.Module):
             return self._neo_bidir(neo_in, org_seq)
         if getattr(self, 'neo_res', 'none') == 'ms':                        # MODI 2026-11-08: Neocortex membrane shortcut
             e, u0 = self.encoding_neo(neo_in, return_pre=True)               # u0 = the embedding neuron's input current [N, B, 1, D]
+            if getattr(self, 'neo_late_fuse', False):                       # MODI 2026-12-15: [u0; state] [N, B, 1, 2D] (query source, state)
+                return e, torch.cat([u0, self.time_block(e, org_seq, u0=u0, readout=getattr(self, 'neo_readout', 'spike'))], dim=-1)
             return e, self.time_block(e, org_seq, u0=u0, readout=getattr(self, 'neo_readout', 'spike'))
         e = self.encoding_neo(neo_in)
         if getattr(self, 'neo_streams', False):                        # MODI 2026-10-23: [N, B, K, D], stream k -> hippocampus step k

@@ -162,6 +162,14 @@ def parse_arguments():
     snn_arg.add_argument('--neo_query_u0', type=int, choices=[0, 1], default=0,
                          help='MODI 2026-12-10 (condition U): 1 = no Neocortex neuron / layer runs; the memd queries are q_bn(u0), u0 = the '
                               'Neocortex embedding input current BN(emb_linear(token)) (pop LIF memd query model only); 0 = unchanged')
+    # MODI 2026-12-15 (user request 12-15 item 1 (가); pop LIF memd query model only; defaults = unchanged)
+    snn_arg.add_argument('--neo_late_fuse', type=int, choices=[0, 1], default=0,
+                         help='MODI 2026-12-15: 1 = late additive fusion: queries q_bn(u0) (the current token, as --neo_query_u0), the Neocortex '
+                              'state (last-layer reset-before soma membrane) added after attention: proj neuron reads BN(W_proj a) + BN(state); '
+                              'with --neo_memoryless the memoryless state; 0 = unchanged')
+    snn_arg.add_argument('--neo_qpos', type=int, choices=[0, 1], default=0,
+                         help='MODI 2026-12-15 (position-only control): 1 = with --neo_memoryless, a learned absolute position vector per token '
+                              '(zeros at the start) is added to the Neocortex membrane before q_bn; 0 = unchanged')
     # MODI 2026-12-11 (user requests 12-11 item 3, ideas A and B; pop LIF memd query model only; defaults = unchanged)
     snn_arg.add_argument('--neo_init', choices=['zero', 'first'], default='zero',
                          help='MODI 2026-12-11: first = every Neocortex population neuron starts its branches at its own token-0 input current')
@@ -386,6 +394,10 @@ class Config():
             _iso += "_nomem"
         if int(getattr(args, 'neo_query_u0', 0) or 0):                     # MODI 2026-12-10 (condition U)
             _iso += "_nqu"
+        if int(getattr(args, 'neo_late_fuse', 0) or 0):                    # MODI 2026-12-15 (late additive fusion)
+            _iso += "_nlf"
+        if int(getattr(args, 'neo_qpos', 0) or 0):                         # MODI 2026-12-15 (position-only control)
+            _iso += "_nqpos"
         if getattr(args, 'neo_init', 'zero') != 'zero':                     # MODI 2026-12-11 (first-token fill)
             _iso += f"_ni{args.neo_init}"
         if int(getattr(args, 'neo_from_hippo', 0) or 0):                    # MODI 2026-12-11 (idea A)

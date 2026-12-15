@@ -25,6 +25,8 @@ def _neo_kwargs(args):
                 hippo_xattn_mode=getattr(args, 'hippo_xattn_mode', 'replace'), neo_grad=float(getattr(args, 'neo_grad', 0.5)),   # MODI 2026-10-26
                 neo_memoryless=getattr(args, 'neo_memoryless', False),
                 neo_query_u0=int(getattr(args, 'neo_query_u0', 0) or 0),                          # MODI 2026-12-10 (condition U)
+                neo_late_fuse=int(getattr(args, 'neo_late_fuse', 0) or 0),                        # MODI 2026-12-15 (late additive fusion)
+                neo_qpos=int(getattr(args, 'neo_qpos', 0) or 0),                                  # MODI 2026-12-15 (position-only control)
                 neo_init=getattr(args, 'neo_init', 'zero') or 'zero',                              # MODI 2026-12-11 (first-token fill)
                 neo_from_hippo=int(getattr(args, 'neo_from_hippo', 0) or 0),                       # MODI 2026-12-11 (idea A)
                 neo_kd_w=float(getattr(args, 'neo_kd_w', 0.) or 0.), neo_kd_rank=int(getattr(args, 'neo_kd_rank', 0) or 0),   # idea B

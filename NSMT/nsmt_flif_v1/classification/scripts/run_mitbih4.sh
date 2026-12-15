@@ -1,4 +1,10 @@
 #!/usr/bin/env bash
+# MODI 2026-12-15 (user request 12-15 item 1 (가); pre-registered in docs/MODI_PROJECT_LOG.md): rd_pop_lif_memd also takes the last
+#   suffixes _lf (--neo_late_fuse 1: late additive fusion, queries from the current token's input current, the Neocortex state added
+#   after attention at the output projection neuron), _lfnml (--neo_late_fuse 1 --neo_memoryless: the same with the memoryless state)
+#   and _npos (--neo_memoryless --neo_qpos 1: the position-only control, a learned position vector per token added to the memoryless
+#   membrane before q_bn); rd_pop_lif_memd only (checked before python). The stdout name and the run folder carry COND (folder _nlf /
+#   _nomem / _nqpos). Every other condition: unchanged (check_qa16_cmd.sh).
 # MODI 2026-12-15 (user request 12-15 item 4, the 24-anchor context cells; pre-registered in docs/MODI_PROJECT_LOG.md): STRIDE equal to
 #   patch / 2 is now accepted when LPAD is set (PATCH=16 STRIDE=8 LPAD=8: the 24 token end points of patch 8 / stride 8, each token the
 #   last 16 samples; the default path cannot take a left padding). Without LPAD the rule is unchanged (leave STRIDE unset for patch / 2).
@@ -196,6 +202,8 @@ case $COND in
       *_tepsl) RB=${RB%_tepsl}; CX="--neo_tau_eps layer" ;; *_tepsu) RB=${RB%_tepsu}; CX="--neo_tau_eps unit" ;;   # MODI 2026-12-13
       *_nml) RB=${RB%_nml}; CX="--neo_memoryless" ;; *_nshuf) RB=${RB%_nshuf}; CX="--neo_shuffle" ;; *_bdmean|*_bdsum|*_bdbnsum|*_bdhalf|*_bdgate) BM=${RB##*_bd}; RB=${RB%_bd*}; CX="--neo_bidir_merge $BM" ;;
       *_ltau) RB=${RB%_ltau}; CX="--neo_learn_tau 1" ;; *_nqu) RB=${RB%_nqu}; CX="--neo_query_u0 1" ;;
+      *_lfnml) RB=${RB%_lfnml}; CX="--neo_late_fuse 1 --neo_memoryless" ;; *_lf) RB=${RB%_lf}; CX="--neo_late_fuse 1" ;;   # MODI 2026-12-15
+      *_npos) RB=${RB%_npos}; CX="--neo_memoryless --neo_qpos 1" ;;   # MODI 2026-12-15
       *_fill) RB=${RB%_fill}; CX="--neo_init first" ;; *_hq) RB=${RB%_hq}; CX="--neo_from_hippo 1" ;; *_kd) RB=${RB%_kd}; CX="--neo_kd_w ${KDW:-}" ;; esac   # MODI 2026-12-11   # MODI 2026-11-30 (bidirectional / learnable tau)   # MODI 2026-11-30
     [[ $RB == *_acc ]] && { RB=${RB%_acc}; RX="--aux_past rand"; AUX=0.1; }   # base (rd_pop_lif_spk = nsmt4q_pop_lif_msn_sde) with that
     RR=${RB##*_}; RN=${RB%_*}                                         # Neocortex neuron and readout; _acc = accumulation aux, 0.9 CE + 0.1 MSE
@@ -212,6 +220,7 @@ case $COND in
     if [[ $CX == --neo_bidir_merge* ]] && { [ "$RR" != memd ] || [[ $RX == *aux_past* ]]; }; then echo "bad cond $COND: _bd<m> needs the memd readout without _acc"; exit 1; fi   # MODI 2026-11-30
     if [ "$CX" = "--neo_learn_tau 1" ] && [ "$RN" != lif ] && [ "$RN" != pop_lif ]; then echo "bad cond $COND: _ltau for lif / pop_lif only"; exit 1; fi   # MODI 2026-11-30
     if [ "$CX" = "--neo_query_u0 1" ] && { [ "$RN" != pop_lif ] || [ "$RR" != memd ] || [ "$RX" != "--neo_readout memd" ]; }; then echo "bad cond $COND: _nqu for rd_pop_lif_memd only"; exit 1; fi   # MODI 2026-12-10
+    if [[ $CX == "--neo_late_fuse 1"* || $CX == *"--neo_qpos 1" ]] && { [ "$RN" != pop_lif ] || [ "$RR" != memd ] || [ "$RX" != "--neo_readout memd" ]; }; then echo "bad cond $COND: _lf / _lfnml / _npos for rd_pop_lif_memd only"; exit 1; fi   # MODI 2026-12-15
     if [[ $CX == "--neo_init first" || $CX == "--neo_from_hippo 1" || $CX == --neo_kd_w* ]] && { [ "$RN" != pop_lif ] || [ "$RR" != memd ] || [ "$RX" != "--neo_readout memd" ]; }; then echo "bad cond $COND: _fill / _hq / _kd for rd_pop_lif_memd only"; exit 1; fi   # MODI 2026-12-11
     if [[ $CX == --neo_kd_w* ]]; then [[ ${KDW:-} =~ ^([0-9]+(\.[0-9]+)?|\.[0-9]+)$ ]] && awk -v v="$KDW" 'BEGIN{exit !(v+0>0)}' || { echo "_kd needs KDW, a plain decimal > 0"; exit 1; }; fi   # MODI 2026-12-11
     CF="--model myModel $NF --hippo_T 4 --hippo_xattn --hippo_xattn_mode query --neo_grad 1.0 --neo_res ms --neuron_all lif${RX:+ $RX}${CX:+ $CX}" ;;

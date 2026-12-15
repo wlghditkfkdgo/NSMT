@@ -25688,3 +25688,304 @@ prompt와 답: `forecasting/qa_20261215/codex/{prompt_results_R,out_results_R}.m
 - 점검: 판정 test 109 PASS(등록 때), 명령 점검 705 PASS(등록 때); 이번에 다시 돌린 것은 재판정(출력 일치)과 별도 재계산(일치)이다. 판정 code는 등록 뒤 바꾸지 않았다.
 - 하지 않은 것(not run): (G) late fusion 비교, 내용 없는 진행 위치 state 대조, 이중 해상도, bounded attention + prefix, SpikF 재계측, 새 dataset에서의 bias 재현. 모두 사용자 결정 대기.
 - commit: 이 항목과 결과 파일, PAPER_DRAFT를 한 commit으로 `exp/nsmt-flif-neo`에 올린다. tag `exp/nsmt-flif-neo-20261215-qa15`(이 항목이 든 commit).
+
+## 2026-12-15 20:46 KST — 사전 등록 (qa16; 사용자 요청 12-15 20:1x의 1번 (가)): MIT-BIH token 11개에서 Neocortex state가 attention과 만나는 자리 — direct membrane query 대 late additive fusion(각각 state 전달 / 기억 없음)과 위치만 주는 query 대조(position-only), relative position bias 끔 / 켬, seed 5개 — 30 run + 재현 gate 4 run. 함께 기록: ★ 요청 2(contribution 세 축, Codex S)와 요청 3(P32 / S32의 가치, Codex T)
+
+### 0. 먼저: 약한 점, 내 실수
+- **기억 없음 대조는 "기억만 없앤 대조"가 아니다. 이미 11-03에 기록된 문제인데, 최근 MIT-BIH 읽기(qa13, qa15)에서 내가 이 단서를 다시 적지 않았다.**
+  - 11-03 08:57 항목(CinC)에 "memoryless 대조는 population Neocortex가 거의 발화하지 않아(0.1 % / 0.7 %) memory만 없앤 대조가 아니다"라고 적혀 있다.
+  - MIT-BIH에서도 같다. 저장된 기억 없음 run의 Neocortex 발화율(`rho_neo`)은 bias 끔 0.253–0.330 %, bias 켬 0.206–0.339 %다(seed 5개씩). F(전체 model)의 Neocortex 발화율은 bias 끔 7.63–9.47 %, bias 켬 5.59–6.35 %다(model 전체의 `firing_rate`가 아님).
+  - 이번 build 점검(5절 b6)에서 더 확인했다. 진단 optimizer step(실제 `train.train()`으로 만든 model과 optimizer에 test file 앞 16 sample, 가중치 없는 cross entropy를 쓴 한 step; 실제 학습 batch가 아님)에서, 기억 없음 model(M0)과 그 late fusion판(LM0)의 Neocortex 두 layer 입력 weight와 BN weight(`time_block.Mem.{0,1}.{w_in,bn}.weight`, 네 tensor)의 gradient가 0이었다. 0 state에서 한 step만 가면 spike가 다음 layer에 닿지 않기 때문으로 본다. 이 seed · 초기화 · mini-batch에서 관찰한 것이다. 학습 내내 gradient가 막힌다는 뜻이 아니다(저장 run의 발화율은 0이 아님).
+  - 같은 진단 step의 loss는 M0와 Neocortex 제거(U0)가 1.600867로 같다. membrane shortcut 때문에 초기화 직후 기억 없음의 query는 사실상 q_bn(u0)이다.
+  - 따라서 "전체 − 기억 없음" gap은 "token 사이 state 전달만의 몫"으로 읽을 수 없다. Neocortex layer들이 계산에 참여하는 몫까지 함께 담긴 비교다. qa13(12-14)과 qa15(12-15 07:14)의 "memory gap" 문장에 이 단서를 붙인다.
+  - 이번 pool의 LM과 P도 이 조작을 이어받는다. 다만 "조용함"은 **spike 출력에 한정**한다(Codex U P2-3).
+    - LM의 query는 정확히 q_bn(u0)다. 더해지는 것은 spike가 아니라 BN으로 정규화한 membrane(lf_bn(state))이다. spike가 거의 없어도 이 값은 크기와 gradient를 가질 수 있다. 그래서 LM을 "U + 조용한 state"로 읽지 않는다.
+    - G5(M − LM)는 둘 다 기억 없는 상태에서 query interface와 출력 전류 경로를 비교한다. P2(P − M)는 약하게 발화하는 같은 backbone에 위치 table을 더한 효과다.
+    - G2(F − M, L − LM)와 G3은 "순수한 state 전달의 몫"이 아니라 **이 기억 없음 조작에 대한 gap과 그 상호작용**이다.
+- **이 실험이 가르지 못하는 것:**
+  - direct 대 late는 state가 들어가는 자리와 하는 일(query로 읽을 내용을 고름 대 출력 neuron의 전류에 더함)이 함께 바뀐다. 의도한 대비지만, late fusion은 하나의 형태(output projection neuron 앞에서 BN 뒤 덧셈)만 시험한다. concat, gating, residual stream 덧셈 같은 다른 late fusion은 시험하지 않는다. 이 형태는 내가 골랐다.
+  - 이 block의 residual은 IAND(x × (1 − SSA(x)))다. 따라서 L의 state는 projection neuron을 거쳐 기존 spike를 억제하는 mask에 영향을 준다. 최종 표현에 독립적인 analog feature를 더하는 late residual fusion과는 역할이 다르다(Codex U P2-9). F와 L은 같은 readout 구조의 state를 쓰지만, 학습 뒤 같은 값의 state를 공유하는 실험은 아니다(따로 학습).
+  - P의 위치 code는 학습되는 절대 위치 vector(token마다 384차원, 0에서 시작)다. "같은 neuron 동역학이 내용 없는 입력으로 만든 진행 state"가 아니다. 위치마다 자유롭게 학습되므로 neuron 진행 state보다 표현력이 크다.
+- **seed 5개는 새 test set이 아니다.** 같은 test file에서 학습 난수 seed만 다르다. 이미 여러 번 읽은 test 결과의 사후 선택 문제는 그대로다. 읽기도 많다(bias 설정마다 일반 비교 12개, bias 효과 6개, 상호작용 4개(G3 둘, bias 상호작용 둘); 모두 34개). 다중 비교 보정은 없다. 주 질문은 3절의 ★뿐이다.
+- **저장 행은 서로 다른 commit에서 학습됐다.** gate 4개가 seed 42에서만 같은 결과를 다시 내는지 확인한다.
+- **판정 규칙은 운영 규칙이다.** "no clear difference"는 같음이나 비열등을 뜻하지 않는다.
+- **사전 예상은 맹검이 아니다.** qa15의 5 seed 결과를 본 뒤에 적었다.
+- **내 실수 (이 등록을 준비하며):**
+  - (사용자 답변) ETT 11-29 격자에서 "ETTh2의 test 최상 칸은 P32 / S32"라고 썼다. 틀렸다. ETTh2의 최상은 P16 / S16(MSE 상대 변화 −1.254 %)이고 P32 / S32는 −1.167 %다(Codex T가 raw에서 다시 계산; 두 dataset 합산에서 유망했다는 설명은 맞음).
+  - build 점검 초안이 "LM0에서도 Neocortex layer weight가 gradient를 받는다"를 요구해 실패했다. 위의 기억 없음 성질이다. 검사를 "lf_bn · q_bn은 gradient를 받고, gradient가 0인 Neocortex tensor 집합이 M0와 같다"로 고쳤다.
+  - 명령줄 점검기 첫 실행이 실패했다(k2). bias 끔 / 켬의 F gate를 한 suite에 두어 stdout 이름과 run tag가 겹쳤다(runner의 tag에 PE가 없음). bias 켬 gate를 자기 suite(`flif-v1-mitbih-qa16-repro1`)로 옮겼다.
+  - 판정기 시험에서 심은 값 하나가 판정 경계(F − L = −0.50 %p)에 정확히 놓여 "reversed" 대신 보류가 나왔다. qa15 등록 때와 같은 종류의 실수다(값을 −0.60으로 옮김). 가짜 행의 field 수 기대값도 틀렸다(40이 아니라 39).
+  - 명령줄 점검기를 conda의 `LD_LIBRARY_PATH`를 켠 채 돌려 34개가 거짓으로 실패했다(bash의 libtinfo 경고가 runner 출력의 첫 줄이 되어 "bad cond" 검사가 그 줄을 읽음). 기록된 환경(그 변수 없음)으로 다시 돌려 409 PASS.
+  - driver의 slot 기본값을 고칠 때 주석을 대입문 가운데 넣어 한 줄을 깨뜨렸다. 실행 전에 읽고 문법 검사로 확인해 고쳤다.
+  - (사용자에게 보낸 이번 요청의 중간 답변) Codex T의 ETT 설계를 "Neocortex만 336 prefix를 읽음"이라고 옮겼다. 틀렸다. 전체 입력 336 = 앞선 prefix 240 + 최근 96이고, Neocortex가 둘을 순차 처리하며 attention은 최근 96만 본다(Codex U가 찾음; 다음 답변에서 정정).
+- **내 실수 (Codex 계획 감사 U가 찾음; 11절에서 모두 고침):**
+  - (P1) position label이 F − P가 shown이면 "history adds beyond a learned absolute position code"라고 선언했다. F − P는 state 전달, Neocortex의 활성 계산, 위치 table이 함께 다른 비교라 과거 내용의 몫을 가르지 못한다. 위의 기억 없음 단서를 이 label에 적용하지 않았다.
+  - (P1) 판정기의 config 검사가 등록 값의 일부만 봐서 `neo_grad 0`, `neo_reset zero`, `pop_soma_init 1`, `neo_tau 99`와 폴더의 `_ng0`, `_rstzero`, `_psi1`, `_tau99`가 통과했다. "값과 type 모두 검사"라고 썼지만 1.0과 1을 같게 봤다.
+  - (P2) LM을 "거의 조용한 state가 붙은 U"로 썼다(spike와 membrane을 혼동). build 점검의 진단 step을 "첫 학습 step"이라고 썼다. memory note가 반올림 보류를 "not shown"으로 합쳤다. 시험 fixture가 판정기의 등록표와 config 기대값을 그대로 써서 등록표 오류를 잡지 못했고, 3 / 5 방향 시험은 평균도 0.5 미만이라 방향 조건을 따로 시험하지 못했다. 사전 예상에 seed 방향 열과 채점 방법이 없었고, 후속 표에 이번 pool로 도달할 수 없는 갈래가 섞였다. 비교 수를 13개로 잘못 셌다.
+
+### 1. 무엇을, 왜
+- **사용자 요청 (12-15 20:1x) 1번:** "다음 실험으로는 우선 (가)를 해보자. 그리고 나서 우리가 처음에 주장했던 contribution을 뒷받침할 수 있는 데이터셋과 task로 바꿔보는 실험을 진행해보자. 그리고 나서 (라) 시도."
+  - (가) = 직전 답변의 제안: MIT-BIH token 11개, seed 5개, 한 pool에서 direct membrane query 대 late additive fusion × state 전달 유무, 위치만 주는 query 대조, bias 끔 / 켬(PAPER_DRAFT의 E16 + E17).
+  - 이 항목은 (가)만 등록한다. task 교체와 (라)는 (가)의 결과를 본 뒤 따로 등록한다.
+- **배경:** qa15(5 seed)에서 bias를 켜면 기준 model의 다섯 gap이 모두 보이지 않았다. 요청 2의 논의(Codex N + R)는 "가장 먼저 할 하나"로 연결 위치 비교(G: direct query 대 late additive fusion)를 꼽았다. 이유는 둘이다.
+  - 경로 제거 gap은 "query로 연결하는 것"의 효과를 따로 보이지 못한다.
+  - direct가 이겨도 state 전달 유무에 따라 같은 차이가 나면, 그것은 history의 효용이 아니라 query 매개변수화의 효과일 수 있다(Codex R 규칙 4).
+- **질문 (★ = 주 질문):**
+  - Q1 ★ 같은 Neocortex state를 attention 앞(query)에 넣는 것이 attention 뒤(출력 neuron 전류)에 더하는 것보다 나은가? bias 끔 / 켬 각각.
+  - Q2 기억 없음 조작에 대한 gap(F − M, L − LM)이 연결 방식에 따라 다른가? (순수한 state 전달의 몫이 아님; 0절)
+  - Q3 ★ state를 전달하는 model(F)이 "기억 없음 + 학습 절대 위치" 대조(P)보다 나은가? **관찰 문장이다.** F − P는 state 전달, Neocortex의 활성 계산, 위치 table이 함께 다르므로 "과거 내용이 위치를 넘어 더한다"를 가르지 못한다(Codex U P1-1). F − M과 P − M을 옆에 둔다(E17).
+  - Q4 bias 효과가 각 model에서 얼마인가?
+
+### 2. 설정과 run
+- **공통:** MIT-BIH 저장 protocol 그대로다. VAL=0, patch 32 / stride 16(끝에 한 stride replication padding) = token 11개. lr 0.01, cosine 30 epoch, batch 512, emb 384, Neocortex layer 2개, hippocampus 1 block, T_h 4, `neo_grad 1.0`, AUX 0. 바꾸는 것은 연결 방식, 기억 유무, 위치 table, bias, seed뿐이다.
+- **model:**
+
+| key | 이름 | query | Neocortex state가 들어가는 곳 | 출처 | parameter (bias 끔) |
+|---|---|---|---|---|---|
+| F | direct membrane query = pop LIF (나) | q_bn(마지막 Neocortex layer의 reset 전 soma membrane) | query | 저장 | 1,083,264 |
+| M | direct, 기억 없음 | 같은 식, token마다 0 state에서 한 step | query | 저장 | 1,083,264 |
+| U | Neocortex 제거 | q_bn(u0), u0 = BN(emb_linear(token)) | 없음 | 저장 | — |
+| D | Spikformer(DE) | (자기 구조) | — | 저장, 기준 | — |
+| **L** | late additive fusion | q_bn(u0) (U와 같은 interface) | attention 뒤: proj_lif(BN(W_proj · attn spike) + lf_bn(state)) | **새로** | 1,084,032 |
+| **LM** | late fusion, 기억 없음 state | q_bn(u0) | 위와 같고 state만 기억 없음 | **새로** | 1,084,032 |
+| **P** | position-only | q_bn(기억 없음 membrane + 학습 위치 vector) | 없음(현재 token + 위치) | **새로** | 1,087,488 |
+
+  - L의 state는 F가 query로 쓰는 바로 그 tensor(memd readout)다. 4개 attention step에 같은 값을 더한다. `lf_bn`은 BatchNorm1d(384), affine 초기값 1 / 0, q_bn과 같은 정규화 정책이다. 1차원이라 weight decay가 없다. 더해진 parameter는 768개다.
+  - P의 `neo_qpos_table`은 [11, 1, 1, 384], 0에서 시작, weight decay 1e-4(1차원이 아니므로)다. 더해진 parameter는 4,224개다. 0에서 시작하므로 초기 출력은 M과 같다(b5).
+  - bias를 켜면 parameter가 168개 더해진다(relative bias table).
+  - 새 option `--neo_late_fuse 1`, `--neo_qpos 1`(기억 없음 필요)은 pop LIF (나) 설정(memd, membrane shortcut, query 형태, iand residual, attention scale 1 등)에서만 받는다. 다른 설정과 함께 쓰면 model 생성에서 멈춘다. 기본값 0에서는 model이 바뀌지 않는다(b1).
+- **stage 1, 재현 gate (4 run, seed 42):** suite `flif-v1-mitbih-qa16-repro`(rd_pop_lif_memd, _nml, _nqu, bias 끔)와 `flif-v1-mitbih-qa16-repro1`(rd_pop_lif_memd, bias 켬). 바뀐 code 경로(model 생성, Neocortex forward, SSA)를 지나는 저장 조건들이다. 각 행이 저장 행과 time_s / sha / dir 말고 모든 field에서 글자 그대로 같아야 다음으로 넘어간다.
+- **stage 2 (30 run, 한 pool, seed 42 / 7 / 2026 / 123 / 1024):**
+
+| suite | bias | 조건 | run |
+|---|---|---|---|
+| `flif-v1-mitbih-qa16t` | 끔 | `rd_pop_lif_memd_lf`(L), `_lfnml`(LM), `_npos`(P) | 15 |
+| `flif-v1-mitbih-qa16tb` | 켬 | 같은 셋 | 15 |
+
+- **다시 쓰는 저장 행 (seed 42 / 7 / 2026 → 123 / 1024):**
+  - F0 `flif-v1-mitbih-rd`(ebcf18399) → `flif-v1-mitbih-qa15t`(6de61f99b).
+  - M0 `flif-v1-mitbih-ctl`(c75bce3a9) → qa15t.
+  - U0 `flif-v1-mitbih-nqu`(486de068d) → qa15t.
+  - D0 `flif-v1-mitbih-r1`(546d16ba5) → qa15t.
+  - F1 · M1 · U1 `flif-v1-mitbih-pe1`(6ea4f79c1) → `flif-v1-mitbih-qa15tb`(6de61f99b).
+  - D1 `flif-v1-mitbih-pe1sf`(6ea4f79c1) → qa15tb.
+  - 저장 5 seed 평균(test macro-F1 %): F0 91.592, M0 91.311, U0 91.055, D0 91.037, F1 91.652, M1 91.788, U1 91.654, D1 92.050.
+
+### 3. 판정 규칙 (결과를 보기 전에 고정; `forecasting/summarize_qa16.py`가 그대로 계산)
+- **공통 (qa15와 같음):**
+  - test macro-F1 차이(%p)를 seed별로 낸다.
+  - "better / worse" = |평균| ≥ 0.5 %p이고 5개 중 4개 이상이 그 방향. 그 밖은 "no clear difference".
+  - 채택 기준: 평균 ≥ +0.1 %p이고 syops energy ≤ 1.5배이면 "pass".
+  - 읽기: shown(better) / bar only(no clear difference + pass) / not shown / reversed(worse).
+  - 출력된 F1과 energy를 마지막 자리의 절반만큼 따로 움직인 네 모서리에서 판정이나 채택 여부가 바뀌면 보류한다.
+  - 상호작용은 seed별 차이의 차이에 같은 ±0.5 %p, 4 / 5 규칙을 쓴다.
+- **비교 (bias 끔 / 켬 각각):**
+  - G1 ★ F − L: direct 대 late, 둘 다 state 전달.
+  - G2 F − M, L − LM: 연결 방식별, 이 기억 없음 조작에 대한 gap(state 전달만의 몫이 아님). G3 그 상호작용 (F − M) − (L − LM).
+  - G4 L − U, LM − U, F − U: state를 뒤에 / query에 더한 것 대 state 없음.
+  - G5 M − LM: 둘 다 기억 없는 상태에서 query interface와 출력 전류 경로의 차이(0절).
+  - P1 ★ F − P: state 전달 model 대 기억 없음 + 학습 위치(관찰; 과거 내용의 몫을 가르지 않음).
+  - P2 P − M: 약하게 발화하는 같은 기억 없음 backbone에 학습 위치 table을 더한 효과.
+  - bias 효과(켬 − 끔): F, L, LM, P, M, U.
+  - bias 상호작용: G1(켬) − G1(끔), P1(켬) − P1(끔).
+  - 기준(보고만): F − D, L − D, P − D.
+- **등록 label (판정기 문구 그대로):**
+  - **coupling label (G1, 두 bias 설정):**
+    - 한쪽이라도 reversed → "late additive fusion is clearly better than the direct membrane query (…) → late fusion becomes a modification candidate, to be confirmed on a separate split or dataset; no claim that the direct interface is the better coupling".
+    - 둘 다 shown → "the direct membrane query is clearly better than late additive fusion with and without the position bias → the coupling location is a supported design choice on this protocol (not a memory claim)".
+    - 한쪽만 shown → "… only without / with the position bias → a configuration-dependent coupling advantage; no general superiority claim".
+    - 그 밖 → "no clear difference … (both settings) → the direct interface stays a concrete design feature, not a superior coupling".
+    - 어느 한쪽이 반올림 경계면 label 전체를 보류한다.
+  - **memory note (G2의 F − M; Codex R 규칙 4):** direct가 late보다 나아도 F − M이 shown이 아니면 "memory improves accuracy"라고 쓰지 않는다. bias 설정마다 shown / withheld / not shown을 따로 두고, 보류를 "not shown"으로 합치지 않는다(Codex U P2-5). F − M은 저장 행만으로 정해지므로 이미 안다: bias 끔 +0.281(bar only), 켬 −0.135(not shown), 둘 다 반올림에 안정 → "not shown in either setting". 0절의 단서에 따라 F − M이 shown이어도 "이 기억 없음 조작의 효과"라고 쓰고 "state 전달만의 몫"으로 쓰지 않는다.
+  - **position label (P1, 설정마다; Codex U P1-1로 관찰 문장으로 바꿈):** shown → "the state-carrying model is clearly better than the memoryless + learned-position control", reversed → "the memoryless + learned-position control is clearly better than the state-carrying model", bar only → "no clear difference between the state-carrying model and the memoryless + learned-position control (adoption bar passed only)", not shown → 같은 문장에서 괄호 없음. 설정마다 F − P, F − M, P − M의 값과 읽기를 붙인다. 끝에 "(not a claim that past content adds beyond position: state carrying, Neocortex activity and the position table differ together)"를 항상 붙인다. 반올림 보류는 설정마다 따로 적는다.
+- **멈추는 경우 (fail-closed; qa15와 같은 틀):**
+  - 줄: RESULT가 아닌 줄(SKIP 포함), key 중복, `key=value`가 아닌 token.
+  - 행(새 행, 저장 행, gate 행): 등록 field 집합과 다름, 고정값 불일치(`exp`, `alpha` 0.5, `aux`는 Spikformer(DE) 0.1 · 나머지 0, `lr_final` 0, `n_test` 32833, `wdx` 1), 범위 밖 값, NaN, `rho_neo`가 U · D에서 None이 아니거나 그 밖에서 수가 아님.
+  - seed 누락 · 중복 · 등록 밖 seed, suite마다 학습 sha가 등록 commit이 아님(저장 행은 그 부분의 등록 sha).
+  - 폴더: suite 밖, `..`, tag 불일치, 표식이 조건과 정확히 같지 않음(`_nope_`, `_nomem_`, `_nqu_`, 새 `_nlf_`, `_nqpos_`는 있어야 할 때 한 번만). **새 run과 gate는 폴더 이름 전체가 등록 이름과 같아야 한다**(`<suite>/MITBIH/<날짜>/<날짜>+<tag>+seed<s>+…+epoch+30+lr+0.01+gating+attn/seed<s>_rec0_tau2.0_wmfull_neopop_lif-both-a0.5_xaT4[_nope]_xaquery_ng1[_nomem][_nqu|_nlf|_nqpos]_nresms_nalif_psi0.5_nromemd_wdx`; Codex U P1-2). 새 run의 parameter 수는 등록 값과 같아야 한다(L · LM 1,084,032 / 1,084,200, P 1,087,488 / 1,087,656; bias 끔 / 켬).
+  - 저장 행: 등록 시점의 내용 hash(16개 부분)와 다름.
+  - artifact(새 run 30개): **config.pt 전체**를 본다(Codex U P1-2). key 집합이 manifest(`forecasting/qa16_config_manifest.json`의 base 145개 + 등록 switch 5개(seed, ssa_pe, neo_late_fuse, neo_memoryless, neo_qpos) + run별 5개)와 정확히 같아야 한다. 값은 type까지 같아야 한다(1.0 ≠ 1, True ≠ 1). 날짜는 폴더의 날짜와, `model_params`는 등록 parameter 수와 그 행의 `params`와, 세 경로는 그 행의 폴더와 같아야 한다. weight file 없음 / 빔 / link 폴더도 멈춘다.
+    - manifest base는 smoke run(`rd_pop_lif_memd_lf`, bias 끔, seed 42; 실제 runner와 학습 parser가 씀)의 config.pt에서 epoch만 30으로 바꾼 것이다. 저장된 30 epoch run(`flif-v1-mitbih-qa15t` rd_pop_lif_memd seed 123, 6de61f99b)의 config.pt와 145개 key 모두 값이 같다(그 run에 없는 key는 새 switch 둘뿐).
+  - gate 불일치, code가 6de61f99b(qa15 pool)와 등록한 변경 밖에서 다름.
+  - 이때는 판정을 내지 않는다.
+
+### 4. 사전 예상 (결과를 보기 전에 적음; 맹검 아님)
+평균 범위, seed 방향, 판정을 따로 걸고 따로 채점한다(Codex U P2-7로 seed 방향 열과 채점 방법을 더함; 모두 결과를 보기 전). 판정 예상은 내가 따로 거는 예상이다. 근거는 2절의 저장 평균이다: L · LM의 query는 U와 같고, M은 초기화 직후 U에 가깝다(0절).
+
+| 비교 | bias | 평균 (%p) | seed 방향 (앞쪽이 나은 seed 수 / 5) | 판정 예상 |
+|---|---|---|---|---|
+| G1 ★ F − L | 끔 | +0.1 … +0.5 | 3–4 | no clear difference (bar only) |
+| G1 ★ F − L | 켬 | −0.3 … +0.2 | 1–3 | no clear difference (not shown) |
+| coupling label | — | — | — | "no clear difference … (both settings)"(가장 그럴듯함), 다음이 "only without the position bias" |
+| G2 L − LM | 끔 | −0.2 … +0.4 | 2–4 | no clear difference |
+| G2 L − LM | 켬 | \|평균\| < 0.3 | 1–4 | no clear difference |
+| G3 상호작용 | 끔 / 켬 | \|평균\| < 0.5 | 1–4 | no clear interaction |
+| G4 L − U | 끔 | 0 … +0.4 | 2–4 | no clear difference |
+| G4 L − U | 켬 | \|평균\| < 0.3 | 1–4 | no clear difference |
+| G4 LM − U | 끔 / 켬 | \|평균\| < 0.3 | 1–4 | no clear difference |
+| G5 M − LM | 끔 / 켬 | \|평균\| < 0.3 | 1–4 | no clear difference |
+| P1 ★ F − P | 끔 | +0.1 … +0.5 | 3–4 | no clear difference (bar only) |
+| P1 ★ F − P | 켬 | \|평균\| < 0.3 | 1–4 | no clear difference (not shown) |
+| position label | — | — | — | 끔 "no clear difference … (adoption bar passed only)", 켬 "no clear difference …"(괄호 없음) |
+| P2 P − M | 끔 | −0.2 … +0.3 | 1–4 | no clear difference |
+| P2 P − M | 켬 | \|평균\| < 0.3 | 1–4 | no clear difference |
+| bias 효과 L | — | +0.2 … +0.6 | 예상 안 함 | 예상 안 함 |
+| bias 효과 LM | — | +0.4 … +0.9 | 예상 안 함 | 예상 안 함 |
+| bias 효과 P | — | 0 … +0.5(M의 +0.48보다 작음) | 예상 안 함 | no clear difference |
+| bias 상호작용 G1, P1 | — | 음수 | 예상 안 함 | 예상 안 함 |
+| 기준 L − D | 끔 | +0.1 … +0.5 | 예상 안 함 | no clear difference |
+| 기준 L − D | 켬 | −0.6 … −0.1 | 예상 안 함 | 예상 안 함 |
+| 기준 P − D | 켬 | −0.6 … −0.1 | 예상 안 함 | 예상 안 함 |
+
+- "bar only" 예상은 energy 배율이 1.5배 이하라는 것도 함께 예상한다. L · LM · P는 F · M에 lf_bn 덧셈 또는 위치 덧셈만 더하므로 syops 배율이 1에 가깝다고 본다(새 덧셈은 syops에 세지 않음; 8절).
+- **채점 방법(결과 보고 때 그대로 씀):**
+  - 평균: 판정기의 반올림 안 한 평균(%p)이 구간 안(끝점 포함)이면 맞음. 판정기가 그 비교를 반올림 경계로 보류하면 평균은 맞음 / 틀림 대신 "경계"로 적는다.
+  - seed 방향: 앞쪽 model이 더 높은 seed 수(같으면 세지 않음)가 예상 범위 안이면 맞음.
+  - 판정: 등록 읽기(shown / bar only / not shown / reversed / no clear interaction 등)가 정확히 같으면 맞음. 반올림 보류면 "보류, 채점 안 함".
+  - 세 부분을 따로 세서 표로 보고한다. "예상 안 함" 칸은 채점하지 않는다. label 둘(coupling, position)은 문장 전체가 같은지로 채점한다.
+- memory note는 저장 행으로 이미 정해져 있으므로 예상이 아니다(F − M: bias 끔 +0.281 bar only, 켬 −0.135 not shown).
+
+**(가)의 결과를 다음 단계에 쓰는 방법 (판정 규칙이 아님; 사용자가 정한 순서 "(가) → task 교체 → (라)"는 바꾸지 않음).** Codex T의 표를 등록 읽기에 맞춰 다시 썼다(Codex U P2-7). F − M은 저장 행으로 이미 정해져 있어서(위), "bias를 켠 상태에서 direct가 기억 없음까지 모두 이김"은 이번 pool로 도달할 수 없다. 그 갈래는 아래 "다음 task의 일반 시나리오"로 옮겼다.
+- 이번 pool에서 나올 수 있는 결과:
+  - G1(F − L)이 두 설정 모두 shown → 이 late fusion 형태보다 direct query interface가 낫다는 근거. 단 기억 자체(F − M)는 어느 설정에서도 shown이 아니므로 이야기는 "interface"이지 "memory"가 아니다. 새 task에서 기억의 몫을 본다.
+  - G1이 bias 끔에서만 shown → bias가 interface 이득을 대신할 수 있다. 새 task는 bounded attention(attention이 보는 범위를 제한) 설계를 먼저 한다.
+  - G1이 두 설정 모두 bar only 또는 not shown → interface 우위가 보이지 않음. 새 task는 좁은 관문 한 번. 그것도 실패하면 (라)를 우선.
+  - G1이 한 설정이라도 reversed(L이 뚜렷하게 나음) → 새 dataset으로 direct query를 구제하기 전에 결합 방식을 먼저 정한다(사용자 결정).
+  - P1이 reversed(P가 F보다 뚜렷하게 나음) → 학습 위치 code가 이 과제에서 전달 state보다 더 쓸모 있다. 주장 문장에서 history를 더 줄인다.
+  - G2에서 L − LM만 shown이고 F − M은 아님 → late fusion에서만 기억 없음 조작의 gap이 보인다. "direct 경로가 state 이득을 쓴다"는 말은 할 수 없다.
+- 다음 task의 일반 시나리오(Codex T; 이번 pool이 아니라 새 task 결과에 쓴다):
+  - direct가 기억 없음 · position-only · late fusion을 bias를 켠 상태에서 모두 이김 → history-conditioned query의 근거.
+  - direct와 late가 모두 state 전달로 좋아지고 서로 비슷함 → history의 이득은 있으나 direct 우위는 불명확. interface 최상급 주장은 줄임.
+  - direct가 late는 이기지만 기억 없음 · position-only는 못 이김 → query 매개변수화의 효과일 수 있음. 정보 접근을 통제한 task가 필요.
+
+### 5. 점검 (모두 통과한 뒤에 등록)
+- **build 점검 `classification/check_qa16_build.py`: ALL PASS (rc 0).** 실제 `train.train()`을 scheduler 직전까지 subprocess로 돌리고, 고치기 전 tree(9cea663ae의 바뀐 파일 5개 사본)와 비교한다.
+  - 진단 step(b1, b6): 실제 `train.train()`이 만든 model과 optimizer에 test file 앞 16 sample과 가중치 없는 cross entropy로 optimizer step을 한 번 한다. 실제 학습 batch(512, class 가중 cross entropy)의 update가 아니다(Codex U P2-4).
+  - b1: F0 · F1 · M0 · U0에서 새 code = 옛 code. 초기 state_dict(84–86 tensor), parameter group, RNG, eval 출력, 진단 step loss(F0 · F1 1.599877, M0 · U0 1.600867), step 뒤 parameter가 모두 같다.
+  - b2: L · LM = 짝(F · M)의 초기 state + lf_bn의 state_dict tensor 5개(weight, bias, running mean, running var, num_batches_tracked; 기본값; 학습 parameter는 768개), P0 = M0 + `neo_qpos_table`. RNG와 나머지 group이 같다(lf_bn weight decay 0, table 1e-4).
+  - b3: L0 · L1 · LM0 · LM1의 Neocortex 출력 = [u0 ; 짝의 state](최대 차이 0).
+  - b4: L0 · LM0에서 lf_bn을 0으로 두면 eval 출력이 U0와 같다(최대 차이 0).
+  - b5: P0(table 0)의 eval 출력 = M0.
+  - b6 (진단 step): L0 · L1은 lf_bn, q_bn, Neocortex layer weight 6개가 gradient를 받는다. LM0은 lf_bn · q_bn이 받고, gradient가 0인 Neocortex tensor 4개가 M0와 같다(0절; 이 seed · 초기화 · mini-batch의 관찰). P0의 table gradient는 0이 아니다(0.360).
+  - b7: run 폴더 표식(_nlf / _nomem / _nqpos)이 10개 조건에서 맞다.
+- **판정기 시험 `forecasting/test_summarize_qa16.py`: 128 PASS, 0 FAIL** (감사 U 전 92개; 고친 판정기에 대해 다시 돌림).
+  - 가짜 결과 tree에 심은 값으로 G1–G5, P1, P2, 기준, bias 효과와 상호작용을 확인한다. coupling label 여섯 갈래(반올림 보류 포함), memory note(shown / 보류 / not shown), position label(shown / reversed / bar only / 보류), 5 seed 규칙(4 / 5와 3 / 5, 경계 +0.50, 그리고 평균 +0.68이지만 3 / 5인 [1.2, 1.2, 1.2, −0.1, −0.1] → no clear difference), energy 기준(1.52배)도 확인한다.
+  - 멈춰야 하는 경우를 각각 한 번씩 일으킨다. 감사 U 뒤에 더한 것: 폴더 변조 7가지(`_ng0`, `_psi1`, `_tau99`, `_rstzero`, 부모 폴더 epoch+29, 날짜 불일치, gate 폴더 `_psi1`), parameter 수 변조, 저장 부분의 bias 교환과 조건 교환, config 변조 14가지(`neo_grad 0.0`, `neo_reset 'zero'`, `pop_soma_init 1.0`, `neo_tau 99.0`, `epoch 30.0`(type), device cuda:1, 날짜, `model_params`, log 경로, 남는 key 등)와 switch key 없음 · base key 없음, `same()`의 type 구분(1.0 ≠ 1), 판정 밖 파일의 허용 / 금지 경로(code 검사).
+  - **시험 기대값은 판정기 상수를 쓰지 않는다**(Codex U P2-6). 등록 30줄, 저장 16부분(suite · 조건 · bias · sha · seed), gate 4개, 실제 폴더 이름 12개, parameter 수, manifest의 주요 key 값은 시험 file에 따로 적고 판정기 상수와 대조한다. 가짜 행은 runner가 쓰는 그대로다(Spikformer(DE) `aux=0.1`, U · D `rho_neo=None`).
+- **명령줄 점검 `forecasting/scripts/check_qa16_cmd.sh`: 409 PASS, 0 FAIL.**
+  - k0: 고치기 전 runner(9cea663ae)와 지금 runner가 gate 4줄과 옛 pool의 MIT-BIH 172줄(qa13 63 + tok0 9 + qa15 7 + 93)에서 같은 명령과 stdout 이름을 낸다. 새 30줄은 옛 runner가 "bad cond"로 거절하고 지금 runner가 받는다.
+  - k1: 34줄 모두 학습 parser로 읽은 실제 option 값이 판정기의 등록 값과 같다. 같은 option을 다른 값으로 두 번 주면 거절한다.
+  - k2: 대기열이 등록표와 정확히 같다(30 + 4). stdout 이름이 suite 안에서 모두 다르다.
+  - k3: bias 켬 / 끔 짝은 `ssa_pe`만 다르다. `_lf`와 기준 model은 `neo_late_fuse`만, `_lfnml`과 `_nml`은 `neo_late_fuse`만, `_npos`와 `_nml`은 `neo_qpos`만 다르다.
+  - kn: 잘못된 명령 12가지를 거절하고 별칭(`--epoch 30`)은 받는다. runner가 다른 model에 붙인 새 접미사 4가지를 거절한다.
+- **smoke (1 epoch, 개발 worktree, 결과는 /dev/shm scratch):** 새 6조건(L, LM, P × bias 끔 / 켬, seed 42) 모두 RESULT를 냈다(42 field, SKIP 0).
+  - token 11개: P의 parameter − LM의 parameter + lf_bn 768 = 4,224 = 11 × 384.
+  - 폴더 표식이 조건과 맞다.
+  - 1 epoch Neocortex 발화율(학습된 값이 아님): L 6.7–7.4 %, LM 0.20–0.45 %, P 0.11–0.14 %.
+  - GPU 1장에 4개를 함께 올렸을 때 최대 memory 12,052 MiB / 49,140 MiB, 1 epoch + test에 76–93초(2개를 올린 GPU는 44–45초). → driver 기본값을 16 slot(GPU당 4개)으로 했다. 30 run이 두 번에 나뉜다.
+- **config manifest 대조 (감사 U 뒤):** `forecasting/qa16_config_manifest.json`의 base 145 key가 저장된 30 epoch run(qa15t rd_pop_lif_memd seed 123)의 config.pt와 모두 같다(값과 type). smoke 6 run의 config.pt를 새 전체 검사(`cfg_problems`)에 넣으면 `epoch`(1 대 30)만 다르고, 폴더 이름은 등록 이름(`base_name`)과 모두 같다.
+- **precheck (`--sha 9cea663ae`):** 판정기가 다시 쓰는 저장 8조건(16개 부분)이 seed 5개, 등록 sha, field 규칙, 폴더 이름을 통과하고 내용 hash가 같다. 3 seed 부분의 hash는 qa15 등록 값과 같다. manifest(145 base key)를 읽는다. code 검사(6de61f99b와 9cea663ae 사이: 결과 파일과 `qa_20261215/` 기록만 다름)도 통과했다. driver가 등록 commit에서 다시 확인한다.
+- **gate의 범위 (Codex U P3-11):** 재현 gate는 반올림된 RESULT의 39개 field 문자열 비교다. checkpoint나 학습 궤적 전체의 bit 일치를 증명하지 않는다. seed 42 네 조건의 재현 범위로만 읽는다. gate가 실패하면 원인을 조사하고, 결과를 본 뒤 gate를 느슨하게 하지 않는다.
+- **(실행 중 수동 점검, 등록):** stage 2의 첫 run들이 끝나면 그 config.pt와 폴더를 판정기의 `cfg_problems`와 `folder_exact`로 직접 확인한다. 판정기는 pool 끝에 30 run 모두를 다시 본다.
+
+### 6. code 변경
+- 학습 code(기본값 0에서는 동작이 같음: b1, k0):
+  - `classification/layers.py` `SSA_rel_scl.forward`: late fusion 경로(kv = [u0 ; state]에서 query는 앞 절반, state는 output projection neuron 앞에 lf_bn 뒤 덧셈). 다른 설정과 함께 쓰면 `NotImplementedError`.
+  - `classification/model.py`: option 두 개, 허용 설정 검사, lf_bn과 위치 table 생성, `neo_forward`가 [u0 ; state] 또는 state + 위치를 돌려줌, `forward`가 decoder에는 state 절반만 넘김.
+  - `classification/config.py`: `--neo_late_fuse`, `--neo_qpos`, 폴더 표식 `_nlf`, `_nqpos`.
+  - `classification/load_model.py`: 두 option 전달.
+  - `classification/forecast_wrap.py`: late fusion을 forecasting wrapper에서 거절.
+  - `classification/scripts/run_mitbih4.sh`: 접미사 `_lf`, `_lfnml`, `_npos`(rd_pop_lif_memd에서만).
+- 새 파일: `classification/check_qa16_build.py`, `forecasting/summarize_qa16.py`, `forecasting/test_summarize_qa16.py`, `forecasting/qa16_config_manifest.json`(감사 U 뒤; smoke L0 seed 42 config.pt, epoch 30), `forecasting/scripts/qa16_driver.sh`, `forecasting/scripts/check_qa16_cmd.sh`.
+
+### 7. 환경, data, 명령
+- branch `exp/nsmt-flif-neo`, base commit 9cea663ae(qa15 결과). 이 등록 commit에 tag `exp/nsmt-flif-neo-20261215-qa16-prereg`를 붙인다. driver는 HEAD가 이 tag가 아니면 시작하지 않는다.
+- data, split, 학습 recipe는 qa15 등록(01:41 항목 7절)과 같다.
+  - MIT-BIH csv 두 개, 전처리 없음. 전체 학습 file → test file, 마지막 epoch test.
+  - AdamW, 1차원 parameter decay 없음, class 가중 cross entropy, 실제 warm-up 6 epoch.
+  - Spikformer(DE)만 aux 0.1.
+- 환경: conda env `snn_recall`(python 3.10, torch 1.12.0+cu113), RTX A6000 4장. driver가 버전과 data sha256을 pool log에 적는다.
+- 실행(깨끗한 detached worktree `/dev/shm/claude_scratch_29521dc8/wt-qa16`, `NSMT/`에서):
+  `tmux new-session -d -s flif_qa16 "DATA=<main checkout>/NSMT/nsmt_base/classification/ECG/data bash nsmt_flif_v1/forecasting/scripts/qa16_driver.sh"`
+  (기본 16 slot.)
+- 줄마다의 명령은 `QONLY=<file> STAGE=1|2 bash nsmt_flif_v1/forecasting/scripts/qa16_driver.sh`가 쓰는 대기열 그대로다. 예: `COND=rd_pop_lif_memd_lfnml PE=1 SUITE=flif-v1-mitbih-qa16tb bash nsmt_flif_v1/classification/scripts/run_mitbih4.sh 1024`. 이 줄은 대기열용이다. 따로 돌리려면 driver가 붙이는 GPU 인자가 더 필요하다.
+- 기록 위치: 이 workstream의 기록은 사용자 지시에 따라 `docs/MODI_PROJECT_LOG.md`에만 쓴다. Codex U P3은 AGENTS.md의 `docs/PROJECT_LOG.md`에도 연결을 남기라고 했지만, 그 파일은 다른 작업의 기록이라 쓰지 않는다(일부러 따르지 않음).
+- 규모: 34 run. 시간은 재지 않았다.
+- 산출물: `classification/results/flif-v1-mitbih-qa16{-repro,-repro1,t,tb}/raw.txt`, 판정 `forecasting/results/flif-v1-qa16/`. checkpoint, event, stdout, pool log(`forecasting/results/flif-v1-qa16-pool.log`)는 local에 둔다.
+
+### 8. 한계
+- 0절의 것 모두. 더해서:
+- late fusion은 한 형태만 본다. "direct가 late보다 낫다 / 같다"는 이 형태에 대한 말이다.
+- L은 query(q_bn(u0))와 state 덧셈 두 경로를 다 갖는다. F는 state가 query만 지난다. "state가 지나는 경로 수"도 다르다.
+- P의 위치 table은 token 11개에 묶인 절대 위치다. 길이가 다른 입력에는 쓸 수 없다. neuron 진행 state 대조(같은 동역학, 내용 없는 입력)는 시험하지 않는다.
+- bias를 켠 비교는 bias 한 형태(SSA의 relative bias table)만 본다.
+- energy는 syops 추정값이다. attention 행렬 연산과 population LIF의 과거 재합산 비용은 들어 있지 않다. 새 덧셈도 세지 않는다: L · LM의 `z + state` sample당 16,896회, P의 위치 table sample당 4,224회(Codex U P2-9).
+- L의 state는 IAND 경로(x × (1 − SSA(x)))의 projection neuron을 거쳐 기존 spike를 억제하는 mask에 영향을 준다. 독립 analog feature를 최종 표현에 더하는 late residual fusion이 아니다(0절).
+- patient 단위로 나눈 일반화는 시험하지 않는다(MIT-BIH csv의 학습 / test 분할 그대로).
+- VAL=0이라 test file을 epoch마다의 평가에도 쓴다. 보고는 마지막 epoch test이지만, test file이 학습 중 화면에 보인다.
+- 재현 gate는 seed 42 네 조건의 39 field 문자열 비교다(5절).
+- 저장 설정은 test로 고른 것이다. 결과는 같은 test file에서 나온다.
+
+### 9. ★ 요청 2 — contribution 세 축 (Codex S, 2026-12-15 20:18–20:28, 읽기 전용, HEAD 9cea663ae)
+- 기록: `forecasting/qa_20261215/codex/{prompt_story_S,out_story_S}.md`.
+- **사용자 요청:** "contribution은 세 축으로 하되, 현재 너가 제안해준 (3)은 비교적 약한 주장인 것 같아. 최대한 모든 실험 결과와 구조적 novelty를 '짜내어' 스토리 텔링이 탄탄한 contribution을 제안해줘."
+- **나쁜 소식 (Codex S):**
+  - 현재 자료에는 서로 독립적으로 강한 novelty 세 개가 없다. 하나의 설계 원리를 interface · representation · 계산 배분의 세 면으로 설명하는 것이 정직한 구성이다.
+  - population LIF를 따로 세는 novelty(선행: DH-SNN, TS-LIF, Spike-driven Transformer의 membrane shortcut)와 "fast spikes, slow trends" 기능 분담 주장은 권하지 않는다.
+  - 새로 확인된 가까운 선행: "A dual-time-scale cooperative memory mechanism for spiking neural networks"(PubMed 42832900, 2026-10-05 online; 초록만 확인). 넓은 "fast–slow cooperative memory" 주장을 피해야 한다.
+- **제안 (사용자 결정 전):**
+  - ① **Direct pre-reset membrane-state querying.** token-stepped neuron의 reset 전 membrane을 BN만 거쳐 query로 쓴다. 별도 query projection이나 query neuron이 없다. 가장 가까운 선행은 TIM이다.
+  - ② **Intrinsic within-window history representation.** 학습 전 probe, 개입, 설정 의존적 과제 이득을 묶는다.
+  - ③ (새로) **Decoupling sequence integration from repeated spike simulation.** token당 한 step으로 만든 membrane 궤적을 한 번 계산해 4개 attention step에 공유한다.
+    - 근거: 독립 4회 반복 대조 대비 bias 끔 +0.549 %p(shown)와 syops −19.95 %(0.8005배). bias 켬에서는 정확도 −0.104(not shown)이지만 syops −21.12 %(7.902 대 10.018 µJ). Neocortex 경로의 syops 몫은 약 10.8 %다(예전 3 seed 분해의 값).
+    - 기존 ③(ETT의 경쟁력 있는 예측, SpikF 추정 energy의 2.22 %)은 ③의 보조 결과로 내린다.
+- 제목 후보, abstract, 축별 (a) 흥미를 끄는 문장 / (b) 지금 방어 가능한 문장, 쓸 수 있는 강조 / 쓰면 안 되는 것, "짜낼 수 있는" 근거 표, (가)와 task 교체 결과에 따른 이야기 변화표는 Codex 답에 있다. 사용자에게 한국어로 정리해 보고한다.
+- PAPER_DRAFT의 주장 문장은 사용자가 고른 뒤 바꾼다. 이번에는 바꾸지 않는다.
+
+### 10. 요청 3 — non-overlapping patch 32 / stride 32 (Codex T, 2026-12-15 20:19–20:27, 읽기 전용, HEAD 9cea663ae)
+- 기록: `forecasting/qa_20261215/codex/{prompt_design_T,out_design_T}.md`.
+- **Codex T의 판단:** P32 / S32는 MIT-BIH와 ETT 모두 **효율 실험**으로는 시도할 가치가 있다. 기억 contribution을 살릴 주 실험으로는 권하지 않는다. (가) pool에 합치지 말고 따로 등록 · 판정한다.
+  - MIT-BIH: token 11 → 6. 두 설정 모두 마지막 창에 복사 sample 5개가 있다.
+  - ETT(입력 96): P8 / S4의 token 24 → 4. 네 번째 token 전체가 마지막 sample의 복사값 32개다. 실제 관측 구간은 세 개다.
+  - ETT는 지금 recipe(head weight decay 10, dropout 0.1)에서 다시 재야 한다.
+  - 제안한 효율 기준(새로 정할 것): 평균 하락 ≤ 0.2 %p, 4 / 5 seed가 허용 하락 안, syops 30 % 이상 감소. 같은 tokenization의 bias 켠 Spikformer보다 정확도와 energy가 모두 좋아야 한다.
+  - 단계: MIT-BIH VAL=1 선별 12 run → 효율 확인 5 seed. ETT P32 / S32 두 model × 네 칸 × 3 seed = 24 run.
+- **task 교체 후보 순위(Codex T):**
+  1. ETTh2 / ETTm2 bounded-attention forecasting: 전체 입력 336 = 앞선 prefix 240 + 최근 96. Neocortex가 둘을 순차 처리하고(경계를 걸치는 patch와 prefix 끝 padding을 빼서 59 + 24 = 83 step), attention은 최근 96만 본다. 첫 관문 18 run. (처음 이 줄에 "Neocortex만 336 prefix를 읽음"이라고 잘못 옮겼다; Codex U P2-8, 0절.)
+  2. MIT-BIH record 단위 causal beat stream: 원본 144 파일이 local에 있음. 예전 MBIP의 S-class F1 3–6 % 문제가 있음.
+  3. CinC 2017: 11-04 사용자 결정 "보조 근거만"과 충돌.
+  4. UEA EigenWorms / SCP1.
+  5. MSL / SMAP contextual AD.
+  - 우선순위는 (가)의 결과에 따라 달라진다(4절 끝).
+- 실행하지 않았다(not run). 사용자 결정 대기.
+
+### 11. Codex 계획 감사 U (2026-12-15, 읽기 전용, 등록 초안 · 판정기 · 시험 · 점검기 · 학습 code 사본)
+- 기록: `forecasting/qa_20261215/codex/{prompt_plan_U,out_plan_U}.md`.
+- **판정: "고친 뒤 승인".** 30 run 설계는 유지해도 되나, position 판정의 과장과 config 검사의 fail-open은 실행 전에 고쳐야 한다. P1 2개, P2 7개, P3 2개. 모두 고쳤다(아래). 고친 뒤 다시 감사하지는 않았다(not run).
+
+| 번호 | 지적 | 고친 것 |
+|---|---|---|
+| P1-1 | position label이 F − P만으로 "history adds beyond a learned absolute position code"를 선언 | Q3 · P1 · label을 관찰 문장으로; F − M, P − M을 옆에; 끝에 "not a claim that past content adds beyond position" (3절) |
+| P1-2 | config 검사가 등록 값 일부만 봐서 `neo_grad 0`, `neo_reset zero`, `pop_soma_init 1`, `neo_tau 99`와 폴더 `_ng0` 등이 통과; `same(1.0, 1)` 참 | 독립 manifest(145 key) + switch 5 + run별 5의 정확한 key 집합; type까지 같은 값; 새 run · gate의 폴더 이름 전체 대조; parameter 수 대조 (3절) |
+| P2-3 | LM "조용한 state"는 spike에 한정; lf_bn(state)는 analog membrane | 0절 문장 고침; G5와 P2의 뜻을 따로 적음 |
+| P2-4 | build 점검의 "첫 학습 step"은 test 16 sample, 가중치 없는 CE의 진단 step | 0절 · 5절 문장 고침; gradient 0은 이 seed · 초기화 · mini-batch의 관찰로 한정 |
+| P2-5 | memory note가 반올림 보류를 "not shown"으로 합침 | 설정마다 shown / withheld / not shown 유지 (판정기와 3절) |
+| P2-6 | 시험 fixture가 판정기의 등록표 · config 기대값을 복사; 3 / 5 방향 시험의 평균도 0.5 미만 | 독립 표(30줄, 저장 16부분, gate 4, 폴더 이름, parameter 수, manifest 값); 방향 시험 [1.2, 1.2, 1.2, −0.1, −0.1]; 변조 시험 다수 (5절) |
+| P2-7 | 예상에 seed 방향 · bar only의 energy 조건 · 채점 방법 없음; 후속 표에 이번 pool로 도달 불가한 갈래(bias 켬 F − M은 −0.135로 고정) | 4절 표 다시 씀; 후속 표를 등록 읽기에 맞추고 도달 불가한 갈래는 "다음 task의 일반 시나리오"로 |
+| P2-8 | "336 prefix" 전사 잘못 | 10절: 336 = prefix 240 + 최근 96, 83 step |
+| P2-9 | late fusion의 IAND 안 역할, 세지 않는 syops(16,896 / 4,224 덧셈), 한계 누락 | 0절 · 8절에 더함 |
+| P3-10 | 작은 수치: "F의 Neocortex 발화율", lf_bn tensor 5개, 비교 34개, 10.8 %는 3 seed 분해, 대기열 명령의 GPU 인자, PROJECT_LOG 연결 | 0절 · 5절 · 7절 · 9절 고침; PROJECT_LOG는 사용자 지시로 쓰지 않음(7절) |
+| P3-11 | GPU당 4개는 합리적이나 gate는 39 field 문자열 비교; 시간 추정을 smoke × 30으로 하지 말 것 | 5절 · 8절에 적음; 시간은 어림하지 않음 |
+
+- 감사 U가 찾지 못했다고 한 것: coupling label의 우선순위와 보류 전파, position label의 설정별 보류 전파, P의 table 위치 · shape · 0 초기화 · 4,224 parameter · weight decay, 기본값 0에서 기존 수치 경로 변경.
+- 고친 뒤 확인: 판정기 시험 128 PASS, 명령줄 점검 409 PASS, precheck PASS(manifest 145 key), smoke config는 epoch만 다름(5절).
+
+### 12. PAPER_DRAFT 갱신
+- `NSMT/docs/PAPER_DRAFT_FOR_NSMT_POP_LIF_MEM_QUERY.md` v0.3.26 → v0.3.27.
+  - E16 / E17 행을 "사전 등록 (qa16, seed 5개)"로 바꾼다. E17은 제안의 3 seed가 아니라 5 seed이고, 위치는 학습 절대 위치 table이다.
+  - 변경 이력 행을 더한다.
+  - C1 한계에 기억 없음 대조의 발화 단서(0절)를 더한다.
+  - 주장 문장, 상태, 등급은 그대로 둔다.
+
+### 13. commit
+- 이 항목, code(6절, manifest 포함), Codex 기록(S, T, U의 prompt와 답), PAPER_DRAFT를 한 commit에 넣는다. tag `exp/nsmt-flif-neo-20261215-qa16-prereg`(이 commit; 사전 등록 snapshot이며 학습 결과가 아니다).

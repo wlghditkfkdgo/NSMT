@@ -98,6 +98,8 @@ class Forecaster(nn.Module):
     def step_features(self, z):
         """'ssa' / 'dual': z [B', 1, L] -> per-step hippocampus spikes [T_h, B', N, D] (the head input before the T_h mean)."""
         m = self.inner
+        if getattr(m, 'neo_late_fuse', False):                             # MODI 2026-12-15: the MIT-BIH classification model only
+            raise NotImplementedError('neo_late_fuse: not in the forecasting wrapper')
         patched, neo_in = m._tokens_mc(z)                                  # [T_h, B', N, P], [N, B', 1, P]
         if getattr(m, 'neo_from_hippo', False):                            # MODI 2026-12-11 (idea A): the Neocortex on the hippocampus
             xh, x_neo = m.hippo_fed_neo(patched, z.clone().detach())       # embedding, one query per hippocampus step
