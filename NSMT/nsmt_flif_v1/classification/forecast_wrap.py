@@ -27,6 +27,18 @@ Linear(r -> H) on the same flattened per-token features as the flat head, no non
 head_dim; both layers trunc_normal(0.02) like the other heads. Default 'flat': unchanged.
 MODI 2026-11-19 (aux loss): with aux = True (train_forecast.py --aux_alpha > 0) the Neocortex output of each forward is kept and
 aux_rec_loss() returns NSMT's reconstruction MSE through weak_decoder; aux = False (default): unchanged.
+MODI 2026-12-15 (qa17 / E18, bounded attention + prefix; user request 12-15 item 3): prefix_len = Lp > 0 splits the input window
+[B, Lp + Lr, C] into a prefix (the first Lp samples) and the recent window (the last Lr samples; the inner model is built for Lr).
+The window normalisation then uses the recent window's statistics only, and the normalised prefix is clipped to +-sqrt(Lr - 1) (the
+largest magnitude a normalised recent sample can take; 12-16, Codex plan audit W P1-1: with a near-constant recent window the
+normalised ETTh2 prefix reached |z| ~ 1176 and the 1-epoch Spikformer(DE) prefix model collapsed to the recent-mean forecast). Prefix tokens: patch P / step S over the prefix without
+padding (Np = (Lp - P) / S + 1; the last one ends at the boundary); recent tokens: the inner model's own patching of the recent
+window. prefix_use: 'neo' (dual-path model) = the Neocortex reads the Np prefix tokens then the N recent tokens (myModel.
+neo_prefix_forward; attention, query and head see the N recent tokens only); 'none' = the prefix is not read (the recent window alone,
+= a state reset at the prefix boundary); 'all' (Spikformer(DE), hippo_ssa) = the attention reads all Np + N tokens and the head
+reads the last N. prefix_mode ('neo' only): 'real'; 'blank' = every prefix token is 0 (a content-free prefix of the same length, in
+training and evaluation); 'shuffle' = the prefix tokens in a per-sample random order in training and one fixed order in evaluation
+(token_order.TokenShuffle). Flat head only; no aux losses. prefix_len 0 (default): unchanged.
 """
 import torch
 import torch.nn as nn
@@ -34,12 +46,14 @@ from timm.models.layers import trunc_normal_
 
 from neo_mixer import NeoMixer
 from model import myModel
+from token_order import TokenShuffle, permute_tokens                # MODI 2026-12-15 (qa17 / E18)
 
 __all__ = ['Forecaster']
 
 
 class Forecaster(nn.Module):
-    def __init__(self, inner, embed_dim, pred_len, bias=False, head_kind='flat', head_dim=8, seq_len=None, head_dropout=0.):
+    def __init__(self, inner, embed_dim, pred_len, bias=False, head_kind='flat', head_dim=8, seq_len=None, head_dropout=0.,
+                 prefix_len=0, prefix_use='none', prefix_mode='real', shuffle_seed=0):
         super().__init__()
         if isinstance(inner, NeoMixer):
             self.kind = 'mixer'
@@ -86,6 +100,78 @@ class Forecaster(nn.Module):
             trunc_normal_(h.weight, std=.02)
             if h.bias is not None:
                 nn.init.constant_(h.bias, 0)
+        # MODI 2026-12-15 (qa17 / E18): the prefix options (see the module docstring); checked after the heads (no RNG here).
+        self.prefix_len, self.prefix_use, self.prefix_mode, self.n_prefix = int(prefix_len), str(prefix_use), str(prefix_mode), 0
+        self.prefix_shuffle = None
+        if self.prefix_len < 0 or self.prefix_use not in ('none', 'neo', 'all') or self.prefix_mode not in ('real', 'blank', 'shuffle'):
+            raise ValueError('prefix_len >= 0, prefix_use in {none, neo, all}, prefix_mode in {real, blank, shuffle}')
+        if self.prefix_len == 0:
+            if self.prefix_use != 'none' or self.prefix_mode != 'real':
+                raise ValueError('prefix_use / prefix_mode need prefix_len > 0')
+        else:
+            m = inner
+            P, S = int(m.patch_size), int(m.stride)
+            if self.prefix_len < P or (self.prefix_len - P) % S:
+                raise ValueError(f'prefix_len {self.prefix_len}: >= patch {P} and (prefix_len - patch) a multiple of the step {S}')
+            self.n_prefix = (self.prefix_len - P) // S + 1
+            if head_kind != 'flat' or getattr(m, 'in_channels', 1) != 1 or getattr(m, 'token_lpad', 0):
+                raise NotImplementedError('prefix: flat head, channel-independent rows, no token_lpad')
+            if self.kind == 'ssa':
+                if self.prefix_use not in ('none', 'all') or self.prefix_mode != 'real':
+                    raise NotImplementedError("prefix on the Spikformer(DE) model: prefix_use none / all, prefix_mode real")
+                want = (self.n_prefix, True) if self.prefix_use == 'all' else (0, False)
+                if (m.prefix_tokens, m.prefix_attn) != want:
+                    raise RuntimeError(f'prefix_use {self.prefix_use}: inner model built with prefix_tokens / prefix_attn '
+                                       f'{(m.prefix_tokens, m.prefix_attn)}, expected {want}')
+            elif self.kind == 'dual':
+                if self.prefix_use not in ('none', 'neo') or (self.prefix_mode != 'real' and self.prefix_use != 'neo'):
+                    raise NotImplementedError("prefix on the dual-path model: prefix_use none / neo; blank / shuffle with neo only")
+                if (m.prefix_tokens, m.prefix_attn) != (self.n_prefix, False):
+                    raise RuntimeError(f'inner model built with prefix_tokens / prefix_attn {(m.prefix_tokens, m.prefix_attn)}, '
+                                       f'expected {(self.n_prefix, False)}')
+                if self.prefix_use == 'neo' and m.neo_memoryless:
+                    raise NotImplementedError('prefix_use neo: not with neo_memoryless (no state crosses tokens; use none)')
+                if getattr(m, 'res_mode', 'iand') != 'iand' or getattr(m, 'neo_current', 0) or getattr(m, 'neo_from_hippo', False) \
+                        or getattr(m, 'neo_kd_w', 0.) > 0:
+                    raise NotImplementedError('prefix: not with res_mode ms / neo_current / neo_from_hippo / neo_kd_w')
+            else:
+                raise NotImplementedError('prefix: not for the Neo-mixer')
+            if self.prefix_mode == 'shuffle':
+                self.prefix_shuffle = TokenShuffle(self.n_prefix, shuffle_seed)
+
+    def _prefix_tok(self, zp):
+        """MODI 2026-12-15 (qa17 / E18): prefix rows zp [B', 1, Lp] -> prefix tokens [Np, B', 1, P] (no padding), after prefix_mode."""
+        m = self.inner
+        p = zp.unfold(-1, int(m.patch_size), int(m.stride))               # [B', 1, Np, P]
+        if p.shape[2] != self.n_prefix:
+            raise RuntimeError(f'{p.shape[2]} prefix tokens, expected {self.n_prefix}')
+        tok = p.permute(2, 0, 1, 3).contiguous()                           # [Np, B', 1, P]
+        if self.prefix_mode == 'blank':
+            return torch.zeros_like(tok)
+        if self.prefix_mode == 'shuffle':
+            return permute_tokens(tok, 0, self.prefix_shuffle.perms(tok.shape[1], tok.device, self.training))
+        return tok
+
+    def _prefix_step_features(self, z):
+        """MODI 2026-12-15 (qa17 / E18): step_features for prefix_len > 0; z [B', 1, Lp + Lr] -> [T_h, B', N, D] (recent tokens)."""
+        m = self.inner
+        if self.aux or self.aux_past:
+            raise NotImplementedError('prefix: no aux losses')
+        zp, zr = z[..., :self.prefix_len], z[..., self.prefix_len:]
+        patched, neo_r = m._tokens_mc(zr)                                  # [T_h, B', N, P], [N, B', 1, P] (recent window)
+        if self.kind == 'ssa':
+            if self.prefix_use == 'all':
+                tp = self._prefix_tok(zp)                                  # [Np, B', 1, P] -> [T_h, B', Np, P] (exact repeats)
+                hp = tp[:, :, 0].transpose(0, 1).unsqueeze(0).expand(m.T_h, -1, -1, -1)
+                out = m.hippo_blocks(m.encoding(torch.cat([hp, patched], 2)), None)
+                return out[:, :, self.n_prefix:]
+            return m.hippo_blocks(m.encoding(patched), None)
+        xh = m.encoding(patched)
+        if self.prefix_use == 'neo':
+            x_neo = m.neo_prefix_forward(torch.cat([self._prefix_tok(zp), neo_r], 0), self.n_prefix, zr.clone().detach())
+        else:
+            x_neo = m.neo_forward(neo_r, zr.clone().detach())[1]
+        return m.hippo_blocks(xh, x_neo)
 
     @property
     def train_mode(self):
@@ -98,8 +184,10 @@ class Forecaster(nn.Module):
     def step_features(self, z):
         """'ssa' / 'dual': z [B', 1, L] -> per-step hippocampus spikes [T_h, B', N, D] (the head input before the T_h mean)."""
         m = self.inner
-        if getattr(m, 'neo_late_fuse', False):                             # MODI 2026-12-15: the MIT-BIH classification model only
-            raise NotImplementedError('neo_late_fuse: not in the forecasting wrapper')
+        if getattr(m, 'neo_late_fuse', False) and (self.aux or self.aux_past):   # MODI 2026-12-15 (qa17): late fusion in forecasting
+            raise NotImplementedError('neo_late_fuse: not with the aux losses')    # ([u0; state] reaches hippo_blocks as in myModel.forward)
+        if self.prefix_len:                                                # MODI 2026-12-15 (qa17 / E18)
+            return self._prefix_step_features(z)
         patched, neo_in = m._tokens_mc(z)                                  # [T_h, B', N, P], [N, B', 1, P]
         if getattr(m, 'neo_from_hippo', False):                            # MODI 2026-12-11 (idea A): the Neocortex on the hippocampus
             xh, x_neo = m.hippo_fed_neo(patched, z.clone().detach())       # embedding, one query per hippocampus step
@@ -172,6 +260,20 @@ class Forecaster(nn.Module):
 
     def forward(self, x):
         B, L, C = x.shape
+        if self.prefix_len:                                                # MODI 2026-12-15 (qa17 / E18): recent-window statistics only
+            if L <= self.prefix_len:
+                raise RuntimeError(f'input length {L} <= prefix_len {self.prefix_len}')
+            xr = x[:, self.prefix_len:]
+            means = xr.mean(1, keepdim=True).detach()
+            stdev = torch.sqrt(torch.var(xr - means, dim=1, keepdim=True, unbiased=False) + 1e-5).detach()
+            x = (x - means) / stdev
+            c = float(L - self.prefix_len - 1) ** 0.5                     # 12-16 (Codex W P1-1): the prefix within the recent range
+            x = torch.cat([x[:, :self.prefix_len].clamp(-c, c), x[:, self.prefix_len:]], 1)
+            z = x.permute(0, 2, 1).reshape(B * C, 1, L)
+            f = self.features(z).reshape(B * C, -1)                        # flat head on the N recent tokens (as below)
+            if self.head_drop is not None:
+                f = self.head_drop(f)
+            return self.head(f).reshape(B, C, self.pred_len).permute(0, 2, 1) * stdev + means
         means = x.mean(1, keepdim=True).detach()
         x = x - means
         stdev = torch.sqrt(torch.var(x, dim=1, keepdim=True, unbiased=False) + 1e-5).detach()

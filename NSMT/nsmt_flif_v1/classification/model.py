@@ -538,6 +538,36 @@ class NeoLayer(nn.Module):
         return torch.stack(outs, dim=0)
 
 
+class TailStatBN(nn.BatchNorm1d):
+    """MODI 2026-12-15 (qa17 / E18, Neocortex prefix): BatchNorm1d whose training statistics come from the recent tokens only.
+    tail = (T, t0) while a prefix sequence runs (set by myModel.neo_prefix_forward): the input's leading dimension is token-major
+    (T tokens x M rows); in training the batch mean / biased variance of tokens t0 .. T-1 normalise every token (the running statistics
+    are updated from those tokens only, as plain BatchNorm1d would on them alone), so the prefix never enters the statistics. In
+    evaluation (running statistics, element-wise) and with tail None it is plain BatchNorm1d. Same parameters, buffers and state_dict
+    keys as nn.BatchNorm1d; syops counts it with the BatchNorm hook (train_forecast.final_test)."""
+    tail = None
+
+    def forward(self, x):
+        if self.tail is None or not self.training:
+            return super().forward(x)
+        T, t0 = self.tail
+        if not (0 < t0 < T) or x.shape[0] % T:
+            raise RuntimeError(f'TailStatBN: tail {self.tail} does not fit an input of {tuple(x.shape)}')
+        rest = tuple(x.shape[1:])
+        xs = x.reshape(T, x.shape[0] // T, *rest)
+        rec = xs[t0:].reshape(-1, *rest)
+        y_rec = super().forward(rec)                                   # batch statistics of the recent tokens; running stats updated
+        dims = [0] + list(range(2, rec.dim()))
+        mean = rec.mean(dims, keepdim=True)
+        var = rec.var(dims, unbiased=False, keepdim=True)
+        shp = [1, -1] + [1] * (rec.dim() - 2)
+        pre = xs[:t0].reshape(-1, *rest)
+        y_pre = (pre - mean) / torch.sqrt(var + self.eps)
+        if self.affine:
+            y_pre = y_pre * self.weight.view(shp) + self.bias.view(shp)
+        return torch.cat([y_pre.reshape(t0, -1, *rest), y_rec.reshape(T - t0, -1, *rest)], 0).reshape(x.shape)
+
+
 class TemporalBlock(nn.Module):
     def __init__(self, T, num_layers=2, patch_size=[16, 32], embed_dim=[64, 128, 256], ratio=2, lif_bias=False, tau=2.0, num_heads=8, mutual=False, topk:int | None=None, topk_temperature:float = 1.0, recurrent=False, rec_gate=False, exact=True,
                  neuron_fn=None):
@@ -833,9 +863,19 @@ class myModel(nn.Module):
         if self.neo_learn_tau and (neo_neuron not in ('lif', 'pop_lif') or neo_where != 'both' or self.neo_streams or self.neo_band != 'none'
                                    or self.neo_pop != 'soma'):
             raise NotImplementedError("neo_learn_tau: a 'lif' / 'pop_lif' Neocortex (neo_where both, soma, no streams / bands)")
-        emb_neuron = (build_neo_neuron(neo_neuron, embed_dim, self.T, 'DN', **_neo, **_lt)
+        # MODI 2026-12-15 (qa17 / E18, bounded attention + prefix; user request 12-15 item 3): prefix_tokens = Np extra tokens that
+        # precede the N recent tokens. prefix_attn 0: only the Neocortex reads them (its neurons are built for Np + N steps; the
+        # hippocampus, the head and the query stay on the N recent tokens; forecast_wrap.Forecaster builds the tokens).
+        # prefix_attn 1 (hippo_ssa only): the hippocampus attention reads all Np + N tokens (relative position table for Np + N).
+        # 0 (default): _Tn = self.T, no change.
+        self.prefix_tokens = int(kwargs.get('prefix_tokens', 0) or 0)
+        self.prefix_attn = bool(int(kwargs.get('prefix_attn', 0) or 0))
+        if self.prefix_tokens < 0 or (self.prefix_attn and not self.prefix_tokens):
+            raise ValueError('prefix_tokens >= 0; prefix_attn needs prefix_tokens > 0')
+        _Tn = self.T + (self.prefix_tokens if not self.prefix_attn else 0)
+        emb_neuron = (build_neo_neuron(neo_neuron, embed_dim, _Tn, 'DN', **_neo, **_lt)
                       if (neo_neuron != 'sj_lif' and neo_where == 'both' and not self.neo_streams) else None)
-        mlp_fn = ((lambda: build_neo_neuron(neo_neuron, embed_dim, self.T, 'ND', **_neo, **_lt))
+        mlp_fn = ((lambda: build_neo_neuron(neo_neuron, embed_dim, _Tn, 'ND', **_neo, **_lt))
                   if (neo_neuron != 'sj_lif' and not self.neo_streams) else None)
         self._bd_dim = embed_dim // 2 if self.neo_bidir_merge == 'half' else embed_dim   # MODI 2026-11-30: width of each direction
         if self.neo_bidir_merge == 'half':                             # each direction's Neocortex layers are D/2 wide
@@ -903,7 +943,8 @@ class myModel(nn.Module):
                                               stride=self.stride, pe=False, bias=lif_bias, tau=tau, neuron=emb_neuron_rev)
 
         self.data_block = nn.ModuleList([Block(T=T,
-                    dim=embed_dim, seq_len=self.num_patches, num_heads=num_heads, mlp_ratios=mlp_ratios, qkv_bias=qkv_bias,
+                    dim=embed_dim, seq_len=self.num_patches + (self.prefix_tokens if self.prefix_attn else 0),   # MODI 2026-12-15 (E18)
+                    num_heads=num_heads, mlp_ratios=mlp_ratios, qkv_bias=qkv_bias,
                     qk_scale=qk_scale, drop=drop_rate, attn_drop=attn_drop_rate, drop_path=dpr[j],
                     norm_layer=norm_layer, sr_ratio=sr_ratios, lif_bias=lif_bias, tau=tau, attn=(gating=='original'),
                     ssa=self.hippo_ssa, xattn=self.hippo_xattn, ssa_pe=self.ssa_pe, attn_bn=self.attn_bn,
@@ -1256,6 +1297,34 @@ class myModel(nn.Module):
                 blk.ssa.lf_bn = nn.BatchNorm1d(embed_dim)
         if self.neo_qpos:
             self.neo_qpos_table = nn.Parameter(torch.zeros(self.num_patches, 1, 1, embed_dim))
+        # MODI 2026-12-15 (qa17 / E18): the prefix options are checked here (after every other module). prefix_attn: the Spikformer(DE)
+        # model only. Neocortex prefix: the pop LIF memd query model (with neo_late_fuse / neo_memoryless / neo_qpos allowed; the
+        # memoryless ones never read the prefix, forecast_wrap). Its Neocortex BatchNorms become TailStatBN (same parameters, buffers
+        # and state_dict keys; no RNG): while a prefix runs, their training statistics come from the recent tokens only.
+        if self.prefix_tokens:
+            if self.prefix_attn:
+                if not (self.hippo_ssa and self.token_shuffle is None and not self.pos_emb and getattr(self, 'res_mode', 'iand') == 'iand'):
+                    raise NotImplementedError('prefix_attn: the Spikformer(DE) model (hippo_ssa, no token_shuffle / pos_emb / res_mode ms)')
+            else:
+                if not (neo_neuron == 'pop_lif' and neo_where == 'both' and self.neo_readout == 'memd' and self.neo_res == 'ms'
+                        and self.hippo_xattn and self.hippo_xattn_mode == 'query' and not self.neo_learn_tau
+                        and self.neo_tau_eps == 'none' and self.neo_shuffle is None and not self.neo_trep and self.token_shuffle is None
+                        and self.neo_bidir_merge == 'none' and not self.neo_bidir and not self.neo_streams and self.neo_band == 'none'
+                        and not self.neo_current and not self.neo_dh and not self.neo_query_u0 and self.aux_past == 'none'
+                        and self.encoding_neo.pos is None and self.neo_init == 'zero' and not self.neo_from_hippo and self.neo_kd_w == 0
+                        and self.attn_scale_mult == 1.0 and getattr(self, 'res_mode', 'iand') == 'iand'):
+                    raise NotImplementedError('prefix_tokens: the pop LIF memd query model only (neo_late_fuse / neo_memoryless / '
+                                              'neo_qpos allowed; no other Neocortex option, control or attention scale)')
+                self._prefix_bns = []
+                for owner, name in [(self.encoding_neo, 'emb_bn')] + [(lay, 'bn') for lay in self.time_block.Mem]:
+                    old = getattr(owner, name)
+                    if type(old) is not nn.BatchNorm1d:
+                        raise NotImplementedError(f'prefix_tokens: expected BatchNorm1d, got {type(old).__name__}')
+                    new = TailStatBN(old.num_features, eps=old.eps, momentum=old.momentum, affine=old.affine,
+                                     track_running_stats=old.track_running_stats).to(old.weight.device)
+                    new.load_state_dict(old.state_dict())
+                    setattr(owner, name, new)
+                    self._prefix_bns.append(new)
 
         if ((self.train_mode != 'training') and (self.train_mode != 'pre_training')):
             for module in self.modules():
@@ -1570,6 +1639,25 @@ class myModel(nn.Module):
             o_r = self.time_block_rev(e_r, org_seq).flip(0)
             o = torch.maximum(o, o_r)
         return e, o
+
+    def neo_prefix_forward(self, neo_in, n_pre, org_seq=None):
+        """MODI 2026-12-15 (qa17 / E18): the Neocortex on [prefix; recent] tokens neo_in [Np + N, B, 1, P] (built with prefix_tokens =
+        Np, prefix_attn 0); the state runs through the prefix into the recent tokens. The Neocortex BatchNorms take their training
+        statistics from the N recent tokens (TailStatBN). Returns the output of the N recent tokens only, [N, B, 1, D] (late fusion:
+        [N, B, 1, 2D]); the prefix outputs are dropped, so the prefix reaches the prediction only through the neuron state."""
+        if not self.prefix_tokens or self.prefix_attn or self.neo_memoryless:
+            raise RuntimeError('neo_prefix_forward: a Neocortex-prefix model with memory (prefix_tokens > 0, prefix_attn 0, not memoryless)')
+        T = neo_in.shape[0]
+        if n_pre != self.prefix_tokens or T != n_pre + self.num_patches:
+            raise RuntimeError(f'neo_prefix_forward: {T} tokens with {n_pre} prefix; built for {self.prefix_tokens} + {self.num_patches}')
+        for bn in self._prefix_bns:
+            bn.tail = (T, n_pre)
+        try:
+            out = self.neo_forward(neo_in, org_seq)[1]
+        finally:
+            for bn in self._prefix_bns:
+                bn.tail = None
+        return out[n_pre:]
 
     def _neo_bidir(self, neo_in, org_seq=None):
         """MODI 2026-11-30 (user decision 11-30): MUX-free bidirectional Neocortex with the membrane readout (memd). The forward

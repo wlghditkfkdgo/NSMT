@@ -1,4 +1,11 @@
 #!/usr/bin/env bash
+# MODI 2026-12-15 (qa17 / E18, bounded attention + prefix; user request 12-15 item 3; pre-registered in docs/MODI_PROJECT_LOG.md):
+#   rd_pop_lif_memd also takes the last suffixes _lf (--neo_late_fuse 1: late additive fusion, queries from the current token's input
+#   current, the Neocortex state added at the attention output) and _npos (--neo_memoryless --neo_qpos 1: the position-only control),
+#   as run_mitbih4.sh (rd_pop_lif_memd only). Env PREFIX = --prefix_len (a whole number, needs SEQ set and > PREFIX) with PUSE =
+#   --prefix_use (neo: the Neocortex reads the prefix then the recent window; none: the prefix is not read) and PMODE = --prefix_mode
+#   (blank | shuffle, with PUSE=neo; unset = real). Set: stdout name, --tag and the run folder lookup gain _pf<PREFIX><PUSE> and
+#   _<PMODE> (after every other component), RESULT gains prefix= puse= pmode=. Unset: unchanged.
 # MODI 2026-12-13 (user requests 12-12 items 1, 5, 7; pre-registered in docs/MODI_PROJECT_LOG.md): rd_pop_lif_memd also takes the last
 #   suffixes _tepsl / _tepsu (--neo_tau_eps layer / unit: branch time constants tau_k + tanh(eps), eps learnable from 0; WDX=1),
 #   _ntrep (--neo_trep 4: every token alone, its input repeated 4 times, the last repeat's reset-before membrane is the query source)
@@ -196,6 +203,7 @@ case $COND in                     # MODI 2026-10-29: dual-path models, B-form se
       *_tepsl) RB=${RB%_tepsl}; CX="--neo_tau_eps layer" ;; *_tepsu) RB=${RB%_tepsu}; CX="--neo_tau_eps unit" ;;   # MODI 2026-12-13
       *_nml) RB=${RB%_nml}; CX="--neo_memoryless" ;; *_nshuf) RB=${RB%_nshuf}; CX="--neo_shuffle" ;; *_bdmean|*_bdsum|*_bdbnsum|*_bdhalf|*_bdgate) BM=${RB##*_bd}; RB=${RB%_bd*}; CX="--neo_bidir_merge $BM" ;;
       *_ltau) RB=${RB%_ltau}; CX="--neo_learn_tau 1" ;; *_nqu) RB=${RB%_nqu}; CX="--neo_query_u0 1" ;;
+      *_lf) RB=${RB%_lf}; CX="--neo_late_fuse 1" ;; *_npos) RB=${RB%_npos}; CX="--neo_memoryless --neo_qpos 1" ;;   # MODI 2026-12-15 (qa17)
       *_fill) RB=${RB%_fill}; CX="--neo_init first" ;; *_hq) RB=${RB%_hq}; CX="--neo_from_hippo 1" ;; *_kd) RB=${RB%_kd}; CX="--neo_kd_w ${KDW:-}" ;; esac   # MODI 2026-12-11   # MODI 2026-11-30 (bidirectional / learnable tau)   # MODI 2026-11-29
     [[ $RB == *_acc ]] && { RB=${RB%_acc}; RX="--aux_past rand --past_aux_w 0.1"; }   # (spikes / membrane via q_linear / membrane as the
     RR=${RB##*_}; RN=${RB%_*}                                                          # queries) and, with _acc, the accumulation aux
@@ -211,6 +219,7 @@ case $COND in                     # MODI 2026-10-29: dual-path models, B-form se
     if [[ $CX == --neo_bidir_merge* ]] && { [ "$RR" != memd ] || [[ $RX == *aux_past* ]]; }; then echo "bad cond $COND: _bd<m> needs the memd readout without _acc"; exit 1; fi   # MODI 2026-11-30
     if [ "$CX" = "--neo_learn_tau 1" ] && [ "$RN" != lif ] && [ "$RN" != pop_lif ]; then echo "bad cond $COND: _ltau for lif / pop_lif only"; exit 1; fi   # MODI 2026-11-30
     if [ "$CX" = "--neo_query_u0 1" ] && { [ "$RN" != pop_lif ] || [ "$RR" != memd ] || [ "$RX" != "--neo_readout memd" ]; }; then echo "bad cond $COND: _nqu for rd_pop_lif_memd only"; exit 1; fi   # MODI 2026-12-10
+    if [[ $CX == "--neo_late_fuse 1" || $CX == *"--neo_qpos 1" ]] && { [ "$RN" != pop_lif ] || [ "$RR" != memd ] || [ "$RX" != "--neo_readout memd" ]; }; then echo "bad cond $COND: _lf / _npos for rd_pop_lif_memd only"; exit 1; fi   # MODI 2026-12-15 (qa17)
     if [[ $CX == "--neo_init first" || $CX == "--neo_from_hippo 1" || $CX == --neo_kd_w* ]] && { [ "$RN" != pop_lif ] || [ "$RR" != memd ] || [ "$RX" != "--neo_readout memd" ]; }; then echo "bad cond $COND: _fill / _hq / _kd for rd_pop_lif_memd only"; exit 1; fi   # MODI 2026-12-11
     if [[ $CX == --neo_kd_w* ]]; then [[ ${KDW:-} =~ ^([0-9]+(\.[0-9]+)?|\.[0-9]+)$ ]] && awk -v v="$KDW" 'BEGIN{exit !(v+0>0)}' || { echo "_kd needs KDW, a plain decimal > 0"; exit 1; }; fi   # MODI 2026-12-11
     CF="--model myModel $NF --hippo_T 4 --hippo_xattn --hippo_xattn_mode query --neo_grad 1.0 --neo_res ms --neuron_all lif${RX:+ $RX}${CX:+ $CX}" ;;
@@ -231,6 +240,7 @@ if [[ $COND == *_aux ]]; then           # MODI 2026-11-19: NSMT forecasting aux 
   case $DS in ETTh2) CF="$CF --keep_ratio 0.3 --aux_alpha 0.8" ;; ETTm2) CF="$CF --keep_ratio 0.25 --aux_alpha 0.5" ;;
     *) echo "aux: no NSMT setting for $DS"; exit 1 ;; esac
 fi
+SEQ_SET=${SEQ:+1}   # MODI 2026-12-15 (qa17): PREFIX needs SEQ given explicitly
 E=${EPOCHS:-$E}; P=${PATIENCE:-10}; SEQ=${SEQ:-96}
 PE=${PE:-0}                             # MODI 2026-11-20: default = no relative position bias (user decision 11-20)
 if [ "$PE" != 0 ] && [ "$PE" != 1 ]; then echo "PE: 0 (default, no relative position bias) or 1 (bias on, as before 11-20)"; exit 1; fi
@@ -284,6 +294,15 @@ KDW=${KDW:-}                            # MODI 2026-12-11 (idea B): unset = unch
 if [ -n "$KDW" ] && [[ $CF != *"--neo_kd_w"* ]]; then echo "KDW: _kd conditions only"; exit 1; fi
 if [[ $CF == *"--neo_kd_w"* ]] && [ "$WDX" != 1 ]; then echo "_kd needs WDX=1"; exit 1; fi
 TX="$TX${KDW:+_kdw$KDW}"
+PREFIX=${PREFIX:-}; PUSE=${PUSE:-}; PMODE=${PMODE:-}   # MODI 2026-12-15 (qa17 / E18): unset = unchanged
+if [ -n "$PREFIX" ]; then [[ $PREFIX =~ ^[1-9][0-9]*$ ]] && [[ ${SEQ_SET:-} = 1 ]] && [ "$SEQ" -gt "$PREFIX" ] || { echo "PREFIX: a whole number > 0, with SEQ set and > PREFIX"; exit 1; }
+  case $PUSE in neo|none) ;; *) echo "PUSE: neo or none (with PREFIX)"; exit 1 ;; esac
+  if [ -n "$PMODE" ]; then case $PMODE in blank|shuffle) ;; *) echo "PMODE: blank or shuffle (unset = real)"; exit 1 ;; esac
+    [ "$PUSE" = neo ] || { echo "PMODE: with PUSE=neo only"; exit 1; }; fi
+  if [ "$PUSE" = neo ] && [[ $CF == *"--neo_memoryless"* ]]; then echo "PUSE=neo: not with a memoryless condition (use PUSE=none)"; exit 1; fi
+  [[ $CF == *"--neo_readout memd"* && $CF == *"--neo_neuron pop_lif"* ]] || { echo "PREFIX: rd_pop_lif_memd conditions only"; exit 1; }
+elif [ -n "$PUSE" ] || [ -n "$PMODE" ]; then echo "PUSE / PMODE need PREFIX"; exit 1; fi
+TX="$TX${PREFIX:+_pf$PREFIX$PUSE}${PMODE:+_$PMODE}"; AF="$AF${PREFIX:+ --prefix_len $PREFIX --prefix_use $PUSE}${PMODE:+ --prefix_mode $PMODE}"
 LRF=${LR:-$(sed -nE 's/.* -lr ([^ ]+) .*/\1/p' <<<"$HP")}   # MODI 2026-11-24: the lr of the folder lookup (LR, else the dataset's -lr in HP)
 [ -n "$LRF" ] || { echo "no lr for the run folder lookup"; exit 1; }
 AUXS=${AUXS:-}                          # MODI 2026-11-20 (aux-target memory check): unset = unchanged
@@ -315,4 +334,4 @@ EOF
 [ -z "$VALS" ] && { echo "SKIP(result parse failed) ds=$DS pl=$PL cond=$COND seed=$S out=$OUT" | tee -a "$RES/raw.txt"; exit 1; }
 BE=$(cat "$D/log/best_epoch.txt" 2>/dev/null | tr ' ' ':')
 PAR=$(grep -a 'number of parameters' "$OUT" | grep -oE 'parameters : [0-9]+' | grep -oE '[0-9]+'); t1=$(date +%s)
-echo "RESULT exp=nsmt_flif_v1_ett_dual ds=$DS pl=$PL cond=$COND seed=$S $VALS best_epoch_val_epochs=$BE params=$PAR time_s=$((t1-t0)) seq_len=$SEQ${LR:+ lr=$LR}${WD:+ wd=$WD}${DROP:+ drop=$DROP} wdx=$WDX vpe=$VPE${BS:+ bs=$BS}${WU:+ wu=$WU}${EMB:+ emb=$EMB}${PATCH:+ patch=$PATCH}${STRIDE:+ stride=$STRIDE}${TL:+ tl=$TL}${PT:+ pt=$PT}${HEAD:+ head=$HEAD}${HRANK:+ hrank=$HRANK}${TAULR:+ taulr=$TAULR}${DHTAU:+ dhtau=$DHTAU}${DHLR:+ dhlr=$DHLR}${HWD:+ hwd=$HWD}${KDW:+ kdw=$KDW}${AUXS:+ auxs=$AUXS} pe=$PE sha=$SHA dir=$D" | tee -a "$RES/raw.txt"
+echo "RESULT exp=nsmt_flif_v1_ett_dual ds=$DS pl=$PL cond=$COND seed=$S $VALS best_epoch_val_epochs=$BE params=$PAR time_s=$((t1-t0)) seq_len=$SEQ${LR:+ lr=$LR}${WD:+ wd=$WD}${DROP:+ drop=$DROP} wdx=$WDX vpe=$VPE${BS:+ bs=$BS}${WU:+ wu=$WU}${EMB:+ emb=$EMB}${PATCH:+ patch=$PATCH}${STRIDE:+ stride=$STRIDE}${TL:+ tl=$TL}${PT:+ pt=$PT}${HEAD:+ head=$HEAD}${HRANK:+ hrank=$HRANK}${TAULR:+ taulr=$TAULR}${DHTAU:+ dhtau=$DHTAU}${DHLR:+ dhlr=$DHLR}${HWD:+ hwd=$HWD}${KDW:+ kdw=$KDW}${AUXS:+ auxs=$AUXS}${PREFIX:+ prefix=$PREFIX puse=$PUSE pmode=${PMODE:-real}} pe=$PE sha=$SHA dir=$D" | tee -a "$RES/raw.txt"

@@ -28,6 +28,7 @@ import torch.nn as nn
 from spikingjelly.clock_driven import functional
 from syops import get_model_complexity_info
 from syops.ops import LIF_syops_counter_hook
+from syops.ops import bn_syops_counter_hook                           # MODI 2026-12-15 (qa17): TailStatBN = BatchNorm1d for syops
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.append(os.path.join(HERE, '..', 'forecasting'))             # after this folder: only `data_provider` is taken from there
@@ -40,6 +41,7 @@ from neurons import LIFNeuron, FLIFNeuron
 from neurons import SelectiveFLIF                                     # MODI 2026-12-02 (neuron swap)
 from layers import dh_layers, DH_SYOPS_HOOKS                          # MODI 2026-12-02 (DH-SNN)
 from forecast_wrap import Forecaster
+from model import TailStatBN                                          # MODI 2026-12-15 (qa17 / E18)
 from data_provider.data_factory import data_provider
 
 
@@ -65,6 +67,13 @@ def split_args():
     # training loss = (1 - w) * L1 + w * MSE(past reconstruction); validation, early stopping and model selection stay on the forecast
     # L1. Not with --aux_alpha. 0 (default) = unchanged.
     ap.add_argument('--past_aux_w', type=float, default=0.0)
+    # MODI 2026-12-15 (qa17 / E18, bounded attention + prefix; user request 12-15 item 3): --prefix_len Lp > 0 = the first Lp samples of
+    # the --seq_len window are a prefix (the data windows are unchanged: --seq_len = Lp + the recent length); the model is built for
+    # the recent length; --prefix_use neo | none (dual-path) or all | none (Spikformer(DE)), --prefix_mode real | blank | shuffle (neo
+    # only); see forecast_wrap.py. 0 (default) = unchanged.
+    ap.add_argument('--prefix_len', type=int, default=0)
+    ap.add_argument('--prefix_use', default='none', choices=('none', 'neo', 'all'))
+    ap.add_argument('--prefix_mode', default='real', choices=('real', 'blank', 'shuffle'))
     fc, rest = ap.parse_known_args()
     sys.argv = sys.argv[:1] + rest
     return fc
@@ -186,7 +195,8 @@ def final_test(args, model, dl, out_dir, H, tag):
         ops, params, fr = get_model_complexity_info(model=model, input_res=(tuple(x0.shape[1:]),), dataloader=dl, as_strings=False,
                                                     print_per_layer_stat=True, verbose=False, ost=fo,
                                                     custom_modules_hooks={LIFNeuron: LIF_syops_counter_hook, FLIFNeuron: LIF_syops_counter_hook,
-                                                                          SelectiveFLIF: LIF_syops_counter_hook, **DH_SYOPS_HOOKS})
+                                                                          SelectiveFLIF: LIF_syops_counter_hook, **DH_SYOPS_HOOKS,
+                                                                          TailStatBN: bn_syops_counter_hook})   # MODI 2026-12-15 (qa17)
     syn_uJ = get_energy_consumption(O_ac=ops[1], O_mac=ops[2], unit='u')
     en = rec.summary(syn_energy_J=get_energy_consumption(O_ac=ops[1], O_mac=ops[2]) * 1e-12)
     rec.write_layers(os.path.join(out_dir, 'neuron_energy.csv'))
@@ -221,9 +231,32 @@ def main():
     _, val_dl = data_provider(da, 'val')
     _, test_dl = data_provider(da, 'test')
     args.print_info()
-    model = Forecaster(LOAD_MODEL[args.model](args, True), args.embed_dim, fc.pred_len, bias=args.bias,
+    if fc.prefix_len:                                                 # MODI 2026-12-15 (qa17 / E18): inner model for the recent window
+        _sl = args.seq_len
+        P = int(args.patch_size); S = int(getattr(args, 'token_step', 0) or 0) or P // 2
+        if args.model != 'myModel' or not (0 < fc.prefix_len < _sl) or (fc.prefix_len - P) % S or fc.prefix_len < P:
+            raise ValueError(f'--prefix_len {fc.prefix_len}: myModel, 0 < prefix_len < seq_len {_sl}, (prefix_len - patch {P}) % step {S} == 0')
+        n_pre = (fc.prefix_len - P) // S + 1
+        if getattr(args, 'hippo_ssa', False):
+            args.prefix_tokens, args.prefix_attn = (n_pre, 1) if fc.prefix_use == 'all' else (0, 0)
+        else:
+            args.prefix_tokens, args.prefix_attn = n_pre, 0
+        args.seq_len = _sl - fc.prefix_len
+        try:
+            inner = LOAD_MODEL[args.model](args, True)
+        finally:
+            args.seq_len = _sl
+        print(f'prefix on: prefix_len {fc.prefix_len} ({n_pre} prefix tokens, patch {P} / step {S}), recent {_sl - fc.prefix_len}, '
+              f'use {fc.prefix_use}, mode {fc.prefix_mode}', flush=True)
+    else:
+        if fc.prefix_use != 'none' or fc.prefix_mode != 'real':
+            raise ValueError('--prefix_use / --prefix_mode need --prefix_len > 0')
+        inner = LOAD_MODEL[args.model](args, True)
+    model = Forecaster(inner, args.embed_dim, fc.pred_len, bias=args.bias,
                        head_kind=getattr(args, 'fc_head', 'flat'), head_dim=getattr(args, 'fc_head_dim', 8),
-                       seq_len=args.seq_len, head_dropout=fc.head_dropout).to(args.device)   # MODI 2026-11-04 (H6); 11-19 head_dropout
+                       seq_len=args.seq_len, head_dropout=fc.head_dropout,          # MODI 2026-11-04 (H6); 11-19 head_dropout
+                       prefix_len=fc.prefix_len, prefix_use=fc.prefix_use, prefix_mode=fc.prefix_mode,   # MODI 2026-12-15 (qa17)
+                       shuffle_seed=int(args.seed)).to(args.device)
     functional.reset_net(model)
     n_params = sum(p.numel() for p in model.parameters() if p.requires_grad)
     print(f'creating model >> number of parameters : {n_params}  tokens {model.num_patches}  T {model.T}'
