@@ -25989,3 +25989,214 @@ prompt와 답: `forecasting/qa_20261215/codex/{prompt_results_R,out_results_R}.m
 
 ### 13. commit
 - 이 항목, code(6절, manifest 포함), Codex 기록(S, T, U의 prompt와 답), PAPER_DRAFT를 한 commit에 넣는다. tag `exp/nsmt-flif-neo-20261215-qa16-prereg`(이 commit; 사전 등록 snapshot이며 학습 결과가 아니다).
+
+## 2026-12-15 22:35 KST — 결과 (qa16; 사전 등록 f96bcf639, tag `exp/nsmt-flif-neo-20261215-qa16-prereg`; 사용자 요청 12-15 20:1x의 1번 (가)): MIT-BIH token 11개, seed 5개 — direct membrane query 대 late additive fusion, 기억 없음 대조, position-only 대조, relative position bias 끔 / 켬
+
+### 0. 먼저: 나쁜 소식, 내 실수
+- **direct membrane query가 late additive fusion보다 낫다는 근거가 없다.** F − L은 bias 끔 +0.044 %p(F가 높은 seed 3 / 5), 켬 −0.107(3 / 5). 둘 다 no clear difference, 채택 기준 아래, 읽기 "not shown". 등록 coupling label: "no clear difference between the direct membrane query and late additive fusion (both settings) -> the direct interface stays a concrete design feature, not a superior coupling".
+- **기억 없음 + 학습 절대 위치 대조(P)의 관측 평균이 state를 전달하는 model(F)보다 높다.** bias 끔에서 0.252 %p, 켬에서 0.270 %p 높고, 두 설정 모두 5개 중 4개 seed에서 P가 높다. 두 비교 모두 등록한 뚜렷한 차이 기준(|평균| ≥ 0.5 %p)에는 못 미친다(읽기 "not shown", reversed 아님). Codex V의 문장: "The learned-position memoryless control had higher observed mean macro-F1 than F by 0.252 and 0.270 percentage points without and with relative position bias, respectively, and was higher in four of five seeds in each setting. Neither comparison met the preregistered criterion for a clear difference."
+  - P − M(기억 없음 membrane에 위치 table만 더함)은 bias 끔 +0.533(5 / 5) **shown**이다. 같은 설정의 F − M은 +0.281(4 / 5) bar only다.
+  - P는 model 전체가 position-only인 대조가 아니다. query에 현재 token 내용이 들어가고, attention은 다른 token의 key / value를 모두 읽는다. "위치만으로 과제가 풀렸다"는 뜻이 아니다.
+- **두 결합 방식 모두 각자의 기억 없음 대조보다 뚜렷하게 낫지 않다.** F − M: bias 끔 +0.281 bar only, 켬 −0.135 not shown. L − LM: 끔 +0.334 bar only, 켬 +0.202 bar only. "Neither coupling established a clear accuracy advantage over its corresponding memoryless control under either bias setting."(Codex V) 기억 없음 조작은 Neocortex spike와 유효한 layer 계산도 함께 바꾼다(사전 등록 0절).
+- **bias를 끈 상태의 Spikformer(DE) 대비 이득은 direct query나 carried state의 고유한 현상이 아니다.** bias 끔에서 F − D +0.555, L − D +0.511, P − D +0.807이 모두 shown이다.
+- **F − U(shown)와 L − U(bar only)의 차이를 direct 우위로 읽으면 안 된다.** 둘은 문턱 양쪽에 놓였을 뿐이고, 직접 비교 F − L은 +0.044다.
+- **bias를 켜면 세 model 모두 Spikformer(DE)보다 평균이 낮다.** F − D −0.398(F가 높은 seed 0 / 5), L − D −0.291(0 / 5), P − D −0.128(1 / 5). 셋 다 no clear difference, 읽기 "not shown". (F − D는 qa15에서 이미 알던 값이다.)
+- **사전 예상** (5절): 평균 24개 중 6개, seed 방향 16개 중 3개, 개별 비교 판정 18개 중 4개, label 2개 중 1개가 틀렸다. 가장 큰 것: F − P를 bias 끔에서 +0.1 … +0.5(bar only)로 예상했는데 −0.252(not shown)였고, P − M을 no clear difference로 예상했는데 shown이었다.
+- **내 실수 (Codex 결과 감사 V가 찾음; 모두 고침):**
+  - (P1) 초안 4절에 "이 과제에서 carried state의 정확도 이득은 학습 절대 위치 code로 대신할 수 있는 크기를 넘지 않는다"라고 썼다. not shown은 이득의 상한, equivalence, non-inferiority, 대체 가능성을 입증하지 않는다. 틀린 문장이라 뺐다(4절).
+  - (P1) "Neocortex 경로의 이득은 학습 위치 vector를 더한 기억 없음 대조로 같은 만큼 이상 얻어진다"는 관측 평균에 한정해야 했다. 또 P − U와 F − U를 함께 놓은 비교는 (P − U) − (F − U) = P − F라서 F − P와 별개의 증거가 아니다. 감사 요청문에 "둘 다 사후 계산"이라고 썼지만 F − U는 등록된 G4 비교이고 P − U만 등록 밖이다.
+  - (P2) "late fusion은 … 정확도 차이는 없다"라고 썼다. 등록 판정은 "차이가 확인되지 않았다"다.
+  - (P2) 예상 채점에서 position label을 bias 둘로 나눠 맞은 것 하나를 더 셌다(16 / 21). 등록은 label을 문장 전체로 채점한다. 개별 비교 판정 14 / 18, label 1 / 2(합하면 15 / 20)로 고쳤다.
+  - (P3) cell 평균 두 개를 두 번 반올림했다: P0 91.844460 → 91.845(맞는 값 91.844), LM0 91.213480 → 91.214(91.213). 판정은 바뀌지 않는다. 재계산 출력도 소수 여섯째 자리까지 찍게 고쳤다.
+  - (내가 찾음) 같은 이중 반올림을 L0의 Neocortex 발화율에도 했다: 11.01484 % → 11.02 %(맞는 값 11.01 %). 고쳤다.
+  - (P3) 재계산 script가 "shown"에 채택 기준 통과까지 요구했다. 판정기는 better이면 shown이다. 이번에는 해당 비교가 모두 기준을 통과해 결과는 같다. 판정기와 같은 정의로 고쳤다.
+
+### 1. 실행
+- 사전 등록: 2026-12-15 20:46 항목(f96bcf639). code, 판정 규칙, 예상은 등록 그대로다.
+- pool: 깨끗한 detached worktree `/dev/shm/claude_scratch_29521dc8/wt-qa16`(f96bcf639), tmux `flif_qa16`, 21:11:29 시작 → 22:18:19 `ALL DONE`.
+  - precheck PASS(저장 8조건 16부분, manifest 145 key, code 검사).
+  - 1단계 재현 gate 4개 PASS(21:22): seed 42의 F0, M0, U0, F1을 다시 학습해 39개 field 문자열이 저장 행과 같다(time_s, sha, dir 말고). F1 0.919580 / 0.912847 / 0.910392 / 0.916126.
+  - 재현 gate의 범위: "The reproduction gate matched 39 serialized RESULT fields for four seed-42 conditions. It does not establish bitwise identity of checkpoints or training trajectories, or reproduction across all seeds and conditions." 39개는 독립 정확도 검사 39개가 아니라 설정과 요약 metric을 포함한 field 수다.
+  - 2단계 30 run: RESULT 15 / 15 + 15 / 15, SKIP 0. run 시간 788–2,568초(GPU당 4개, 16개가 함께 돎).
+  - 판정기: 30 run 폴더의 config.pt 전체와 weight file을 확인했다. 반올림 경계 없음.
+- 등록한 수동 점검: 처음 끝난 2단계 run 4개(P0 seed 42, LM0 seed 7 / 2026, LM1 seed 2026)의 config.pt와 폴더를 판정기의 `cfg_problems`, `folder_exact`, parameter 수, sha로 pool 도중에 확인했다. 모두 PASS. 이 점검이 pool worktree에 파일을 남기지 않았음을 확인했다.
+
+### 2. 결과 (test macro-F1 %, seed 42 / 7 / 2026 / 123 / 1024)
+
+| cell | seed별 | 평균 | energy µJ | Neocortex 발화 평균 |
+|---|---|---|---|---|
+| F0 direct (저장) | 91.96 / 91.67 / 91.51 / 91.82 / 91.00 | 91.592 | 7.850 | 8.52 % |
+| L0 late fusion | 91.58 / 91.19 / 91.25 / 92.00 / 91.72 | 91.548 | 7.814 | 11.01 % |
+| LM0 late, 기억 없음 | 91.08 / 91.53 / 91.06 / 91.10 / 91.29 | 91.213 | 7.548 | 0.28 % |
+| M0 direct, 기억 없음 (저장) | 91.28 / 91.51 / 91.29 / 91.27 / 91.20 | 91.311 | 7.548 | 0.28 % |
+| P0 기억 없음 + 학습 위치 | 92.36 / 91.86 / 91.71 / 91.58 / 91.71 | 91.844 | 7.616 | 0.24 % |
+| U0 Neocortex 제거 (저장) | 91.04 / 91.22 / 90.87 / 90.80 / 91.35 | 91.055 | 7.472 | – |
+| D0 Spikformer(DE) (저장) | 91.45 / 91.26 / 90.89 / 90.84 / 90.75 | 91.037 | 7.496 | – |
+| F1 direct (저장) | 91.61 / 91.97 / 91.48 / 91.55 / 91.65 | 91.652 | 7.902 | 5.90 % |
+| L1 late fusion | 92.12 / 91.93 / 91.45 / 91.49 / 91.81 | 91.759 | 7.810 | 8.62 % |
+| LM1 late, 기억 없음 | 91.43 / 91.52 / 91.77 / 91.71 / 91.35 | 91.557 | 7.684 | 0.24 % |
+| M1 direct, 기억 없음 (저장) | 91.92 / 91.94 / 91.66 / 91.95 / 91.46 | 91.788 | 7.658 | 0.28 % |
+| P1 기억 없음 + 학습 위치 | 92.10 / 92.07 / 91.80 / 92.06 / 91.59 | 91.922 | 7.640 | 0.24 % |
+| U1 Neocortex 제거 (저장) | 91.74 / 91.79 / 91.29 / 91.67 / 91.78 | 91.654 | 7.588 | – |
+| D1 Spikformer(DE) (저장) | 92.15 / 92.11 / 92.03 / 91.93 / 92.04 | 92.050 | 7.842 | – |
+
+비교 (%p; 규칙: |평균| ≥ 0.5이고 4 / 5 seed가 같은 방향이면 뚜렷한 차이; 채택 기준: 평균 ≥ +0.1이고 energy ≤ 1.5배):
+
+| bias | 비교 | 평균 | 앞쪽이 높은 seed | 뚜렷한 차이 | energy | 채택 기준 | 읽기 |
+|---|---|---|---|---|---|---|---|
+| 끔 | G1 ★ F − L | +0.044 | 3 / 5 | no clear difference | 1.005배 | below | not shown |
+| 끔 | G2 F − M | +0.281 | 4 / 5 | no clear difference | 1.040배 | pass | bar only |
+| 끔 | G2 L − LM | +0.334 | 4 / 5 | no clear difference | 1.035배 | pass | bar only |
+| 끔 | G4 L − U | +0.493 | 4 / 5 | no clear difference | 1.046배 | pass | bar only |
+| 끔 | G4 LM − U | +0.159 | 4 / 5 | no clear difference | 1.010배 | pass | bar only |
+| 끔 | G4 F − U | +0.537 | 4 / 5 | better | 1.051배 | pass | shown |
+| 끔 | G5 M − LM | +0.098 | 3 / 5 | no clear difference | 1.000배 | below | not shown |
+| 끔 | P1 ★ F − P | −0.252 | 1 / 5 | no clear difference | 1.031배 | below | not shown |
+| 끔 | P2 P − M | +0.533 | 5 / 5 | better | 1.009배 | pass | shown |
+| 끔 | 기준 F − D | +0.555 | 5 / 5 | better | 1.047배 | pass | shown |
+| 끔 | 기준 L − D | +0.511 | 4 / 5 | better | 1.042배 | pass | shown |
+| 끔 | 기준 P − D | +0.807 | 5 / 5 | better | 1.016배 | pass | shown |
+| 켬 | G1 ★ F − L | −0.107 | 3 / 5 | no clear difference | 1.012배 | below | not shown |
+| 켬 | G2 F − M | −0.135 | 2 / 5 | no clear difference | 1.032배 | below | not shown |
+| 켬 | G2 L − LM | +0.202 | 3 / 5 | no clear difference | 1.016배 | pass | bar only |
+| 켬 | G4 L − U | +0.105 | 4 / 5 | no clear difference | 1.029배 | pass | bar only |
+| 켬 | G4 LM − U | −0.097 | 2 / 5 | no clear difference | 1.013배 | below | not shown |
+| 켬 | G4 F − U | −0.002 | 2 / 5 | no clear difference | 1.041배 | below | not shown |
+| 켬 | G5 M − LM | +0.231 | 4 / 5 | no clear difference | 0.997배 | pass | bar only |
+| 켬 | P1 ★ F − P | −0.270 | 1 / 5 | no clear difference | 1.034배 | below | not shown |
+| 켬 | P2 P − M | +0.135 | 5 / 5 | no clear difference | 0.998배 | pass | bar only |
+| 켬 | 기준 F − D | −0.398 | 0 / 5 | no clear difference | 1.008배 | below | not shown |
+| 켬 | 기준 L − D | −0.291 | 0 / 5 | no clear difference | 0.996배 | below | not shown |
+| 켬 | 기준 P − D | −0.128 | 1 / 5 | no clear difference | 0.974배 | below | not shown |
+
+상호작용 (seed별 차이의 차이, 같은 ±0.5 %p, 4 / 5 규칙):
+
+| 상호작용 | 평균 | 양수 seed | 판정 |
+|---|---|---|---|
+| G3 bias 끔 (F − M) − (L − LM) | −0.053 | 3 / 5 | no clear interaction |
+| G3 bias 켬 | −0.337 | 1 / 5 | no clear interaction |
+| G1 켬 − G1 끔 | −0.151 | 2 / 5 | no clear interaction |
+| P1 켬 − P1 끔 | −0.018 | 2 / 5 | no clear interaction |
+
+bias 효과 (켬 − 끔):
+
+| model | 평균 | 양수 seed | 뚜렷한 차이 | energy | 채택 기준 | 읽기 |
+|---|---|---|---|---|---|---|
+| F direct | +0.060 | 2 / 5 | no clear difference | 1.007배 | below | not shown |
+| L late fusion | +0.211 | 4 / 5 | no clear difference | 0.999배 | pass | bar only |
+| LM late, 기억 없음 | +0.344 | 4 / 5 | no clear difference | 1.018배 | pass | bar only |
+| P position-only | +0.078 | 3 / 5 | no clear difference | 1.003배 | below | not shown |
+| M direct, 기억 없음 | +0.477 | 5 / 5 | no clear difference | 1.015배 | pass | bar only |
+| U Neocortex 제거 | +0.599 | 5 / 5 | better | 1.016배 | pass | shown |
+
+### 3. 등록 label (판정기 출력 그대로)
+- **coupling label:** "no clear difference between the direct membrane query and late additive fusion (both settings) -> the direct interface stays a concrete design feature, not a superior coupling [F - L: without the bias not shown +0.04, with the bias not shown -0.11 %p]"
+- **memory note:** "the gap to the memoryless control F - M is not shown in either setting -> no "memory improves accuracy" claim from this pool [F - M: without the bias bar only +0.28, with the bias not shown -0.14; L - LM: bar only +0.33 / bar only +0.20 %p]"
+- **position label:** "without the position bias: no clear difference between the state-carrying model and the memoryless + learned-position control [F - P -0.25; F - M bar only +0.28; P - M shown +0.53 %p]; with the position bias: no clear difference between the state-carrying model and the memoryless + learned-position control [F - P -0.27; F - M not shown -0.14; P - M bar only +0.13 %p] (not a claim that past content adds beyond position: state carrying, Neocortex activity and the position table differ together)"
+
+### 4. 읽기
+**등록 질문에 대한 답**
+- Q1 (G1): direct query와 이 late fusion 형태의 차이는 두 설정 모두 보이지 않는다. direct query는 "구체적인 설계 특징"으로 남고, "더 나은 결합 방식"이라고 쓸 근거는 없다. late fusion은 한 형태(output projection neuron 앞 BN 뒤 덧셈)만 시험했다.
+- Q2 (G2, G3): 기억 없음 조작에 대한 gap은 두 결합 방식 모두에서 shown이 아니다(최대 L − LM bias 끔 +0.334 bar only). 결합 방식에 따른 차이(G3)도 보이지 않는다.
+- Q3 (P1): state를 전달하는 model과 "기억 없음 + 학습 위치" 대조의 차이는 두 설정 모두 등록 기준을 넘지 않는다. 관측 평균은 두 설정 모두 대조 쪽이 높다(4 / 5 seed). 이것은 equivalence나 non-inferiority가 아니다.
+- G4: 저장값 F − U(bias 끔 +0.537 shown)는 그대로다. 같은 설정에서 L − U +0.493(4 / 5)은 bar only다. 둘은 문턱 양쪽에 놓였을 뿐이고 직접 비교 F − L은 +0.044라서, 이 차이를 direct 우위로 읽지 않는다. bias를 켜면 F − U, L − U 모두 shown이 아니다.
+- 등록 후속 표(4절)에서 해당하는 갈래: "G1이 두 설정 모두 bar only 또는 not shown → interface 우위가 보이지 않음. 새 task는 좁은 관문 한 번. 그것도 실패하면 (라)를 우선." P1은 reversed가 아니므로 "P1 reversed" 갈래는 해당하지 않는다. 사용자가 정한 순서 "(가) → task 교체 → (라)"는 그대로다.
+
+**사후 관찰 (등록 판정이 아님; 숫자는 판정기 출력의 seed별 값에서 계산)**
+- "Without relative position bias, P had a larger observed mean gain over U than F did: +0.790 versus +0.537 percentage points. The P−U comparison was exploratory; this numerical ordering does not establish that learned position replaces carried state or provides equivalent predictive information."(Codex V) F − U는 등록된 G4 비교이고 P − U는 등록 밖이다. (P − U) − (F − U) = P − F이므로 F − P와 별개의 증거가 아니다.
+- bias 효과가 작게 관측된 model은 F(+0.060)와 P(+0.078)이고, 큰 model은 M(+0.477), U(+0.599)이다. 사후 대비(등록 상호작용 4개와 별개): M − P +0.399(5 / 5), U − P +0.521(5 / 5), M − F +0.416(4 / 5), U − F +0.539(4 / 5).
+  - "Exploratory contrasts show smaller observed gains from relative position bias in F and P than in M and U. This pattern is consistent with partially overlapping predictive functions, but does not identify shared information or a common mechanism."(Codex V)
+  - 다른 설명도 남는다: F와 P가 bias 끔에서 이미 높아 개선 여지가 작음(실제 천장은 재지 않음), BN 통계 · optimization · activation 크기의 변화, M의 낮은 spike 활동과 줄어든 유효 계산, P의 query가 현재 token 내용과 위치를 결합함, relative bias가 query와 별개로 value 섞기에도 영향을 줌.
+  - U − P와 U − F는 같은 문턱을 사후에 대면 넘는다. 그래도 등록된 양성 결과로 올리지 않고, "상호작용이 전혀 없다"고도 쓰지 않는다.
+- **carried state와 학습 위치의 관계 (Codex V 문장으로 바꿈):** "On this protocol, we did not establish an accuracy advantage of the state-carrying model over the memoryless model with learned absolute position. The observed mean differences favored the latter, but neither equivalence nor an upper bound on the benefit of carried state was established."
+- "Late fusion produced higher mean Neocortex firing rates, while its accuracy difference from direct querying did not meet the preregistered criterion in either setting." 발화율 평균: L 11.0 % 대 F 8.5 %(bias 끔), 8.6 % 대 5.9 %(켬).
+- "P0가 bias 끈 7개 cell 중 가장 높다"는 관측 순위일 뿐이다. 가장 좋은 model을 고른 것이나 일반화된 우위가 아니다.
+
+**contribution 이야기에 주는 뜻 (Codex V; 사용자 결정 전 제안)**
+- 세 축은 서로 독립인 강한 novelty 셋이 아니라, 하나의 구조 원리를 interface · representation · 계산 재사용의 세 면으로 설명하는 구성으로 방어할 수 있다.
+  - ① direct pre-reset membrane-state querying: 유지하되 우위는 뺀다. "The last population-LIF layer supplies its pre-reset membrane potential to attention through BatchNorm alone, without a separate query projection or query neuron. Its accuracy advantage over the tested late additive fusion was not established in either bias setting."
+  - ② intrinsic within-window history representation: 표현 근거는 유지하고 정확도 귀속은 줄인다. "Frozen-state probes reveal decodable past-token information before task training, and interventions show that the pathway can affect predictions. An incremental accuracy benefit over the memoryless and learned-position controls was not established on the tested MIT-BIH protocol."
+  - ③ decoupling sequence integration from repeated spike simulation: 기존 비교 결과(token별 4회 반복 대조 대비 bias 끔 +0.549 shown, syops −19.95 %; 켬 −0.104 not shown, syops −21.12 %)는 qa16으로 바뀌지 않는다. 다만 그 이득을 "유용한 recurrent history를 더 효율적으로 계산한 효과"로 귀속하는 것은 미확립이다. P도 낮은 syops 추정과 높은 관측 평균을 보였다. "A token-stepped membrane trajectory is shared across four attention simulation steps. Against the tested independent four-repeat control, estimated synaptic energy was 19.95% lower without relative position bias and 21.12% lower with it; a clear accuracy advantage was established only without the bias."
+- 지금 쓸 수 있는 가장 강한 통합 문장(Codex V): "We introduce a dual-path spiking architecture that exposes token-stepped pre-reset membrane states as attention queries and reuses them across repeated attention simulation steps. Probes and interventions establish history-sensitive representations and a computational route from earlier inputs to predictions. Controlled comparisons delimit their predictive utility: on 11-token MIT-BIH, direct querying did not establish an advantage over late additive fusion or a learned-position memoryless control. The architecture nevertheless reduced estimated synaptic cost relative to the tested independent-repetition design, with an accuracy advantage confined to the bias-free setting."
+- 쓰면 안 되는 문장: "Direct membrane querying is superior to late fusion." / "Intrinsic neuronal memory replaces positional encoding." / "Content-dependent history improves accuracy beyond learned position." / "The learned-position control proves that the state contains only position." / "Decoupling yields the same accuracy at lower energy." / "The implementation has linear cost in sequence length."(현재 population LIF code는 과거 증분을 다시 합산한다; 12-15 01:41 항목)
+- 이번 결과는 contribution 문장을 강하게 만드는 증거라기보다 주장의 경계를 정확히 긋는 증거다.
+
+**다음 단계: task 교체 (Codex V 제안; 실행 안 함, 사용자 결정 대기)**
+- 순위: 1. ETTh2 / ETTm2 bounded-attention forecasting(유지), 2. MIT-BIH record 단위 causal beat stream(현재 beat와 RR 간격 요약을 넘는 과거 내용의 이득이 필요; 같은 환자의 record 201 / 202는 같은 쪽에 묶음), 3. UEA EigenWorms / SelfRegulationSCP1, 4. MSL / SMAP contextual AD. CinC 2017은 사용자 11-04 결정대로 보조 근거만(주 후보로 올리지 않음). P32 / S32 효율 실험을 task 교체 앞에 넣는 Codex T의 순서는 사용자 순서에 맞춰 뺀다.
+- 새 task의 기준은 "현재 token만으로 못 푼다"보다 강해야 한다: "Earlier content must provide incremental predictive value beyond the entire permitted local context and the positional or calendar information available to the controls." 유한한 실험으로 "원리적으로 못 푼다"를 증명할 수는 없으므로, 허용된 최근 구간 전체와 위치 정보를 가진 강한 대조를 넘는 추가 예측 가치를 사전에 확인한다.
+- 첫 관문(제안): ETTh2 horizon 96 하나. 입력 336 = prefix 240 + 최근 96. attention과 head는 최근 96만 읽고, Neocortex가 prefix와 최근 구간을 순차 처리. patch 8 / stride 4, relative position bias 켬. 정규화는 최근 구간 통계만 쓰고 prefix가 BN 통계나 head로 새지 않게 통제. split, checkpoint 선택, 학습량, seed를 실행 전에 고정. 결과가 나빠도 ETTm2로 자동 교체하지 않는다.
+  - A(추가 과거의 기회 확인): 같은 비교 backbone의 최근 구간만 / prefix 접근 허용, seed 42 / 7 / 2026 → 6 run.
+  - B(기전 관문) 8조건 × 3 seed → 24 run: F(정상 prefix, direct query), F의 prefix 경계 reset(최근 구간 안 동역학은 유지, 이전 history만 제거), L(late fusion), L의 prefix 경계 reset, M(token마다 reset), P(M + 학습 위치 table), F + 같은 길이의 내용 없는 prefix(위치 · step 수 · 충전 효과), F + prefix 순서 섞기 재학습. 경계 reset을 M으로 대신하지 않는다(spike 소멸 문제를 피함). 섞기와 내용 없는 조건은 학습부터 적용한다.
+  - 규칙(3 seed 선별): A 통과 = prefix 접근이 최근 구간만보다 평균 상대 MSE를 1 % 이상 줄이고 3 / 3 seed에서 개선(MSE, MAE 각각 0.001 이상 개선도 따로 보고). history utility 통과 = F가 경계 reset, P, 내용 없는 prefix를 각각 같은 문턱으로 넘음(M 비교는 보고만). direct 우위 = F − L을 따로 판정. 순서 의존 utility = 섞기 재학습까지 넘어야 하며, 아니면 "history aggregation" 범위. 실용성 = 최근 구간만 대비 채택 기준과 syops 1.5배 상한(실제 latency · memory도 보고).
+  - 통과한 경우에만 seed 123 / 1024를 더해 10조건을 5 seed로 완성(20 run 추가, 모두 50 run). 경계 결과를 보고 임의로 seed를 보태지 않는다.
+  - A 또는 history utility가 실패하면 dataset · 길이 · bias 탐색으로 구조를 구제하지 않고 (라)를 우선한다. history utility만 통과하고 direct 우위가 없으면 direct 우위를 뺀 (라)로 간다. 등록 후속 표의 "새 task는 좁은 관문 한 번. 그것도 실패하면 (라)를 우선"과 맞는다.
+
+### 5. 사전 예상 채점 (등록한 채점 방법 그대로)
+| 비교 | 예상 평균 | 실제 | 맞음? | 예상 seed 방향 | 실제 | 맞음? | 예상 판정 | 실제 | 맞음? |
+|---|---|---|---|---|---|---|---|---|---|
+| G1 끔 | +0.1 … +0.5 | +0.044 | 틀림 | 3–4 | 3 | 맞음 | bar only | not shown | 틀림 |
+| G1 켬 | −0.3 … +0.2 | −0.107 | 맞음 | 1–3 | 3 | 맞음 | not shown | not shown | 맞음 |
+| coupling label | — | — | — | — | — | — | "(both settings)" | "(both settings)" | 맞음 |
+| G2 L − LM 끔 | −0.2 … +0.4 | +0.334 | 맞음 | 2–4 | 4 | 맞음 | no clear difference | no clear difference | 맞음 |
+| G2 L − LM 켬 | \|평균\| < 0.3 | +0.202 | 맞음 | 1–4 | 3 | 맞음 | no clear difference | no clear difference | 맞음 |
+| G3 끔 | \|평균\| < 0.5 | −0.053 | 맞음 | 1–4 | 3 | 맞음 | no clear interaction | 같음 | 맞음 |
+| G3 켬 | \|평균\| < 0.5 | −0.337 | 맞음 | 1–4 | 1 | 맞음 | no clear interaction | 같음 | 맞음 |
+| G4 L − U 끔 | 0 … +0.4 | +0.493 | 틀림 | 2–4 | 4 | 맞음 | no clear difference | no clear difference | 맞음 |
+| G4 L − U 켬 | \|평균\| < 0.3 | +0.105 | 맞음 | 1–4 | 4 | 맞음 | no clear difference | no clear difference | 맞음 |
+| G4 LM − U 끔 | \|평균\| < 0.3 | +0.159 | 맞음 | 1–4 | 4 | 맞음 | no clear difference | no clear difference | 맞음 |
+| G4 LM − U 켬 | \|평균\| < 0.3 | −0.097 | 맞음 | 1–4 | 2 | 맞음 | no clear difference | no clear difference | 맞음 |
+| G5 끔 | \|평균\| < 0.3 | +0.098 | 맞음 | 1–4 | 3 | 맞음 | no clear difference | no clear difference | 맞음 |
+| G5 켬 | \|평균\| < 0.3 | +0.231 | 맞음 | 1–4 | 4 | 맞음 | no clear difference | no clear difference | 맞음 |
+| P1 끔 | +0.1 … +0.5 | −0.252 | 틀림 | 3–4 | 1 | 틀림 | bar only | not shown | 틀림 |
+| P1 켬 | \|평균\| < 0.3 | −0.270 | 맞음 | 1–4 | 1 | 맞음 | not shown | not shown | 맞음 |
+| position label 끔 | — | — | — | — | — | — | "(adoption bar passed only)" 붙음 | 괄호 없음 | 틀림 |
+| position label 켬 | — | — | — | — | — | — | 괄호 없음 | 괄호 없음 | 맞음 |
+| P2 끔 | −0.2 … +0.3 | +0.533 | 틀림 | 1–4 | 5 | 틀림 | no clear difference | better (shown) | 틀림 |
+| P2 켬 | \|평균\| < 0.3 | +0.135 | 맞음 | 1–4 | 5 | 틀림 | no clear difference | no clear difference | 맞음 |
+| bias 효과 L | +0.2 … +0.6 | +0.211 | 맞음 | 예상 안 함 | | | 예상 안 함 | | |
+| bias 효과 LM | +0.4 … +0.9 | +0.344 | 틀림 | 예상 안 함 | | | 예상 안 함 | | |
+| bias 효과 P | 0 … +0.5, M의 +0.48보다 작음 | +0.078 | 맞음 | 예상 안 함 | | | no clear difference | no clear difference | 맞음 |
+| bias 상호작용 G1 | 음수 | −0.151 | 맞음 | 예상 안 함 | | | 예상 안 함 | | |
+| bias 상호작용 P1 | 음수 | −0.018 | 맞음 | 예상 안 함 | | | 예상 안 함 | | |
+| 기준 L − D 끔 | +0.1 … +0.5 | +0.511 | 틀림 | 예상 안 함 | | | no clear difference | better | 틀림 |
+| 기준 L − D 켬 | −0.6 … −0.1 | −0.291 | 맞음 | 예상 안 함 | | | 예상 안 함 | | |
+| 기준 P − D 켬 | −0.6 … −0.1 | −0.128 | 맞음 | 예상 안 함 | | | 예상 안 함 | | |
+
+- 합계(Codex V로 고침): 평균 24개 중 18개, seed 방향 16개 중 13개, 개별 비교 판정 18개 중 14개, label 2개 중 1개(coupling 맞음; position label은 bias 끔의 "(adoption bar passed only)" 예상이 틀려 문장 전체로 틀림). 합하면 판정 20개 중 15개. 위 표의 position label 두 줄은 세부 분석으로만 남긴다. 반올림 경계는 없어서 "경계" 칸이 없다.
+- "Mean and seed-direction predictions scored 18/24 and 13/16. Individual comparison verdicts scored 14/18, and the two complete labels scored 1/2. Predictions specifying only 'no clear difference' were scored at the three-way verdict level; this was a post-result clarification consistent with the wording of those predictions."(Codex V) 괄호로 읽기를 적은 칸(G1, P1)은 읽기로 채점했다. Codex V는 이 해석이 결과를 유리하게 바꾼 것으로 볼 근거가 없다고 했다(P2 끔, L − D 끔의 실패도 그대로 반영됨).
+- 틀린 방향: 나는 P가 기억 없음 M과 비슷하고(위치 table이 별 도움이 안 되고), F가 P보다 조금 높을 것으로 봤다. 실제로는 위치 table이 bias 끔에서 뚜렷한 이득을 냈다.
+
+### 6. 점검
+- 독립 재계산 `forecasting/qa_20261215/recompute_qa16.py`(출력 `recompute_qa16.txt`): 판정기와 다른 parser와 행 선택(저장 부분은 시험 file의 독립 표와 같은 내용을 다시 적음)으로 14 cell × 5 seed = 70행을 읽었다. 판정기 decision json과 230개 값(seed별 차이, 평균, 양수 / 음수 수, 판정, energy 배율, 채택 기준)과 18개 읽기를 대조해 모두 같다.
+- Codex 결과 감사 V(2026-12-15 22:2x–22:33, 읽기 전용; prompt와 답 `forecasting/qa_20261215/codex/{prompt_results_V,out_results_V}.md`): **"고친 뒤 사용".**
+  - 별도 읽기 전용 계산으로 raw의 십진수를 직접 읽어 요청한 비교(G1, P1, P2, F − U, P − D, bias 효과 P · M)를 다시 계산했고, 등록된 일반 비교 · bias 효과 30개와 상호작용 4개의 평균, 방향 수, energy 배율, 판정이 모두 같았다. 반올림 범위를 F1과 energy에 따로 움직여도 판정이 유지됐다.
+  - 저장 행 선택(seed 42 / 7 / 2026의 suite와 sha, 123 / 1024의 qa15t / qa15tb와 6de61f99b)과 저장 16부분의 내용 hash가 등록과 같다. 재현 gate의 39 field 일치와 pool의 RESULT 34줄도 확인했다.
+  - 지적: P1 2개(위치 code 문장, "같은 만큼 이상"), P2 여러 개(차이 "없다" 표현, 예상 합계, gate 범위 문장, 나쁜 소식 보강, bias 효과 대안 설명, 한계 추가, 축 ③ 귀속), P3 2개(평균 두 번 반올림, 재계산의 shown 정의). 모두 0 · 1 · 2 · 4 · 5 · 7절에 반영했다.
+  - 이번 감사에서 Codex는 config · weight artifact 전체를 다시 검사하지 않았다. 그 부분은 판정기와 pool 기록, 내 수동 점검에 근거한다.
+
+### 7. 한계
+- 사전 등록 8절의 것 모두. 특히: late fusion 한 형태, 학습 절대 위치 table은 token 11개에 묶임(길이가 다른 입력에 못 씀), test file로 고른 저장 설정과 같은 test file, VAL=0이라 test file을 epoch마다 평가에도 씀, patient 단위 일반화 시험 안 함, 새 덧셈(16,896 / 4,224회)은 syops에 없음, 기억 없음 대조는 Neocortex spike도 거의 끔.
+- seed 42 / 7 / 2026의 저장 행(F, M, U, D)은 여러 commit에서 나왔다(재현 gate는 seed 42 네 조건, 39 field 문자열 비교).
+- 사후 관찰(4절)은 등록 판정이 아니고 다중 비교 보정도 없다.
+- (Codex V) P는 model 전체의 history / content 접근을 없앤 대조가 아니다. attention의 전체 token 접근은 남는다.
+- (Codex V) not shown은 equivalence, non-inferiority, 효과의 상한이 아니다.
+- (Codex V) F − P에는 state 전달, 활성 계산, 위치 table, optimization 차이가 함께 있다. parameter 증가 0.39 %가 표현력 차이를 무시해도 된다는 근거는 아니다.
+- (Codex V) F + 위치 table 조건이 없어 state와 학습 위치가 서로 보완하는지 판단하지 못한다.
+- (Codex V) F와 L은 따로 학습했다. 같은 readout 구조를 쓰지만, 같은 학습된 state 값을 다른 자리에 꽂은 실험이 아니다.
+- (Codex V) late fusion은 projection neuron과 spike를 억제하는 IAND residual을 지나는 한 형태다. 일반적인 analog residual fusion으로 넓히지 않는다.
+- (Codex V) seed 5개는 고정 test set에 대한 학습 난수 변동이다. 환자 · record · 새 split의 불확실성이 아니다. 운영 문턱은 통계적 유의성 검정이 아니다.
+- (Codex V) syops에는 attention 행렬 연산, population dynamics의 과거 재합산, 새 덧셈이 빠져 있다. P의 0.97배를 실측 energy 우위로 쓰지 않는다.
+- test를 epoch마다 평가에 쓴 것(VAL=0)은 test를 반복 사용한 문제다. test label로 gradient를 학습했다는 뜻은 아니다.
+
+### 8. PAPER_DRAFT 갱신
+- `NSMT/docs/PAPER_DRAFT_FOR_NSMT_POP_LIF_MEM_QUERY.md` v0.3.27 → v0.3.28.
+  - 6절 수치 등록부에 N58(이 항목 2절 표, label, 사후 값, 발화율, energy, 예상 채점)을 더했다.
+  - C1 근거에 [N58](state 전달 model이 자기 기억 없음 대조와 position-only 대조보다 뚜렷하게 낫지 않음; 관측 평균은 position-only가 높음; Codex V 문장)과 한계, C1 한계에 쓰면 안 되는 문장과 Codex V의 문장 후보를 더했다.
+  - C5 근거에 [N58](direct − late fusion은 두 설정 모두 등록 기준 미달, coupling label)과 한계, 쓰면 안 되는 문장을 더했다.
+  - 주장 요약표의 C1 / C5 근거 · 남은 실험 칸, E16 / E17 행(완료), E18 행(task 교체 첫 관문, 제안), 변경 이력.
+  - 주장 문장, 상태(C1, C5 모두 partial), 등급은 그대로다. 문장 교체는 사용자 결정 뒤 (라)에서 한다.
+
+### 9. 파일, commit
+- 결과: `classification/results/flif-v1-mitbih-qa16{-repro,-repro1,t,tb}/raw.txt`, 판정 `forecasting/results/flif-v1-qa16/{flif-v1-qa16-summary.md, flif-v1-qa16-decision.json}`(decision json의 weight 경로는 local /dev/shm 경로), 재계산 `forecasting/qa_20261215/recompute_qa16.{py,txt}`(Codex V 뒤 shown 정의와 평균 자릿수를 고쳐 다시 돌림; 230개 값 · 18개 읽기 같음), Codex V의 prompt와 답 `forecasting/qa_20261215/codex/{prompt_results_V,out_results_V}.md`.
+- checkpoint, event, stdout, pool log(`forecasting/results/flif-v1-qa16-pool.log`)는 local(`wt-qa16`)에 둔다.
+- 이 항목과 위 파일, PAPER_DRAFT를 한 commit에 넣고 tag `exp/nsmt-flif-neo-20261215-qa16`을 붙인다.
