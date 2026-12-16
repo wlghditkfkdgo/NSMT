@@ -1,0 +1,28 @@
+A_i rows with i>=3: 51498 ; order-critical: 7649 (pos 3896 neg 3753 )
+records with >=1 order-critical: 108
+tol 2 s | bucket method: pairs 5828 (cross-record 5714) | exact: pairs 7883 (cross-record 7746), positives matched 2417, negatives matched 2324, max one-to-one matching 2081 (cross-record only 2061)
+tol 5 s | bucket method: pairs 72103 (cross-record 71155) | exact: pairs 72103 (cross-record 71155), positives matched 3408, negatives matched 3264, max one-to-one matching 3207 (cross-record only 3182)
+== all A_i (i>=3) n 51498 pos rate 0.759
+   last_gap  (thr) seed0 acc 0.900 bal 0.793 | 20 splits acc mean 0.900 [min 0.900, max 0.900] bal mean 0.793
+   sum3      (thr) seed0 acc 0.891 bal 0.847 | 20 splits acc mean 0.892 [min 0.891, max 0.892] bal mean 0.855
+   cnt90     (lut) seed0 acc 0.928 bal 0.933 | 20 splits acc mean 0.928 [min 0.928, max 0.928] bal mean 0.933
+   nest      (lut) seed0 acc 0.956 bal 0.944 | 20 splits acc mean 0.956 [min 0.956, max 0.957] bal mean 0.943
+   e1_10.0   (lut) seed0 acc 0.759 bal 0.500 | 20 splits acc mean 0.759 [min 0.759, max 0.759] bal mean 0.500
+   e1_20.0   (lut) seed0 acc 0.842 bal 0.795 | 20 splits acc mean 0.842 [min 0.842, max 0.842] bal mean 0.795
+   e1_45.0   (lut) seed0 acc 0.893 bal 0.789 | 20 splits acc mean 0.893 [min 0.893, max 0.893] bal mean 0.789
+   e1_90.0   (lut) seed0 acc 0.905 bal 0.860 | 20 splits acc mean 0.905 [min 0.901, max 0.905] bal mean 0.859
+   e4        (lut) seed0 acc 0.927 bal 0.875 | 20 splits acc mean 0.927 [min 0.926, max 0.928] bal mean 0.874
+   rule      (lut) seed0 acc 1.000 bal 1.000 | 20 splits acc mean 1.000 [min 1.000, max 1.000] bal mean 1.000
+== order-critical n 7649 pos rate 0.509
+   last_gap  (thr) seed0 acc 0.512 bal 0.506 | 20 splits acc mean 0.510 [min 0.503, max 0.515] bal mean 0.505
+   sum3      (thr) seed0 acc 0.514 bal 0.506 | 20 splits acc mean 0.510 [min 0.501, max 0.514] bal mean 0.504
+   cnt90     (lut) seed0 acc 0.893 bal 0.894 | 20 splits acc mean 0.893 [min 0.893, max 0.893] bal mean 0.894
+   nest      (lut) seed0 acc 0.966 bal 0.967 | 20 splits acc mean 0.965 [min 0.964, max 0.967] bal mean 0.965
+   e1_10.0   (lut) seed0 acc 0.512 bal 0.515 | 20 splits acc mean 0.508 [min 0.498, max 0.512] bal mean 0.508
+   e1_20.0   (lut) seed0 acc 0.548 bal 0.546 | 20 splits acc mean 0.552 [min 0.543, max 0.555] bal mean 0.554
+   e1_45.0   (lut) seed0 acc 0.643 bal 0.646 | 20 splits acc mean 0.643 [min 0.643, max 0.643] bal mean 0.646
+   e1_90.0   (lut) seed0 acc 0.624 bal 0.621 | 20 splits acc mean 0.628 [min 0.622, max 0.629] bal mean 0.623
+   e4        (lut) seed0 acc 0.752 bal 0.751 | 20 splits acc mean 0.750 [min 0.747, max 0.752] bal mean 0.749
+   rule      (lut) seed0 acc 1.000 bal 1.000 | 20 splits acc mean 1.000 [min 1.000, max 1.000] bal mean 1.000
+== single-trace tau selected on training fold (inner record-grouped 2-fold) vs four traces, order-critical
+   selected single trace acc mean 0.641 [0.626, 0.643]; four traces acc mean 0.750 [0.747, 0.752]; four > single in 20/20 splits
