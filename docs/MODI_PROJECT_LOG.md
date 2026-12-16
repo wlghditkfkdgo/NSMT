@@ -27154,3 +27154,209 @@ bias 효과 (켬 − 끔):
 ### 6. Git
 - 이 항목과 Codex Y / Z의 prompt · 답 사본(`NSMT/nsmt_flif_v1/forecasting/qa_20261216/codex/`)을 한 commit으로 묶는다. 학습이 없어 tag는 달지 않는다. `exp/nsmt-flif-neo`만 push한다.
 - PAPER_DRAFT는 바꾸지 않았다(주장 문장 교체는 (라)에서 사용자 결정 뒤).
+
+## 2026-12-16 16:33 KST — 사전 등록 (qa18; 사용자 요청 12-16 오후의 1 · 3번): (PS) patch 32를 유지하고 stride를 16 / 8 / 4 / 2 / 1로 줄여 token을 6 / 10 / 18 / 34 / 66개로 만든 ETT 예측 — pop LIF (나) · Spikformer(DE) × ETTh2 / ETTm2 × H96 / H720 × 3 seed(120 run), 저장 P8 / S4(24 token)와 비교; (SY) SpikF의 temporal synchronization(step마다 같은 target으로 L1)만 지금 recipe에 넣은 성능 선별 — pop LIF (나) · Spikformer(DE) × 같은 4칸 × 3 seed(24 run); 재현 gate 3 run. Codex 계획 감사 AC "고친 뒤 승인"(P1 5 / P2 8 / P3 4, 모두 반영)
+
+### 0. 먼저: 약한 점, 내 실수
+- **사용자 말과 예시가 서로 부딪친다. 나는 예시를 따랐다.**
+  - 원문은 "patch size는 늘리되, patch overlap을 축소하고 token 개수를 늘리는 실험"이고, 예시는 "[patch 32 + slide 8] 혹은 [patch 32 + slide 1]"이다.
+  - 입력 길이 96을 고정하면 patch 32에서 stride를 줄일수록 겹침이 **커진다**(S16 50 %, S8 75 %, S4 87.5 %, S2 93.75 %, S1 96.875 %). Codex AA(12-16)도 같은 지적을 했다.
+  - token 수 N = ⌊(L − P) / S⌋ + 2(L = 입력 길이, 오른쪽 한 stride padding 포함)다. 입력을 고정하면 "patch를 키움 + 겹침을 줄임 + token을 늘림" 셋을 함께 만족할 수 없다.
+  - 셋을 함께 원하면 입력을 늘려야 한다. 같은 runner에서 입력 512, P32 / S32는 17 token(padding 전 16)이라 아직 P8 / S4(24)보다 적다. 셋을 모두 만족하는 예는 입력 800, P32 / S32의 26 token이다(Codex AC P2-6이 내 초안의 "입력 512 → 16 token"을 정정). 이 해석은 돌리지 않았다(not run, 사용자 결정).
+  - **token이 P8 / S4보다 많아지는 것은 S2(34)와 S1(66)뿐이다.** S16 · S8 · S4(6 / 10 / 18)는 P8 / S4보다 적다. 저장 P32 / S32(4 token) 대비로는 다섯 stride 모두 늘어난다.
+  - 이 등록은 예시대로 "patch 32에서 stride를 줄임"을 시험한다. 사용자에게 이 점을 알렸다(12-16 16:00 보고).
+- **S2 · S1은 정확도가 좋아져도 채택 기준을 넘기 어렵다.** smoke(1 epoch) 네 칸 평균을 저장 12행 평균으로 나눈 energy 비(Codex AC P2-13 독립 계산): F S16 0.304 · S8 0.507 · S4 0.912 · **S2 1.720 · S1 3.340**, D 0.292 · 0.486 · 0.873 · **1.643 · 3.180**. 채택 기준은 1.5배 이하다. 사용자의 질문은 성능이므로 판정(better / worse / no clear difference)은 energy와 따로 낸다. S1이 better인데 채택되지 않으면 둘을 함께 적는다(3절).
+- **token이 늘면 flat head도 커진다.** head 입력 = token 수 × embedding 폭이다. token 수와 head 용량이 함께 바뀌므로 결과를 "token 수의 효과"로 단정하지 않는다(8절).
+- **S1에서는 같은 τ로 원 sample 기준 기억 범위가 오히려 짧아진다(Codex AA §5.2).** branch 반감기(token 단위 2.41–21.83)를 원 sample로 바꾸면 S4 9.6–87.3, S1 2.4–21.8이다. S1에서는 lag 1–31 token이 현재 patch와 원자료를 직접 공유한다. 그래서 S1의 결과를 "Neocortex 기억이 더 많이 쓰였다"로 읽지 않는다.
+- **memoryless · 동일 τ · 물리 시간을 맞춘 τ 대조는 이번에 없다.** AA가 S1에서 M과 H를 "필수"로 권했다. 이번 batch는 사용자의 질문(성능)에 한정한다. 대조는 등록한 조건(T1 better 또는 bar 통과)에서만 후속으로 돌린다(9절). 그래서 이번 결과로 C-a · C-b · C-c(기억 · 다중 시간척도 · membrane query)에 대한 말은 하지 않는다(금지 문장 목록 8절).
+- **3 seed 선별이고, 비교가 많다.** T1만 stride 5개다. 다중 비교 보정은 없다. 성능 개선(better)과 채택 후보(bar)는 다른 결정이다(3절 표). 5-seed 확인으로 넘어가는 것은 validation으로 이름을 정한 채택 후보 하나뿐이다.
+- **사전 예상은 맹검이 아니다.** 적기 전에 본 것: 11-29 patch 격자(옛 recipe), qa17 N60, SpikF Table 8, smoke test 점수 3행. 예상은 2026-12-16 15:45에 적었고 그 뒤 바꾸지 않았다(sha256 `3b3e6767c017c353a67a1d23f5dedd187317c4b14510840cfca254e7cc608368`). 채점 규칙은 AC 뒤에 따로 덧붙였다(4절).
+- **SpikF temporal synchronization은 contribution이 아니다.** 사용자 말 그대로 성능을 위한 training recipe 시험이다. 좋아져도 구조 contribution으로 쓰지 않는다(AA §5.1 동의).
+- **내 실수 (이 등록을 준비하며):**
+  - build 점검의 eval 출력 비교(s1 · s2)를 qa17에서 공허하다고 찾은 방식 그대로 다시 썼다(학습 전 BN running 통계 → hippocampus spike 0). 점검을 다시 보다 찾았다. qa17의 BN 보정을 가져와 보정 뒤 eval 비교와 spike 수 > 0 확인을 더했다(5절). 보정 없는 비교는 남겼지만 근거로 세지 않는다.
+  - build 점검 s6 첫 실행 실패: mean head 거절 시험이 그보다 먼저 걸리는 head dropout 거절에 막혔다(qa17과 같은 실수). head dropout을 빼고 다시 확인했다.
+  - 명령줄 점검기: X2(mean head + SYNC)의 기대 거절 문구를 잘못 적었다(실제로는 SYNC 쪽 거절). 가짜 python 시험에서 mixer runner에 없는 condition을 써서 엉뚱한 이유로 거절됐다(`mix_lif_bidir`로 바꿈). k1이 manifest에 없는 `prefix_tokens` · `prefix_attn`을 0으로 요구해 149건이 거짓 FAIL이었다(이 key는 `--prefix_len` 때만 생기므로 "없어야 함"으로 고침).
+  - 초안의 수치 셋을 AC가 정정했다: S16 원 sample 반감기 하한 38.5 → **38.6**(16 × 2.40942 = 38.55), 입력 512의 token 수(위), S1 겹침 표현("32 token 전까지" → 직접 겹치는 lag 1–31; 표의 lag는 padding을 뺀 명목값).
+  - 초안 9절의 "ETT runner에 `--pop_taus` 통로가 없어 code 변경이 필요하다"는 틀렸다. runner가 이미 `PT`를 `--pop_taus`로 넘긴다(11-30에도 씀; AC P2-7).
+  - 초안 0절의 "한 stride의 'better'는 확인으로 넘어가는 조건"과 3절의 "bar 통과 · worse 아님 · 보류 없음이 확인 조건"이 서로 달랐다(AC P1-3). 3절 표 하나로 고정했다.
+  - 판정기 초안: 한 run의 recipe 실패가 T1 전체 label을 보류했고, D32의 실패는 T2 label에 전달되지 않았다(AC P1-1). 비교마다 양쪽 arm의 실패만 전달하게 고쳤다. 후보 이름(validation 순위)과 MEAN0 경계에는 반올림 보류가 없었다(AC P1-2). 둘 다 더했다.
+  - 12-16 14:43 항목 "5. 다음" 절의 5번에 "SpikF temporal synchronization: 지금은 하지 않는다. 하면 15 run 선별부터 한다"고 적었다. 사용자가 성능 목적으로 다시 요청해 이번에 24 run(F · D)으로 시험한다.
+
+### 1. 무엇을, 왜
+- **사용자 요청 (12-16 14:55) 원문:**
+  > 1. novelty 때문이 아니라, 예측 task에서의 성능을 올리기 위해서 SpikF temporal synchoronization만 취해보려고 했던 거야.
+  > 2. 좋아. 내가 제시한 Introduction 흐름을 바탕으로, 이에 따른 contribution을 다시 한 번 '감사 에이전트'와 정리해줘. (…) 그리고 정리한 contribution을 가장 필요로 하는 dataset과 task가 무엇인지 학술DB를 전수 탐색을 해줘. 그리고감사 에이전트의 검수를 받도록 해.
+  > 3. [patch 32 + slide 8] 혹은 [patch 32 + slide 1] 과 같이 patch size는 늘리되, patch overlap을 축소하고 token 개수를 늘리는 실험을 지시했어야 했는데, 내가 잘못 지시했어. 다시 실험을 해야 할 것 같아.
+- 이 항목은 1 · 3번을 등록한다. 2번(Codex AA contribution 정리, 학술 DB 전수 탐색, Codex AB 검수)은 따로 기록한다.
+- **PS의 질문 (★ = 주 질문):**
+  - T1 ★ patch 32에서 stride를 S로 둔 pop LIF (나)가 지금 recipe의 P8 / S4(24 token)보다 나은가? stride마다 따로 본다.
+  - T2 같은 tokenization에서 pop LIF (나)(F)가 Spikformer(DE)(D)보다 정확한가? (AC: "Neocortex가 정확도를 더하는가"보다 좁힘. F와 D는 Neocortex 말고도 query 경로가 다르다.)
+  - T3 (보고) Spikformer(DE)도 같은 변화로 달라지는가?
+- **SY의 질문:** SpikF처럼 학습 loss를 "hippocampus의 T_h = 4 step 각각의 예측과 같은 target 사이 L1의 평균"으로 바꾸면 예측이 좋아지는가? F(S1)와 D(S2)에서 따로 본다.
+- **이미 있는 결과(다시 돌리지 않음):**
+  - 11-29 patch 격자(옛 recipe, suite `flif-v1-ett-pgrid`, sha 9f4332aa7): P8 / S4 대비 test MSE 변화 P32 / S8 ETTm2 −0.699 % · ETTh2 −0.509 %, P32 / S16 −0.599 % · −0.920 %, P32 / S32 −1.089 % · −1.167 %, P8 / S2(46 token) +0.534 % · +0.871 %. 지금 recipe(head weight decay 10, head dropout 0.1)가 아니므로 이번 판정에 쓰지 않는다.
+  - qa17 N60(지금 recipe): F32 / S32 − F8 +0.12 %(4 / 12, 0.208배, 효율 기준 충족), D32 / S32 − D8 +0.33 %(효율 미충족). 이 행을 이번 표 옆에 보고만 한다.
+  - MIT-BIH: P32 / S8(qa15 N55, validation 단계 +0.287 %p, energy 2.164배), P32 / S4(qa13tok0 N54, test +0.06 %p, 4.207배). 평가 단계가 달라 합치지 않는다. 이번에는 MIT-BIH를 돌리지 않는다.
+
+### 2. 설정과 run
+- **공통:** ETT 입력 96, relative position bias 끔(`PE=0`), 최종 recipe(head weight decay 10 = `HWD=10`, head dropout 0.1 = `DROP=0.1`), flat head, L1 loss, runner HP 그대로(최대 epoch ETTh2 100 / ETTm2 50, validation loss early stopping patience 10, validation 최선 가중치로 test), seed 42 / 7 / 2026.
+- **데이터:** ETT-small `ETTh2.csv`(sha256 `a3dc2c597b9218c7ce1cd55eb77b283fd459a1d09d753063f944967dd6b9218b`), `ETTm2.csv`(`db973ca252c6410a30d0469b13d696cf919648d0f3fd588c60f03fdbdbadd1fd`). 분할은 기존 data provider 그대로 train 12개월 / validation 4개월 / test 4개월이고, StandardScaler는 train 구간에만 맞춘다. test 값 수: ETTh2 H96 1,871,520, H720 10,891,440, ETTm2 H96 7,677,600, H720 54,437,040. 판정기가 두 file의 hash를 등록값과 대조한다(AC P2-12).
+- **PS (suite `flif-v1-ett-qa18pstr`, 120 run):** `PATCH=32`, stride S ∈ {16, 8, 4, 2, 1}. S16은 runner의 기본 경로(stride = patch // 2)이고, S8 · S4 · S2 · S1은 `STRIDE=S`(`--token_step S --token_pad 1`)이다. pop LIF (나) `rd_pop_lif_memd`(F)와 Spikformer(DE) `spkall_lif`(D) × ETTh2 / ETTm2 × H96 / H720 × 3 seed.
+
+  | P / S | token | P8 / S4 대비 | 명목 겹침 | 현재 patch와 원자료를 공유하는 lag (token, 명목) | branch 반감기, 원 sample (τ 4 – 32) | ETTm2 시간 (15분 sample) |
+  |---|---:|---:|---:|---:|---:|---:|
+  | 32 / 16 | 6 | −18 | 50 % | 1 | 38.6 – 349.3 | 9.6 – 87.3 h |
+  | 32 / 8 | 10 | −14 | 75 % | 1 – 3 | 19.3 – 174.7 | 4.8 – 43.7 h |
+  | 32 / 4 | 18 | −6 | 87.5 % | 1 – 7 | 9.6 – 87.3 | 2.4 – 21.8 h |
+  | 32 / 2 | 34 | +10 | 93.75 % | 1 – 15 | 4.8 – 43.7 | 1.2 – 10.9 h |
+  | 32 / 1 | 66 | +42 | 96.875 % | 1 – 31 | 2.4 – 21.8 | 0.6 – 5.5 h |
+  | 기준 8 / 4 | 24 | 0 | 50 % | 1 | 9.6 – 87.3 | 2.4 – 21.8 h |
+  | 저장 32 / 32 | 4 | −20 | 0 % | 없음 | 77.1 – 698.6 | 19.3 – 174.7 h |
+
+  - token 수 = ⌊(96 − 32) / S⌋ + 2. 마지막 token은 오른쪽 padding(마지막 sample 복사)을 포함한다. 그래서 위 lag는 padding을 뺀 명목값이다. 예: 저장 P32 / S32의 마지막 token은 마지막 sample을 32번 복사한 것이라, 끝 token과 그 앞 token은 실제 원자료 한 점을 공유한다(AC P2-6).
+  - branch 반감기(token) = ln 0.5 / ln(1 − 1/τ) = 2.41 / 5.19 / 10.74 / 21.83이고, 원 sample 반감기 = S × 그 값이다(Codex AA §5.2, AC와 내 재계산이 같음). ETTh2는 1시간 sample이라 원 sample 수 = 시간이다. 입력 창은 ETTh2 96시간, ETTm2 24시간이다.
+  - smoke(1 epoch, 5절)에서 본 크기: F의 parameter 수 ETTh2 H720 S1 3,069,504(그중 flat head 3,041,280; AC 확인) · S2 1,594,944 · S4 857,664 · S8 489,024(P8 / S4는 ETTm2 H720 sync smoke 행 1,138,176). 판정이 쓰는 synaptic energy(`syn_energy_uJ`) ETTh2 H720 S1 129.1 · S2 66.4 · S4 35.2 · S8 19.5 µJ(P8 / S4 ETTm2 H720 sync smoke 41.7 µJ).
+- **SY (suite `flif-v1-ett-qa18sync`, 24 run):** 지금 recipe P8 / S4(24 token)에 `SYNC=1`(`--step_loss 1`). F와 D × 같은 4칸 × 3 seed.
+  - 학습 loss = (1 / T_h) Σ_r L1(ŷ_r, y), T_h = 4(hippocampus simulation step). 기존 loss는 L1((1 / T_h) Σ_r ŷ_r, y)이다. 각 step 예측 ŷ_r은 같은 flat head로 만들고, head dropout mask 하나를 4 step이 함께 쓴다(mask는 `forward()`와 같은 RNG에서 한 번 뽑음). 창 정규화를 되돌린 뒤 loss를 잰다. 평가(validation · test)는 바꾸지 않는다(step 평균 예측). AC §5가 이 구현을 항목별로 확인했다(정규화, channel 독립 변환, flatten 순서, 공유 mask, 역정규화, step별 L1 평균 — 모두 일치).
+  - SpikF 공식 code(`exp/exp_ETT.py`, commit 041e398)도 같은 target을 step마다 반복해 L1을 평균하고 평가 때 step 출력을 평균한다. SpikF는 decoder(Linear–BN–GELU–Linear), Adam · cosine 등 다른 부분도 다르고, 공식 학습 loop는 100번째 iteration마다 optimizer update가 빠지는 결함이 있다(AC §5). 이번에는 loss만 가져온다.
+  - L1에서 두 loss의 차이는 step마다 과대 · 과소 예측이 상쇄되는 정도다(Jensen 부등식: step loss ≥ 기존 loss). "step 사이 분산 규제"는 MSE일 때만 맞는 설명이다(내가 12-16 오전에 잘못 쓴 것, 14:43 항목에 정정).
+  - SY는 P8 / S4에서만 잰다. PS와 SY가 각각 좋아져도 둘을 합친 성능은 따로 실험해야 한다(AC §4).
+- **비교 행(저장, 다시 돌리지 않음; 내용 hash를 등록):** F8 H96 `flif-v1-ett-hdrop0.1h96`(sha 8b386324b), F8 H720 `flif-v1-ett-hdrop0.1`(1bc86ed99), D8 H96 `flif-v1-ett-qa17p32`(713b3c335), D8 H720 `flif-v1-ett-hd01-wo96`(024e4ef91), F32 / S32 · D32 / S32 `flif-v1-ett-qa17p32`(713b3c335). 각 칸 seed 42 / 7 / 2026 하나씩, 16칸 48행.
+- **재현 gate (suite `flif-v1-ett-qa18-repro`, seed 42, 3 run, GPU마다 1개):** F8 ETTh2 H96, D8 ETTh2 H96, F32 / S32 ETTh2 H96(`--token_step` 경로). time_s · sha · dir 말고 모든 field가 저장 행과 글자 그대로 같고, config.pt가 manifest와 같아야 한다. 하나라도 다르면 아무것도 더 돌리지 않는다.
+  - **gate가 지키는 범위(AC P2-12):** 셋 다 ETTh2 H96 seed 42다. ETTm2, H720, D의 명시적 stride 경로, SYNC 경로 자체는 gate로 재현을 확인하지 않는다. 데이터는 hash로 따로 확인한다. gate를 늘리지 않고 이 범위를 적는 쪽을 골랐다.
+- **합계:** 새 학습 144 run + gate 3 run = 147(AC가 폴더 147개 중복 0을 독립 확인). 대기열은 token이 가장 많은 S1 · S2를 먼저, ETTm2를 먼저 넣는다. GPU 4장 × 4 slot(smoke에서 GPU0에 S1 ETTm2 4개를 함께 돌려 최대 15,456 MiB / 49,140 MiB).
+
+### 3. 판정 규칙 (결과를 보기 전에 고정; `forecasting/summarize_qa18.py`가 그대로 계산)
+- **12쌍** = ETTh2 / ETTm2 × H96 / H720 × seed 42 / 7 / 2026(같은 seed · 같은 칸끼리). r = MSE_A / MSE_B − 1, R = 12쌍 r의 평균(%).
+- **판정(verdict):** better = R ≤ −1 %이고 12쌍 중 8쌍 이상 A가 낮음; worse = R ≥ +1 %이고 8쌍 이상 A가 높음; 그 밖은 no clear difference.
+- **채택 기준(bar):** 4칸 평균의 MSE와 MAE 차(B − A)가 각각 0.001 이상(margin)이고 energy 비(4칸 평균 `syn_energy_uJ`의 비)가 1.5배 이하. 판정과 bar는 항상 함께 낸다. 표에는 margin 통과와 energy 통과를 따로 적는다(AC P2-13). energy 비는 H720 칸이 대부분을 차지한다(F 79.15 %, D 78.83 %; AC 확인).
+- **효율 기준(T1 · T3):** R ≤ +0.5 %, 12쌍 중 8쌍 이상 r ≤ +1 %, energy 비 ≤ 0.70배. "비슷한 정확도에 적은 energy"이며 정확도 주장이 아니다. 옆에 가장 나쁜 칸(dataset / horizon)과 그 칸의 R을 적는다(AC P2-13).
+- **비교:** stride마다 T1 F32 / S − F8(주), T2 F32 / S − D32 / S, T3 D32 / S − D8(보고, 효율 기준 포함). 보고만: F32 / S32 − F8, F32 / S32 − D32 / S32(qa17 저장 행), F8 − D8, 그리고 F32 / S − 저장 F32 / S32(stride마다; 같은 patch에서 stride만 줄인 효과, 새 학습 없음; AC §4). SY: S1 F8y − F8, S2 D8y − D8, 보고만 S3 F8y − D8y와 interaction R(S1) − R(S2).
+- **칸별 3 seed 판독(R ≤ −1 %이고 3 / 3)**은 보고만 한다. validation loss 비(`val_loss_best`, 12쌍 평균)도 보고한다.
+- **결정과 조건 (AC P1-3; 이 표 하나로 고정):**
+
+  | 결정 | 조건 |
+  |---|---|
+  | 성능 개선 | 보류되지 않은 T1에서 better |
+  | 채택 후보 | T1 bar 통과이고 worse가 아님, 그리고 이 "후보 자격" 자체가 보류되지 않음 |
+  | 5-seed 확인 | validation으로 이름을 정한 채택 후보 하나. 그 stride에서 seed 123 / 1024를 더해 20쌍: (R ≤ −1 %이고 16 / 20 이상) 또는 5 seed 평균의 bar. **두 경로 모두 energy ≤ 1.5배** |
+  | 기전 대조 (9절) | 보류되지 않은 T1에서 better 또는 bar 통과 |
+  | SY (F · D 각각) | 실패 · 보류 → worse → better → bar만 통과 → no basis 순서 |
+  | 후보 없음 | "no eligible adoption candidate -> keep P8 / S4" |
+
+  - 이름 짓기: 채택 후보가 여럿이면 validation loss 비가 가장 낮은 stride를 이름 짓는다. 단, 후보 자격이 보류된 stride가 하나라도 있으면 이름을 보류한다. 또 각 val_loss_best가 인쇄 자리 반만큼 움직일 때(공통 분모 F8 포함) 그 stride와 다른 후보의 순서가 뒤집힐 수 있으면 이름을 보류한다(AC P1-2).
+  - S1처럼 better이지만 후보가 아니면 "성능 개선"과 "채택 아님(bar, energy 비)"을 함께 적는다.
+  - neo label(T2): better / worse / bar 통과 stride를 적는다. 판정이 보류된 stride가 있으면 "보류되지 않은 stride에서" F가 뚜렷이 낫지 않다고만 말하고, 모두 보류면 "no decision"이다.
+  - **채택 후보는 새 기본값이 아니다.** 5-seed 확인은 학습 seed에 대한 재확인이다. 같은 test 집합과 기존 3 seed를 다시 포함하므로 독립 data 일반화 확인이 아니다(AC P3-16).
+- **보류 (AC P1-2):** 출력 값이 마지막 자리 반만큼 움직일 때(metric과 energy를 따로, 4 모서리) 뒤집히는 label을 **각각** 보류한다(verdict, margin, energy, bar, 후보 자격, efficiency). 예: verdict만 better ↔ no clear difference로 뒤집히고 후보 자격(bar 통과 · worse 아님)이 그대로면, verdict만 보류되고 후보 자격은 결정된다. 보류된 항목은 표와 label에 "withheld (두 값)"로 적고 결정처럼 읽히지 않게 한다.
+- **recipe 실패 (AC P1-1 · P1-2):** test MSE와 MAE가 둘 다 최근 평균 예측(MEAN0, 등록 상수)의 0.1 % 안인 run(collapsed), 또는 인쇄 자리 반 안의 어떤 값으로 그렇게 될 수 있는 run(possibly collapsed; 실패로 취급)이 있으면, **그 run을 쓰는 비교만** 보류한다(양쪽 arm; stride별 T1 · T2 · T3, SY 비교별). 예: F32 / S1 실패 → S1의 T1 · T2만; D32 / S8 실패 → S8의 T2 · T3만; F8 실패 → 모든 T1과 SY S1. 단, energy 비가 모든 모서리에서 1.5배를 넘는 비교는 정확도와 상관없이 후보가 될 수 없으므로 "not eligible"로 둔다(이름 짓기를 막지 않음). seed를 빼지 않고 다시 돌리지 않는다.
+- **경향(보고):** T1의 R과 token 수의 Spearman 순위 상관, F의 Neocortex 발화율(`rho_neo`, stride별 12 run 평균).
+- **멈춤(fail-closed):**
+  - raw.txt의 비어 있지 않은 모든 줄이 RESULT 줄이고, 행마다 등록된 칸 하나에만 맞아야 한다(ds / pl / cond / seq_len / pe / patch / stride / sync, 다른 option 없음). 등록된 field 집합 · 고정값 · 범위 · test 크기 · seed 한 번씩 · suite 안의 등록된 폴더 이름 · parameter 수 · suite당 학습 sha 하나(등록 commit)도 맞아야 한다.
+  - 새 run과 gate: config.pt가 manifest 칸과 key · 값 · type이 모두 같다(list와 tuple은 같은 것으로 봄; run별 key는 행 · 폴더와 대조). 가중치 file 둘이 있다(`checkpoint.pth` = validation 최선, test 결과의 가중치; `best+model.pt` = 마지막 epoch, framework 이름). `log/final+result.csv`가 RESULT 행과 공통 열 전부에서 같다(rho_neo · rho_hippo · n · 연산량 포함). `log[/last]/full_precision.json`(새로 씀, 6절)이 csv 문자열로 반올림되고 그 val_loss_best = config.pt의 best_val_loss다. `log/val_inner.csv`가 돈 epoch마다 4번의 validation을 순서대로 담고 최선이 행의 epoch / step에 있다. epochs_run = min(최대 epoch, best epoch + 11)(정상 종료; 저장 48행 모두 성립 확인; AC P2-11).
+  - 등록 대상 저장 행은 row 점검을 통과하고 등록 hash와 같다. 데이터 두 file이 등록 hash와 같다.
+  - 등록 commit의 code는 비교 대상 code 폴더(`NSMT/nsmt_flif_v1`, `NSMT/scripts`)에서 9565bfd18과 등록 file 목록에서만 다르다(목록 밖 변경을 찾는 검사이고, 목록 안 file 내용의 보증은 아니다; AC P2-11).
+
+### 4. 사전 예상 (2026-12-16 15:45에 적음; 맹검 아님 — 0절)
+- 원문은 `forecasting/qa_20261216/codex/predictions_qa18_1545.md`에 그대로 둔다(sha256 `3b3e6767c017c353a67a1d23f5dedd187317c4b14510840cfca254e7cc608368`, AC가 같은 값 확인). 요약: P1–P5 T1 각 stride no clear difference · bar below, 효율 S16 · S8 met, S4 · S2 · S1 not met, energy 범위 S16 0.20–0.40, S8 0.35–0.60, S4 0.70–1.00, S2 1.2–1.8, S1 2.5–3.5, S1 R > 0; P6 후보 없음 + 효율 S16 · S8; P7 T2 다섯 stride no clear difference · below · 0.95–1.10배; P8 T2 better 없음; P9 T3 다섯 stride no clear difference; P10 R(T1, S1) > R(T1, S16); P11 rho_neo S1 > S16; P12 · P13 SY F · D no clear difference · below · 0.95–1.05배; P14 F · D 모두 no basis; P15 |interaction| < 1 %p.
+- **원문의 smoke 값 출처 (AC P3-14):** 원문 머리의 D S1 ETTm2 H720 0.400203과 H96 0.180142는 **마지막 epoch** 값이다(best는 0.402945, 0.175239). D S2 ETTm2 H96 0.176900은 best = last다. 원문 근거 줄의 "126.6 µJ"는 raw의 126.539316을 한 자리로 반올림하면 126.5다(내 반올림 실수). 15:45 전에 끝난 smoke는 17행이었다. 내가 test 점수를 본 것은 위 3행이라고 적었지만, 실제 열람 범위는 독립 확인할 수 없다.
+- **채점 규칙 (AC P1-4; 학습 전에 덧붙임, 원문은 바꾸지 않음; 판정기 `score_predictions`가 계산):**
+  - 15개 ID를 각 1점으로 센다. 한 ID에 적힌 조건을 **모두** 만족해야 맞음이다. 범위는 양끝 포함이고, 따로 적은 엄격 부등호가 우선한다.
+  - P1–P5: verdict, bar(= 'below', margin 미달), 효율, energy 범위의 논리곱. P3은 energy > 0.70도 요구한다. P5는 no clear difference와 R > 0을 함께 요구한다.
+  - P6: 채택 후보가 없고, 효율을 충족한 stride 집합이 정확히 {S16, S8}.
+  - P7: 다섯 stride 모두 no clear difference · below · energy 0.95–1.10. P9: 다섯 stride 모두 no clear difference.
+  - P8: 판정이 보류되지 않은 stride 중 T2 better가 없음(worse · bar · 보류 문구가 덧붙는 것은 상관없음).
+  - P10 · P11: 판정 JSON의 반올림 전 값으로 엄격한 `>`. P10은 S1과 S16 두 끝점만 비교한다(Spearman 부호로 넓히지 않음).
+  - P12 · P13: no clear difference · below · energy 0.95–1.05. P14: F와 D 모두 no basis. P15: 반올림 전 |interaction| < 1 %p.
+  - 보류(반올림 또는 recipe 실패)된 label을 쓰는 ID는 분모에서 빼고 개수를 보고한다. P8은 보류되지 않은 stride로 채점하고, 모두 보류면 뺀다.
+
+### 5. 점검 (모두 학습 전; 하나라도 실패하면 시작하지 않음)
+- 출력 사본: `forecasting/qa_20261216/qa18_checks/`(build_check3.txt, cmd_check4.txt, test_judge2.txt, build_argv.txt, fpsmoke_check.txt, smoke_table.txt, smoke_mem.txt).
+- **판정기 시험 `test_summarize_qa18.py`: 256 PASS, 0 FAIL** (AC 전 205). 등록 표(새 칸 48 · 저장 16 · gate 3 · 데이터 hash · MEAN0 · batch 수)는 시험 file에 손으로 적은 값이다. 심은 답으로 다음을 확인한다.
+  - default 장면: T1 S8 better + bar(후보), S4 bar만(후보), S16 효율, S2 worse, S1 better지만 energy over(후보 아님, 병기); 이름 S8; 기전 대조 S8 · S4 · S1; T3를 저장 행에서 따로 다시 계산해 R · energy · 판정 · 효율이 같음; 예상 채점(P1 · P13 맞음, P11 동률은 `>` 아님).
+  - 예상을 그대로 심은 장면: P1–P6, P10, P12–P15 맞음.
+  - 7승 / 8승(−3 % × n, +0.5 % × 나머지, R ≤ −1.2 %): 7승은 no clear difference, 8승은 better.
+  - recipe 실패 다섯 경우(F32 / S1, F32 / S4, D32 / S8, F8, D8y)가 각각 그 비교만 보류; S1(energy > 1.5배)은 이름을 막지 않고 S4 실패는 이름을 보류; P5 · P10 · P11 제외.
+  - 반올림 경계: verdict만 보류되고 후보 자격 유지; margin 0.001 정확히 → margin · bar 보류; energy 0.70배 정확히 → efficiency만 보류; val 순위 상하한(같은 인쇄값은 뒤집힐 수 있음, 0.199 vs 0.200은 유지); MEAN0 인쇄 경계(0.353336 collapsed, 0.353337 possibly collapsed, 0.353338 아님); energy = 평균의 비(0.4, 비의 평균 0.667 아님).
+  - 멈춤 26가지(행 형식 · 칸 · seed · sha · 폴더 · parameter · field · test 크기 · rho_neo · 범위 · best epoch, epochs_run ≠ min(E, best + 11) 두 경우 포함, gate 차이, 저장 행 변조)와 partial 2가지; config.pt 변경 13가지(칸 5개마다); artifact 16가지(checkpoint 없음, csv mse · rho_neo · MAC 연산량 차이, best_epoch.txt, link, full_precision.json 없음 · mse 1e-6 차이 · last mae 차이 · energy 차이 · int 형 · val_loss_best ≠ config.pt · key 빠짐, val_inner.csv 한 줄 빠짐 · 다른 곳에 더 낮은 값 · 최선 위치 다름); 데이터 hash(없음 · 바뀜 · 등록값).
+- **명령줄 점검 `check_qa18_cmd.sh`: 1,718 PASS, 0 FAIL** (k0 940 — 기존 driver ETT 명령 792 비교 포함, k1 295, k2 443, k3 7, kn 28, build argv 5).
+  - k1: 대기열 147줄 모두 학습 parser가 읽고 manifest 칸과 같음; 공백 든 인자 0건(가짜 python이 인자마다 확인).
+  - kn: patch_size 반복은 8 → 32 한 번만 허용(8 → 32 → 8, 8 → 32 → 16, 8 → 16 거절); 그 밖 변이 14가지와 runner 거절 9가지.
+  - build 점검 입력 `build_argv.txt`(sha256 `8f3a83ecf0182ad093450c9278ffa984c5a4eaf0dd0cffc923c618d9ca6884a6`)를 점검기가 등록 칸으로 골라 만든다: F8 ← G1(gate F8 ETTh2 H96), D8 ← G2(gate D8), F8s ← Q111(SY F8y ETTh2 H96 seed 42), D8s ← Q112(SY D8y), F32s1 ← Q1(PS F32 / S1 ETTm2 H720 seed 42).
+- **build 점검 `check_qa18_build.py`: 61 PASS, ALL PASS** (AC 전 57; GPU 0 한 장, 위 build_argv.txt).
+  - s1(F8 · D8 · F32 / S1, 기본 경로 새 code = 9565bfd18 code): 초기 state_dict, parameter group, make_adamw 뒤 RNG, 한 학습 step의 loss와 모든 tensor, BN 보정 eval 출력(학습 step 전 · 뒤) 동일. hippocampus 입력 spike: F8 226,923 → 226,495, D8 232,191 → 231,940, F32 / S1 333,080 → 333,223(새 = 옛). 보정은 한 학습 batch를 20번 반복한 것이고, spike hook은 hippocampus embedding 출력의 마지막 24 token만 센다(AC P2-8).
+  - s2: SYNC 줄의 초기 상태 · RNG · BN 보정 eval = 기본 줄(spike > 0).
+  - s3: 같은 RNG에서 forward_steps의 step 평균 = forward()(head dropout 켬, F · D); step 예측은 서로 다름; T_h = 4. 이 forward 뒤 model 상태를 처음 state_dict로 되돌렸음을 확인.
+  - s4: step loss ≥ step 평균 L1(Jensen). exact(같은 seed로 따로 다시 계산): F8s 0.37403208 = 0.37403208, task 0.37241122 = 0.37241122; D8s 0.45281556 vs 0.45281559(차 3e-8 ≤ 1e-6), task 0.45096490 = 0.45096490.
+  - s5: step loss 한 step 뒤 `named_parameters()`가 기본 step과 다름(F8s 29 tensor, D8s 22 tensor); BN 보정 eval도 다름.
+  - s6: `--fc_head mean` + `--step_loss 1` 거절; forward_steps가 mean head · prefix · mixer를 거절(3 / 3).
+- **precheck `summarize_qa18.py --precheck --sha 9565bfd18`:** PASS — 저장 16칸(seed · sha · 내용 hash), manifest 51칸 = 등록값, 데이터 sha256 = 등록값. code 비교는 등록 commit이 생긴 뒤 driver가 시작 때 그 sha로 다시 한다(AC가 지적한 `--no-code-check` 실행을 대신함).
+- **smoke (1 epoch, 15:28–15:49, 16 slot = GPU 4장 × 4):** 51 RESULT(PS 40, gate 3, SY 8), SKIP 0, rc 0. 최대 GPU memory GPU0 15,456 MiB(S1 ETTm2 4개 동시), GPU1 10,601, GPU2 8,042, GPU3 8,516. 모든 새 칸의 token 수가 등록값(6 / 10 / 18 / 34 / 66, P8 / S4 24). manifest(`qa18_config_manifest.json`, 51칸)는 이 smoke의 config.pt에서 만들었다.
+- **full_precision smoke (1 epoch, 16:2x, F8 · D8 sync · F32 / S1 ETTh2 H96 seed 42):** 판정기의 `log_checks(full=True)` 3 / 3 PASS, json val_loss_best = config.pt 3 / 3. 세 RESULT 행이 json 기록 · guard 이동 전 smoke의 같은 칸 행과 time_s · dir · sha 말고 모든 field에서 같다(수치 경로 불변).
+
+### 6. code 변경
+- `classification/forecast_wrap.py`: `Forecaster.forward_steps(x)` — step별 예측 [T_h, B, H, C]. dual-path · Spikformer(DE) forecaster, flat head, prefix 없음, aux 없음에서만 동작하고 그 밖은 거절한다. head dropout mask는 `head_drop(ones)` 하나를 step이 공유한다.
+- `classification/train_forecast.py`:
+  - `--step_loss {0,1}`(기본 0). 1이면 `train_epoch`가 `forward_steps`의 step별 L1 평균으로 학습하고, 기록용 'task'(step 평균 예측의 L1)를 무기울기로 함께 낸다. 거절: flat head가 아님 · prefix · aux · neo_kd · past aux. `train_epoch`를 직접 부를 때의 거절 검사를 함수 첫머리(aux 분기 앞)로 옮겼다(AC P3-15).
+  - `final_test`가 `full_precision.json`을 더 쓴다(best: `log/`, last: `log/last/`; AC P1-5). 반올림 전 mse · mae · n · test L1 · val_loss_best · syops 연산량 3개 · params · firing rate · synaptic energy · neuron energy 3개와 합계 2개 · rho_neo · rho_hippo · spiking layer 수. csv와 RESULT 형식은 그대로다.
+- `forecasting/scripts/run_ett_dual.sh`, `run_ett_mixer.sh`: env `SYNC=1` → `--step_loss 1`, 폴더 접미사 `_sync`, RESULT 줄에 `sync=1`. 값이 1이 아니거나, HEAD · PREFIX가 있거나, 맞지 않는 condition이면 거절한다. dual runner는 AUXS와 aux / kd 조건도 거절한다. mixer runner는 Spikformer 꼴 조건만 받고 AUXS는 읽지 않는다(AC P3-15). 주지 않으면 명령줄이 그대로다.
+- **기본 경로가 같다는 말의 범위 (AC P3-15):** 수치 계산 경로(build 점검 s1)와 정규화한 명령줄(명령줄 점검 k0)이 같다. config.pt · logargs.txt · stdout에는 새 기본값 `step_loss=0`이 더해지고, 새 run 폴더에는 `full_precision.json`이 더해진다. 모든 artifact의 byte 동일성은 주장하지 않는다.
+- 새 file: `classification/check_qa18_build.py`, `forecasting/summarize_qa18.py`, `test_summarize_qa18.py`, `qa18_config_manifest.json`, `scripts/qa18_driver.sh`, `scripts/check_qa18_cmd.sh`.
+- patch 32 / stride S는 code 변경 없이 기존 runner(`PATCH` / `STRIDE`, qa15 · qa17에서 쓴 `--token_step` · `--token_pad`)로 돈다.
+
+### 7. 환경, 명령, 식별자 (AC P3-17)
+- **branch / base:** `exp/nsmt-flif-neo`, base 9565bfd18(12-16 14:43 항목 commit). 이 항목의 commit = 사전 등록 commit, annotated **snapshot** tag `exp/nsmt-flif-neo-20261216-qa18-prereg`(학습 완료 tag가 아님). 결과는 따로 commit하고 완료 tag를 단다.
+- **환경:** python 3.10.18, torch 1.12.0+cu113(CUDA 11.3, cuDNN 8302), numpy 1.26.4, NVIDIA RTX A6000 × 4(driver 535.113.01), conda env `snn_recall`. driver가 시작 때 같은 정보와 데이터 sha256을 pool log에 적는다.
+- **점검 명령:**
+  - 판정기 시험: `cd NSMT/nsmt_flif_v1/forecasting && python test_summarize_qa18.py`
+  - 명령줄 점검(NSMT/에서): `bash nsmt_flif_v1/forecasting/scripts/check_qa18_cmd.sh <scratch>` — `<scratch>/build_argv.txt`도 만든다.
+  - build 점검(classification/에서): `CUDA_VISIBLE_DEVICES=0 python check_qa18_build.py --argv <scratch>/build_argv.txt --tmp <dir>`
+  - precheck(forecasting/에서): `python summarize_qa18.py --precheck --sha <sha>`
+- **대기열 생성(점검기가 쓰는 것과 같음):** `QONLY=<file> STAGE=1 bash nsmt_flif_v1/forecasting/scripts/qa18_driver.sh`(3줄), `STAGE=2`(144줄).
+- **학습:** 이 commit에 대한 깨끗한 detached worktree(데이터 symlink만 더함)의 NSMT/에서 `tmux new-session -d -s flif_qa18 "bash nsmt_flif_v1/forecasting/scripts/qa18_driver.sh"`. driver 순서: 깨끗한 checkout · tag 확인 → precheck(code · 데이터 hash · 저장 행 · manifest) → stage 1 gate 3개 → `--gate-only` → stage 2 144 run → 판정(`summarize_qa18.py --sha <sha>` → `forecasting/results/flif-v1-qa18/`). 이 단계에서 본학습은 not run이다.
+- **경로와 Git 범위:** RESULT 행 `nsmt_flif_v1/forecasting/results/flif-v1-ett-qa18{-repro,pstr,sync}/raw.txt`와 판정 요약 `results/flif-v1-qa18/`은 Git에 넣는다. run 폴더 `nsmt_flif_v1/forecasting/log/<suite>/<ds>/p<pl>/…`(csv, json, TensorBoard event, config.pt, 가중치), stdout, pool log(`results/flif-v1-qa18-pool.log`), 대기열(`scripts/queues/`)은 local에 둔다.
+- **Codex 기록:** `forecasting/qa_20261216/codex/`에 AA(contribution 정리) prompt · output, AC(이 계획 감사) prompt · output, 15:45 예상 원문을 넣는다.
+
+### 8. 한계
+- **token 수와 함께 바뀌는 것:** flat head 크기(token × embedding × horizon; S1 H720 F 약 3.07 M parameter), Neocortex · hippocampus가 보는 sequence 길이, 겹침(50 → 96.875 %), 원 sample 기준 branch 반감기(S1에서 가장 짧음), 오른쪽 padding이 차지하는 비율. 따라서 T1 결과는 "patch 32 tokenization 묶음"의 효과다.
+- **energy는 syops 추정**이다. attention의 두 행렬곱 등 일부 계산이 빠진다. pop LIF가 과거 증분을 다시 더하는 비용은 24 token 276항 → 66 token 2,145항(7.77배)이고, attention 행렬도 약 7.56배다. 이 비용은 지금 synaptic energy 비에 다 들어가지 않는다(AC §7). 실제 hardware 측정이 아니다.
+- **ETTh2 · ETTm2만** 본다(ETTh1 · ETTm1, 다른 입력 길이는 not run). 이번 질문은 순서 · 기억이 아니라 tokenization 성능이므로 지금 ETT 비교 표의 칸을 그대로 쓴다.
+- **ETT head dropout 0.1은 과거에 test 점수를 보고 고른 이력이 있다.** 저장 비교 행과 같은 recipe라 이번 비교 안에서는 같지만, 절대 수치를 논문 주 결과로 쓸 때는 이 단서가 붙는다.
+- **validation 이름 짓기의 한계 (AC P3-16):** validation loader는 shuffle하고 validation loss는 batch별 L1의 단순 평균이다(batch 64, 마지막 batch H96 33개 · H720 49개라 그 sample의 무게가 더 크다). 후보 자격을 test MSE · MAE로 정한 뒤 validation으로 이름을 정하므로 선택 과정 전체에 test 정보가 들어간다.
+- **같은 test 집합 하나, 3 seed:** seed는 학습 noise만 반영한다. 독립 data에 대한 불확실성이 아니다.
+- **저장 비교 행은 다른 batch에서 돌았다**(sha 4개). gate 3개가 같은 code 경로의 재현을 ETTh2 H96 seed 42에서만 확인한다(2절).
+- **SY는 loss만 바꾼다.** SpikF의 decoder · 학습 설정은 가져오지 않는다. 좋아져도 SpikF 전체 recipe의 효과라고 하지 않는다.
+- **결과에서 쓰지 않을 문장 (AC §7):** token이 늘어 neuronal history를 더 잘 썼다; heterogeneous decay가 개선을 만들었다; 물리적 기억 범위가 성능을 올렸다; membrane query가 fusion보다 낫다; token 수 자체가 원인이다; SY가 Neocortex 기억을 강화했다; 한 model에서만 better이니 model별 효과가 다르다(interaction 판독 없이); energy가 token 수에 선형이다. 쓸 수 있는 꼴의 예(조건이 맞을 때만): "Under the registered forecasting recipe, the P32/S1 configuration improved MSE relative to P8/S4, while exceeding the prespecified synaptic-energy budget. The contribution of neuronal state propagation remains unestablished."
+
+### 9. 다음 (조건부 후속, 등록; 결과를 보기 전에 고정)
+- **확인:** 이름을 정한 채택 후보 stride가 있으면, 그 stride에서 F(와 비교에 필요한 F8)를 seed 123 / 1024로 더 돌려 20쌍 확인을 새로 등록한다(3절 표: 두 경로 모두 energy ≤ 1.5배).
+- **기전 대조(Codex AA §5.2):** 보류되지 않은 T1에서 better 또는 bar 통과 stride가 있으면, 그 stride에서 memoryless(`rd_pop_lif_memd_nml`), 동일 branch τ(H; `PT=8.533,8.533,8.533,8.533`), 원 sample 반감기를 P8 / S4와 맞춘 τ(τ_new = 1 / (1 − (1 − 1/τ)^(S/4)); S1이면 `PT=14.41,30.46,62.48,126.49`) 대조를 새로 등록한다. 기존 runner의 `PT` → `--pop_taus` 경로를 쓰고 대기열 · manifest · 판정 규칙만 더한다(AC P2-7). S4의 맞춘 τ는 기본값과 같아 따로 돌리지 않는다. branch τ를 같게 해도 soma의 시간상수는 따로 남는다.
+- **SY:** F 또는 D에서 recipe 후보가 나오면, 논문 비교에 쓰는 모든 arm(F, D, 대조)을 같은 loss로 다시 돌리는 계획을 새로 등록한다. 한 horizon이 평균을 만들었는지(칸별 판독)도 그때 본다.
+- **아무것도 통과하지 않으면:** P8 / S4와 기존 loss를 유지하고, 같은 질문으로 dataset · 입력 길이 · bias를 바꿔 다시 찾지 않는다(구조를 살리려는 탐색 금지 규칙, E18과 같음). 입력을 늘리는 해석(0절)은 사용자 결정이다.
+
+### 10. Codex 계획 감사 AC (2026-12-16 15:59 시작, 출력 `qa_20261216/codex/out_plan_AC.md`) — "고친 뒤 승인", 반영 내역
+| # | 등급 | 지적 | 반영 |
+|---|---|---|---|
+| 1 | P1 | MEAN0 실패가 해당 비교에만 전달되지 않음(F32 실패가 T1 전체를 보류, D32 실패는 T2에 안 감; 시험이 틀린 동작을 정답으로 고정) | 비교마다 양쪽 arm의 실패 목록 → 그 비교만 보류(3절). 시험을 F32 / S1 · F32 / S4 · D32 / S8 · F8 · D8y 실패 다섯 경우로 바꿈 |
+| 2 | P1 | 후보 이름(validation 순위)과 MEAN0 경계에 반올림 보류가 없음; efficiency만 경계여도 stride 전체 보류 | val 순위 상하한(공통 분모 F8)으로 이름 보류; MEAN0 인쇄 경계는 possibly collapsed = 실패; label별 보류, 표에 "withheld (두 값)" |
+| 3 | P1 | 후보 · 확인 · 기전 대조 조건이 서로 다름; "후보 없음" 문구가 bar 미통과를 뜻하지 않음; SY 우선순위 미등록 | 3절 결정 표; "no eligible adoption candidate -> keep P8 / S4"; 5-seed 두 경로 energy ≤ 1.5배; SY 순서 등록; neo label은 보류 안 된 stride로만 |
+| 4 | P1 | 예상 채점 규칙이 하나로 정해지지 않음 | 4절 채점 규칙(원문 유지), 판정기 `score_predictions` |
+| 5 | P1 | 새 run의 full-precision 결과가 남지 않음 | `full_precision.json`(best · last), 판정기가 csv와 반올림 대조 |
+| 6 | P2 | overlap 기준과 수치 셋(S16 38.6, 입력 512 → 17 token, S1 lag 1–31, padding) | 0 · 2절 정정 |
+| 7 | P2 | `--pop_taus` 통로가 이미 있음 | 9절 정정(`PT`) |
+| 8 | P2 | s5가 BN buffer 차이로도 통과 가능; D8s exact 없음; s3이 model 상태를 바꿈; 보정 · hook 범위 | s5 = `named_parameters()`; s4 exact D8s 추가; s3 뒤 state 복원과 확인; docstring에 한계 |
+| 9 | P2 | 7승 시험이 R 기준에서 이미 탈락(공허) | −3 % × 7 / +0.5 % × 5(R −1.54) vs 8승 나란히; 반올림 경계(bar · efficiency) · val 순위 역전 · T3 독립 재계산 · energy 평균의 비 · MEAN0 경계 시험 추가 |
+| 10 | P2 | 명령줄 → build 점검 입력 변환이 기록에 없음; patch_size 중복 허용이 넓음; `$*` 재분할 | 점검기가 `build_argv.txt`를 등록 칸으로 골라 만들고 sha256 출력; 중복은 8 → 32 한 번만; 가짜 python이 공백 든 인자를 표시, 0건 확인 |
+| 11 | P2 | 조기 종료 · 보고 지표 대조 부족; 등록 문장 정밀화 | epochs_run = min(E, best + 11); val_inner.csv 횟수 · 최솟값; csv 공통 열 전부 대조; 3절 문장 정밀화 |
+| 12 | P2 | gate 범위 제한; 데이터 hash 미대조 | 데이터 sha256 등록 · precheck 대조; gate 범위를 2절에 명시(추가 gate 없음) |
+| 13 | P2 | margin · energy 통과 분리, 최악 칸, S1 better + 미채택 병기, P32 / S32 대비 보고 | 표 열 분리, worst cell R, label 병기, F32 / S − F32 / S32 보고 행 |
+| 14 | P3 | 예상에 쓴 smoke 값의 출처 | 4절 주석(last epoch 값, 126.5) |
+| 15 | P3 | 동일성 주장 범위, guard 위치, mixer AUXS | 6절 |
+| 16 | P3 | validation 이름 짓기 한계 | 8절 |
+| 17 | P3 | AGENTS 식별자 · 경로 | 7절 |
+- AC가 이상 없다고 확인한 것: step loss 구현(항목별 대조, F8s 재계산 일치), 147 run 구성과 폴더 중복 0, 16 slot, 기전 대조를 조건부 후속으로 미루는 결정, 저장 행 hash · test 크기 · batch 수, 예상 원문을 바꾸지 않아도 됨.
+- AC가 확인 못 한 것: 점검기 재실행 결과(내가 5절에 다시 돌림), /dev/shm smoke 원본, 등록 commit에서의 code precheck(5절에 등록 commit으로 다시 돌림), 본학습 gate · 장기 GPU memory · energy, 15:45 이전 실제 열람 범위.
+
+### 11. 다음 행동
+- 이 항목 · code · manifest · Codex 기록을 commit하고 snapshot tag를 단 뒤 `exp/nsmt-flif-neo`와 tag만 push한다(ls-remote 확인). 그 commit의 깨끗한 worktree에서 driver를 tmux `flif_qa18`로 시작한다.
+- PAPER_DRAFT는 바꾸지 않았다(결과 뒤에 E19로 적는다). 사용자 요청 2번(contribution · 학술 DB 전수 탐색 · Codex AB 검수)은 탐색 보고서가 끝나는 대로 따로 기록한다.

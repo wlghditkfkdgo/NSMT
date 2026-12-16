@@ -1,4 +1,8 @@
 #!/usr/bin/env bash
+# MODI 2026-12-16 (qa18; user request 12-16 items 1 / 1': SpikF's temporal synchronization alone, for forecasting performance): env
+#   SYNC=1 = --step_loss 1 (training loss = the mean of the T_h per-step L1 losses; evaluation unchanged). Checked before python:
+#   SYNC is 1, flat head (HEAD unset), no PREFIX / AUXS, not with the aux / kd conditions. Set: stdout name, --tag and the run folder
+#   lookup gain _sync (after every other component), RESULT gains sync=1. Unset: unchanged.
 # MODI 2026-12-15 (qa17 / E18, bounded attention + prefix; user request 12-15 item 3; pre-registered in docs/MODI_PROJECT_LOG.md):
 #   rd_pop_lif_memd also takes the last suffixes _lf (--neo_late_fuse 1: late additive fusion, queries from the current token's input
 #   current, the Neocortex state added at the attention output) and _npos (--neo_memoryless --neo_qpos 1: the position-only control),
@@ -303,6 +307,11 @@ if [ -n "$PREFIX" ]; then [[ $PREFIX =~ ^[1-9][0-9]*$ ]] && [[ ${SEQ_SET:-} = 1 
   [[ $CF == *"--neo_readout memd"* && $CF == *"--neo_neuron pop_lif"* ]] || { echo "PREFIX: rd_pop_lif_memd conditions only"; exit 1; }
 elif [ -n "$PUSE" ] || [ -n "$PMODE" ]; then echo "PUSE / PMODE need PREFIX"; exit 1; fi
 TX="$TX${PREFIX:+_pf$PREFIX$PUSE}${PMODE:+_$PMODE}"; AF="$AF${PREFIX:+ --prefix_len $PREFIX --prefix_use $PUSE}${PMODE:+ --prefix_mode $PMODE}"
+SYNC=${SYNC:-}                          # MODI 2026-12-16 (qa18): unset = unchanged
+if [ -n "$SYNC" ]; then [ "$SYNC" = 1 ] || { echo "SYNC: 1 (unset = unchanged)"; exit 1; }
+  [ -z "$HEAD" ] && [ -z "$PREFIX" ] && [ -z "${AUXS:-}" ] || { echo "SYNC: flat head, no PREFIX, no AUXS"; exit 1; }
+  [[ $CF != *"--neo_kd_w"* && $CF != *"--aux_alpha"* && $CF != *"--past_aux_w"* && $CF != *"--aux_past"* ]] || { echo "SYNC: not with the aux / kd conditions"; exit 1; }; fi
+TX="$TX${SYNC:+_sync}"; AF="$AF${SYNC:+ --step_loss 1}"
 LRF=${LR:-$(sed -nE 's/.* -lr ([^ ]+) .*/\1/p' <<<"$HP")}   # MODI 2026-11-24: the lr of the folder lookup (LR, else the dataset's -lr in HP)
 [ -n "$LRF" ] || { echo "no lr for the run folder lookup"; exit 1; }
 AUXS=${AUXS:-}                          # MODI 2026-11-20 (aux-target memory check): unset = unchanged
@@ -334,4 +343,4 @@ EOF
 [ -z "$VALS" ] && { echo "SKIP(result parse failed) ds=$DS pl=$PL cond=$COND seed=$S out=$OUT" | tee -a "$RES/raw.txt"; exit 1; }
 BE=$(cat "$D/log/best_epoch.txt" 2>/dev/null | tr ' ' ':')
 PAR=$(grep -a 'number of parameters' "$OUT" | grep -oE 'parameters : [0-9]+' | grep -oE '[0-9]+'); t1=$(date +%s)
-echo "RESULT exp=nsmt_flif_v1_ett_dual ds=$DS pl=$PL cond=$COND seed=$S $VALS best_epoch_val_epochs=$BE params=$PAR time_s=$((t1-t0)) seq_len=$SEQ${LR:+ lr=$LR}${WD:+ wd=$WD}${DROP:+ drop=$DROP} wdx=$WDX vpe=$VPE${BS:+ bs=$BS}${WU:+ wu=$WU}${EMB:+ emb=$EMB}${PATCH:+ patch=$PATCH}${STRIDE:+ stride=$STRIDE}${TL:+ tl=$TL}${PT:+ pt=$PT}${HEAD:+ head=$HEAD}${HRANK:+ hrank=$HRANK}${TAULR:+ taulr=$TAULR}${DHTAU:+ dhtau=$DHTAU}${DHLR:+ dhlr=$DHLR}${HWD:+ hwd=$HWD}${KDW:+ kdw=$KDW}${AUXS:+ auxs=$AUXS}${PREFIX:+ prefix=$PREFIX puse=$PUSE pmode=${PMODE:-real}} pe=$PE sha=$SHA dir=$D" | tee -a "$RES/raw.txt"
+echo "RESULT exp=nsmt_flif_v1_ett_dual ds=$DS pl=$PL cond=$COND seed=$S $VALS best_epoch_val_epochs=$BE params=$PAR time_s=$((t1-t0)) seq_len=$SEQ${LR:+ lr=$LR}${WD:+ wd=$WD}${DROP:+ drop=$DROP} wdx=$WDX vpe=$VPE${BS:+ bs=$BS}${WU:+ wu=$WU}${EMB:+ emb=$EMB}${PATCH:+ patch=$PATCH}${STRIDE:+ stride=$STRIDE}${TL:+ tl=$TL}${PT:+ pt=$PT}${HEAD:+ head=$HEAD}${HRANK:+ hrank=$HRANK}${TAULR:+ taulr=$TAULR}${DHTAU:+ dhtau=$DHTAU}${DHLR:+ dhlr=$DHLR}${HWD:+ hwd=$HWD}${KDW:+ kdw=$KDW}${AUXS:+ auxs=$AUXS}${PREFIX:+ prefix=$PREFIX puse=$PUSE pmode=${PMODE:-real}}${SYNC:+ sync=$SYNC} pe=$PE sha=$SHA dir=$D" | tee -a "$RES/raw.txt"

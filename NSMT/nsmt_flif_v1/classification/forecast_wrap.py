@@ -39,6 +39,13 @@ neo_prefix_forward; attention, query and head see the N recent tokens only); 'no
 reads the last N. prefix_mode ('neo' only): 'real'; 'blank' = every prefix token is 0 (a content-free prefix of the same length, in
 training and evaluation); 'shuffle' = the prefix tokens in a per-sample random order in training and one fixed order in evaluation
 (token_order.TokenShuffle). Flat head only; no aux losses. prefix_len 0 (default): unchanged.
+MODI 2026-12-16 (qa18; user request 12-16 items 1 / 1': SpikF's temporal synchronization taken alone, for forecasting performance):
+forward_steps(x) = the forecast of every hippocampus step [T_h, B, H, C] (the flat head on step k's flattened spikes, the window
+normalisation undone), used only by the training loss of train_forecast.py --step_loss 1 (the mean of the T_h per-step L1 losses
+against the same target, as SpikF's training loop with the target repeated T times). The head-input dropout uses one mask shared by
+the T_h steps, drawn as head_drop(ones) of the shape forward() drops (the same random numbers as forward()), so with a linear head
+the step mean equals forward() on the same random state. Evaluation, early stopping and model selection use forward() (unchanged).
+'dual' / 'ssa' with the flat head, no prefix, no aux losses. Not called otherwise: every existing path is unchanged.
 """
 import torch
 import torch.nn as nn
@@ -298,3 +305,22 @@ class Forecaster(nn.Module):
             return y * stdev + means
         y = self.head(f.reshape(B * C, -1)).reshape(B, C, self.pred_len).permute(0, 2, 1)   # [B, H, C]
         return y * stdev + means
+
+    def forward_steps(self, x):
+        """MODI 2026-12-16 (qa18, see the module docstring): x [B, L, C] -> per-hippocampus-step forecasts [T_h, B, H, C]."""
+        if self.kind not in ('dual', 'ssa') or self.head_kind != 'flat' or self.prefix_len or self.aux or self.aux_past \
+                or getattr(self.inner, 'neo_kd_w', 0.) > 0:
+            raise NotImplementedError('forward_steps: dual-path / Spikformer(DE) forecasters with the flat head, no prefix, no aux losses')
+        B, L, C = x.shape
+        means = x.mean(1, keepdim=True).detach()                          # the window normalisation of forward()
+        x = x - means
+        stdev = torch.sqrt(torch.var(x, dim=1, keepdim=True, unbiased=False) + 1e-5).detach()
+        x = x / stdev
+        z = x.permute(0, 2, 1).reshape(B * C, 1, L)
+        s = self.step_features(z)                                          # [T_h, B', N, D]
+        T = s.shape[0]
+        f = s.reshape(T, B * C, -1)                                        # [T_h, B', N*D]
+        if self.head_drop is not None:                                     # one mask for all T_h steps (forward()'s random numbers)
+            f = f * self.head_drop(torch.ones_like(f[0]))
+        y = self.head(f).reshape(T, B, C, self.pred_len).permute(0, 1, 3, 2)   # [T_h, B, H, C]
+        return y * stdev.unsqueeze(0) + means.unsqueeze(0)

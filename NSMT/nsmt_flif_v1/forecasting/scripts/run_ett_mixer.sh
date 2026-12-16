@@ -1,4 +1,8 @@
 #!/usr/bin/env bash
+# MODI 2026-12-16 (qa18; user request 12-16 items 1 / 1': SpikF's temporal synchronization alone, for forecasting performance): env
+#   SYNC=1 = --step_loss 1 (training loss = the mean of the T_h per-step L1 losses; evaluation unchanged). Checked before python:
+#   SYNC is 1, flat head (HEAD unset), no PREFIX, Spikformer-style conditions only. Set: stdout name, --tag and the run folder lookup
+#   gain _sync (after every other component), RESULT gains sync=1. Unset: unchanged.
 # MODI 2026-12-15 (qa17 / E18, bounded attention + prefix; user request 12-15 item 3; pre-registered in docs/MODI_PROJECT_LOG.md):
 #   env PREFIX = --prefix_len (a whole number, needs SEQ set and > PREFIX) with PUSE = --prefix_use (all: the attention reads the prefix
 #   tokens and the recent tokens, the head the recent ones; none: the prefix is not read), Spikformer-style (spk_ssa*, spkall_*) only.
@@ -141,6 +145,11 @@ if [ -n "$PREFIX" ]; then [[ $PREFIX =~ ^[1-9][0-9]*$ ]] && [[ ${SEQ_SET:-} = 1 
 elif [ -n "$PUSE" ]; then echo "PUSE needs PREFIX"; exit 1; fi
 [ -z "${PMODE:-}" ] || { echo "PMODE: not in this runner (run_ett_dual.sh, PUSE=neo)"; exit 1; }
 TX="$TX${PREFIX:+_pf$PREFIX$PUSE}"; AF="$AF${PREFIX:+ --prefix_len $PREFIX --prefix_use $PUSE}"
+SYNC=${SYNC:-}                          # MODI 2026-12-16 (qa18): unset = unchanged
+if [ -n "$SYNC" ]; then [ "$SYNC" = 1 ] || { echo "SYNC: 1 (unset = unchanged)"; exit 1; }
+  [ -z "$HEAD" ] && [ -z "$PREFIX" ] || { echo "SYNC: flat head, no PREFIX"; exit 1; }
+  [[ $CF == *"--hippo_ssa"* && $CF != *"--aux_alpha"* ]] || { echo "SYNC: Spikformer-style conditions (spk_ssa*, spkall_*) only"; exit 1; }; fi
+TX="$TX${SYNC:+_sync}"; AF="$AF${SYNC:+ --step_loss 1}"
 LRF=${LR:-$(sed -nE 's/.* -lr ([^ ]+) .*/\1/p' <<<"$HP")}   # MODI 2026-11-24: the lr of the folder lookup (LR, else the dataset's -lr in HP)
 [ -n "$LRF" ] || { echo "no lr for the run folder lookup"; exit 1; }
 SUITE=${SUITE:-flif-v1-gen-ett-$(date +%Y%m%d)}
@@ -167,4 +176,4 @@ EOF
 [ -z "$VALS" ] && { echo "SKIP(result parse failed) ds=$DS pl=$PL cond=$COND seed=$S out=$OUT" | tee -a "$RES/raw.txt"; exit 1; }
 BE=$(cat "$D/log/best_epoch.txt" 2>/dev/null | tr ' ' ':')
 PAR=$(grep -a 'number of parameters' "$OUT" | grep -oE 'parameters : [0-9]+' | grep -oE '[0-9]+'); t1=$(date +%s)
-echo "RESULT exp=nsmt_flif_v1_gen_ett ds=$DS pl=$PL cond=$COND seed=$S $VALS best_epoch_val_epochs=$BE params=$PAR time_s=$((t1-t0)) seq_len=$SEQ${LR:+ lr=$LR}${WD:+ wd=$WD}${DROP:+ drop=$DROP} wdx=$WDX vpe=$VPE${BS:+ bs=$BS}${WU:+ wu=$WU}${PATCH:+ patch=$PATCH}${STRIDE:+ stride=$STRIDE}${HEAD:+ head=$HEAD}${HRANK:+ hrank=$HRANK}${HWD:+ hwd=$HWD}${PREFIX:+ prefix=$PREFIX puse=$PUSE pmode=real} pe=$PE sha=$SHA dir=$D" | tee -a "$RES/raw.txt"
+echo "RESULT exp=nsmt_flif_v1_gen_ett ds=$DS pl=$PL cond=$COND seed=$S $VALS best_epoch_val_epochs=$BE params=$PAR time_s=$((t1-t0)) seq_len=$SEQ${LR:+ lr=$LR}${WD:+ wd=$WD}${DROP:+ drop=$DROP} wdx=$WDX vpe=$VPE${BS:+ bs=$BS}${WU:+ wu=$WU}${PATCH:+ patch=$PATCH}${STRIDE:+ stride=$STRIDE}${HEAD:+ head=$HEAD}${HRANK:+ hrank=$HRANK}${HWD:+ hwd=$HWD}${PREFIX:+ prefix=$PREFIX puse=$PUSE pmode=real}${SYNC:+ sync=$SYNC} pe=$PE sha=$SHA dir=$D" | tee -a "$RES/raw.txt"

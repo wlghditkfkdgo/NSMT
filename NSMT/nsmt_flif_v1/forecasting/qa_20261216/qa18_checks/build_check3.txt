@@ -1,0 +1,62 @@
+PASS old copy of forecast_wrap.py differs from the new file
+PASS old copy of train_forecast.py differs from the new file
+PASS s1 F8: initial state_dict new = old  0 tensors differ: []
+PASS s1 F8: parameter groups new = old
+PASS s1 F8: RNG state after make_adamw new = old
+PASS s1 F8: eval output new = old
+PASS s1 F8: one training step loss new = old  {'loss': 0.35445281863212585} vs {'loss': 0.35445281863212585}
+PASS s1 F8: every tensor after one step new = old  0 tensors differ: []
+PASS s1 F8: eval output after the step new = old
+PASS s1 F8: BN-calibrated eval output before the step new = old, with hippocampus input spikes  spikes new 226923 old 226923
+PASS s1 F8: BN-calibrated eval output after the step new = old, with hippocampus input spikes  spikes new 226495 old 226495
+PASS s1 D8: initial state_dict new = old  0 tensors differ: []
+PASS s1 D8: parameter groups new = old
+PASS s1 D8: RNG state after make_adamw new = old
+PASS s1 D8: eval output new = old
+PASS s1 D8: one training step loss new = old  {'loss': 0.35287734866142273} vs {'loss': 0.35287734866142273}
+PASS s1 D8: every tensor after one step new = old  0 tensors differ: []
+PASS s1 D8: eval output after the step new = old
+PASS s1 D8: BN-calibrated eval output before the step new = old, with hippocampus input spikes  spikes new 232191 old 232191
+PASS s1 D8: BN-calibrated eval output after the step new = old, with hippocampus input spikes  spikes new 231940 old 231940
+PASS s1 F32s1: initial state_dict new = old  0 tensors differ: []
+PASS s1 F32s1: parameter groups new = old
+PASS s1 F32s1: RNG state after make_adamw new = old
+PASS s1 F32s1: eval output new = old
+PASS s1 F32s1: one training step loss new = old  {'loss': 0.5001000165939331} vs {'loss': 0.5001000165939331}
+PASS s1 F32s1: every tensor after one step new = old  0 tensors differ: []
+PASS s1 F32s1: eval output after the step new = old
+PASS s1 F32s1: BN-calibrated eval output before the step new = old, with hippocampus input spikes  spikes new 333080 old 333080
+PASS s1 F32s1: BN-calibrated eval output after the step new = old, with hippocampus input spikes  spikes new 333223 old 333223
+PASS s2 F8s: initial state_dict = F8  0 tensors differ: []
+PASS s2 F8s: RNG state after make_adamw = F8
+PASS s2 F8s: eval output before training = F8
+PASS s2 F8s: BN-calibrated eval output before training = F8, with hippocampus input spikes  spikes 226923
+PASS s5 F8s: BN-calibrated eval output after one step differs from F8
+PASS s3 F8s: forward_steps has T_h = 4 steps  (4, 64, 96, 7) T_h 4
+PASS s3 F8s: step mean = forward() on the same random state (dropout on)  max |diff| 2.384e-07 (scale 3.438e+00)
+PASS s3 F8s: the step forecasts differ  max |step - mean| 1.190e+00
+PASS s4 F8s: mean of the per-step L1 >= L1 of the step mean (Jensen)  0.460925 vs 0.459153
+PASS s4 F8s: train_epoch returns loss and task  {'loss': 0.35628387331962585, 'task': 0.35445281863212585}
+PASS s4 F8s: step loss >= task (step-mean L1)  {'loss': 0.35628387331962585, 'task': 0.35445281863212585}
+PASS s3 F8s: the state after the s3 forwards was restored to the initial state_dict
+PASS s5 F8s: one step-loss training step changes named_parameters() differently from F8  29 tensors differ: ['inner.encoding.emb_linear.weight', 'inner.encoding.emb_bn.weight', 'inner.encoding.emb_bn.bias']
+PASS s2 D8s: initial state_dict = D8  0 tensors differ: []
+PASS s2 D8s: RNG state after make_adamw = D8
+PASS s2 D8s: eval output before training = D8
+PASS s2 D8s: BN-calibrated eval output before training = D8, with hippocampus input spikes  spikes 232191
+PASS s5 D8s: BN-calibrated eval output after one step differs from D8
+PASS s3 D8s: forward_steps has T_h = 4 steps  (4, 64, 96, 7) T_h 4
+PASS s3 D8s: step mean = forward() on the same random state (dropout on)  max |diff| 2.384e-07 (scale 3.438e+00)
+PASS s3 D8s: the step forecasts differ  max |step - mean| 6.652e-01
+PASS s4 D8s: mean of the per-step L1 >= L1 of the step mean (Jensen)  0.359592 vs 0.357756
+PASS s4 D8s: train_epoch returns loss and task  {'loss': 0.3547646105289459, 'task': 0.35287734866142273}
+PASS s4 D8s: step loss >= task (step-mean L1)  {'loss': 0.3547646105289459, 'task': 0.35287734866142273}
+PASS s3 D8s: the state after the s3 forwards was restored to the initial state_dict
+PASS s5 D8s: one step-loss training step changes named_parameters() differently from D8  22 tensors differ: ['inner.encoding.emb_linear.weight', 'inner.encoding.emb_bn.weight', 'inner.encoding.emb_bn.bias']
+PASS s4 F8s: train_epoch step loss = recomputed mean of the per-step L1 (same random state)  0.37403208 vs 0.37403208; task 0.37241122 vs 0.37241122
+PASS s4 F8s: train_epoch task = recomputed L1 of the step mean
+PASS s4 D8s: train_epoch step loss = recomputed mean of the per-step L1 (same random state)  0.45281556 vs 0.45281559; task 0.45096490 vs 0.45096490
+PASS s4 D8s: train_epoch task = recomputed L1 of the step mean
+PASS s6 --step_loss 1 with --fc_head mean stops  ValueError: --step_loss 1: dual-path / Spikformer(DE) forecasters with the flat head, no prefix, no aux losses (got kind dual, head mean, prefix_len 0)
+PASS s6 forward_steps refuses the mean head / prefix / mixer kinds  {'refused': 3}
+ALL PASS

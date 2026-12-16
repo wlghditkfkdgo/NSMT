@@ -74,6 +74,11 @@ def split_args():
     ap.add_argument('--prefix_len', type=int, default=0)
     ap.add_argument('--prefix_use', default='none', choices=('none', 'neo', 'all'))
     ap.add_argument('--prefix_mode', default='real', choices=('real', 'blank', 'shuffle'))
+    # MODI 2026-12-16 (qa18; user request 12-16 items 1 / 1': SpikF's temporal synchronization alone, for forecasting performance):
+    # 1 = training loss = the mean over the T_h hippocampus steps of the L1 of each step's forecast (Forecaster.forward_steps, one
+    # head-dropout mask shared by the steps) against the same target; validation, early stopping, model selection and test use the
+    # step-mean forecast (forward(), unchanged). Flat head, no prefix, not with the aux losses. 0 (default) = unchanged.
+    ap.add_argument('--step_loss', type=int, default=0, choices=(0, 1))
     fc, rest = ap.parse_known_args()
     sys.argv = sys.argv[:1] + rest
     return fc
@@ -104,11 +109,15 @@ class LinearWarmup:
             self.k += 1
 
 
-def train_epoch(model, dl, opt, H, device, r=0.0, hook=None, marks=(), warm=None, aux_fn=None, kd_w=0.0):
+def train_epoch(model, dl, opt, H, device, r=0.0, hook=None, marks=(), warm=None, aux_fn=None, kd_w=0.0, step_loss=False):
     """MODI 2026-11-20 (hyperparameter range 1): hook(step) runs after the training steps listed in marks (1-based; the in-epoch
     validations of --val_per_epoch), then training mode is restored. hook None (default): unchanged.
     MODI 2026-11-23 (range 2): warm (a LinearWarmup) is called before every optimizer step. None (default): unchanged.
-    MODI 2026-11-27: aux_fn = the aux loss of the r branch (None = model.aux_rec_loss, as before; model.aux_past_loss for --past_aux_w)."""
+    MODI 2026-11-27: aux_fn = the aux loss of the r branch (None = model.aux_rec_loss, as before; model.aux_past_loss for --past_aux_w).
+    MODI 2026-12-16 (qa18): step_loss = True -> loss = mean over the T_h steps of L1(step forecast, target) (--step_loss 1); the
+    result also gives 'task' = the L1 of the step-mean forecast of the same forward (no gradient). False (default): unchanged."""
+    if step_loss and (r > 0 or kd_w > 0):                              # MODI 2026-12-16 (qa18, Codex AC P3-15): checked before any branch
+        raise ValueError('step_loss: not with the aux losses')
     model.train(); model.train_mode = 'training'
     crit = nn.L1Loss()
     tot = 0.; n = 0
@@ -149,6 +158,24 @@ def train_epoch(model, dl, opt, H, device, r=0.0, hook=None, marks=(), warm=None
             if hook is not None and n in marks:
                 hook(n); model.train(); model.train_mode = 'training'
         return {'loss': tot / n, 'task': tt / n, 'kd': tk / n}
+    if step_loss:                                                      # MODI 2026-12-16 (qa18): SpikF's temporal synchronization alone
+        tt = 0.
+        for x, y, _, _ in dl:
+            x = x.float().to(device); y = y.float().to(device)[:, -H:, :]
+            ys = model.forward_steps(x)                                # [T_h, B, H, C]
+            loss = crit(ys, y.unsqueeze(0).expand_as(ys))              # = the mean of the T_h per-step L1 (equal sizes)
+            with torch.no_grad():
+                task = crit(ys.mean(0), y)
+            if warm is not None:
+                warm()
+            opt.zero_grad(); loss.backward(); opt.step()
+            for _m in _dhl:
+                _m.apply_mask()
+            functional.reset_net(model)
+            tot += loss.item(); tt += task.item(); n += 1
+            if hook is not None and n in marks:
+                hook(n); model.train(); model.train_mode = 'training'
+        return {'loss': tot / n, 'task': tt / n}
     for x, y, _, _ in dl:
         x = x.float().to(device); y = y.float().to(device)[:, -H:, :]
         out = model(x)
@@ -213,8 +240,30 @@ def final_test(args, model, dl, out_dir, H, tag):
         print(f"[{tag}] shortcut alone: test mse={ml['mse']:.6f} mae={ml['mae']:.6f}", flush=True)
     with open(os.path.join(out_dir, 'final+result.csv'), 'w', newline='') as f:
         w = csv.writer(f); w.writerow(head); w.writerow(row)
+    write_full_precision(os.path.join(out_dir, 'full_precision.json'), tag, m, args, ops, params, fr, syn_uJ, en)
     print(f"[{tag}] test mse={m['mse']:.6f} mae={m['mae']:.6f} syn_uJ={syn_uJ:.4f}", flush=True)
     return m
+
+
+def write_full_precision(path, tag, m, args, ops, params, fr, syn_uJ, en):
+    """MODI 2026-12-16 (qa18, Codex AC P1-5): the unrounded values behind final+result.csv (the csv / RESULT format is unchanged).
+    Energies in uJ per window, the same sums as FiringRateRecorder.summary(); rho = the same spike-weighted means."""
+    import json
+    rows = en['rows']
+
+    def mean_rho(p):
+        sel = [r for r in rows if r['path'] == p]
+        return None if not sel else sum(r['rho'] * r['neurons_per_sample'] * r['T'] for r in sel) / sum(r['neurons_per_sample'] * r['T'] for r in sel)
+    lif = sum(r['E_lif_J'] for r in rows); fft = sum(r['E_fft_J'] for r in rows); direct = sum(r['E_direct_J'] for r in rows)
+    syn_J = get_energy_consumption(O_ac=ops[1], O_mac=ops[2]) * 1e-12            # the same expression final_test passes to summary()
+    out = {'weights': tag, 'mse': float(m['mse']), 'mae': float(m['mae']), 'n': int(m['n']), 'test_l1_batch_mean': float(m['loss']),
+           'val_loss_best': float(getattr(args, 'best_val_loss', float('nan'))),
+           'ops': [float(v) for v in ops], 'params': float(params), 'syops_firing_rate': float(fr), 'syn_energy_uJ': float(syn_uJ),
+           'neuron_lif_uJ': lif * 1e6, 'neuron_model_fft_uJ': fft * 1e6, 'neuron_model_direct_uJ': direct * 1e6,
+           'total_fft_uJ': (syn_J + fft) * 1e6, 'total_direct_uJ': (syn_J + direct) * 1e6,
+           'rho_neo': mean_rho('neo'), 'rho_hippo': mean_rho('hippo'), 'n_spiking_layers': len(rows)}
+    with open(path, 'w') as f:
+        json.dump(out, f, indent=1, allow_nan=True)
 
 
 def main():
@@ -281,6 +330,13 @@ def main():
         if model.kind != 'dual' or fc.aux_alpha != 0 or fc.past_aux_w != 0:
             raise ValueError('--neo_kd_w: dual-path forecasters only, not with --aux_alpha / --past_aux_w')
         print(f'kd loss on: w = {kd_w}', flush=True)
+    if fc.step_loss:                                                   # MODI 2026-12-16 (qa18): SpikF's temporal synchronization alone
+        if model.kind not in ('dual', 'ssa') or model.head_kind != 'flat' or fc.prefix_len or fc.aux_alpha != 0 \
+                or fc.past_aux_w != 0 or kd_w > 0:
+            raise ValueError(f'--step_loss 1: dual-path / Spikformer(DE) forecasters with the flat head, no prefix, no aux losses '
+                             f'(got kind {model.kind}, head {model.head_kind}, prefix_len {fc.prefix_len})')
+        print(f'step loss on: mean of the {getattr(model.inner, "T_h", model.T)} per-step L1 losses (shared head-dropout mask); '
+              f'evaluation on the step mean', flush=True)
     opt = make_adamw(model, args.lr, args.weight_decay, bool(int(getattr(args, 'wd_exclude_1d', 0))),   # MODI 2026-11-20 (range 1)
                      tau_lr=float(getattr(args, 'tau_lr', 0.) or 0.),
                      dh_lr=float(getattr(args, 'dh_lr', 0.) or 0.),                                   # MODI 2026-12-02
@@ -327,7 +383,8 @@ def main():
         tr = train_epoch(model, train_dl, opt, fc.pred_len, args.device, r=aux_r, hook=hk, marks=marks, warm=warm) if fc.aux_alpha != 0 else \
             train_epoch(model, train_dl, opt, fc.pred_len, args.device, r=fc.past_aux_w, hook=hk, marks=marks, warm=warm,
                         aux_fn=model.aux_past_loss) if fc.past_aux_w != 0 else \
-            train_epoch(model, train_dl, opt, fc.pred_len, args.device, hook=hk, marks=marks, warm=warm, kd_w=kd_w)
+            train_epoch(model, train_dl, opt, fc.pred_len, args.device, hook=hk, marks=marks, warm=warm, kd_w=kd_w,
+                        step_loss=bool(fc.step_loss))                  # MODI 2026-12-16 (qa18)
         va = evaluate(model, val_dl, fc.pred_len, args.device)
         if K > 1:
             inner.append((epoch, n_steps, va['loss'], va['mse'], va['mae']))

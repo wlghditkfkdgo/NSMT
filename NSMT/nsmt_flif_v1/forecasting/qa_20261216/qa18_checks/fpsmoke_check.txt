@@ -1,0 +1,9 @@
+qa18 full_precision.json smoke (2026-12-16 16:2x KST; code = the pre-registration working tree; EPOCHS=1; seed 42; one job per GPU 0 / 1 / 2)
+runs: F8 ETTh2 H96 (gate line), D8 sync ETTh2 H96 (SY line), F32 / S1 ETTh2 H96 (PS line)
+1) summarize_qa18.log_checks(row, full=True) on each run folder: PASS x 3 (final+result.csv = RESULT in every shared column; log[/last]/full_precision.json
+   rounds to the csv strings; val_inner.csv = 4 validations of the 1 epoch, best at the row's epoch / step); json val_loss_best == config.pt best_val_loss (best and last): True x 3
+   a  json mse 0.2872775568604278  row 0.287278 | rho_neo 0.019922242348465416 / 0.019922 | total_fft_uJ 14.95586535793156 / 14.955865
+   b  json mse 0.2878627444901435  row 0.287863 | rho_neo None / None             | total_fft_uJ 13.822864813019264 / 13.822865
+   c  json mse 0.29192283788682577 row 0.291923 | rho_neo 0.08173234978665858 / 0.081732 | total_fft_uJ 57.55493070259533 / 57.554931
+2) each RESULT row vs the same cell's row of the earlier 1-epoch smoke (15:28-15:49, before the json writer and the guard move), every field but time_s / dir / sha:
+   a [] differ, b [] differ, c [] differ
