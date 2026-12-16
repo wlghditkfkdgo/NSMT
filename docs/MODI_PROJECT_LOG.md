@@ -26893,3 +26893,264 @@ bias 효과 (켬 − 끔):
   - Codex X의 prompt와 답
   - PAPER_DRAFT
 - tag: `exp/nsmt-flif-neo-20261216-qa17`.
+
+## 2026-12-16 14:43 KST — 논의 기록 (학습 없음, code 변경 없음; 사용자 요청 12-16의 1–4번): SpikF temporal synchronization만 가져오기, Introduction 흐름에 맞춘 contribution과 novelty 위치(Codex Y), ETT P32 / S32 결과 재정리, contribution을 더 직접 검증할 dataset 탐색(Codex Z) — 새 선행 연구(SEDformer, SpikeLite, PMSN)로 novelty 범위가 더 좁아짐; 가장 방어 가능한 위치는 "token-stepped neuronal history가 attention query를 정한다"는 전체 연결; multi-timescale의 필요성이 가장 약한 고리
+
+**branch / 기준 commit:** `exp/nsmt-flif-neo`, HEAD `1561e94f5`(tag `exp/nsmt-flif-neo-20261216-qa17`). 학습 · code 변경 없음. 도는 pool 없음. 학습 없는 해석 계산 두 개만 했다(scratchpad의 `tsync_check.py`, `kfit.py`; 결과는 아래에 적음).
+
+### 사용자 요청 (2026-12-16, 원문)
+> 1. SpikF의 Temporal synchronization mechanism만 취하는 것은 어떻게 생각해?
+> 2. Introduction을 아래와 같은 흐름으로 작성할거야.
+>
+> 시계열의 본질은 시간적 의존성이다. → SNN은 본질적으로 시간적 동역학을 가진다. → 그렇다면 데이터의 시간과 뉴런의 시간을 정렬하면? → Token-wise neuronal state update → 그런데 과거를 얼마나 오래 기억해야 하는가? → Multi-timescale Population LIF → 그렇게 형성된 기억을 어떻게 활용할 것인가? → Membrane-guided Spiking Attention → NSMT
+>
+> 이런 흐름으로 주장을 전개하려고 할 때, 매력적인 contribution은 무엇인지, 그리고 novelty를 어디에서 강조할 수 있을지 다시 한번 감사 에이전트와 논의해줘.
+>
+> 내가 가장 강조하고 싶은 (논문을 관통하는) 큰 줄기는
+> - Neuron의 시간 별 상태 업데이트에 맞추어 token 입력하여 시간처리능력 적극 활용 -> 시계열의 시간 정보 학습(순서, 축적 등등 다양한 측면에서) -> 이를 population LIF neuron(Spike-DE 영감) 을 활용해서 다양한 해상도로 하나의 patch를 학습할 수 있도록
+>
+> 넓은 범위에서의 contribution은 계속해서 위의 것으로 주장할 예정이야. 실제 논문에 실릴 세부 contribution 주장에 대한 문장의 디테일은 실험 결과에 따라 달라질 수 있겠지.
+> 3. ETT P32의 실험 결과를 다시 정리해줘. - patch 32/ stride 32 실험 결과 브리핑을 듣지 못했어.
+> 4. Sleep dataset과 CinC과 같이 우리 모델의 contribution을 더 직접적으로 검증할 수 있는 다른 데이터셋이 있을지 감사에이전트와 탐색해줘.
+
+- **사용자 결정으로 기록:**
+  - 논문의 넓은 contribution(큰 줄기)과 Introduction 흐름은 위와 같이 정했다.
+  - 세부 contribution 문장은 실험 결과에 따라 정한다.
+  - PAPER_DRAFT의 T0 · C 문장 교체는 아직 하지 않는다. (라)에서 사용자가 문장을 고른 뒤 한다.
+
+### 0. 먼저: 내 실수와 나쁜 소식
+1. **(내 실수) 사용자에게 보낸 중간 설명이 부정확했다.**
+   - 중간 보고에서 SpikF식 step별 loss를 "step 사이 예측 불일치에 벌점을 더하는 것과 같다"고 썼다.
+   - 이 설명은 MSE에서만 정확하다(평균 예측의 오차 + step 간 분산). 우리 ETT 학습 loss는 L1이다.
+   - L1에서는 step 오차의 부호가 다를 때만 차이가 생긴다. 과대 · 과소 예측이 서로 상쇄되는 것을 막는 벌점이다(Codex Y 1b②). 예를 들어 step 오차가 (1, 2, 3, 4)이면 두 loss가 같고, (−2, −1, 1, 2)이면 0 대 1.5다.
+2. **(내 실수) Codex Z 요청문에서 CinC 결과를 불완전하게 요약했다.** "NSMT 계열이 Spikformer식에 −3.9 ~ −5.3 %p로 짐"만 적었다. Codex Z가 찾았고 내가 log 원문으로 확인한 후속 결과는 다음과 같다.
+   - 11-01 16:45: query 형태 pop LIF가 5 fold에서 Spikformer식(30 epoch)보다 +1.99 %p 좋음(12 / 15쌍, 95 % 구간 [+0.97, +3.00]).
+   - 11-03 08:57: memory 몫 +2.40 %p(14 / 15), Neocortex만 섞은 재학습 대비 순서 몫 +1.65 %p(11 / 15), 순서 없는 누적 몫 +0.74 %p.
+   - 단서(같은 항목들):
+     - query 형태는 90 epoch, Spikformer식은 30 epoch다. fold 0에서는 Spikformer식 30 epoch가 90 epoch보다 높았다.
+     - query 형태를 고를 때 fold 0 test를 보았다.
+     - memoryless 대조의 population Neocortex 발화가 0.1 %로 거의 꺼진다.
+     - 당시 query 형태는 지금의 reset 전 membrane query(memd)와 다르다.
+     - 사용자가 11-25에 발표 baseline과의 격차 때문에 main result에서 뺐다.
+   - **이 프로젝트에서 순서 몫이 재학습 대조로 보인 가장 직접적인 기록은 CinC다.**
+3. **(나쁜 소식) novelty 범위가 더 좁아졌다.** Codex Y가 찾았고, 내가 존재와 핵심 구조를 원문 또는 검색으로 확인했다.
+   - SEDformer(arXiv 2602.02230, 2026): 관측 사건에 neuron 갱신을 맞춘 Event-Aligned LIF와 "membrane-based linear attention"을 쓴다. 시계열 시간축 정렬과 membrane 기반 attention의 조합에 선례가 있다.
+   - SpikeLite(arXiv 2609.35097, 2026): 같은 입력을 학습되는 서로 다른 decay의 병렬 LIF branch로 적분한 뒤 spiking 처리로 넘긴다.
+   - PMSN(arXiv 2408.14917): 같은 입력 전류로 여러 linear hidden compartment를 갱신하고, 섞어서 spiking 출력 compartment 하나를 구동한다.
+4. **(나쁜 소식) "multi-timescale"이 실제로는 단일 시간척도와 거의 같을 수 있다.** Codex Y가 계산했고 내가 따로 다시 계산해 같았다.
+   - 초기 섞는 weight 0.5에서 branch 4개의 합 kernel h[d] = Σ_k (w_k / τ_k)(1 − 1/τ_k)^d를 단일 지수 하나로 근사했다.
+
+     | token 수 | 가장 맞는 단일 τ | 상대 L2 오차 | τ 16 · τ 32 branch kernel의 cosine |
+     |---|---|---|---|
+     | 6 | 6.11 | 1.12 % | 0.9985 |
+     | 11 | 6.63 | 3.29 % | 0.9949 |
+     | 24 | 7.49 | 8.33 % | 0.9801 |
+
+   - 학습된 weight가 아닌 초기값 계산이다. 학습 후에도 그렇다는 증거는 아니다.
+   - 그러나 리뷰어의 "Does the model actually exploit multiple timescales?"에 지금은 답이 없다.
+   - N44 · N49의 τ 변경이 뚜렷한 차이를 내지 못한 것과 맞는 가설이다(검증 안 함).
+   - token이 적을수록(P32의 4 · 6 token) 이 문제는 커진다.
+5. **(나쁜 소식) "Spike-DE의 fractional memory를 근사한다"는 쓸 수 없다.**
+   - `pop LIF neuron 수학적 검증과 contribution.md`와 Codex Y의 재계산은 상대 L2 오차가 크다고 본다. fractional predictor 기억 계수 기준 11 / 24 token에서 12.23 % / 18.86 %, soma를 포함한 전체 impulse response 기준 71.20 % / 82.06 %다. 이 두 값은 내가 다시 계산하지 않았다.
+   - Ge et al.(ICLR 2026)의 Theorem 2도 fractional IF를 유한한 LIF 집합으로 정확히 재현할 수 없다고 한다(Codex Y가 원문 확인; 나는 확인하지 않음).
+
+### 1. 요청 1 — SpikF temporal synchronization만 가져오기
+- **원문과 공식 code (내가 확인; release 041e398 `models/SpikF.py`, `exp/exp_ETT.py`):**
+  - 학습 때 target을 SNN step 수 T만큼 반복한다(`true.repeat(self.args.T, 1, 1, 1)`). step마다 같은 decoder(Flatten → Linear → BN → GELU → Linear) 출력과 L1 loss를 계산해 평균한다.
+  - 평가 때는 step 출력을 평균한다(`pred.mean(dim=0)`).
+  - 논문 3.5절 Eq. 13–14와 같다.
+  - decoder BN은 T × B에 걸쳐 통계를 내므로, 학습 중 step들이 BN으로 이어진다(Codex Y). loss만 가져오면 이 결합은 생기지 않는다.
+  - **공식 code 결함:** 학습 loop에서 `else: loss.backward(); model_optim.step()`가 `if (i+1) % 100 == 0:`(진행 출력)에 붙어 있다. 그래서 100번째 iteration마다 update가 빠진다. 내가 code에서 확인했다. 논문 실험에도 그랬는지는 확인하지 못했다.
+  - ablation(Table 8, synchronization 제거 → 원래): ETTh1 평균 MSE 0.444 → 0.440(−0.90 %), ETTm1 0.391 → 0.388, Weather 0.246 → 0.245. 본문은 "0.5 %"로 요약한다.
+- **우리 model에서 (내 계산 + Codex Y; code 발췌로 확인):**
+  - 대상은 hippocampus의 반복 step(T_h = 4)뿐이다. Neocortex의 token step은 이미 data 시간이다.
+  - ETT: hippocampus 출력 [T_h, B', N, D]를 `.mean(0)`한 뒤 flat 선형 head를 쓴다. 평가 때는 "평균 후 head"와 "head 후 평균"이 같다(무작위 tensor로 확인, 최대 차 6e−8). 학습 때 dropout 0.1의 mask를 step마다 따로 쓰면 regularization도 바뀐다. 순수 비교에는 step 사이에 mask를 공유한다(Codex Y).
+  - 학습 loss: L1이면 위 0절 1의 "상쇄 방지" 벌점이다. MSE라면 평균 오차 + step 간 분산으로 정확히 나뉜다(무작위 tensor로 확인).
+  - MIT-BIH 분류: 지금도 step마다 head를 적용한 logit의 평균에 CE를 건다. step별 CE 평균으로 바꾸면 L_step − L_old = (1/4) Σ_k KL(p_* ‖ p_k)다. 여기서 p_*는 평균 logit의 softmax, p_k는 step k의 softmax다(Codex Y; 내가 식으로 확인).
+  - 이것은 TET(Deng et al., ICLR 2022)의 CE 항과 같다. 분류에서는 이미 알려진 SNN 학습 recipe다.
+  - IAND residual 안으로 평균을 옮기면 model이 달라진다. 동등성은 마지막 출력과 선형 head 사이에서만 성립한다.
+  - parameter 수와 추론 계산 구조는 같다. 재학습 뒤 발화율과 syops energy가 같다는 보장은 없다. N28에서 head 정규화만 바꿔도 hippocampus 발화가 크게 바뀌었다.
+- **이야기와의 관계:** 설계 동기로는 맞지만 novelty는 약하다(Codex Y).
+  - 쓸 수 있는 문장: "Because each hippocampal simulation step processes the same observation window, we supervise all steps against the same prediction target."
+  - 쓰면 안 되는 문장: "Temporal synchronization ensures that temporal information is learned exclusively by the Neocortex."
+  - 시간축 역할 분리(Neocortex = token 시간, hippocampus = 반복 simulation)는 forward 구조만으로 이미 분명하다.
+- **판단 (Codex Y와 같음):** 지금 우선순위로 넣지 않는다.
+  - 시험한다면 1단계로 F만 15 run(ETT 4칸 × 3 seed + MIT-BIH 11 token bias 끔 × 3 seed)을 돌려 recipe 효과를 본다. 통과할 때만 2단계로 Spikformer(DE)에도 적용해 (F_sync − F) − (D_sync − D)를 본다.
+  - "모든 저장 비교를 다시 돌려야 한다"는 내 처음 판단은 과했다(Codex Y). 새 recipe를 최종 설정으로 채택할 때만 핵심 대조를 다시 맞추면 된다.
+  - 예상 효과를 SpikF의 0.5–0.9 %로 잡은 것도 근거가 약하다. decoder, dataset, 지표가 다르다(Codex Y).
+
+### 2. 요청 2 — Introduction 흐름에서의 contribution과 novelty (Codex Y; prompt / 답: `forecasting/qa_20261216/codex/{prompt_story_Y,out_story_Y}.md`)
+- **Codex Y의 중심 제안:** novelty는 흐름의 출발점(시간 정렬)이 아니라 마지막 연결에서 생긴다.
+  - 중심 질문: "Can the same patch generate different attention queries depending on what came before it?"
+  - 중심 문장: "We use the intrinsic dynamics of spiking neurons to construct a history-dependent attention query for each time-series patch."
+  - 세 요소를 따로 경쟁하는 발명이 아니라 한 질문에 답하는 세 설계 요소로 놓는다:
+    - "Token-wise updates determine when memory is formed."
+    - "Multiple decay rates determine how past inputs are weighted."
+    - "The membrane query determines how that history enters attention."
+- **단계별 novelty (Codex Y 3.1; 강도는 구조적 차별성, 성능 우위 아님):**
+
+  | 단계 | 가장 가까운 선행 연구 | 강도 |
+  |---|---|---|
+  | 데이터 시간 ↔ 뉴런 시간 정렬 | SeqSNN(Lv et al., ICML 2024: temporal alignment를 연구 문제로 다룸), TS-LIF(ICLR 2025), SpikeGPT, P-SpikeSSM, NSA | 하 |
+  | 반복 spiking simulation을 hippocampus에 남김 | Spikformer, SpikF | 하 |
+  | 두 시간축(token 궤적 + 반복 attention) | SpikeLite, SpikeSTAG | 중 |
+  | multi-timescale neuron | DH-SNN, TC-LIF, PMSN, LT-Gate, SpikeLite | 하 |
+  | 고정 patch에서 여러 history horizon | SpikeLite, Pathformer, MTST(다중 patch 크기) | 중 |
+  | fractional memory 동기 | Ge et al. ICLR 2026, McLean(지수합 근사) | 하 |
+  | history-conditioned attention | DA-RNN, TIM(IJCAI 2024), LRF-Dyn | 중 |
+  | membrane 기반 attention | SEDformer, Spike-driven Transformer, Guo et al. CVPR 2025 | 중 |
+  | **NSMT 전체 연결** (patch별 state → 이질적 trace → reset 전 membrane → 반복 spike attention의 공유 query) | SEDformer + SpikeLite + PMSN + 기존 NSMT | **중 — 가장 강한 후보** |
+
+  - 지금 독립적으로 "상"인 요소는 없다.
+  - SEDformer와의 차이(내가 원문으로 확인한 범위): Q · K · V를 모두 같은 block 입력에서 BN(W X)로 만들고 EA-LIF와 softplus를 거친다. 별도 recurrent 경로가 query를 공급하지 않고, 같은 입력의 T > 1 반복도 없다. reset 전인지 후인지는 논문에 적혀 있지 않다.
+- **"다양한 해상도로 하나의 patch를 학습"의 표현 (Codex Y, Codex Z 같은 판단):**
+  - branch τ는 patch 안이 아니라 **token 사이 history**에 적용된다. patch 자체의 시간 해상도는 하나다.
+  - "multi-resolution patch" · "multi-scale patch encoding"은 Pathformer · MTST(서로 다른 patch 크기)와 충돌한다.
+  - 권한 문장: "At a fixed patch resolution, each patch updates multiple neuronal traces that weight its preceding history over different time horizons." 붙일 문장: "A learned mixture of these traces drives a spiking soma, allowing the representation of each patch to depend on multiple temporal contexts."
+  - Spike-DE: "Inspired by the distributed temporal dependence of fractional-order spiking neurons, we construct a finite bank of leaky traces with heterogeneous decay rates."는 쓸 수 있다. "accurately approximates the power-law memory"는 쓰지 않는다. 인용은 spikeDE(도구 이름)가 아니라 Ge et al.의 fractional-order spiking neuron으로 한다.
+  - "population"이 무엇인지 밝혀야 한다. branch는 발화하지 않는 trace 4개이고, 발화는 soma 하나만 한다.
+- **contribution 문장 후보 (Codex Y 2b; 지금 / 실험 성공 시 / 쓰면 안 됨):**
+  - **C-a token-wise neuronal history representation**
+    - 지금: "We align successive neuronal updates with chronological patch tokens, enabling spiking dynamics to accumulate within-window temporal information. Earlier patches are linearly decodable from the resulting membrane states even before task training." [N22, N34, N42, N45, N48]
+    - 실험 C 성공 시: "With the current patch and the set of preceding patches held fixed, changing their temporal order alters subsequent membrane queries and model predictions."
+    - 쓰면 안 됨: "Token-wise neuronal dynamics learn temporal order and consistently improve predictive accuracy without positional encoding." (N19, N57–N59와 충돌)
+  - **C-b multi-timescale integration at a fixed patch resolution**
+    - 지금(구조적 설계 기여로만): "We construct a population LIF module in which four non-resetting branches integrate the same patch-derived current at distinct decay rates. A learned channel-wise mixture drives a resetting soma, providing each patch with a representation conditioned on multiple temporal horizons."
+    - 실험 A · B 성공 시: "Heterogeneous branch dynamics improve the linear recoverability of preceding patches across multiple lags and increase classification performance over the tested homogeneous-decay controls."
+    - 쓰면 안 됨: "learns the optimal memory duration … approximates fractional-order memory … superior long-range temporal modeling"
+  - **C-c direct membrane-guided spiking attention**
+    - 지금: "We use the batch-normalized pre-reset soma potentials of the final recurrent layer directly as attention queries shared across four spiking simulation steps. Interventions in trained models demonstrate that earlier inputs can influence predictions through subsequent membrane queries." [N45, N48, N50, N57–N59]
+      - N48 수치: MIT-BIH, 뒤 query만 바꾸면 28,672건 중 77 / 70 / 57건의 예측이 바뀜. 변화가 작다는 사실도 함께 쓴다.
+    - 실험 C 성공 시: "Changes in preceding observations alter the relative attention scores assigned to other patches, even after controlling for query magnitude, and these changes propagate to the model output."
+    - 쓰면 안 됨: "Direct pre-reset membrane querying is the most effective way … outperforms alternative fusion strategies." (N50, N58, N59)
+  - 넣어 둘 가치가 있는 관찰(Codex Y; 수치는 N57에서 내가 확인): MIT-BIH 11 token에서 bias를 켜면 전체 model은 +0.060 %p만 움직이고, 대조는 크게 오른다(Spikformer(DE) +1.013, Neocortex 제거 +0.599, 4회 반복 +0.713). 문장은 "the full model showed little average change when relative position bias was introduced, whereas several controls improved substantially." "neuronal dynamics replace positional encoding"으로 넓히지 않는다. P가 bias 끔에서 M보다 +0.533 높고, ETT flat head는 위치별 weight를 갖는다.
+- **약한 고리 정리 (Codex Y 2c):**
+
+  | 주장 | 지금 |
+  |---|---|
+  | history가 표현된다 | 강하게 지지 (N22, N34, N42) |
+  | history가 예측에 영향을 줄 수 있다 | 지지 (N21, N45, N48) |
+  | 학습이 history decodability를 늘린다 | 조건부 지지 (N34, N42) |
+  | 순서에서 특히 이득을 얻는다 | 제한적 (N19, N20, N57) |
+  | 학습 위치 신호 이상의 정확도 이득 | 미입증 (N57–N59) |
+  | attention 창 밖 prefix history의 이득 | 해당 설정에서 반대 (N59) |
+
+  - Introduction은 "long-range memory · context extension"이 아니라 **within-window history formation and its use in attention**을 앞에 둔다.
+  - multi-timescale 동기는 수학으로 세운다: "Because a single decay rate imposes a fixed temporal weighting on the incoming sequence, we provide each unit with multiple leaky traces and learn how to combine them." 실험적 필요성은 전제하지 않는다.
+  - efficiency는 독립 novelty가 아니라 실용성 근거로 둔다(N01 SpikF 대비 추정, N19 · N23 Spikformer(DE)와 같은 energy, N57 4회 반복 대비 −19.95 %, N60 tokenization 효율).
+- **가장 싸게 약한 고리를 메울 실험 (Codex Y 2d; 모두 not run, 사용자 결정):**
+  - **A. homogeneous-decay population 대조** (우선 1; MIT-BIH 11 token, patch 32 / stride 16, bias 끔, 5 seed; F는 저장 행)
+    - H: branch τ 모두 128 / 15 ≈ 8.533. 초기 h[0]와 정상상태 gain을 F와 맞춘 값이다(식은 내가 확인).
+    - L: branch τ 모두 32.
+    - 5 + 5 = 10 run. `--pop_taus`로 구현 가능(option 존재 확인).
+    - 판정 제안: F − 대조가 평균 ≥ +0.5 %p이고 4 / 5 seed 양수면 뚜렷한 차이.
+    - 실패 문장: "The heterogeneous branch bank provides multiple temporal weighting functions, although its accuracy advantage over homogeneous-decay controls was not established."
+  - **B. lag별 표현 분석** (학습 0; A의 checkpoint 재사용)
+    - B1: 학습된 effective kernel과 단일 지수 잔차(초기 11 token 3.29 %가 참고값).
+    - B2: F와 homogeneous 대조에서 같은 차원 probe를 lag 2–4와 6–8로 비교.
+  - **C. 순서 조건 attention 개입** (학습 0; 저장 F · M checkpoint)
+    - 현재 patch와 위치는 고정하고, 과거 두 patch의 순서만 바꾼다. hippocampus의 K · V는 고정한다.
+    - query norm을 원래 값으로 맞춘 뒤에도 key 순위 역전과 logit 변화가 남는지 본다. softmax가 없으므로 단순한 크기 변화(Q' = cQ)는 bias 끔에서 key 순위를 바꾸지 않는다.
+- **리뷰어가 먼저 물을 질문 (Codex Y 2e):**
+  - (1) 기존 시간 정렬 SNN과의 차이 — 답 있음(구체적 query 생성 구조).
+  - (2) 왜 여러 시간 상수인가 — **답 없음**(A · B가 우선인 이유).
+  - (3) 내용인가 위치인가 — 부분적.
+  - (4) 왜 reset 전 membrane인가 — 구조적 근거는 있고 우월성 근거는 없음.
+  - (5) 정확도나 비용이 실제로 좋아지나 — 비교 대상과 bias 설정에 따라 다름.
+- **T0 v2 후보 (Codex Y 2f; 사용자 결정 전, 영어 원문):**
+  > NSMT aligns neuronal state updates with successive time-series patches while retaining a separate simulation axis for spiking attention. At a fixed patch resolution, multiple leaky traces integrate the input history and drive a spiking soma whose batch-normalized pre-reset membrane directly supplies the attention query. Earlier patches are linearly decodable from these states even before task training, and interventions in trained models demonstrate that earlier inputs can influence predictions through subsequent membrane queries.
+  - C1 v2 후보: "We use token-wise neuronal updates to construct an order-sensitive representation of the observed patch sequence. In the bias-free configuration, the recurrent pathway retains linearly decodable information about preceding patches without an explicit positional embedding."
+- **Codex Y의 그 밖의 지적:** PAPER_DRAFT C4 한계의 "구 설정(patch 32)의 근거다"는 N44 · N49에는 맞지 않는다. 두 실험은 ETT 최종 recipe와 MIT-BIH 11 token 후보 설정에서도 했다. (라)에서 확인한다(내가 아직 확인하지 않음).
+- **내가 확인한 것 / 하지 않은 것:**
+  - 확인:
+    - SpikF 원문과 공식 code(위 1절).
+    - SEDformer · SpikeLite · PMSN의 존재와 핵심 구조(검색과 원문 fetch).
+    - 단일 지수 근사 수치(다시 계산해 같음), τ_H = 128 / 15.
+    - N01 · N34 · N42 · N48 · N50 · N57의 인용 수치(PAPER_DRAFT 6절과 대조).
+    - bias 효과(+0.060 / +1.013 / +0.599 / +0.713).
+    - `--pop_taus` option 존재.
+  - 확인하지 않음:
+    - Codex Y가 인용한 나머지 논문(TS-LIF 부록, LRF-Dyn, LT-Gate, SpikeSTAG, TIM 등)의 세부.
+    - fractional 근사 오차 수치.
+    - Ge et al. Theorem 2.
+
+### 3. 요청 3 — ETT P32 / S32 결과 재정리 (qa17, 2026-12-16 03:45 항목 4절의 수치; 판정기 json에서 cell 평균을 다시 뽑음)
+- **설정:**
+  - 입력 96, 겹치지 않는 patch 32 / stride 32이면 token 4개다(관측 구간 3개 + 마지막 sample을 복사한 1개).
+  - 비교 기준은 지금 ETT 설정인 patch 8 / stride 4(token 24개)다.
+  - F = pop LIF (나), D = Spikformer(DE)다. ETTh2 / ETTm2 × H96 / H720 × seed 3개 = 12쌍.
+  - 효율 기준 = R ≤ +0.5 %, 12쌍 중 8쌍 이상 r ≤ +1 %, energy ≤ 0.70배.
+
+| cell (3 seed 평균) | F8 MSE / MAE | F32 MSE / MAE | D8 MSE / MAE | D32 MSE / MAE |
+|---|---|---|---|---|
+| ETTh2 H96 | 0.2895 / 0.3335 | 0.2911 / 0.3362 | 0.2859 / 0.3319 | 0.2894 / 0.3353 |
+| ETTh2 H720 | 0.4179 / 0.4350 | 0.4163 / 0.4341 | 0.4202 / 0.4356 | 0.4143 / 0.4335 |
+| ETTm2 H96 | 0.1764 / 0.2517 | 0.1771 / 0.2542 | 0.1751 / 0.2518 | 0.1777 / 0.2551 |
+| ETTm2 H720 | 0.4023 / 0.3939 | 0.4020 / 0.3926 | 0.4037 / 0.3947 | 0.4036 / 0.3934 |
+| 4칸 평균 | 0.3215 / 0.3535 | 0.3216 / 0.3543 | 0.3212 / 0.3535 | 0.3213 / 0.3543 |
+| energy (4칸 평균, µJ) | 26.21 | 5.46 | 26.30 | 5.29 |
+
+| 비교 | R | 낮은 쌍 | 판정 | energy | 효율 기준 |
+|---|---|---|---|---|---|
+| C1 F32 − F8 | +0.12 % | 4 / 12 | no clear difference | 0.208배 | **충족** |
+| C2 D32 − D8 | +0.33 % | 6 / 12 | no clear difference | 0.201배 | 미충족(r ≤ +1 % 쌍 7 / 12) |
+| C3 F32 − D32 | +0.08 % | 6 / 12 | no clear difference | 1.031배 | 미충족(energy) |
+
+- **읽는 법:**
+  - pop LIF (나)는 token을 4개로 줄여도 평균 정확도가 거의 같고 energy는 약 1 / 5이다. 등록 label은 "meets the efficiency criterion; no accuracy claim"이다.
+  - 그러나 **H96 6쌍은 모두 MSE와 MAE가 나빠졌다**(평균 +0.47 %). 이득 쪽은 H720이다(−0.22 %).
+  - energy 절감은 token 수 감소와 그에 따른 flat head 축소가 함께 만든 것이다(둘로 나눠 재지는 않았다). F8 전체 energy 합의 약 79 %가 H720 cell 몫이라, 0.208배는 H720 쪽 비율(0.19배)에 가깝다. H96은 0.27배다. parameter도 ETTh2 H96에서 171,072 → 52,800이다. Spikformer(DE)도 같은 비율로 준다(0.201배).
+  - 같은 4 token에서 F와 D는 구별되지 않는다(C3).
+  - **(사후 관찰, 등록 아님)** F32의 Neocortex 발화율은 0.04–0.53 %(cell · seed별)로, F8의 1.2–7.5 %보다 훨씬 낮다. query는 발화가 아니라 reset 전 membrane이므로 "Neocortex가 꺼졌다"는 뜻은 아니다. 다만 token 4개에서는 τ 4–32 token branch가 쓸 시간이 거의 없다. 2절 0-4의 단일 지수 근사도 token이 적을수록 더 잘 맞는다.
+  - **사용자 큰 줄기와의 관계:** P32는 tokenization 효율의 근거다. "token-wise neuronal state update + multi-timescale"을 보여 주는 설정은 아니다. token이 적을수록 neuronal time을 쓸 여지가 줄어든다.
+  - MIT-BIH validation 단계(6 token): bias 끔에서 6 token이 11 token보다 better(+0.62 %p, 3 / 3)이고, bias 켬에서는 효율 기준 충족이다. 같은 6 token에서 F − D는 no clear difference(+0.07 %p)다. 맹검이 아니다(03:45 항목 0절 8(a)).
+
+### 4. 요청 4 — contribution을 더 직접 검증할 dataset (Codex Z; prompt / 답: `forecasting/qa_20261216/codex/{prompt_datasets_Z,out_datasets_Z}.md`)
+- **Codex Z의 전제 수정:**
+  - (1) CinC 요약 정정(0절 2).
+  - (2) τ 4–32는 한 patch 안의 해상도가 아니라 token history의 반감기다. τ 4 / 8 / 16 / 32의 반감기는 2.41 / 5.19 / 10.74 / 21.83 token이다.
+  - (3) 축적이 필요한 과제라고 순차 neuron state가 필요한 것은 아니다. 총합 · 횟수는 순서 없는 pooling으로, 전후 관계는 위치 table을 가진 attention으로 풀 수 있다. 둘을 함께 가르는 과제를 골라야 한다.
+- **후보 (Codex Z 표의 12개 중 상위 5개; V1 = 시간 정렬 · 순서 · 축적, V2 = multi-timescale, V3 = membrane-guided attention):**
+
+| 순위 | dataset | 검증 대상 | 요지 | 주된 위험 |
+|---|---|---|---|---|
+| 1 | CAP Sleep Database (PhysioNet `capslpdb`, 108 PSG, ODC-By 1.0; 내가 확인) | V1 (+V3) | CAP cycle은 A-phase 사이 B 간격이 60초 미만인 것이 두 번 이상 이어져야 성립한다(공식 `CAP.m`). 같은 수의 사건이라도 간격 순서에 따라 정답이 다르다 | 국소 A-phase 검출 + 규칙으로 풀릴 수 있음; 정답 일부가 미래 문맥 필요; 전체 40.1 GB(Codex Z, 나는 확인 못 함); token이 길다(예 128개) |
+| 2 | Electric Motor Temperature (Kaggle, PMSM, 185시간, 2 Hz; 내가 확인; CC BY-SA 4.0은 Codex Z) | V2 (+V1) | 현재 전류 · 속도가 같아도 지난 수십 분의 발열 이력에 따라 내부 온도가 다르다. 고정자와 회전자의 회복 시간이 다르다(Thermal NN 논문) | 64-parameter Thermal NN(MSE 3.18 K², Codex Z 인용)과 EWMA 같은 단순 지수 기억이 강함 — EWMA는 reset 없는 LIF branch와 수학적으로 가깝다 |
+| 3 | DWC (AAAI 2024 "Count What You Want", 37명, 50동작, 1,502건, test MAE 7.47; 내가 확인) | V3 (+V1) | 처음에 지정한 exemplar 동작만 이후 구간에서 센다. 기억한 문맥이 이후 token 선택을 정한다 | 총 횟수는 순서 불변일 수 있음; exemplar 유사도 합산으로 풀릴 수 있음; dataset license 확인 못 함 |
+| 4 | Apnea-ECG (PhysioNet, 70 기록, 공식 35 / 35) | 외부 생리 신호 검증 (V2) | 1 → 5분 문맥에서 F1 +9.29 %p를 보고한 연구가 있음(Codex Z 인용); 작은 SNN 선행(SpiTranNet) 있음 | 주변 상태 smoothing 효과 |
+| 5 | CAMELS-US (671 유역, 일 단위) | V1 · V2 | 강수 · 기온 이력 → 저류 · 융설 → 유량 | 비용, 계절성 · 유역 정보로 대체 가능 |
+
+- **공통 사실 (Codex Z):** 12개 후보 모두에서 "표본별 token 순서 섞기 재학습 + 강한 position-aware attention + memoryless 대조"를 함께 보인 발표 근거는 없다. 11-26 조사의 결론("세 조건을 모두 만족하는 benchmark 없음")과 같다. 어느 후보든 학습 전 진단이 먼저다.
+- **절차 (Codex Z 6절):**
+  - E18 판정은 그대로 둔다. 새 dataset의 결과로 E18이나 기존 문장을 소급해 바꾸지 않는다.
+  - 후보와 primary hypothesis(CAP–V1, Motor–V2, DWC–V3)를 결과 전에 고정한다. 앞 후보가 실패한 뒤 새 후보를 덧붙이지 않는다.
+  - dataset 통과는 validation 자료의 작은 ANN 진단(GRU · Transformer, 문맥 길이, 순서 섞기 재학습, 순서 없는 pooling)으로만 정한다. CAP 27 + Motor 26 + DWC 25 = 최대 78 fit이다. SNN 성능을 보고 dataset을 고르지 않는다.
+  - 통과한 과제에서만 SNN 대조를 한다. 후보 하나당 17조건 × 3 seed = 51 run 안이다. 비교군은 bias 끔 / 켬, Spikformer(DE), 보정 memoryless, position-only, Neocortex만 섞기 재학습, 4회 반복, 단일 τ 4종, token 간격 두 배, late fusion, reset 후 / spike query다.
+  - 실패 문장을 미리 등록한다(Codex Z 6-D의 영어 문장 4개).
+  - 비용: 이 구현의 population LIF는 과거 증분을 다시 합산하므로 token이 길면 비싸다(T(T−1)/2항; 128 token이면 8,128항). 예전 CinC 순서 재학습은 run당 13,314–23,128초였다.
+- **보조 (Codex Z 7절):** 통제된 합성 과제 세 가지를 실제 dataset과 함께 쓰는 것을 권한다.
+  - ordered interval discrimination(V1).
+  - multi-timescale latent-state estimation(V2): 생성 τ를 NSMT τ와 일부러 다르게 둔다.
+  - context-dependent retrieval(V3).
+- **다시 볼 이유가 없는 것 (Codex Z 5절):**
+  - PTB-XL, Chapman, UCR 전체, UEA EthanolConcentration(분광 data), 일반 HAR, EEG MI / OpenBMI, AD benchmark, Exchange · ILI, PPG-DaLiA, SHD · SSC · DVS는 보류 또는 제외를 유지한다.
+  - 사실 정정 세 가지(나는 확인하지 않음): CPSC 2018은 6–60초 가변 길이다. CHB-MIT에는 SzCORE 평가 체계가 있다. C-MAPSS는 simulation이다.
+- **내 의견 (Codex Z와 다른 점):**
+  - 사용자 큰 줄기 중 "과거를 얼마나 오래 기억해야 하는가 → multi-timescale"에 가장 곧게 맞는 것은 Electric Motor Temperature다. 규모가 작고 물리적 이력이 정답을 정한다.
+  - 다만 EWMA와 64-parameter 물리 model이 강해서 "우리 구조가 더 낫다"보다 "multi-timescale neuron state가 물리 이력을 표현하고 쓴다"를 보이는 과제가 될 가능성이 크다.
+  - CAP는 V1에 가장 직접적이지만, label 파생 · 데이터 규모 · token 길이 비용이 크다.
+  - CinC는 V1의 재학습 대조 근거가 이미 있었다(0절 2). 현재 model(memd query)로 다시 확인하는 것도 선택지다. main result로 둘지는 사용자가 11-25에 정한 baseline 격차 문제가 남는다.
+
+### 5. 다음 (제안, not run; 모두 사용자 결정)
+1. (라) 주장 문장 다시 잡기:
+   - T0 v2 · C1 v2 후보(2절)와 C-a / C-b / C-c 문장을 고른다.
+   - 03:45 항목의 Codex X 문장 · 쓰면 안 되는 문장, 이 항목의 새 선행 연구(SEDformer, SpikeLite, PMSN)를 반영한다.
+   - PAPER_DRAFT C1 v1의 "linear cost"를 삭제한다.
+2. multi-timescale 고리: 실험 A(10 run) → B(학습 0)를 먼저 한다.
+3. membrane-guided attention 고리: 실험 C(학습 0).
+4. dataset: 사용자가 후보와 순서를 고르면 학습 전 진단(ANN, 최대 78 fit)을 사전 등록한다. 진단을 통과한 과제만 SNN 비교로 간다.
+5. SpikF temporal synchronization: 지금은 하지 않는다. 하면 15 run 선별부터 한다.
+
+### 6. Git
+- 이 항목과 Codex Y / Z의 prompt · 답 사본(`NSMT/nsmt_flif_v1/forecasting/qa_20261216/codex/`)을 한 commit으로 묶는다. 학습이 없어 tag는 달지 않는다. `exp/nsmt-flif-neo`만 push한다.
+- PAPER_DRAFT는 바꾸지 않았다(주장 문장 교체는 (라)에서 사용자 결정 뒤).
