@@ -28385,3 +28385,284 @@ bash nsmt_flif_v1/classification/scripts/qa19_qint_run.sh
   - PAPER_DRAFT
 - tag: `exp/nsmt-flif-neo-20261217-qa19`(학습 없는 평가 run 완료).
 - local에만 두는 것: console log, Codex log.
+
+## 2026-12-17 16:09 KST — 사전 등록 (qa20 / E22; 사용자 결정 12-17 "우선 (b)를 해보고 결과를 보자. (사후 판정은 아니니 상관없어.)"): 원래 NSMT의 종료 · 평가 규칙(early stopping patience 2, epoch당 validation 1회, 학습이 멈춘 epoch의 weight로 test)을 최종 ETT recipe에 적용해 SpikF step loss와 두 model을 다시 판정 — pop LIF (나) · Spikformer(DE) × step loss 없음 / 있음, ETTh2 / ETTm2 × H96 / H720 × seed 5개 (80 run + 재현 gate 2)
+
+### 0. 먼저: 내 실수, 사용자 정정에 대한 확인, 단서
+
+1. **(내 실수) 10-15에 원래 NSMT와 다른 checkpoint 규칙을 택하면서 그 차이를 분명히 알리지 않았다.**
+   - 원래 NSMT: 학습이 멈춘 epoch의 weight(마지막 weight)로 test한다(2절에서 code로 확인).
+   - 10-15 항목(commit 2d41bfc7c): 사용자 결정은 "patience를 늘린다"였다. 판정을 validation 최저 weight로 하고 마지막 weight는 함께 보고한다는 것은 내 판단이었다.
+   - 그 뒤 ETT 판정(qa18 포함)은 모두 이 규칙 (a)를 따랐다: patience 10, epoch당 validation 4회(VPE 4, 11-21부터), validation 최저 weight. 12-17 답에서 사용자에게 인정했다.
+2. **qa18 결과와 사후 마지막 weight 분석을 참고해 정한 후속 protocol을, qa20 본 실행 전에 등록한다. 같은 test 구간을 다시 쓰므로 탐색적 후속 비교로 해석한다.**
+   - 참고한 사후 값: 규칙 (a)의 run을 마지막 weight로 보면 step loss가 pop LIF (나)에서 −1.08 %(12 / 12)였다. 등록 판정(validation 최저 weight)은 −0.56 %(11 / 12), 채택 기준 미달이었다.
+   - 사용자는 "사후 판정은 아니니 상관없어"라고 했다. 이번 80 run은 모두 새로 학습한다. patience와 validation 횟수가 달라 학습 궤적도 qa18과 다르다.
+   - 그래도 독립 재현은 아니다. test set과 code가 같고, seed 42 / 7 / 2026은 qa18과 겹친다. 기존 seed 12쌍이 모두 개선되면 새 seed 8쌍 중 2쌍만 개선돼도 14 / 20이 된다. 그래서 새 seed 123 / 1024만의 값을 S1 label 바로 옆에 적는다(5 · 6절).
+3. **(사용자 정정에 대한 확인) SpikeWeave는 공개 기록이 있다.**
+   - 사용자 12-17: "'SpikeWeave'은 애초에 존재하지 않아." 존재 여부에 이견이 있어 공개 기록을 다시 확인했다.
+   - 공개 OpenReview API로 확인한 것:
+     - ICLR 2027 투고작이다(Submission41322, forum id `NzTRW1A1Js`, 2026-09-18, 저자 익명). 제목은 "SpikeWeave: Spiking Self-attention across Thousands of Timesteps"다.
+     - `notes/search?term=SpikeWeave`가 HTTP 200으로 투고 1건과 저자 comment 11건(2026-11-14–19)을 돌려줬다.
+     - arXiv API 검색(`all:SpikeWeave`)은 0건이었다(그 검색의 결과일 뿐 없다는 증명은 아니다). 출판 논문이 아니라 심사 중인 투고작이라 일반 검색에 나오지 않을 수 있다.
+   - PDF와 `/notes?id=`는 bot 확인(403)이라 열지 않았다. 우회하지 않았다. 2026-12-17 현재 전문 미확보.
+   - 감사 AH도 별도 공개 색인에서 같은 투고 · 심사 기록을 확인했다(OpenReview 원 API와 PDF는 감사도 열지 못함).
+   - 저자 comment가 밝힌 기전과 우리 기여와의 겹침: `NSMT/research_notes/SpikeWeave 공개 기록 확인/spikeweave_public_record.md`(12절).
+4. **MASSANet(ICONIP 2026, LNCS)과 Sci. Sin. Inf. 2026은 유료라 사용자도 전문을 볼 수 없다(사용자 12-17).** 2026-12-17 현재 전문 미확보다. MASSANet은 서지 직접 확인 · 초록 간접 확인, Sci. Sin. Inf.는 서지 확인 수준에 머문다(PAPER_DRAFT 1A.7에 표시).
+5. **(내 실수, 감사 AH로 발견) "patience 2에서는 학습률이 줄지 않는다"고 처음 초안에 썼다. 틀렸다.** 고친 설명은 2절이다. 감사 AH를 보낸 뒤 내 모의 계산으로도 같은 결론을 얻었다.
+6. **(내 실수, 본 실행 전 내 점검으로 발견) 판정기의 logargs 기대값에 head 수를 8로 고정했다. ETTm2 runner는 16 head(그리고 time layer 2, MLP ratio 1)를 쓴다.** 그대로 두었으면 80 run 뒤 ETTm2 40행에서 판정기가 멈췄을 것이다(fail-closed라 잘못된 판정은 나오지 않음). 명령 점검 k1에 model 기대값을 더하면서 발견했고, 판정기 · test · 명령 점검을 dataset별 값으로 고쳤다(7절).
+7. **smoke 출력에서 test metric 값이 보였다(seed 42).**
+   - smoke 1(1 epoch, patience 2): 4 조건 × ETTh2 H96 / ETTm2 H720의 8행이 생성됐다. runner 출력에 1 epoch test MSE / MAE가 찍혔고, 나는 그 일부(ETTm2 H720 F 조건의 `[last] test mse=0.399623…` 등)를 봤다.
+   - smoke 2(종료 경로 점검; 최대 8 epoch, patience 1): F8과 D8y ETTh2 H96 seed 42의 마지막 · 최저 weight test 값을 봤다(F8 last MSE 0.286130 / best 0.287274, D8y last 0.278459 / best 0.281942). 등록 설정(patience 2, 최대 100 epoch)이 아니다.
+   - 사전 예상(8절)은 smoke 2 출력을 보기 전에 적었고, 그 뒤 바꾸지 않았다.
+
+### 1. 목적과 질문
+
+- 사용자 질문(12-17): 원래 NSMT 방식("learning rate scheduler와 함께 patience를 두고, patience를 모두 차감하면 마지막 epoch을 사용")을 그대로 따르는가? → 따르지 않았다(0절 1). 사용자 결정: "(b)를 해보고 결과를 보자".
+- (b) = 원래 NSMT의 patience 2(원래 ETTh2 / ETTm2 값), epoch당 validation 1회, 종료 weight 평가를 최종 ETT recipe에 적용한 것이다. 동점 처리와 validation · scheduler 입력 계산에는 2절의 차이가 남는다.
+- 이번 질문:
+  - **S1 (주):** 규칙 (b)에서 SpikF step loss(temporal synchronization)가 pop LIF (나)의 예측을 개선하는가? F8y vs F8.
+  - **S2:** 같은 질문을 Spikformer(DE)에서 한다. D8y vs D8.
+  - **S4:** 규칙 (b)에서 pop LIF (나)가 Spikformer(DE)보다 나은가? F8 vs D8.
+- 규칙 (a)와 (b) 중 무엇을 앞으로 쓸지는 이번에 정하지 않는다. 두 규칙의 값을 나란히 보고하고 사용자가 정한다(9절).
+
+### 2. 원래 NSMT 규칙과 이번 설정 (code로 확인)
+
+원래 code: `NSMT/nsmt_base/forecasting/{train.py, utils.py, test.py, model.py, scripts/run_ett.sh}`. 이것은 dd2d4c9ea에서 논문 code를 복사한 것이고, 그 commit에서 ETT 16칸이 논문 Table 13과 일치함을 확인했다. 감사 AH가 원본의 각 동작을 줄 번호로 다시 확인했다.
+
+| 항목 | 원래 NSMT | 이번 (b) | 규칙 (a) (qa18까지) |
+|---|---|---|---|
+| early stopping 기준 | epoch 끝 validation 'ce'(batch별 예측 L1의 평균), `utils.EarlyStopping` delta 0 | epoch 끝 validation L1(`train_forecast.py`) | 같음 + epoch 안의 validation 3회도 개선으로 셈 |
+| 개선 판정 | 최저와 같아도 개선(`≤`; wait 0, checkpoint 갱신) | 최저보다 작아야 개선(`<`) | `<` |
+| patience | ETTh2 2, ETTm2 2 (`run_ett.sh`) | **2** | 10 |
+| epoch당 validation | 1 | **1** (VPE=1, `--val_per_epoch` 생략 = 기본값 1; 명령 점검 k1과 smoke logargs로 확인) | 4 |
+| scheduler | ReduceLROnPlateau(patience 2, ×0.1, cooldown 1, threshold 상대 1e−4), validation `loss`로 step | 같음(`utils.get_scheduler`, patience 2 고정) | 같음 |
+| 최대 epoch | ETTh2 100, ETTm2 50 | 같음 | 같음 |
+| test weight | 학습 뒤 현재 `model.state_dict()`를 `best+model.pt`로 저장하고, test는 현재 model을 직접 받거나 `best+model.pt`를 불러온다. `checkpoint.pth`를 복원하는 경로는 없다 → **마지막 weight** | **마지막 weight** (종료 state를 그대로 평가: `log/last/final+result.csv`, RESULT `last_*`; 그 뒤 `checkpoint.pth`를 복원해 최저 weight도 평가) | validation 최저 weight(`checkpoint.pth`) |
+
+- **남는 차이 (감사 AH P2-1):**
+  1. 동점: 원래는 `≤`, 우리는 `<`로 개선을 판정한다. 정확한 동점이 없다고 보장할 수 없다. 그래서 `best_log_0.csv`의 6자리 validation 값이 최저 뒤에 최저와 같은 run 수를 보고한다(6절; float 동점은 6자리로 다 보이지 않으므로 지표일 뿐이다).
+  2. scheduler 입력: 원래는 model 출력이 tuple일 때 (1−r)·ce + r·rec를 scheduler에 준다(r = alpha × pred_len / 720). 우리 두 model은 aux 항이 없다(aux_alpha 0).
+  3. L1 계산: 원래는 4차원 출력에서 target을 반복해 L1을 계산하고, 우리는 step 평균 예측에 대해 차이를 계산한 뒤 double로 모은다.
+  4. 원래 validation의 `train_mode='testing'` 대입은 주석 처리돼 있고, 우리는 명시적으로 설정한다. 두 model에서 이 차이의 영향은 확정하지 못했다.
+- **patience 2에서 학습률이 줄 수 있다 (감사 AH P1-1로 정정).**
+  - 두 개선 판정이 일치하면 patience 2의 early stopping이 scheduler의 첫 감소보다 먼저 작동한다(scheduler는 나쁜 epoch이 patience 2를 넘어야 줄인다).
+  - 다만 scheduler는 상대 1e−4 이상의 개선만 개선으로 센다. 그보다 작은 개선은 early stopping의 대기만 0으로 되돌리고, scheduler의 나쁜 epoch 수는 되돌리지 않는다. 그래서 학습률은 줄 수 있다. 감사 AH의 반례: validation L1 1.00000 → 0.99999 → 0.99998 → 0.99997이면 세 번째 step 뒤 학습률이 0.0005 → 0.00005가 된다.
+  - 내 모의 계산(9 epoch의 큰 개선 / 작은 개선 / 개선 없음 pattern 3^9개)에서도 작은 개선이 낀 pattern에서만 감소가 나왔다. 큰 개선 / 개선 없음만 있는 2^12개 pattern에서는 0개였다.
+  - 과거 원래 NSMT run(10-15 log: patience 2로 돈 처음 72 run)에서 감소가 없었다는 관측은 불가능의 증명이 아니다.
+  - 이번에는 run마다 멈추기 전에 학습률이 줄었는지, 처음 줄어든 epoch, 그 뒤 학습한 epoch 수를 stdout(`epoch k (lr=…)`)에서 세어 보고한다(6절).
+- model과 recipe는 원래 NSMT가 아니라 우리 최종 ETT recipe다: HWD 10, DROP 0.1, patch 8 / stride 4(token 24), relative position bias 끔, WDX 1. 이번에 바꾸는 것은 종료 · 평가 규칙(patience, validation 횟수, 평가 weight)뿐이다.
+
+### 3. branch, 기준, code 변경
+
+- branch `exp/nsmt-flif-neo`, 기준 commit d863521f3(qa19 결과, tag `exp/nsmt-flif-neo-20261217-qa19`). worktree `/dev/shm/claude_scratch_29521dc8/wt-qa19`(dataset은 local symlink, Git 밖).
+- runner 변경(`run_ett_dual.sh`, `run_ett_mixer.sh`): env `PATIENCE`를 줄 때만 동작이 바뀐다.
+  - 주지 않으면 runner가 python에 넘기는 명령줄과 stdout 이름이 그대로다(점검 k0). RESULT 값 snippet의 출력도 그대로다(점검 kv; 가짜 csv로 확인). 실제 RESULT 전체가 같은지는 재현 gate 두 행이 확인한다.
+  - 양의 정수인지 python 전에 확인한다. 0, abc, −1, 02, 2.0은 거절한다.
+  - 조건 tag의 마지막 조각으로 `_pat<P>`가 붙는다(stdout 이름, `--tag`, run folder). LR을 따로 주면 stdout 이름에는 그 뒤에 `_lr…`가 온다(이번 등록 조건에는 없음).
+  - RESULT에 `patience=<P>`가 붙는다. 마지막 weight의 energy(`last_syn_energy_uJ`, `last_total_fft_uJ`, `last_total_direct_uJ`, `last_syops_firing_rate`; `log/last/final+result.csv`)도 붙는다.
+- 새 file:
+  - `summarize_qa20.py`(판정기)와 `test_summarize_qa20.py`(손으로 쓴 상수와 답의 심은 행)
+  - `scripts/check_qa20_cmd.sh`(명령 점검)
+  - `scripts/qa20_driver.sh`(precheck → 재현 gate → 80 run → 판정)
+- 학습 code(`train_forecast.py`, model, config)는 바꾸지 않는다. driver는 d863521f3 대비 NSMT 아래 바뀐 `.py` · `.sh`가 허용 목록 6개(runner 2, driver, 점검, 판정기, test) 안에 있는지 확인한다. 정확히 6개가 바뀌었는지(집합 동일성)나 다른 확장자는 확인하지 않는다.
+
+### 4. run
+
+| 이름 | 조건 | runner 환경 |
+|---|---|---|
+| F8 | pop LIF (나) `rd_pop_lif_memd` | `COND=rd_pop_lif_memd HWD=10 DROP=0.1 PATIENCE=2 VPE=1` |
+| F8y | F8 + SpikF step loss | 위 + `SYNC=1` |
+| D8 | Spikformer(DE) `spkall_lif` | `COND=spkall_lif HWD=10 DROP=0.1 PATIENCE=2 VPE=1` |
+| D8y | D8 + step loss | 위 + `SYNC=1` |
+
+- 칸: ETTh2 / ETTm2 × H96 / H720, 입력 96. seed는 42 / 7 / 2026 / 123 / 1024다. 4 × 4 × 5 = **80 run**, suite `flif-v1-ett-qa20orig`.
+- runner의 dataset별 값(바꾸지 않음): ETTh2 width 64, head 8, MLP ratio 0.5, time layer 1; ETTm2 width 64, head 16, MLP ratio 1, time layer 2; 둘 다 lr 5e−4, batch 64, weight decay 0.06, warm-up 없음.
+- **재현 gate (1단계, 2 run, suite `flif-v1-ett-qa20-repro`):**
+  - F8y와 D8y, ETTh2 H96 seed 42를 규칙 (a)로 돌린다(PATIENCE · VPE 주지 않음, qa18 SY 줄과 같은 명령; 점검 k2).
+  - 결과는 저장 qa18sync 행과 time_s · sha · dir를 뺀 모든 field가 글자 그대로 같아야 한다. 저장 행은 내용 sha256으로 고정했다.
+  - 실패하면 2단계를 돌리지 않는다. gate는 이 두 행의 일치만 보장한다.
+- pool: GPU 4개 × slot 4 = 16. 순서는 ETTm2 → ETTh2, H720 → H96이다. 1 epoch smoke에서 GPU 하나에 4 job을 함께 돌렸을 때 최대 7,558 MiB였다(49,140 MiB 중).
+
+### 5. 판정 규칙 (등록)
+
+- **값:** 마지막 weight의 `last_mse`, `last_mae`, `last_syn_energy_uJ`.
+- **쌍:** ds × pl × seed = 20쌍.
+- r = MSE_A / MSE_B − 1, R = 평균 r(비의 평균).
+- **뚜렷한 차이:**
+  - better: R ≤ −1 %이고 20쌍 중 14쌍 이상(2/3 올림)에서 A가 낮다.
+  - worse: R ≥ +1 %이고 14쌍 이상에서 A가 높다.
+  - 그 밖은 no clear difference다. no clear difference를 "효과 없음"으로 넓히지 않는다.
+  - 14 / 20은 qa18의 8 / 12와 같은 2/3 원칙이다. 통계적 유의성이 아니다: 독립이고 동률 없는 동전 던지기라도 14회 이상일 단측 확률은 약 5.77 %이고, 실제 20쌍은 같은 test 구간과 seed를 공유한다.
+- **채택 기준:**
+  - B − A의 평균 MSE와 평균 MAE(20행)가 모두 0.001 이상이고, energy 비(평균의 비)가 1.5 이하면 pass다.
+  - margin은 넘었는데 energy가 넘치면 "energy over", 그 밖은 below다.
+- **반올림 보류:** 판정마다 4 모서리를 다시 계산한다.
+  - 모서리: metric A ± h · B ∓ h, energy A ± h · B ∓ h. h = 0.5 × 10⁻⁶ × (1 + 10⁻⁶).
+  - 출력 문자열(소수 6자리)을 Decimal로 읽어 정확히 계산한다. margin에 임의 허용오차를 두지 않는다(감사 AH P1-3).
+  - 한 모서리에서라도 label이 바뀌면 "withheld (rounding)"이다.
+- **붕괴 run (감사 AH P2-3):** 마지막 weight의 MSE와 MAE가 모두 최근 평균 예측(qa18과 같은 값)의 0.1 % 안이면 붕괴, 반올림 반 단위 안에서 그럴 수 있으면 "possibly collapsed"다. 그런 run이 든 비교는 "withheld: recipe failure"로 보류한다. seed를 빼지 않는다. 보고용 최저 weight 판정에는 최저 weight 값으로 같은 검사를 한다.
+- **등록 비교:** S1 F8y vs F8(주), S2 D8y vs D8, S4 F8 vs D8. 두 판정(뚜렷한 차이, 채택 기준)을 늘 함께 낸다.
+- **멈춤 (판정 없음, exit 1):**
+  - 빠진 · 중복 · 남는 RESULT, SKIP, RESULT가 아닌 줄
+  - 등록과 다른 field 집합 · 순서, 고정값(seq_len 96, drop 0.1, wdx 1, vpe 1, hwd 10, pe 0, patience 2)이 다름, 등록되지 않은 조건 · 칸 · seed, exp 이름이 다름
+  - sha가 tag commit이 아님, n이 test 크기와 다름
+  - metric이 유한하지 않거나 0 이하, 소수 6자리가 아님, firing rate · rho가 [0, 1] 밖, 연산량 · energy가 음수, Spikformer(DE)의 `rho_neo`가 None이 아님
+  - 0 ≤ best < 학습 epoch ≤ E가 아님, 또는 학습 epoch ≠ min(E, best + 1 + 2)
+  - best epoch = 마지막 epoch인데 last 값(MSE, MAE, syn energy, total FFT, total direct, firing rate) ≠ best 값
+  - params가 params_M과 다름, 또는 등록값(qa18sync 저장 행에서 고정한 model · ds · pl별 수)과 다름, 같은 model의 params가 seed나 step loss에 따라 다름
+  - run folder가 suite 밖(실제 경로 기준, `..` 포함)이거나 이름 조각(`_pat2`, `+epoch+E+`)이 없음
+  - `log/final+result.csv` · `log/last/final+result.csv`가 RESULT와 다름(마지막 csv의 n · val_loss_best 포함), csv 열 중복, `full_precision.json`(최저 · 마지막)이 csv로 반올림되지 않음, `log/best_epoch.txt`가 RESULT의 best_epoch_val_epochs와 다름
+  - logargs의 key 중복, 또는 patience / val_per_epoch / head_wd / head_dropout / step_loss / seed / pred_len / seq_len / data / epoch, 공통값(batch 64, lr 5e−4, scheduler reduce, weight decay 0.06, patch 8, width 64, token_step 0, ssa_pe 0, wd_exclude_1d 1, aux_alpha 0, prefix_len 0), dataset별 값(ETTh2 head 8 · MLP ratio 0.5 · time layer 1, ETTm2 16 · 1.0 · 2), model별 값(F8: pop_lif Neocortex, both, query cross-attention, hippo_T 4, membrane shortcut ms, iand, neuron lif, soma init 0.5, memd readout; D8: sj_lif Neocortex, token self-attention, hippo_T 4, cross-attention 없음, iand, neo_res none, neuron lif, spike readout)이 다름
+- **S1 최종 label (감사 AH P2-7; 이 순서로 먼저 맞는 것):**
+
+| S1 결과 | label |
+|---|---|
+| 판정 또는 채택 기준이 보류(반올림, 붕괴) | 채택 판단 보류 |
+| worse | 악화, 기존 loss 유지 |
+| better이고 pass | (b)에서 step loss는 pop LIF (나)의 채택 후보 |
+| energy over | 정확도 margin은 충족, energy 기준 미달로 채택하지 않음 |
+| below | 채택 margin 미달, (b)에서도 기존 loss 유지 |
+| 그 밖(no clear difference이고 pass) | (b)에서 step loss 근거 없음 |
+
+  - label 바로 옆에 새 seed 123 / 1024만(8쌍)의 S1 판정과 R을 적는다(0절 2).
+  - 실제 채택은 checkpoint 규칙과 함께 사용자가 정한다. 판정기가 label을 `decision.json`에 적는다.
+
+### 6. 보고만 (판정 아님)
+
+- S3 상호작용: R(S1) − R(S2), %p.
+- S5: F8y vs D8y.
+- 3-seed 부분집합(42 / 7 / 2026, 12쌍, qa18 규칙 8 / 12)과 새 seed 123 / 1024만(8쌍, 6 / 8)의 S1 / S2 / S4 / S5.
+- 같은 run의 validation 최저 weight(`mse`, `mae`, `syn_energy_uJ`)로 본 S1 / S2 / S4 / S5.
+- 칸별 평균 r과 낮은 seed 수.
+- 조건 · 칸별 best epoch과 학습 epoch 수.
+- 조건 · 칸별로 멈추기 전에 학습률이 처음 값보다 줄어든 run 수, 처음 줄어든 epoch, 그 뒤 학습한 epoch 수.
+  - run stdout의 `epoch k (lr=…)` 줄(scheduler step 뒤에 찍힘)로 센다. stdout이 하나가 아니거나 epoch 줄 수가 학습 epoch 수와 다르면 "not computed"다.
+- 최저 epoch 뒤 validation 값이 6자리에서 최저와 같은 run 수(동점 지표, 2절 차이 1).
+- **규칙 (b) 대 (a) (seed 42 / 7 / 2026, 12쌍):**
+  - 조건마다 (b) 마지막 vs (a) 최저(= (a)의 등록값), (b) 마지막 vs (a) 마지막, (b) 최저 vs (a) 최저.
+  - (a)의 S1 / S2 / S4 / S5를 최저 weight로 계산한다(energy 포함). 마지막 weight로는 R, 낮은 쌍 수, MSE · MAE margin과 뚜렷한 차이 판정만 낸다. (a) 행에는 마지막 weight energy가 없으므로 energy와 채택 기준은 N/A다(감사 AH P1-4).
+  - (a) 행 출처:
+    - F8 / D8은 `summarize_qa18.load_stored`(qa18 등록 때 고정한 내용 hash)다. 판정기가 file 경로로 불러온다(`python -I`에서도 동작; 감사 AH P1-2).
+    - F8y / D8y는 `results/flif-v1-ett-qa18sync/raw.txt`(파일 sha256 9befd69f…을 이번에 고정)다.
+  - 판정기 test에서 이 계산이 qa18 summary의 S1 −0.56 %(11 / 12), S2 −0.62 %(10 / 12), 12-17 사후 참고값 −1.08 %(12 / 12), 감사 AH의 독립 재계산(S1 −0.55705, 마지막 −1.07998, S2 −0.62106, S4 +0.29083)을 다시 냈다.
+  - 이 보고 부분(학습률 · 동점 보고 포함)이 실패하면 "not computed"로 출력하고 등록 판정은 그대로 낸다. qa18 판정기의 멈춤(SystemExit)도 여기서 잡는다.
+
+### 7. 점검 (결과 전)
+
+| 점검 | 결과 |
+|---|---|
+| `test_summarize_qa20.py` (감사 AH P2-6 뒤 다시 씀: 실제 smoke RESULT 줄에서 옮긴 key 순서, 손으로 쓴 params · test 크기 · epoch · logargs 값으로 run file 전체(RESULT, csv 2개, full_precision.json 2개, best_epoch.txt, best_log_0.csv, logargs, stdout)를 만든다. 심은 답: better / worse / no clear difference, 13 / 20, energy over, 반올림 보류(감사 AH의 MAE 0.298999 / 0.300000과 0.448999 / 0.450000, R 정확히 ±1 %, 13쌍 + 동점 7쌍, energy 정확히 1.5배), 비의 평균과 평균의 비, best = E−3 … E+1 경계, 멈춤 50여 경우, gate 8 경우, 붕괴 run, 동점, 학습률 감소와 stdout 누락 · 잘림, (a) 값 재현, (a) 파일 변경과 SystemExit → "not computed", 실제 `python -I -B` CLI(정상 · gate만 · 멈춤 exit 1), 예상 채점) | 161 PASS, 0 FAIL |
+| `check_qa20_cmd.sh` (k0: BASE d863521f3 runner 대 현재 runner, PATIENCE 없이, 이전 driver의 고유 ETT 줄 + qa18 + qa20 gate 2줄 = 941줄에서 python argv(run folder · checkout 경로 정규화)와 stdout 이름(날짜 · sha 제외)이 같음 — RESULT 전체 비교가 아님; k1: 80줄이 학습 parser로 읽히고 유효 option이 등록값, 공통 · dataset별 · model별 값 포함(감사 AH P2-4); k2: 표 = 등록, stdout 이름 고유, gate = qa18 SY 줄; k3: PATIENCE=2 VPE=1을 뺀 같은 줄과 patience 10 → 2, val_per_epoch 4 → 1만 다름, 이름은 `_pat2`만 다름; kv: RESULT 값 snippet; kn: runner 거절 5종 × 2, 실제 줄의 변형 27개 거절(D8 hippo_ssa 제거, neuron_all sj_lif, ETTm2 head 8 등)) | 1,797 PASS, 0 FAIL |
+| `summarize_qa20.py --precheck` (저장 gate 행 2개의 내용 hash, data sha256) | PASS |
+| smoke 1 (1 epoch, patience 2; 4 조건 × ETTh2 H96 / ETTm2 H720, GPU 하나에 4 job씩; 고친 판정기의 `check_row` 전체(artifact 포함)를 EPOCHS = 1로 적용, 중복 행 거절) | 8 / 8 행 PASS(field 42 / 43개), SKIP 0, 최대 GPU memory 7,558 MiB |
+| smoke 2 (종료 경로; 최대 8 epoch, patience 1; F8, D8y ETTh2 H96 seed 42; 같은 점검을 EPOCHS = 8, PATIENCE = 1로) | 2 / 2 PASS: D8y best 3 · 학습 5 epoch, F8 best 1 · 학습 3 epoch, 둘 다 last ≠ best이고 마지막 csv · full_precision.json · best_epoch.txt · logargs(patience 1)가 맞음. stdout의 `Early stopping` 확인, 학습률 감소 0 |
+| 중복 행 거절 (smoke 2 행 하나를 겹친 raw) | 거절(exit 1) |
+
+- smoke 점검 script: `/dev/shm/claude_scratch_29521dc8/qa20smoke/check_smoke.py`(Git 밖; 감사 AH 입력에 이전 판을 복사). 사용법: `check_smoke.py <judge dir> <smoke dir 절대 경로> <sha> <epochs> <patience> <조건:ds:pl,…> [raw]`.
+
+### 8. 사전 예상 (smoke 1 뒤, smoke 2 출력과 본 run 전)
+
+- **P1 (S1):** no clear difference, R은 −1 %와 0 사이, 채택 기준 below(MAE margin < 0.001)다. seed 방향은 F8y가 낮은 쌍이 20쌍 중 12쌍 이상이다.
+  - 근거: (a)의 최저 weight는 −0.56 %(11 / 12), 마지막 weight는 −1.08 %(12 / 12)였다.
+  - (a)의 마지막 weight는 최저 뒤 10 epoch을 더 학습한 weight다. 그 사이 학습률이 여러 번 줄었을 것으로 보았으나, 저장 raw로는 확인하지 못했다(감사 AH P2-8). (b)에서는 학습률이 대개 줄지 않을 것으로 본다. 그래서 (a) 마지막 weight에서 보인 크기는 (b)에서 줄어든다고 예상한다.
+- **P2 (S2):** no clear difference, 채택 기준 below다.
+- **P3 (S4):** no clear difference(|R| < 1 %), 채택 기준 below다. (a)에서 F8 − D8은 +0.29 %(5 / 12)였다.
+- **P4 (규칙 비교, 보고):** 네 조건 모두 (b) 마지막 weight MSE가 (a) 등록값(최저 weight)보다 평균으로 높다(R > 0). 학습이 더 일찍 멈추기 때문이다.
+- **P5 (epoch):** ETTh2와 ETTm2 모두 학습 epoch 수 중앙값이 10 이하다. 최대 epoch에 닿는 run은 없다.
+- **채점 (감사 AH P2-9; 판정기가 자동 산출):**
+  - P1: 두 label(no clear difference, below)과 −1 % < R < 0, MAE margin < 0.001을 모두 요구한다. 12 / 20 방향은 따로 채점한다.
+  - P2: 두 label을 모두 요구한다.
+  - P3: 두 label과 |R| < 1 %를 모두 요구한다.
+  - P4: 조건별 공통 seed 12쌍의 평균 상대비가 양수인지, 0–4개로 센다.
+  - P5: dataset별 40 run의 학습 epoch 수 중앙값이 각각 10 이하이고, 80 run 중 최대 epoch 도달이 0개일 때 맞음이다.
+  - 반올림 · 붕괴 보류나 (a) 보고 미계산이면 해당 예상은 채점 보류다.
+
+### 9. 결과 뒤 할 일과 결정
+
+- label은 5절대로 낸다. 결과 항목에 규칙 (a)와 (b)의 값을 나란히 적는다.
+- **사용자가 정할 것:** 앞으로 ETT 판정에 쓸 checkpoint 규칙 — (a) 지금 규칙, (b) 원래 NSMT, (c) patience 10 + 마지막 weight 등. 내 추천은 결과를 본 뒤 근거와 함께 따로 낸다.
+- (b)를 앞으로 쓰기로 하면, 이전 ETT 판정(qa13–qa18) 중 어느 것을 (b)로 다시 돌릴지도 사용자가 정한다. 이번 등록에는 넣지 않는다.
+
+### 10. 한계
+
+- (a)와 (b)의 비교에는 validation 빈도, patience, 종료 시점, 평가 weight, 과거 실행 batch 차이가 함께 들어간다. 재현 gate는 지정한 두 행의 일치만 보장한다. 개별 변경의 인과 효과는 분리하지 않는다.
+- (a) 저장 48행 중 41행은 best가 epoch 안의 validation이었다(감사 AH 확인). (a)와 (b)는 최저 weight를 고를 기회부터 다르다.
+- 규칙 비교는 seed 42 / 7 / 2026만이다. (a)의 run은 다른 batch(commit)에서 돌았다: F8 8b386324b / 1bc86ed99, D8 713b3c335 / 024e4ef91, F8y / D8y 8633c526a.
+- 마지막 epoch과 best epoch의 차이는 min(2, E − 1 − best epoch)이다. 최대 epoch에 걸리면 0 또는 1 epoch 차이도 가능하다. 그래서 (b)의 등록값은 최저 weight에서 크게 벗어나지 않을 수 있다. 최저 weight 판정도 함께 보고한다.
+- seed는 같은 test set 위의 학습 잡음이다. ETT test 구간은 하나다.
+- energy는 syops로 센 synapse 연산 추정이다.
+- step loss의 출처: SpikF의 temporal synchronization을 우리 구현으로 옮긴 것이다(qa18 등록 항목). SpikF 원 code와 같은지는 qa18에서 정한 범위를 따른다.
+- 원래 NSMT model 자체를 (b)로 다시 돌리는 것은 아니다. 바꾸는 것은 종료 · 평가 규칙뿐이고, 2절의 차이(동점, scheduler 입력, L1 계산, validation mode)가 남는다.
+- 판정기의 run config(`model_state/config.pt`)는 대조하지 않는다(logargs와 RESULT로 대신함).
+
+### 11. 명령
+
+```bash
+# 점검 (worktree NSMT/에서)
+LD_LIBRARY_PATH=/home/yschoi/.conda/envs/snn_recall/lib /home/yschoi/.conda/envs/snn_recall/bin/python -I -B nsmt_flif_v1/forecasting/test_summarize_qa20.py
+bash nsmt_flif_v1/forecasting/scripts/check_qa20_cmd.sh /dev/shm/claude_scratch_29521dc8/qa20cmd
+LD_LIBRARY_PATH=/home/yschoi/.conda/envs/snn_recall/lib /home/yschoi/.conda/envs/snn_recall/bin/python -I -B nsmt_flif_v1/forecasting/summarize_qa20.py --precheck --sha d863521f3
+# smoke 1: /dev/shm/claude_scratch_29521dc8/qa20smoke/smoke.sh; smoke 2: /dev/shm/claude_scratch_29521dc8/qa20smoke2/smoke2.sh
+S=/dev/shm/claude_scratch_29521dc8; J=$S/wt-qa19/NSMT/nsmt_flif_v1/forecasting
+python -I -B $S/qa20smoke/check_smoke.py $J $S/qa20smoke d863521f3 1 2 F8:ETTh2:96,F8y:ETTh2:96,D8:ETTh2:96,D8y:ETTh2:96,F8:ETTm2:720,F8y:ETTm2:720,D8:ETTm2:720,D8y:ETTm2:720
+python -I -B $S/qa20smoke/check_smoke.py $J $S/qa20smoke2 d863521f3 8 1 F8:ETTh2:96,D8y:ETTh2:96
+# 본 실행 (tag commit의 깨끗한 detached worktree, NSMT/에서)
+tmux new-session -d -s flif_qa20 "bash nsmt_flif_v1/forecasting/scripts/qa20_driver.sh 0,1,2,3,0,1,2,3,0,1,2,3,0,1,2,3"
+```
+
+- 환경: python 3.10.18(snn_recall env), torch · cuda는 driver가 pool log 첫머리에 적는다(qa18과 같은 env).
+- data: ETTh2.csv sha256 a3dc2c59…, ETTm2.csv db973ca2…(판정기 `DATA_SHA`와 driver가 확인).
+
+### 12. SpikeWeave 공개 기록과 PAPER_DRAFT 갱신 (학습 없음)
+
+- research note: `NSMT/research_notes/SpikeWeave 공개 기록 확인/spikeweave_public_record.md`
+- 저자 comment에서 확인한 것(심사 중 투고작, 저자 보고):
+  - sequence 위치 하나에 neuronal step 하나다. 동기도 우리 C-a와 같다(direct encoding이 같은 입력의 재부호화에 neuron 시간을 쓴다).
+  - dendritic 다중 시간척도 EMA(DEMA)가 있다. PS-MNIST 설정에서 branch K = 16, 초기 τ 범위 [2, 1024]다. decay는 MEGA 방식으로 학습한다(p = σ(δ), ρ = 1 − p ⊙ σ(α)). trace는 soma reset 뒤에도 남는다. soma는 뺄셈 reset LIF다.
+  - Q · K · V와 gate는 binary 또는 ternary 사건이다. soma spike는 Q · K와 gate로 간다(그 문장에 V는 없다).
+  - chunk 안 causal SSA와 chunk 사이 dendritic 기억이 있다. comment로 보면 한 stack으로 보이나, 구조도를 보지 못해 별도 경로가 없다고 단정하지 않는다.
+  - 저자는 EMA 매개변수화와 chunk 분할이 MEGA를 따른 것이고 자기 기여가 아니라고 밝혔다.
+  - 심사자 요청으로 단일 시간척도 대조(SpikeWeave_st)를 돌렸다. τ 1024에서 다중 branch와의 차이는 −0.12 ± 0.91 %p(PS-MNIST, 3 seed, 저자 보고)였다. 동등성 검정이 아니다.
+- 우리 기여에 주는 영향:
+  - **C-a:** "token 하나에 neuronal step 하나"는 SpikeWeave와 겹친다. 위치당 갱신 하나의 최초성은 주장하지 않는다. 남는 차이는 위상이다: 별도 patch-recurrent 경로의 위치별 state가 다른 경로(창을 반복 처리하는 Hippocampus)의 query가 된다.
+  - **C-b:** "reset 없는 여러 시간척도 branch → resetting soma 하나"는 DH-SNN · PMSN과 함께 SpikeWeave에도 있다. 남는 차이는 고정 기하 τ와 고정 gain, 그리고 그 배치다. SpikeWeave_st는 matched 단일 시간척도 대조를 심사자가 요구했음을 보여 준다(우리의 남은 대조 H / L32 / H-fit을 유지할 근거).
+  - **C-c:** 명시된 query 표현에는 차이가 있다. 저자 설명상 Q / K는 사건이고, 우리는 별도 경로의 graded reset 전 막전위를 BN만 거쳐 query로 쓴다. 전체 구조의 겹침 정도는 잠정 판단이다.
+- PAPER_DRAFT v0.3.34:
+  - 1A.2 선행 정렬과 delta에 SpikeWeave를 더하고, "first to align …"을 쓰지 않는 문장에 더한다.
+  - 1A.3 delta와 남은 대조에 SpikeWeave를 더한다.
+  - 1A.4 delta에 SpikeWeave를 더한다.
+  - 1A.7 상태를 고친다: SpikeWeave "초록 + 저자 공개 comment 11건, 2026-12-17 현재 전문 미확보". MASSANet "서지 직접 · 초록 간접, 전문 미확보", Sci. Sin. Inf. "서지 확인, 전문 미확보"(유료; 사용자도 접근 불가 12-17). 열린 위험 줄도 고친다.
+  - §5에 E22 행(사전 등록)을 더하고, §8에 이력을 남긴다("존재 여부에 이견이 있어 공개 기록을 재확인").
+  - 주장 문장, 상태, 등급은 그대로다.
+
+### 13. 사용자에게 부탁할 것 (선택; 결과와 무관, 학습을 막지 않음)
+
+- 가능하면 SpikeWeave forum page(https://openreview.net/forum?id=NzTRW1A1Js)를 browser로 열어 확인해 주세요. PDF가 열리면 확인할 것: Q / K / V 생성 식, graded 막전위를 attention에 쓰는지, 경로 위상(한 stack인지), benchmark.
+
+### 14. Codex 계획 감사 AH ("고친 뒤 승인"; 추가 학습 run 불필요)
+
+- 입력 · prompt · 출력: `/home/yschoi/codex_audit_qa16_20261215/AH/`(repo 사본 `NSMT/nsmt_flif_v1/forecasting/qa_20261217/codex/`).
+- 감사가 확인한 것: 80 run + gate 2의 구성은 유지해도 된다. 원래 NSMT가 마지막 weight로 test한다는 판단은 맞다(원본 줄 번호로 확인). 저장 gate 행과 qa18sync 파일 hash, (a) 값 4개를 독립 재계산으로 맞췄다. runner 변경은 PATIENCE를 주지 않으면 기존 동작을 유지한다.
+
+| 지적 | 내용 | 조치 |
+|---|---|---|
+| P1-1 | "patience 2에서 학습률이 줄지 않는다"는 틀림(scheduler 상대 threshold 1e−4; 반례) | 2절 정정, 8절 근거를 예상으로 낮춤, 학습률 감소 run 수 · 처음 epoch · 그 뒤 epoch 수 보고 |
+| P1-2 | `python -I`에서 `summarize_qa18` import 실패 → 80 run 뒤 판정기 중단; qa18 `Stop`은 SystemExit | file 경로로 불러옴(importlib), 보고 부분에서 Exception · SystemExit를 잡음; test에 실제 `-I -B` CLI 실행(정상 · gate만 · 멈춤)과 SystemExit 경우 추가 |
+| P1-3 | 반올림 h와 margin 허용오차가 상쇄 → MAE 0.298999 / 0.300000이 better + pass | Decimal 정확 계산, 허용오차 제거, h를 등록문에 정확히 씀; 두 예 회귀 test |
+| P1-4 | (a) 마지막 weight 판정에 최저 weight energy를 빌려 bar pass | (a) 마지막 weight는 energy · 채택 기준 N/A |
+| P2-1 | "그대로"가 넓음; 동점 ≤ / <, scheduler 입력, L1 계산, validation mode 차이; test가 model을 직접 받는 분기 | 1 · 2절 범위를 좁히고 차이 4개 명시, 동점 지표 보고 |
+| P2-2 | b < e 검사 없음, best_epoch.txt 대조 없음, best = last일 때 비교 field 부족 | 0 ≤ b < e ≤ E, best_epoch.txt 대조, 6 field 비교; 10절 문장 정정 |
+| P2-3 | 마지막 csv의 n · val_loss_best, 범위, 중복 열 · key, 실제 경로, 등록 params, 소수 자리, full_precision.json, 붕괴 검사 | 모두 판정기에 추가(5절 멈춤 목록), 붕괴 run은 보류 |
+| P2-4 | D8 model 설정을 k3에만 맡김 | k1과 판정기 logargs에 model · 공통값 고정, 음성 test 추가 → 이 과정에서 내 ETTm2 head 수 실수 발견(0절 6) |
+| P2-5 | k0 · kv 보장 범위 과장, k0은 941줄 | 3 · 7절 범위 분리, 941줄 |
+| P2-6 | test 입력이 판정기 상수로 만들어짐, 경계 · CLI · 종료 경로 부족 | test 다시 씀(손으로 쓴 상수, 실제 형식 file 전체, 경계, CLI), smoke 2로 실제 종료 경로 확인 |
+| P2-7 | 최종 label에 보류 우선순위 없음, 14 / 20은 유의성 아님 | 우선순위 표를 code와 `decision.json`에, 5.77 % 문장 |
+| P2-8 | (a) 대 (b)는 결합 효과, (a) 41 / 48행 best가 epoch 안, LR 감소 주장 확인 불가, 0절 2 문장 | 10절 문장 추가, 8절 근거 낮춤, 0절 2 문장 교체, 새 seed 값을 label 옆에 |
+| P2-9 | 예상 채점 규칙 불완전 | 8절 채점 규칙, 판정기가 자동 산출 |
+| P2-10 | SpikeWeave "경로는 하나다", "spike가 Q / K / V를 만든다", K = 16 일반화, τ 1024 해석 | note · PAPER_DRAFT · 12절 문구 정정 |
+| P3 | 941줄, smoke 노출 범위(ETTm2 H720 포함), smoke 점검 중복 행, `_pat` 위치, driver 점검 범위, 사용자 발언 기록, "전문을 구할 길이 없다" | 모두 반영(0 · 3 · 7절, PAPER_DRAFT §8 · 1A.7, note) |
+
+- 감사 뒤 내가 더 고친 것: dataset별 logargs 기대값(0절 6), smoke 점검의 상대 경로 사용(내 실행 실수; 판정기는 맞게 멈췄음)을 절대 경로로 다시 돌림.
+- 재감사는 하지 않는다(감사 판단: P1 수정과 경계 · 실행 경로 재검증이면 충분). 고친 판정기 · test · 점검의 결과는 7절이다.
+
+PAPER_DRAFT 갱신: v0.3.34 — 1A.2 · 1A.3 · 1A.4 · 1A.7 SpikeWeave 공개 기록 반영(감사 AH P2-10 · P3 문구), MASSANet / Sci. Sin. Inf. 2026-12-17 현재 전문 미확보 표시, §5 E22(사전 등록), §8 이력. 수치 등록부 변경 없음.

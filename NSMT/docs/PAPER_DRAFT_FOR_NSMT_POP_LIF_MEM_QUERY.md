@@ -1,6 +1,6 @@
 # 논문 초안 — NSMT 개정판 (population LIF Neocortex + membrane query)
 
-- 문서 버전: v0.3.33 (2026-12-09 생성, 2026-12-10 E1 / E2 결과 반영, 2026-12-10 17:12 E3 / AD 결과 반영, 2026-12-10 19:30 E4 상태, 2026-12-10 20:42 MIT-BIH ETT recipe / patch 8 결과, 2026-12-10 21:40 MIT-BIH (A)+(B) 결과, 2026-12-10 23:11 C3 등급 정정, 2026-12-10 23:18 MIT-BIH 약한 head 정규화 결과, 2026-12-10 23:36 MIT-BIH Neocortex 발화 / 의존도 측정, 2026-12-10 23:41 E6 사전 등록, 2026-12-11 00:56 E7 / E8 사전 등록, 2026-12-11 01:37 E8 (a) 결과, 2026-12-11 02:15 MIT-BIH 약한 head 정규화 + patch 8 결과, 2026-12-11 02:30 MIT-BIH head dropout만 / wd만 결과, 2026-12-11 02:33 E8 (b) 결과, 2026-12-11 02:43 E6 결과, 2026-12-11 19:12 입력 336 checkpoint 선택 분석 / Codex 감사 2건 / 문헌 조사 반영, 2026-12-11 19:47 E8 (c) MIT-BIH 부분 사전 등록, 2026-12-11 19:59 E8 (c) MIT-BIH 결과, 2026-12-11 21:31 E13 사전 등록, 2026-12-12 01:24 E13 결과, 2026-12-13 E14 사전 등록 / C5 문장 v2, 2026-12-13 17:55 E14 학습 없는 평가 1부 결과, 2026-12-13 21:09 E14 학습 뒤 진단 사전 등록, 2026-12-14 02:29 E14 요청 6 재학습(VAL=0) 사전 등록, 2026-12-14 02:44 E14 학습 결과 해석과 학습 뒤 진단, 2026-12-14 04:22 E14 요청 6 재학습 결과, 2026-12-15 01:41 E15 사전 등록, 2026-12-15 07:14 E15 결과 / C6 문장 v2 / contribution 정리 반영, 2026-12-15 20:46 E16 / E17 사전 등록과 기억 없음 대조 단서, 2026-12-15 22:35 E16 / E17 결과, 2026-12-16 01:17 E18 / E19 사전 등록, 2026-12-16 03:45 E18 / E19 결과, 2026-12-17 00:28 E20 결과, 2026-12-17 11:29 1A 도입 근거 절 / E21 사전 등록, 2026-12-17 12:44 E21 결과)
+- 문서 버전: v0.3.34 (2026-12-09 생성, 2026-12-10 E1 / E2 결과 반영, 2026-12-10 17:12 E3 / AD 결과 반영, 2026-12-10 19:30 E4 상태, 2026-12-10 20:42 MIT-BIH ETT recipe / patch 8 결과, 2026-12-10 21:40 MIT-BIH (A)+(B) 결과, 2026-12-10 23:11 C3 등급 정정, 2026-12-10 23:18 MIT-BIH 약한 head 정규화 결과, 2026-12-10 23:36 MIT-BIH Neocortex 발화 / 의존도 측정, 2026-12-10 23:41 E6 사전 등록, 2026-12-11 00:56 E7 / E8 사전 등록, 2026-12-11 01:37 E8 (a) 결과, 2026-12-11 02:15 MIT-BIH 약한 head 정규화 + patch 8 결과, 2026-12-11 02:30 MIT-BIH head dropout만 / wd만 결과, 2026-12-11 02:33 E8 (b) 결과, 2026-12-11 02:43 E6 결과, 2026-12-11 19:12 입력 336 checkpoint 선택 분석 / Codex 감사 2건 / 문헌 조사 반영, 2026-12-11 19:47 E8 (c) MIT-BIH 부분 사전 등록, 2026-12-11 19:59 E8 (c) MIT-BIH 결과, 2026-12-11 21:31 E13 사전 등록, 2026-12-12 01:24 E13 결과, 2026-12-13 E14 사전 등록 / C5 문장 v2, 2026-12-13 17:55 E14 학습 없는 평가 1부 결과, 2026-12-13 21:09 E14 학습 뒤 진단 사전 등록, 2026-12-14 02:29 E14 요청 6 재학습(VAL=0) 사전 등록, 2026-12-14 02:44 E14 학습 결과 해석과 학습 뒤 진단, 2026-12-14 04:22 E14 요청 6 재학습 결과, 2026-12-15 01:41 E15 사전 등록, 2026-12-15 07:14 E15 결과 / C6 문장 v2 / contribution 정리 반영, 2026-12-15 20:46 E16 / E17 사전 등록과 기억 없음 대조 단서, 2026-12-15 22:35 E16 / E17 결과, 2026-12-16 01:17 E18 / E19 사전 등록, 2026-12-16 03:45 E18 / E19 결과, 2026-12-17 00:28 E20 결과, 2026-12-17 11:29 1A 도입 근거 절 / E21 사전 등록, 2026-12-17 12:44 E21 결과, 2026-12-17 16:09 E22 사전 등록 / SpikeWeave 공개 기록 반영)
 - 원 논문: NSMT preprint "Fast Spikes, Slow Trends: Neuro-Inspired Spiking Memory Transformer for Time-Series Analysis".
   - 사용자 본인의 논문이고 아직 출판되지 않았다. 파일은 main checkout의 `NSMT/papers/NSMT.pdf`다(local 파일, Git에 없음).
 - 이 문서의 목적: NSMT를 고쳐 더 완성된 논문을 쓰기 위해, 논문 전체를 관통하는 **주장**과 그 **근거 상태**를 한곳에 모은다.
@@ -127,11 +127,12 @@
    - SeqSNN: series 시간 축과 SNN 시간 축을 맞추되, series step 하나를 SNN sub-step T_s개로 나눈다(ΔT = T_s Δt) [R9].
    - sEMG online spiking transformer: token 번호로 갱신되는 LIF의 spike로 Q/K/V를 만든다.
    - SpikeLite: 관측 축에서 branch를 돌린 뒤 압축한다.
+   - SpikeWeave(ICLR 2027 투고작, 심사 중; 초록과 저자 공개 comment로 확인, v0.3.34): sequence 위치 하나에 neuronal step 하나를 쓴다. 동기도 같다(direct encoding이 같은 입력의 재부호화에 neuron 시간을 씀). 저자 comment로 보면 dendritic 상태 · soma · attention이 같은 위치의 한 stack에서 도는 것으로 보인다(구조도 미확인).
    - 이전 NSMT: T = N 정렬은 있었으나 기억은 key/value 쪽이었다.
 
 **delta (우리가 더한 것)**
 
-- patch 하나에 neuronal step 하나를 쓴다. sub-step이 없다.
+- patch 하나에 neuronal step 하나를 쓴다. sub-step이 없다. (SpikeWeave도 같으므로 이 줄만으로는 delta가 아니다. 아래 두 줄의 위상이 delta다.)
 - 모든 patch 위치의 state를 압축하지 않고 남긴다.
 - 그 위치의 state가 다른 경로에서 그 위치의 query가 된다(C-c로 이어짐). 그래서 "어느 과거가 어느 뒤 patch의 계산에 들어갔는가"를 위치마다 추적할 수 있다. 개입 분석이 그 예다 [N48]. K/V를 고정하고 query 크기를 head별로 맞춘 개입에서도, 과거 구간 하나가 뒤 patch에서 key 사이의 상대 가중을 바꿨다 [N64].
 
@@ -148,7 +149,7 @@
   - bias를 켜면 기억 · 순서 gap이 보이지 않는다 [N57].
   - attention 창 밖 과거의 효용 시험(E18)이 실패했다 [N59].
   - 크기를 맞춘 개입에서 원래 query의 정답 margin이 더 컸지만, 같은 각도의 무작위 회전이 margin을 더 낮췄다 [N64]. 그래서 이 margin 차이만으로 과거 내용에 특이적인 정답 이득을 확립하지 못한다.
-- 쓰지 않는 문장: "replaces positional encoding", "order-aware context without positional encoding improves accuracy".
+- 쓰지 않는 문장: "replaces positional encoding", "order-aware context without positional encoding improves accuracy", "first to align one neuronal step with one token / patch in a spiking Transformer"(SpikeGPT, 2303.11860, SpikeWeave).
 
 ### 1A.3 C-b. Multi-timescale population LIF
 
@@ -175,9 +176,10 @@
    - population LIF는 그 기억을 고정된 지수 branch 몇 개로 나눈 형태로 볼 수 있다.
    - 단, 초기 섞는 weight에서 4-branch kernel은 짧은 token 수에서 단일 지수 하나로 잘 근사된다 [N63]. 그래서 "fractional memory를 근사한다"는 쓰지 않는다.
 
-**delta (PMSN, DH-SNN, SpikeLite 대비)**
+**delta (PMSN, DH-SNN, SpikeLite, SpikeWeave 대비)**
 
 - PMSN에 이미 있는 계산 골격: 공통 입력, reset 없는 trace, 선형 혼합, resetting soma 하나.
+- SpikeWeave(투고작, 저자 공개 comment)에도 "soma reset 뒤에도 남는 다중 시간척도 dendritic trace → spike를 내는 soma"가 있다. decay는 MEGA 방식으로 학습한다. 그래서 "reset을 견디는 dendritic trace"는 우리 기여로 쓰지 않는다.
 - 우리가 더한 것:
   - 고정 실수 decay와 고정 입력 gain
   - 기하 τ 격자(4 / 8 / 16 / 32 token)
@@ -201,6 +203,7 @@
 - 남은 대조:
   - matched homogeneous τ(H / L32 / H-fit)
   - PMSM cold start에서 단일 대 다중 decay(train / validation만; 2026-12-17 01:24 항목)
+- SpikeWeave 심사에서도 단일 시간척도 대조가 요구되었고, 저자 보고로는 긴 단일 τ(1024)와 다중 branch(K = 16, PS-MNIST 설정)의 차이가 −0.12 ± 0.91 %p(3 seed)였다(저자 보고이며 동등성 검정이 아니다). 그래서 matched homogeneous τ 대조 없이 "여러 시간척도가 필요하다"를 쓰지 않는다.
 
 ### 1A.4 C-c. Membrane-guided spiking attention (기억을 query로)
 
@@ -232,6 +235,7 @@
 - TDFormer: 이력이 key로 간다.
 - SpikeLite: graded 막전위는 encoder에만 있고 Q는 spike다.
 - Mega: 비스파이킹이고, decay를 학습하며, reset이 없다.
+- SpikeWeave(투고작, 저자 공개 comment): dendritic readout이 soma를 거쳐 spike가 되고, 그 spike가 Q · K와 gate로 간다. Q · K · V와 gate는 binary 또는 ternary 사건이다. comment로 보면 한 stack으로 보이나 구조도는 확인하지 못했다. 우리는 별도 경로의 graded reset 전 막전위를 BN만 거쳐 query로 쓴다. 2026-12-17 현재 전문(PDF) 미확보(자동 접근 403).
 - **분석상의 이점.** key/value를 고정하면 이력의 효과가 ΔZ = γ ΔQ Kᵀ V로 모인다(relative position bias는 query와 무관해 상쇄된다). 이 성질이 K/V 고정 query 개입 진단(E21)을 가능하게 한다. 결과는 [N64]다.
 
 **도입 근거 문장 (후보; 감사 AE 권고)**
@@ -339,7 +343,7 @@
   - SpikeGPT §3.4 (= R10)
   - sEMG online spiking transformer ([arXiv 2303.11860](https://arxiv.org/html/2303.11860))
   - SpikeLite ([arXiv 2609.35097](https://arxiv.org/html/2609.35097))
-  - SpikeWeave ([OpenReview](https://openreview.net/forum?id=NzTRW1A1Js), 초록만)
+  - SpikeWeave ([OpenReview](https://openreview.net/forum?id=NzTRW1A1Js), ICLR 2027 Submission41322, 심사 중; 초록 + 저자 공개 comment 11건을 공개 API로 확인(2026-12-17), PDF 미열람; `NSMT/research_notes/SpikeWeave 공개 기록 확인/spikeweave_public_record.md`). C-b · C-c 목록에도 해당한다.
 - **C-b 선행:**
   - PMSN §IV–V ([arXiv 2408.14917v2](https://arxiv.org/html/2408.14917v2))
   - DH-SNN (= R15)
@@ -348,18 +352,20 @@
   - 다중 해상도: Pathformer ([arXiv 2402.05956](https://arxiv.org/abs/2402.05956)), MTST ([PMLR v238](https://proceedings.mlr.press/v238/zhang24l.html))
   - Patch Attention Wisely ([arXiv 2611.08160](https://arxiv.org/abs/2611.08160))
 - **C-c 선행:**
-  - MASSANet (ICONIP 2026, LNCS; [doi](https://doi.org/10.1007/978-981-92-8122-0_16); 서지는 조정자 확인, 초록은 감사 AE 보고, 전문 미열람)
+  - MASSANet (ICONIP 2026, LNCS; [doi](https://doi.org/10.1007/978-981-92-8122-0_16); 서지는 조정자 확인, 초록은 감사 AE 보고(간접); 2026-12-17 현재 전문 미확보 — 유료, 사용자도 접근 불가(12-17). 비교 문장은 초록이 말하는 범위만 쓴다)
   - SEDformer §4.3.1 ([arXiv 2602.02230v2](https://arxiv.org/html/2602.02230v2))
   - TIM Eq. 7 ([arXiv 2401.11687](https://arxiv.org/html/2401.11687v3))
   - TDFormer Eqs. 15–17 ([arXiv 2505.15840](https://arxiv.org/html/2505.15840))
   - Spikformer Eq. 14 (= R7)
   - Mega
-  - Sci. Sin. Inf. 2026 "Spiking transformer with membrane spatio-temporal attention" ([doi](https://doi.org/10.1360/ssi-2025-0376), 미열람)
+  - Sci. Sin. Inf. 2026 "Spiking transformer with membrane spatio-temporal attention" ([doi](https://doi.org/10.1360/ssi-2025-0376); 서지 확인; 2026-12-17 현재 전문 미확보 — 유료, 사용자도 접근 불가(12-17). 서지 수준)
 - **시간 처리 문제 제기:** TIM, NSA §3.2 ([arXiv 2505.22035](https://arxiv.org/pdf/2505.22035#page=6))
 - **protocol:**
   - Memory in Deep Time-Series Models §§10–11 ([arXiv 2609.06006](https://arxiv.org/pdf/2609.06006))
   - EBES §5.2.3 ([arXiv 2410.03399v2](https://arxiv.org/html/2410.03399v2))
 - **제출 전에 읽어야 할 열린 novelty 위험:** MASSANet 전문, SpikeWeave 전문, Sci. Sin. Inf. 2026.
+  - (v0.3.34) SpikeWeave: PDF는 browser로 열릴 수 있다(사용자 확인 요청). 저자 comment 범위에서는 C-a 정렬이 겹치고, C-b는 부분적으로 겹치며, C-c는 겹침이 낮다(1A.2–1A.4).
+  - (v0.3.34) MASSANet, Sci. Sin. Inf. 2026: 2026-12-17 현재 전문 미확보(유료, 사용자도 접근 불가 12-17). MASSANet은 서지 직접 확인 · 초록 간접 확인, Sci. Sin. Inf.는 서지 확인 수준으로 인용하고, 그 범위를 넘는 차이를 주장하지 않는다.
 
 ---
 
@@ -655,6 +661,7 @@
 | E19 | (사용자 요청 12-15 22:45 4번; Codex T) 겹치지 않는 patch 32 / stride 32: ETT 입력 96(token 4개, 마지막 1개는 복사), pop LIF (나) · Spikformer(DE) × ETTh2 / ETTm2 × H96 / H720 × 3 seed와 Spikformer(DE) patch 8 H96(새 30 run, 저장 patch 8 행과 12쌍 비교); MIT-BIH validation 단계(VAL=1, token 6 vs 11, bias 끔 / 켬, 새 15 run). better / worse 또는 효율 기준(R ≤ +0.5 %, 8 / 12, energy ≤ 0.70배; MIT-BIH −0.2 %p) | C6 | **완료** [N60]: ETT pop LIF (나) 효율 기준 충족(정확도 주장 없음), Spikformer(DE) 미충족; MIT-BIH validation 단계 6 token bias 끔 better, 켬 효율 충족(VAL=0 확인은 제안) | 사전 등록 2026-12-16 01:17 (tag `exp/nsmt-flif-neo-20261216-qa17-prereg`); 결과 2026-12-16 03:45 (tag `exp/nsmt-flif-neo-20261216-qa17`) |
 | E20 | (사용자 요청 12-16 오후 1 · 3번; Codex AA / AC) ETT 입력 96, 최종 recipe: (PS) patch 32 / stride 16 / 8 / 4 / 2 / 1(token 6 / 10 / 18 / 34 / 66), pop LIF (나) · Spikformer(DE) × ETTh2 / ETTm2 × H96 / H720 × 3 seed(120 run)를 저장 P8 / S4와 12쌍 비교; (SY) SpikF temporal synchronization만(--step_loss 1) P8 / S4의 두 model(24 run); 재현 gate 3. better / worse, 채택 기준, 효율 기준, 결정 표(채택 후보 → 5-seed 확인 · 기전 대조) | C6 | **완료** [N61]: 채택 후보 없음 → P8 / S4 유지, 효율 기준 S16 · S8 충족(정확도 주장 없음); 같은 token에서 F가 D보다 뚜렷이 낫지 않음; step loss 두 model 모두 no basis(개선 방향 11 / 12 · 10 / 12, 효과 크기 · MAE margin 미달); 등록 후속 없음 | 사전 등록 2026-12-16 16:33 (tag `exp/nsmt-flif-neo-20261216-qa18-prereg`); 결과 2026-12-17 00:28 (tag `exp/nsmt-flif-neo-20261217-qa18`) |
 | E21 | (사용자 요청 12-17 2번; 감사 AA §3 빈 고리 1, AE P1-4; Codex AF 수정) 저장 MIT-BIH checkpoint 20개(F · M × relative position bias 끔 / 켬 × seed 5개), 학습 없음: K/V · bias · BN 통계 · 현재 patch 고정, 과거 raw 구간 bump 개입 뒤 뒤 patch query를 head별 원래 크기로 맞춰(nc) 주입. Q1 상대 score(차이 · 순서 · 1위) 복합, Q2 예측 도달, Q3 정답 margin 방향(4 / 5 부호); 보조 Q2r(상대 score 부분만 attention LIF 입력에), Q5aux(같은 각도 무작위 회전 대비 뒤집힘), Q3p(쌍 margin); M은 점검(뒤 변화 정확히 0) | C5, C7 (C1) | **완료** [N64] (Q1 · Q2 · Q2r shown, Q3 real history 4 / 5, Q5aux more, Q3p lowers less; 두 bias 설정) | 사전 등록 2026-12-17 11:29 (tag `exp/nsmt-flif-neo-20261217-qa19-prereg`); 결과 2026-12-17 12:44 (tag `exp/nsmt-flif-neo-20261217-qa19`, Codex 결과 감사 AG) |
+| E22 | (사용자 결정 12-17 "우선 (b)를 해보고 결과를 보자") 원래 NSMT의 종료 · 평가 규칙 (b): early stopping patience 2, epoch당 validation 1회, 학습이 멈춘 epoch의 weight로 test(동점 처리 · scheduler 입력 등 차이는 남음). 최종 ETT recipe(HWD 10, DROP 0.1, P8 / S4, bias 끔)에서 pop LIF (나) · Spikformer(DE) × SpikF step loss 없음 / 있음 × ETTh2 / ETTm2 × H96 / H720 × seed 5개(80 run) + 재현 gate 2(규칙 (a)의 qa18 SY 행). 등록: S1 F8y − F8(주), S2 D8y − D8, S4 F8 − D8, 20쌍(better 14 / 20), 채택 기준, 4 모서리 반올림 보류(Decimal 정확 계산), 붕괴 run이 든 비교 보류. 보고: 규칙 (a) 대 (b), 3-seed / 새 seed 부분집합, 최저 weight 판정, 멈추기 전 학습률 감소 | | C6 | **사전 등록** | 사전 등록 2026-12-17 16:09 (tag `exp/nsmt-flif-neo-20261217-qa20-prereg`) |
 
 ---
 
@@ -785,3 +792,4 @@
 | 2026-12-17 | v0.3.31: E20(qa18) 결과. N61 추가. C6에 보고 줄(tokenization 효율 후보, Neocortex 고유 이점 아님, 쓰면 안 되는 문장 둘). E20 행 추가(사전 등록 11절은 "E19로 적는다"고 했으나 E19는 qa17 P32 / S32라 E20으로 정정). 주장 문장, 상태, 등급은 그대로 | E20: 완료 | 2026-12-17 00:28 |
 | 2026-12-17 | v0.3.32: (1) 1A절 신설(사용자 요청 12-17 3번): Introduction 흐름, 기여별 이야기 · 도입 근거 · delta · 후보 문장 · 근거와 반대 근거, 확인한 문헌 목록 R1–R32 · RE1–RE4(30 + 4 확인, 2 서지만; 원문 문장은 `NSMT/research_notes/PAPER_DRAFT 도입근거 문헌 확인/citations_verified.md`)와 재조사 문헌. (2) E21(qa19) 사전 등록 행. (3) N62(이전 단계 결합 형태 비교), N63(4-branch kernel 단일 지수 근사) 추가, C4 한계 [N63], C5 근거 [N62]와 남은 실험, C7 남은 실험, 주장 요약표 C4 / C5 / C7 칸. 주장 문장, 상태, 등급은 그대로 | E21: 없음 → 사전 등록 (qa19) | 2026-12-17 11:29 |
 | 2026-12-17 | v0.3.33: E21(qa19) 결과. N64 추가. 1A.2 · 1A.4 · 1A.5의 E21 언급을 [N64]로 바꿈. C1 근거, C5 근거 · 한계 · 남은 실험, C7 근거 · 한계 · 남은 실험, 주장 요약표 C1 / C5 / C7 칸. 주장 문장, 상태, 등급은 그대로 | E21: 사전 등록 → 완료 | 2026-12-17 12:44 |
+| 2026-12-17 | v0.3.34: (1) E22(qa20) 사전 등록 행. (2) SpikeWeave 공개 기록 반영(존재 여부에 이견이 있어 공개 기록을 재확인: 공개 OpenReview API에 투고 1건 + 저자 comment 11건; research note `NSMT/research_notes/SpikeWeave 공개 기록 확인/`): 1A.2 선행 정렬 · delta 단서 · 쓰지 않는 문장, 1A.3 delta · 남은 대조 근거, 1A.4 delta, 1A.7 상태와 열린 위험. (3) MASSANet · Sci. Sin. Inf. 2026 전문 접근 불가 표시(사용자 확인). 수치 등록부, 주장 문장, 상태, 등급은 그대로 | E22: 없음 → 사전 등록 | 2026-12-17 16:09 |

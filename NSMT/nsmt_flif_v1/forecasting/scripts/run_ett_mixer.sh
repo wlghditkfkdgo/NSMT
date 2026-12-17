@@ -1,4 +1,8 @@
 #!/usr/bin/env bash
+# MODI 2026-12-17 (qa20 / E22; user decision 12-17: the original NSMT checkpoint protocol, option (b)): env PATIENCE given (a
+#   positive integer) is checked before python; the stdout name, --tag and the run folder lookup gain _pat<P> (after every other
+#   component); RESULT gains patience=<P> and the last-epoch weights' last_syn_energy_uJ= last_total_fft_uJ= last_total_direct_uJ=
+#   last_syops_firing_rate= (from log/last/final+result.csv). Unset: unchanged (patience 10, no suffix, no new fields).
 # MODI 2026-12-16 (qa18; user request 12-16 items 1 / 1': SpikF's temporal synchronization alone, for forecasting performance): env
 #   SYNC=1 = --step_loss 1 (training loss = the mean of the T_h per-step L1 losses; evaluation unchanged). Checked before python:
 #   SYNC is 1, flat head (HEAD unset), no PREFIX, Spikformer-style conditions only. Set: stdout name, --tag and the run folder lookup
@@ -110,6 +114,7 @@ case $DS in                       # patch emb heads mlp M lr bs epochs   (run_et
 esac
 SEQ_SET=${SEQ:+1}   # MODI 2026-12-15 (qa17): PREFIX needs SEQ given explicitly
 E=${EPOCHS:-$E}; P=${PATIENCE:-10}; SEQ=${SEQ:-96}
+if [ -n "${PATIENCE:-}" ]; then [[ $PATIENCE =~ ^[1-9][0-9]*$ ]] || { echo "PATIENCE: a positive integer (unset = 10)"; exit 1; }; fi   # MODI 2026-12-17 (qa20)
 PE=${PE:-0}                             # MODI 2026-11-20: default = no relative position bias (user decision 11-20)
 if [ "$PE" != 0 ] && [ "$PE" != 1 ]; then echo "PE: 0 (default, no relative position bias) or 1 (bias on, as before 11-20)"; exit 1; fi
 PEF=""; [ "$PE" = 0 ] && PEF="--ssa_pe 0"
@@ -150,6 +155,7 @@ if [ -n "$SYNC" ]; then [ "$SYNC" = 1 ] || { echo "SYNC: 1 (unset = unchanged)";
   [ -z "$HEAD" ] && [ -z "$PREFIX" ] || { echo "SYNC: flat head, no PREFIX"; exit 1; }
   [[ $CF == *"--hippo_ssa"* && $CF != *"--aux_alpha"* ]] || { echo "SYNC: Spikformer-style conditions (spk_ssa*, spkall_*) only"; exit 1; }; fi
 TX="$TX${SYNC:+_sync}"; AF="$AF${SYNC:+ --step_loss 1}"
+TX="$TX${PATIENCE:+_pat$PATIENCE}"     # MODI 2026-12-17 (qa20): after every other component
 LRF=${LR:-$(sed -nE 's/.* -lr ([^ ]+) .*/\1/p' <<<"$HP")}   # MODI 2026-11-24: the lr of the folder lookup (LR, else the dataset's -lr in HP)
 [ -n "$LRF" ] || { echo "no lr for the run folder lookup"; exit 1; }
 SUITE=${SUITE:-flif-v1-gen-ett-$(date +%Y%m%d)}
@@ -166,14 +172,16 @@ RC=$?
 D=$(ls -td "$LOG/$DS/p$PL"/*/*"+${COND}${TX}+seed${S}+"*"+epoch+${E}+lr+${LRF}+"*/seed${S}_* 2>/dev/null | head -1)
 CSV="$D/log/final+result.csv"; LCSV="$D/log/last/final+result.csv"
 if [ $RC -ne 0 ] || [ ! -s "$CSV" ]; then echo "SKIP(rc=$RC, no result) ds=$DS pl=$PL cond=$COND seed=$S out=$OUT" | tee -a "$RES/raw.txt"; exit 1; fi
-VALS=$($PY - "$CSV" "$LCSV" <<'EOF'
+VALS=$($PY - "$CSV" "$LCSV" ${PATIENCE:+energy} <<'EOF'
 import csv, sys
 b = next(csv.DictReader(open(sys.argv[1]))); l = next(csv.DictReader(open(sys.argv[2])))
 keys = [k for k in b if k not in ('weights',)]
-print(' '.join(f'{k}={b[k]}' for k in keys) + ' ' + ' '.join(f'last_{k}={l[k]}' for k in ('mse', 'mae')))
+print(' '.join(f'{k}={b[k]}' for k in keys) + ' ' + ' '.join(f'last_{k}={l[k]}' for k in ('mse', 'mae'))
+      + (''.join(f' last_{k}={l[k]}' for k in ('syn_energy_uJ', 'total_fft_uJ', 'total_direct_uJ', 'syops_firing_rate'))
+         if sys.argv[3:] == ['energy'] else ''))   # MODI 2026-12-17 (qa20): PATIENCE given
 EOF
 )
 [ -z "$VALS" ] && { echo "SKIP(result parse failed) ds=$DS pl=$PL cond=$COND seed=$S out=$OUT" | tee -a "$RES/raw.txt"; exit 1; }
 BE=$(cat "$D/log/best_epoch.txt" 2>/dev/null | tr ' ' ':')
 PAR=$(grep -a 'number of parameters' "$OUT" | grep -oE 'parameters : [0-9]+' | grep -oE '[0-9]+'); t1=$(date +%s)
-echo "RESULT exp=nsmt_flif_v1_gen_ett ds=$DS pl=$PL cond=$COND seed=$S $VALS best_epoch_val_epochs=$BE params=$PAR time_s=$((t1-t0)) seq_len=$SEQ${LR:+ lr=$LR}${WD:+ wd=$WD}${DROP:+ drop=$DROP} wdx=$WDX vpe=$VPE${BS:+ bs=$BS}${WU:+ wu=$WU}${PATCH:+ patch=$PATCH}${STRIDE:+ stride=$STRIDE}${HEAD:+ head=$HEAD}${HRANK:+ hrank=$HRANK}${HWD:+ hwd=$HWD}${PREFIX:+ prefix=$PREFIX puse=$PUSE pmode=real}${SYNC:+ sync=$SYNC} pe=$PE sha=$SHA dir=$D" | tee -a "$RES/raw.txt"
+echo "RESULT exp=nsmt_flif_v1_gen_ett ds=$DS pl=$PL cond=$COND seed=$S $VALS best_epoch_val_epochs=$BE params=$PAR time_s=$((t1-t0)) seq_len=$SEQ${LR:+ lr=$LR}${WD:+ wd=$WD}${DROP:+ drop=$DROP} wdx=$WDX vpe=$VPE${BS:+ bs=$BS}${WU:+ wu=$WU}${PATCH:+ patch=$PATCH}${STRIDE:+ stride=$STRIDE}${HEAD:+ head=$HEAD}${HRANK:+ hrank=$HRANK}${HWD:+ hwd=$HWD}${PREFIX:+ prefix=$PREFIX puse=$PUSE pmode=real}${SYNC:+ sync=$SYNC}${PATIENCE:+ patience=$PATIENCE} pe=$PE sha=$SHA dir=$D" | tee -a "$RES/raw.txt"
