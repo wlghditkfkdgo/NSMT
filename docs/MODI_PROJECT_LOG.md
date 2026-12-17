@@ -28017,3 +28017,371 @@ bash nsmt_flif_v1/classification/scripts/qa19_qint_run.sh
   - Codex AF prompt와 출력 사본
 - **snapshot tag:** `exp/nsmt-flif-neo-20261217-qa19-prereg`. 사전 등록 snapshot이고 학습 run이 아니다. driver는 이 tag의 commit에서만 돈다.
 - **local에만 두는 것:** Codex log `log_AF.txt`, smoke 출력, 실행 console log.
+
+## 2026-12-17 12:44 KST — 결과 (qa19; 사전 등록 fea271849 = tag `exp/nsmt-flif-neo-20261217-qa19-prereg`; 사용자 요청 12-17의 2번, 학습 없음): K/V 고정 · query 크기 통제 개입, 저장 MIT-BIH checkpoint 20개 — Q1 · Q2 · Q2r 모두 shown(bias 끔 · 켬, 5 / 5), Q3 "real history larger margin" 4 / 5(두 설정), Q5aux "more reversals than matched-angle random rotations" 5 / 5. 그러나 Q3p는 "lowers the margin less than a matched-angle random rotation"(4 / 5, 두 설정; bias 끔은 예상과 반대) → Q3만으로 과거 내용에 특이적인 정답 이득을 확립하지 못함
+
+### 0. 나쁜 소식과 내 실수 먼저
+
+1. **Q3p 예상이 틀렸다.**
+   - 등록 판정: 두 bias 설정 모두 "altered-history query lowers the margin less than a matched-angle random rotation"(양수 4 / 5).
+   - 내 예상: bias 끔은 "lowers more"였는데 결과는 반대 방향이다. bias 켬은 "mixed"였는데 이것도 틀렸다.
+   - 뜻 (감사 AG P1-3 교정문):
+     - 두 bias 설정에서 각각 4 / 5 seed의 원래 query가 nc보다 평균 정답 margin이 컸다.
+     - 그와 별도로 4 / 5 seed에서 nc가 rand보다 컸다.
+     - 두 관계가 함께 성립한 seed는 각각 3 / 5다(아래 표).
+     - rand에서도 margin 감소가 나타났으므로, Q3의 감소만으로 과거 내용에 특이적인 정답 이득을 확립할 수 없다.
+     - 이 결과는 일반적인 query 교란 효과와 양립한다. 과거 정보가 기여했을 가능성도 남는다.
+   - 사전 등록 8절은 Q3p가 "lowers more"와 "mixed"인 경우의 문장만 정했다. "lowers less"의 영어 서술은 정하지 않았다(내 누락). 판정 자체는 등록대로이고, 서술은 6절에서 결과 뒤에 정했다고 표시한다.
+
+| 평균 정답 margin 순서 (rand = draw 3개 평균; 감사 AG 재구성, 내가 다시 확인) | bias 끔 seed | bias 켬 seed |
+|---|---|---|
+| 원래 > nc > rand | 7, 2026, 123 | 42, 7, 123 |
+| 원래 > rand > nc | 42 | 2026 |
+| nc > 원래 > rand | 1024 | 1024 |
+
+2. **margin 효과가 작고 seed마다 흔들린다.**
+   - Q3 seed 값(nc, 원천 평균 정답 margin 변화)의 5-seed 평균: bias 끔 −0.0084, 켬 −0.0042(logit 단위).
+   - 두 설정 모두 seed 1024는 양수다.
+   - 원천별 95 % 구간의 상한이 0 아래인 원천은 seed당 0–6개(7개 중)다. 등록 seed 순서로 bias 끔 1, 6, 0, 0, 0, 켬 0, 3, 1, 0, 0이다.
+3. **lag 예상이 틀렸다.**
+   - 예상: 뒤집힘률이 lag가 커질수록 줄어든다.
+   - 실제(5-seed 평균): lag 1부터 커져 lag 5–7 근처에서 평평해지고, lag 9에서 조금 내려간다(두 설정).
+   - lag별 원천 구성과 뒤 위치가 다르므로(lag 9는 원천 하나) 이 모양을 기억 감쇠로 읽지 않는다.
+4. **크기의 맥락.**
+   - 과거 구간 하나(0.3σ)가 만든 뒤집힘률은 다른 beat의 query로 바꿨을 때의 5.3–6.1 %다.
+     - bias 끔: nc 1.9–2.3 % 대 other 35–38 %
+     - bias 켬: nc 0.6–1.0 % 대 other 12–16 %
+   - 예측 뒤집힘은 seed당 27–62개다. 개입 횟수(원천 7개 × 4,096 beat = 28,672)의 0.09–0.22 %다.
+5. **처음 결과 초안에서 감사 AG가 찾은 내 오류.**
+   - **수치 2개:**
+     - lag 3 bias 끔 nc 2.11 % → 2.10 %(산술평균 2.1047 %)
+     - "dz_rel ≥ 0.0355"를 하한처럼 씀(실제 최솟값 0.035486)
+   - **과한 해석 5개:**
+     - Q3p를 일반 교란 효과의 근거로 확정함
+     - float32 정밀도 문제를 배제함
+     - Q5aux로 "key가 가르는 방향" 기전까지 확인한 것처럼 씀
+     - nc_content를 bias의 기전으로 설명함
+     - C7에서 효용을 "not shown"이라고 씀(qa19에는 효용 판정이 없음)
+   - 모두 아래에 반영했다(11절).
+
+### 1. 실행
+
+- **driver:** `bash nsmt_flif_v1/classification/scripts/qa19_qint_run.sh`. wt-qa19에서 돌렸다(HEAD = 등록 tag fea271849, 미commit code 없음).
+- **시각:** 11:34:31 시작, 11:40:11 ALL DONE.
+- **시험 · preflight:** 시험 93개 PASS, preflight 20개 OK.
+- **shard 4개(GPU 0–3):** key당 F 71–81 s, M 53–55 s.
+  - GPU당 약 8.2 GB는 실행 중 관측값이다. 저장 file에는 없다(감사 AG P3-5).
+- **점검:** 20개 모두 사전 등록 4절의 점검 13개를 통과했다. 하나라도 실패하면 멈추는 구조다.
+  - 요약 단계에서 행 20개를 엄격하게 다시 읽었다.
+  - RESULT 줄, weight, config hash를 다시 계산해 대조했다.
+  - eval sha = 등록 tag commit.
+- **M gate:** 10개 모두 뒤 변화가 정확히 0이다(other 제외, A = 0.3 · 1.0 모두). `later_all_zero = true`.
+  - 이것은 구조적 음성 점검이다. F의 정확도 우위를 검정하는 대조가 아니다.
+- **결과 file (Git):** `classification/results/flif-v1-mitbih-qint/`
+  - `rows-shard{0..3}of4.jsonl`
+  - `readings.json` (sha256 80b44b05…)
+- **local에만 두는 것:** console log `classification/log/flif-v1-mitbih-qint/`.
+
+### 2. 등록 판정 (F, A = 0.3, 원천 7개와 뒤 위치 합산, seed 5개)
+
+| 판정 | bias 끔 | bias 켬 |
+|---|---|---|
+| Q1 상대 score(복합) | **shown** 5 / 5 (중심화 5 · 뒤집힘 5 · 1위 5) | **shown** 5 / 5 (5 · 5 · 5) |
+| Q2 예측 도달(nc) | **shown** 5 / 5 | **shown** 5 / 5 |
+| Q2r 상대 부분만 | **shown** 5 / 5 | **shown** 5 / 5 |
+| Q3 정답 margin 방향 | **real history larger margin (size held)**: 음수 4, 양수 1(seed 1024), 평균 −0.0084 | **real history larger margin (size held)**: 음수 4, 양수 1(seed 1024), 평균 −0.0042 |
+| Q5aux 뒤집힘률 nc 대 rand | **more reversals than matched-angle random rotations**: 양수 5 / 5, 평균 D_rev +0.0049 | **more ...**: 5 / 5, 평균 +0.0023 |
+| Q3p 쌍 margin nc − rand | **lowers the margin less than a matched-angle random rotation**: 양수 4, 음수 1(seed 42), 평균 +0.0028 | **lowers ... less**: 양수 4, 음수 1(seed 2026), 평균 +0.0070 |
+
+- **near threshold 표시는 없다**(감사 AG P1-2 교정문).
+  - 최솟값은 반올림해 Q1 중심화 변화 0.0286, Q2 dz_rel 0.0424, Q2r dz_rel 0.0355다.
+  - 모두 등록 문턱 0.01의 2.8배를 넘는다.
+- **rand 3개 평균의 margin 변화(5-seed 평균):** bias 끔 −0.0112, 켬 −0.0112.
+
+### 3. seed별 값
+
+| bias | seed | 중심화 변화(nc) | 뒤집힘 / 비동점 쌍 | 1위 변화 | dz_rel nc / 뒤집힘 | dz_rel nc_rel / 뒤집힘 | margin 변화 nc | 뒤집힘률 nc / rand | 쌍 margin (SE) |
+|---|---|---|---|---|---|---|---|---|---|
+| 끔 | 42 | 0.0984 | 4,609,697 / 244,513,542 | 224,501 | 0.0448 / 53 | 0.0355 / 54 | −0.01147 | 1.885 % / 1.406 % | −0.00849 (0.00480) |
+| 끔 | 7 | 0.0824 | 4,907,428 / 243,356,904 | 202,543 | 0.0424 / 51 | 0.0361 / 42 | −0.01502 | 2.017 % / 1.528 % | +0.00010 (0.00483) |
+| 끔 | 2026 | 0.0883 | 5,338,097 / 247,462,236 | 244,810 | 0.0432 / 54 | 0.0356 / 47 | −0.00777 | 2.157 % / 1.568 % | +0.00531 (0.00510) |
+| 끔 | 123 | 0.0917 | 5,604,640 / 249,074,238 | 247,495 | 0.0454 / 51 | 0.0374 / 35 | −0.00795 | 2.250 % / 1.816 % | +0.01042 (0.00501) |
+| 끔 | 1024 | 0.0880 | 5,245,683 / 248,360,574 | 225,213 | 0.0464 / 62 | 0.0376 / 58 | +0.00031 | 2.112 % / 1.662 % | +0.00655 (0.00548) |
+| 켬 | 42 | 0.0362 | 2,583,753 / 302,776,320 | 147,181 | 0.0433 / 47 | 0.0389 / 37 | −0.00275 | 0.853 % / 0.616 % | +0.00756 (0.00452) |
+| 켬 | 7 | 0.0340 | 2,447,255 / 302,776,320 | 157,289 | 0.0471 / 46 | 0.0401 / 37 | −0.01203 | 0.808 % / 0.586 % | +0.00059 (0.00487) |
+| 켬 | 2026 | 0.0331 | 2,492,188 / 302,776,320 | 156,445 | 0.0442 / 52 | 0.0373 / 62 | −0.00826 | 0.823 % / 0.595 % | −0.00081 (0.00423) |
+| 켬 | 123 | 0.0286 | 1,940,880 / 302,776,320 | 119,149 | 0.0430 / 29 | 0.0375 / 29 | −0.00066 | 0.641 % / 0.454 % | +0.00674 (0.00416) |
+| 켬 | 1024 | 0.0413 | 2,989,063 / 302,776,320 | 178,795 | 0.0493 / 27 | 0.0425 / 25 | +0.00257 | 0.987 % / 0.705 % | +0.02077 (0.00517) |
+
+- **센 단위:** 뒤집힘과 1위 변화는 seed당 원천 · 뒤 위치 42개 × step 4 × beat 4,096 × head 8 = 5,505,024 행에서 센 것이다.
+- **비동점 쌍:**
+  - bias 켬에서는 개입 전 score의 동점이 없다. 그래서 모든 seed의 유효 쌍 수가 302,776,320 = 55 × 행 수다.
+  - 개입 뒤에 새로 생긴 동점은 nc seed 2026 · 123에서 각각 한 쌍이다.
+  - bias 끔에서는 key spike가 같은 쌍이 동점으로 빠진다.
+- **쌍 margin SE의 계산 (감사 AG P2-5):**
+  - 각 beat에서 원천 7개의 쌍 차이를 먼저 평균한다. 그 4,096개 값의 표본표준편차를 √4096으로 나눈다. 그래서 같은 beat 안의 원천 간 공분산은 반영된다.
+  - 평균이 0에서 2 SE 넘게 떨어진 seed는 bias 끔 seed 123(+2.08 SE)과 bias 켬 seed 1024(+4.02 SE)뿐이다. 둘 다 양수다(rand가 margin을 더 낮춤). 나머지 seed는 −1.77에서 +1.67 SE다.
+  - 2 SE 비교는 기술적 참고값이다.
+
+### 4. 보고만 하는 것
+
+- **query 각도:**
+  - 개입 뒤 query 각도(head 평균)는 5.5–6.3°다. 다른 beat의 query와의 각도는 69–75°다.
+  - raw의 크기 변화는 평균 2.5–2.9 %다.
+  - nc · rand의 head별 크기 상대 오차는 최대 4.3e−8이다.
+- **Q4 (nc / raw; 분자 / 분모 = 비, 등록 seed 순서):**
+  - **dz_rel**
+    - 끔: 0.04480 / 0.05210 = 0.860, 0.04240 / 0.04652 = 0.911, 0.04315 / 0.05086 = 0.848, 0.04543 / 0.05141 = 0.884, 0.04640 / 0.05147 = 0.902
+    - 켬: 0.04331 / 0.04582 = 0.945, 0.04710 / 0.05037 = 0.935, 0.04420 / 0.04731 = 0.934, 0.04302 / 0.04523 = 0.951, 0.04932 / 0.05115 = 0.964
+    - 읽는 법: query 크기를 원래대로 맞춰도 dz_rel의 대부분이 남는다. 이것은 두 개입 효과의 비이지 "방향 몫"이 아니다(등록 6절).
+  - **margin**
+    - 끔: −0.011467 / −0.018526 = 0.619, −0.015023 / −0.017564 = 0.855, −0.007769 / −0.018710 = 0.415, −0.007948 / −0.006122 = 1.298, +0.000314 / −0.007546 = −0.042
+    - 켬: −0.002752 / −0.006621 = 0.416, −0.012026 / −0.011697 = 1.028, −0.008263 / −0.012192 = 0.678, −0.000661 / −0.001057 = 0.625, +0.002568 / −0.000214 = −11.984
+    - 분모가 0에 가까운 seed가 있어 읽지 않는다.
+- **bias 끔에서는 raw와 nc의 합산 뒤집힘 수가 모든 seed에서 같았다.**
+  - bias가 없을 때 양의 배율이 수학적으로 순서를 보존한다는 사실과 맞는다.
+  - 모든 쌍의 동점 판정까지 같다는 뜻은 아니다. raw에서는 seed 7 · 123에 새 동점이 1 · 5개 있다.
+  - bias 켬에서는 raw가 nc보다 조금 높다(예: seed 42 0.901 % 대 0.853 %).
+- **nc_content (bias 켬에서 bias를 뺀 내용 score):**
+
+| 지표 (bias 켬) | nc_content | bias 포함 nc |
+|---|---:|---:|
+| 비동점 쌍 수 | 234,876,762–247,995,048 | 302,776,320 |
+| 뒤집힘률 | 2.15–2.63 % | 0.64–0.99 % |
+| 중심화 상대 변화 | 0.091–0.106 | 0.029–0.041 |
+| robust 뒤집힘 비율 | 99.75–99.81 % | 99.74–99.79 % |
+| 중심화 행 각도 | 4.16–4.72° | 1.48–2.14° |
+
+  - 읽는 법 (감사 AG P2-4 교정문):
+    - 같은 bias 켬 checkpoint의 같은 query와 key에서, bias를 포함해 계산한 뒤집힘률과 중심화 상대 변화가 더 작았다.
+    - 고정 bias는 중심화 score의 개입 전후 차이에서 상쇄된다. 그러나 원래 score 간격, 상대 변화의 분모, 유효 집합을 바꾼다.
+    - 이 결과는 bias를 켜고 학습한 효과나 절대 score 변화의 감쇠를 분리하지 않는다.
+  - nc_content는 score 재계산 조건이고, 따로 예측 forward를 하지 않았다.
+  - bias 끔에서는 nc와 같다(정의상).
+- **robust 뒤집힘 (감사 AG P1-4 교정문):**
+  - float64로 재계산한 nc 뒤집힘의 99.7–99.8 %가 개입 전후 모두 robust 간격 기준(1e−5 (1 + max|s|))을 넘었다.
+  - 극히 작은 score 간격에만 의존하는 뒤집힘은 적었다.
+  - 실제 float32 forward의 순위와 직접 대조하지는 않았다.
+- **1위 변화율(유일 1위 행 대비):**
+  - nc: 4.2–5.0 %(끔), 2.2–3.2 %(켬)
+  - rand: 3.0–3.5 %(끔), 1.5–2.3 %(켬)
+  - other: 50–56 %(끔), 32–42 %(켬)
+- **중심화 행 각도(크기와 무관한 방향 변화):** nc 3.5–4.3°(끔), 1.5–2.1°(켬). rand는 그 0.67–0.71배다.
+- **Z 상대 변화:** nc 0.086–0.103(끔), 0.037–0.049(켬). rand는 그 0.58–0.66배다.
+- **예측:**
+  - rand(draw 3개 각각): dz_rel 0.030–0.038, 뒤집힘 18–56이다.
+    - dz_rel은 10개 F checkpoint × draw 3개 모두에서 nc보다 작다.
+    - 뒤집힘 수는 항상 작지는 않다(bias 끔 seed 7의 rand1 53개 대 nc 51개).
+  - nc_com(공통 이동 부분만): dz_rel 0.029–0.035, 뒤집힘 16–59.
+  - nc 뒤집힘은 모두 동점 없는 뒤집힘이다.
+  - subset macro-F1 변화(nc)는 −0.46에서 +0.43 %p 사이이고 부호가 섞여 있다.
+- **margin 변화 (5-seed 범위):**
+  - raw: −0.0187에서 −0.0002
+  - nc: −0.0150에서 +0.0026
+  - rand(draw 3개 각각): −0.0203에서 −0.0016
+  - nc_rel: −0.0104에서 +0.0014
+  - nc_com: −0.0056에서 +0.0053
+- **lag별 뒤집힘률(nc / rand, 5-seed 산술평균; 원천 수):**
+
+| lag | 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 |
+|---|---|---|---|---|---|---|---|---|---|
+| 원천 수 | 7 | 7 | 7 | 6 | 5 | 4 | 3 | 2 | 1 |
+| bias 끔 nc | 1.88 % | 2.04 % | 2.10 % | 2.16 % | 2.18 % | 2.18 % | 2.16 % | 2.12 % | 2.07 % |
+| bias 끔 rand | 1.43 % | 1.56 % | 1.61 % | 1.65 % | 1.67 % | 1.67 % | 1.65 % | 1.63 % | 1.60 % |
+| bias 켬 nc | 0.64 % | 0.75 % | 0.83 % | 0.88 % | 0.91 % | 0.92 % | 0.92 % | 0.92 % | 0.88 % |
+| bias 켬 rand | 0.46 % | 0.54 % | 0.60 % | 0.63 % | 0.65 % | 0.66 % | 0.66 % | 0.67 % | 0.65 % |
+
+  - **유효 쌍 수:**
+    - lag별 nc 유효 쌍 수 = 원천 수 × seed별 상수다.
+    - bias 끔 상수(seed 42 / 7 / 2026 / 123 / 1024): 5,821,751 / 5,794,212 / 5,891,958 / 5,930,339 / 5,913,347
+    - bias 켬 상수: 모든 seed에서 7,208,960
+    - rand는 그 3배다.
+  - 모든 lag, 모든 seed에서 nc가 rand보다 높다(seed별 비 1.20–1.43).
+  - **lag 1 대 lag 9:**
+    - 5-seed 평균에서는 두 설정 모두 lag 9의 뒤집힘률이 lag 1보다 높았다.
+    - seed별로는 예외가 있다. bias 끔 seed 7은 nc 1.921 % → 1.880 %로 낮아졌다.
+    - lag 9에서도 변화가 관찰됐다. 그러나 다음 이유로 이 곡선을 기억 감쇠율로 해석하지 않는다.
+      - 원천 구성과 뒤 위치가 lag마다 다르다(lag 9는 원천 1, 위치 10).
+      - 뒤 위치 7–10에서 원신호가 모두 0인 beat가 54.5–94.4 %다. 이 값은 등록 6절에서 인용한 것이고, 이번 행에서 다시 계산할 수 없다.
+- **A = 1.0 (bump1, 보고만):**
+  - 중심화 변화: 끔 0.20–0.24, 켬 0.07–0.10
+  - nc: dz_rel 0.070–0.088, 뒤집힘 47–140, margin 변화는 모든 seed에서 −0.048에서 −0.124
+  - nc_rel: dz_rel 0.060–0.068(끔) / 0.060–0.071(켬), 뒤집힘 75–115 / 37–84, margin 변화 −0.082에서 −0.041 / −0.065에서 −0.031
+  - 쌍 margin nc − rand (감사 AG P2-7):
+    - 5-seed 평균: 끔 +0.00278(A = 0.3) → −0.03921(A = 1.0), 켬 +0.00697 → −0.00750
+    - bias 끔: A = 1.0에서 5 / 5 음수다. A = 0.3에서 양수였던 4개 seed가 음수로 바뀌었다.
+    - bias 켬: 평균은 음수로 바뀌었지만 음수 seed는 3 / 5다.
+    - 진폭마다 rand draw도 다르다(난수 seed에 진폭이 들어감). 그래서 진폭만의 효과나 학습 분포 이탈을 확정할 수 없다.
+
+### 5. 사전 예상 채점 (등록 7절)
+
+| 항목 | bias 끔: 예상 → 결과 | bias 켬: 예상 → 결과 |
+|---|---|---|
+| Q1 | shown → shown ✓ | shown → shown ✓ |
+| Q2 | shown → shown ✓ | shown → shown ✓ |
+| Q3 | real history (≥ 4 / 5) → real history 4 / 5 ✓ | mixed → real history 4 / 5 ✗ |
+| Q4 dz 비 0.5–1.0 | 0.85–0.91 ✓ | 0.93–0.96 ✓ |
+| Q5 > 1 (4 / 5 이상) | 1.24–1.38, 5 / 5 ✓ | 1.38–1.41, 5 / 5 ✓ |
+| lag: 줄어듦 | 커졌다가 평평 ✗ | 커졌다가 평평 ✗ |
+| Q2r* | shown → shown ✓ | shown → shown ✓ |
+| Q5aux* | more → more ✓ | more → more ✓ |
+| Q3p* | lowers more → lowers less ✗ (반대 방향) | mixed → lowers less ✗ |
+
+- 18개 중 13개가 맞았다(감사 AG 확인).
+- 틀린 5개: Q3 bias 켬, lag 두 칸, Q3p 두 칸.
+- **Q5aux 예상 (감사 AG P1-5 교정문):**
+  - 같은 각도에서 nc의 비동점 key 쌍 뒤집힘률이 rand보다 높을 것이라는 예상은 두 설정 모두 5 / 5 seed에서 맞았다.
+  - 그 근거로 든 설명(무작위 방향은 key 부분공간에 투영되는 크기가 작다)은 이번 측정으로 확인하지 않았다.
+- **Q5aux와 Q3p를 함께 읽기 (감사 AG P2-1 교정문):**
+  - 두 설정 모두 모든 seed에서 nc의 비동점 key 쌍 뒤집힘률이 rand보다 높았다. rand의 dz_rel은 nc보다 작았다.
+  - 한편 평균 정답 margin은 각 설정의 4 / 5 seed에서 rand가 nc보다 낮았다.
+  - score 순서의 변화량이나 전체 logit 변화량으로 정답 방향의 변화를 예측할 수 없었다.
+  - 뒤집힘률과 dz_rel은 방향이 없는 변화량이고, margin은 정답 방향의 부호 있는 지표다. 그래서 두 결과는 모순되지 않는다.
+  - 집계 단위도 다르다. Q5aux는 뒤 위치의 쌍을 합산하고, Q3p는 원천 7개에 같은 무게를 준다.
+
+### 6. 쓸 수 있는 문장 (bias 설정마다 같은 결과)
+
+- **등록 8절 문장 (Q1 · Q2 shown, Q3 real history; 등록 문장과 글자 그대로 같음, 감사 AG 확인):**
+  > In the trained models meeting the preregistered criteria, perturbing an earlier input segment changed pairwise attention-score differences and key rankings at later patches while preserving each query's per-head norm. Injecting these norm-controlled queries also changed some predictions. In at least four of five seeds, the original queries yielded a larger mean correct-class margin than the perturbed queries. These observations do not isolate the predictive contribution of relative reweighting or establish a task-specific benefit of selective access.
+- **Q2r shown (등록 문장):**
+  > Feeding only the relative-score part of this change into the attention neuron also changed some predictions.
+- **Q5aux (등록 8절에 문장이 없음; 등록 판정 이름을 풀어 쓴 문장, 감사 AG P2-1):**
+  > In all five seeds under each bias setting, history-driven query changes yielded a higher reversal rate among initially untied key pairs than matched-angle random rotations.
+  - 정확도 효용이나 최적 접근으로 읽지 않는다(등록 5절).
+- **Q3p "lowers less" (판정은 등록, 영어 서술은 결과 뒤에 정함; 감사 AG 제안 문장):**
+  > At 0.3σ, in four of five seeds under each bias setting, the mean correct-class margin for norm-controlled queries from perturbed histories exceeded the mean margin for matched-angle random rotations of the original queries, averaged over three draws per beat and source.
+  - 이 문장은 등록된 Q3p 판정에 대한 사후 서술이다. 비교 방향만 보고한다. 일반 교란 효과와 과거 내용에 특이적인 효과를 구별하지 못한다.
+  - 처음 초안의 "is not specific to the history-driven direction and is consistent with a generic query-perturbation effect"는 쓰지 않는다. 결과 뒤에 등록 문장보다 강한 쪽으로 정한 서술이었다(감사 AG P1-3).
+- **쓰지 않는 문장:**
+  - "selective / optimal access", "the model retrieves the relevant history", "improves accuracy"
+  - "carried state raises accuracy", "better than late fusion / analog recurrence"
+  - "the re-weighting mediates / causes the prediction change"
+  - "the real history helps the correct class"
+  - "random directions fall outside the key subspace" (측정하지 않음)
+
+### 7. 해석 (C-c, C7)
+
+- **C-c에 더해지는 것: 접근 경로 (감사 AG P2-2 교정문)**
+  - 평가한 F에서는 bias를 켠 경우에도 과거 개입이 뒤 patch의 상대 score와 순위를 바꿨다. K/V는 고정했고 query 크기는 통제했다.
+  - 상대 score 변화 성분만 attention LIF에 주입해도 일부 예측이 바뀌었다.
+  - 이 진단은 접근 경로의 존재를 확인했다. 정답에 유리한 선택이나 기억의 정확도 이득은 확립하지 못했다.
+  - 구분:
+    - Q1: 크기 통제 뒤에도 상대 score와 순위가 변한다.
+    - Q2: nc query 주입으로 일부 예측이 변한다.
+    - Q2r: 상대 score 성분만 주입해도 일부 예측이 변한다.
+    - nc_com(공통 이동 부분)도 16–59개의 예측을 바꾼다. 그래서 상대 성분의 독점적 기여, 전체 효과에서의 기여율, nc 예측 변화의 매개를 확정할 수 없다.
+  - 이전 결과와의 관계: 재학습 대조에서는 bias를 켜면 기억 gap이 보이지 않았다([N57]; memoryless F − M은 [N58]). 그와 별개로, 학습된 F 안의 접근 경로는 bias가 있어도 작동한다. 이 진단의 F와 개입 조건에 한정한다.
+- **C-c에 더해지지 않는 것:**
+  - 실제 과거의 query가 정답 쪽으로 더 나은 읽기를 만든다는 근거는 확립되지 않았다(Q3와 Q3p).
+  - 정확도 효용은 이전 재학습 대조의 결론 그대로다([N57], [N58]: bias 켬에서 기억 gap not shown, direct의 late fusion 대비 우위 확인되지 않음).
+- **C7 (protocol; 감사 AG P2-2):**
+  - "접근"을 K/V 고정 · 크기 통제 개입으로 따로 잴 수 있었다.
+  - qa19에는 정확도 효용의 등록 판정이 없다. 효용은 재학습 대조가 따로 다룬다.
+  - 접근 경로와 과제 효용을 구분해 평가해야 하는 사례다.
+- **다른 설명 (감사 AG P2-3 교정문):**
+  - 학습된 query가 과거 개입으로 생긴 방향에 더 강건할 수 있다.
+  - 다음 차이로도 같은 결과가 나올 수 있다.
+    - 위치 · head 사이의 공동 변화(rand는 head별 각도와 크기만 맞춤)
+    - 고정 K/V와의 정합성
+    - 공통 score 이동
+    - V에 의한 합산, 위치별 상쇄, 뒤 단계의 비선형성
+  - rand draw 3개의 우연한 차이와 seed별로 작은 효과가 부호에 영향을 줄 수 있다.
+  - 이번 측정은 이 설명들과 과거 정보의 기여를 구별하지 못한다.
+  - 학습 분포 안 / 밖의 차이나 자연스러운 과거 변화에 대한 내성은 측정하지 않았다.
+
+### 8. 한계
+
+- 등록 9절 그대로다. 덧붙이는 것은 다음과 같다.
+- **문장:** Q3p "lowers less"의 영어 서술은 결과 뒤에 정했다.
+- **SE (감사 AG P2-5 교정문):**
+  - 쌍 margin SE는 각 beat에서 원천 7개의 쌍 차이를 먼저 평균하고, 그 4,096개 값의 표본표준편차를 √4096으로 나눈 것이다.
+  - 같은 beat 안의 원천 간 공분산은 반영된다.
+  - 다음 불확실성은 따로 추정하지 않았다: 환자 · 기록 안의 beat 상관, 원천 선택, 학습 seed, rand 재추출.
+  - 28,672회 개입을 독립 표본으로 취급하지 않는다. 2 SE 비교는 기술적 참고값이다.
+  - 원 행에는 개별 beat 벡터가 없다. 그래서 SE 자체는 저장값과만 대조할 수 있다.
+- **표본과 seed:**
+  - 표본은 test 32,833 beat에서 등간격으로 고른 고정 4,096 beat다.
+  - 학습 seed 5개의 일관성은 환자나 과제 모집단에 대한 일반화 검정이 아니다.
+  - 4 / 5와 5 / 5는 사전 고정한 운영 규칙이다.
+- **rand:**
+  - rand는 고정 draw 3개다.
+  - 예: bias 끔 seed 7의 nc − rand는 draw별로 +0.000650, +0.001113, −0.001472이고, 세 draw 평균은 +0.000097이다.
+  - 판정에는 등록대로 세 draw 평균을 썼다.
+- **score 정밀도:** score 지표는 float64 재계산이고, float32 forward의 순위와 직접 대조하지 않았다.
+- **nc_content:** bias 해석은 관찰이다. 따로 예측 forward를 하지 않았다.
+
+### 9. 독립 재계산 · 감사
+
+- **내 재계산:** `forecasting/qa_20261217/recompute_qa19.py`(출력 `recompute_qa19.txt`; scratch 이름 `recompute_qa19.out`은 `.gitignore`의 `*.out`에 걸려 이름만 바꿈).
+  - 판정기를 import하지 않고 행 file을 직접 읽어 seed별 값과 판정을 다시 계산했다.
+  - 149개 값을 비교했고 불일치는 0개다.
+- **감사 AG가 추가한 값의 확인:** 감사 AG가 새로 낸 다음 값도 `readings.json`에서 내가 다시 계산했고 모두 같았다.
+  - Q4 분자 · 분모
+  - lag 유효 쌍 상수
+  - A = 1.0 nc_rel 범위
+  - 쌍 margin 평균의 진폭별 부호
+  - nc_content robust · 각도
+  - 새 동점 수
+  - lag 1 · 9의 seed별 값
+  - margin 순서 표
+- **Codex 결과 감사 AG:** 결과는 11절.
+
+### 10. PAPER_DRAFT 갱신 (v0.3.33)
+
+- N64 추가(이 결과).
+- 3절:
+  - C1 근거 [N64]
+  - C5 근거 · 한계 · 남은 실험
+  - C7 근거 · 한계 · 남은 실험
+  - 주장 요약표 C1 / C5 / C7 칸
+- 1A.2 · 1A.4 · 1A.5의 "E21 결과 전"을 [N64]로 바꿈.
+- 5절 E21 행 완료.
+- 8절 이력.
+- 주장 문장, 상태, 등급은 그대로다.
+- PAPER_DRAFT 갱신: v0.3.33 (N64, C1 / C5 / C7, E21 완료, 1A.2 / 1A.4 / 1A.5).
+
+### 11. Codex 결과 감사 AG: "고친 뒤 사용" (P1 5 · P2 7 · P3 6), 모두 반영
+
+**재계산 규모 (Codex):** 원 행에서 `readings.json` F 수치 4,624개를 독립 재계산했고 불일치 0이다. 그 밖의 대조는 다음과 같다.
+- 판정 이름 12개, seed별 판정 조건 60개, near threshold 10개: 불일치 0
+- 초안 수치 표현 372개: 불일치 2(아래 P1-1, P1-2)
+- 내 재계산 script 재실행: 149개, 불일치 0
+- 판정 12개와 사전 예상 채점(18개 중 13개)은 맞다고 확인했다.
+- 원 checkpoint와 RESULT file은 감사 폴더에 주지 않았다. 그래서 그 hash 점검과 forward 점검은 Codex가 다시 돌리지 않았다.
+
+| 지적 | 내용 | 반영 |
+|---|---|---|
+| P1-1 | lag 3 bias 끔 nc 2.11 % → 2.10 % | 4절 표 |
+| P1-2 | dz_rel 최솟값을 하한처럼 씀 | 2절 교정문 |
+| P1-3 | Q3p를 일반 교란 효과로 확정; Q3 · Q3p 동시 성립 seed는 3 / 5 | 제목, 0절, 6절, 7절; margin 순서 표 |
+| P1-4 | float32 정밀도 문제 배제 주장 | 4절 교정문, 8절 |
+| P1-5 | Q5aux로 key 부분공간 기전을 확인한 것처럼 씀 | 5절 교정문, 금지 문장 |
+| P2-1 | Q5aux · Q3p 동시 해석의 지표 · 집계 단위 | 5절, 6절 Q5aux 문장 |
+| P2-2 | C-c 범위, nc_com, M의 성격, C7 "효용 not shown" | 1절, 7절 |
+| P2-3 | 다른 설명 (가) · (나)를 확정적으로 씀; 빠진 설명 | 7절 교정문 |
+| P2-4 | nc_content의 bias 기전 설명 | 4절 표와 교정문 |
+| P2-5 | SE의 성격(같은 beat 안 원천 공분산은 반영됨), 표본, rand draw | 3절, 8절 |
+| P2-6 | 등록 6절 보고 항목: Q4 분자 / 분모, lag 분모, A = 1.0 nc_rel, nc_content 세부 | 4절 |
+| P2-7 | A = 1.0 부호 반전의 대상 · rand draw가 진폭별로 다름 | 4절 교정문 |
+| P3-1 | "동점 0"은 개입 전 score에 한정 | 3절 |
+| P3-2 | raw = nc 일치는 합산 뒤집힘 수에 한정 | 4절 |
+| P3-3 | lag 9 > lag 1은 seed 평균에 한정 | 0절, 4절 |
+| P3-4 | bias 끔은 반대 방향, bias 켬은 mixed 예상이 틀림 | 0절, 5절 |
+| P3-5 | GPU 8.2 GB, 원신호 0 비율은 이 행에서 검증 불가 | 1절, 4절에 출처 표시 |
+| P3-6 | [N57] 대 [N58] 인용 | 7절: 재학습 기억 gap(bias 켬)은 [N57], F − M은 [N58]로 둘 다 적음 |
+
+- **감사 사본:**
+  - prompt / 출력: `forecasting/qa_20261217/codex/{prompt_results_AG.md, out_results_AG.md}`
+  - Codex 원본 폴더: `/home/yschoi/codex_audit_qa16_20261215/AG/`
+- **내 운영 실수:** 감사가 끝났는데도 대기 loop가 돌았다. 대기 loop의 `pgrep -f`가 자기 명령줄의 같은 문자열을 찾아 끝나지 않았다. 사용자가 알려 준 뒤 loop만 멈췄고, AG는 다시 돌리지 않았다.
+
+### 12. commit · tag
+
+- 한 commit에 넣는 것:
+  - 이 항목
+  - 결과 file 5개
+  - 재계산 script와 출력
+  - Codex AG prompt / 출력 사본
+  - PAPER_DRAFT
+- tag: `exp/nsmt-flif-neo-20261217-qa19`(학습 없는 평가 run 완료).
+- local에만 두는 것: console log, Codex log.

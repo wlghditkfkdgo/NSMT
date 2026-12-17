@@ -1,6 +1,6 @@
 # 논문 초안 — NSMT 개정판 (population LIF Neocortex + membrane query)
 
-- 문서 버전: v0.3.32 (2026-12-09 생성, 2026-12-10 E1 / E2 결과 반영, 2026-12-10 17:12 E3 / AD 결과 반영, 2026-12-10 19:30 E4 상태, 2026-12-10 20:42 MIT-BIH ETT recipe / patch 8 결과, 2026-12-10 21:40 MIT-BIH (A)+(B) 결과, 2026-12-10 23:11 C3 등급 정정, 2026-12-10 23:18 MIT-BIH 약한 head 정규화 결과, 2026-12-10 23:36 MIT-BIH Neocortex 발화 / 의존도 측정, 2026-12-10 23:41 E6 사전 등록, 2026-12-11 00:56 E7 / E8 사전 등록, 2026-12-11 01:37 E8 (a) 결과, 2026-12-11 02:15 MIT-BIH 약한 head 정규화 + patch 8 결과, 2026-12-11 02:30 MIT-BIH head dropout만 / wd만 결과, 2026-12-11 02:33 E8 (b) 결과, 2026-12-11 02:43 E6 결과, 2026-12-11 19:12 입력 336 checkpoint 선택 분석 / Codex 감사 2건 / 문헌 조사 반영, 2026-12-11 19:47 E8 (c) MIT-BIH 부분 사전 등록, 2026-12-11 19:59 E8 (c) MIT-BIH 결과, 2026-12-11 21:31 E13 사전 등록, 2026-12-12 01:24 E13 결과, 2026-12-13 E14 사전 등록 / C5 문장 v2, 2026-12-13 17:55 E14 학습 없는 평가 1부 결과, 2026-12-13 21:09 E14 학습 뒤 진단 사전 등록, 2026-12-14 02:29 E14 요청 6 재학습(VAL=0) 사전 등록, 2026-12-14 02:44 E14 학습 결과 해석과 학습 뒤 진단, 2026-12-14 04:22 E14 요청 6 재학습 결과, 2026-12-15 01:41 E15 사전 등록, 2026-12-15 07:14 E15 결과 / C6 문장 v2 / contribution 정리 반영, 2026-12-15 20:46 E16 / E17 사전 등록과 기억 없음 대조 단서, 2026-12-15 22:35 E16 / E17 결과, 2026-12-16 01:17 E18 / E19 사전 등록, 2026-12-16 03:45 E18 / E19 결과, 2026-12-17 00:28 E20 결과, 2026-12-17 11:29 1A 도입 근거 절 / E21 사전 등록)
+- 문서 버전: v0.3.33 (2026-12-09 생성, 2026-12-10 E1 / E2 결과 반영, 2026-12-10 17:12 E3 / AD 결과 반영, 2026-12-10 19:30 E4 상태, 2026-12-10 20:42 MIT-BIH ETT recipe / patch 8 결과, 2026-12-10 21:40 MIT-BIH (A)+(B) 결과, 2026-12-10 23:11 C3 등급 정정, 2026-12-10 23:18 MIT-BIH 약한 head 정규화 결과, 2026-12-10 23:36 MIT-BIH Neocortex 발화 / 의존도 측정, 2026-12-10 23:41 E6 사전 등록, 2026-12-11 00:56 E7 / E8 사전 등록, 2026-12-11 01:37 E8 (a) 결과, 2026-12-11 02:15 MIT-BIH 약한 head 정규화 + patch 8 결과, 2026-12-11 02:30 MIT-BIH head dropout만 / wd만 결과, 2026-12-11 02:33 E8 (b) 결과, 2026-12-11 02:43 E6 결과, 2026-12-11 19:12 입력 336 checkpoint 선택 분석 / Codex 감사 2건 / 문헌 조사 반영, 2026-12-11 19:47 E8 (c) MIT-BIH 부분 사전 등록, 2026-12-11 19:59 E8 (c) MIT-BIH 결과, 2026-12-11 21:31 E13 사전 등록, 2026-12-12 01:24 E13 결과, 2026-12-13 E14 사전 등록 / C5 문장 v2, 2026-12-13 17:55 E14 학습 없는 평가 1부 결과, 2026-12-13 21:09 E14 학습 뒤 진단 사전 등록, 2026-12-14 02:29 E14 요청 6 재학습(VAL=0) 사전 등록, 2026-12-14 02:44 E14 학습 결과 해석과 학습 뒤 진단, 2026-12-14 04:22 E14 요청 6 재학습 결과, 2026-12-15 01:41 E15 사전 등록, 2026-12-15 07:14 E15 결과 / C6 문장 v2 / contribution 정리 반영, 2026-12-15 20:46 E16 / E17 사전 등록과 기억 없음 대조 단서, 2026-12-15 22:35 E16 / E17 결과, 2026-12-16 01:17 E18 / E19 사전 등록, 2026-12-16 03:45 E18 / E19 결과, 2026-12-17 00:28 E20 결과, 2026-12-17 11:29 1A 도입 근거 절 / E21 사전 등록, 2026-12-17 12:44 E21 결과)
 - 원 논문: NSMT preprint "Fast Spikes, Slow Trends: Neuro-Inspired Spiking Memory Transformer for Time-Series Analysis".
   - 사용자 본인의 논문이고 아직 출판되지 않았다. 파일은 main checkout의 `NSMT/papers/NSMT.pdf`다(local 파일, Git에 없음).
 - 이 문서의 목적: NSMT를 고쳐 더 완성된 논문을 쓰기 위해, 논문 전체를 관통하는 **주장**과 그 **근거 상태**를 한곳에 모은다.
@@ -133,7 +133,7 @@
 
 - patch 하나에 neuronal step 하나를 쓴다. sub-step이 없다.
 - 모든 patch 위치의 state를 압축하지 않고 남긴다.
-- 그 위치의 state가 다른 경로에서 그 위치의 query가 된다(C-c로 이어짐). 그래서 "어느 과거가 어느 뒤 patch의 계산에 들어갔는가"를 위치마다 추적할 수 있다. 개입 분석이 그 예다 [N48]. K/V를 고정한 크기 통제 개입(E21)은 사전 등록했고 결과 전이다.
+- 그 위치의 state가 다른 경로에서 그 위치의 query가 된다(C-c로 이어짐). 그래서 "어느 과거가 어느 뒤 patch의 계산에 들어갔는가"를 위치마다 추적할 수 있다. 개입 분석이 그 예다 [N48]. K/V를 고정하고 query 크기를 head별로 맞춘 개입에서도, 과거 구간 하나가 뒤 patch에서 key 사이의 상대 가중을 바꿨다 [N64].
 
 **도입 근거 문장 (후보)**
 > Spiking neurons integrate their input history in the membrane potential, yet spiking Transformers typically spend this neuronal time on repeated presentations of the same input. We instead advance one neuronal step per chronological patch, so that the neuronal state at each patch summarizes the preceding patches and is retained at every position.
@@ -142,10 +142,12 @@
 
 - 담음: 학습 전에도 과거 patch가 선형으로 복원된다 [N22], [N34], [N42].
 - 쓰임(경로): 과거 구간을 바꾸면 뒤 query를 거쳐 예측이 바뀐다 [N48].
+- 쓰임(접근, 크기 통제): K/V를 고정하고 query 크기를 맞춰도 key 쌍의 순서와 1위 key가 바뀌고, 일부 예측이 바뀐다(bias 끔 · 켬) [N64].
 - 반대 근거:
   - 기억 없는 막전위에 학습 절대 위치를 준 대조가 평균에서 앞선다 [N58].
   - bias를 켜면 기억 · 순서 gap이 보이지 않는다 [N57].
   - attention 창 밖 과거의 효용 시험(E18)이 실패했다 [N59].
+  - 크기를 맞춘 개입에서 원래 query의 정답 margin이 더 컸지만, 같은 각도의 무작위 회전이 margin을 더 낮췄다 [N64]. 그래서 이 margin 차이만으로 과거 내용에 특이적인 정답 이득을 확립하지 못한다.
 - 쓰지 않는 문장: "replaces positional encoding", "order-aware context without positional encoding improves accuracy".
 
 ### 1A.3 C-b. Multi-timescale population LIF
@@ -230,7 +232,7 @@
 - TDFormer: 이력이 key로 간다.
 - SpikeLite: graded 막전위는 encoder에만 있고 Q는 spike다.
 - Mega: 비스파이킹이고, decay를 학습하며, reset이 없다.
-- **분석상의 이점.** key/value를 고정하면 이력의 효과가 ΔZ = γ ΔQ Kᵀ V로 모인다(relative position bias는 query와 무관해 상쇄된다). 이 성질이 K/V 고정 query 개입 진단(E21)을 가능하게 한다.
+- **분석상의 이점.** key/value를 고정하면 이력의 효과가 ΔZ = γ ΔQ Kᵀ V로 모인다(relative position bias는 query와 무관해 상쇄된다). 이 성질이 K/V 고정 query 개입 진단(E21)을 가능하게 한다. 결과는 [N64]다.
 
 **도입 근거 문장 (후보; 감사 AE 권고)**
 > NSMT gives neuronal memory a direct role in attention by using the evolving pre-reset membrane potential of each patch as its query. This design allows us to investigate when retained history changes information access and whether those changes improve time-series prediction.
@@ -243,7 +245,12 @@
 - MIT-BIH에서 membrane query가 입력 전류 query보다 뚜렷하게 나았다 [N39].
 - reset 전 · reset 후 · spike readout은 서로 뚜렷한 차이가 없다 [N50]. 그래서 reset 전을 고른 것은 설계 근거(결정적 함수)이지 정확도 근거가 아니다.
 - direct query와 late additive fusion도 차이가 없다 [N58], [N59].
-- K/V 고정 · query 크기 통제 개입은 E21(qa19)로 사전 등록했다. 결과가 나오면 새 등록부 ID로 여기에 적는다.
+- K/V 고정 · query 크기 통제 개입(E21, 학습 없음) [N64]: bias 끔 · 켬 모두 다음이 등록 기준을 넘었다.
+  - 과거 원신호 한 구간이 뒤 patch의 query를 거쳐 key 사이의 score 차이 · 순서 · 1위 key를 바꿨다.
+  - 같은 각도의 무작위 회전보다 key 쌍의 순서를 더 많이 바꿨다.
+  - 그 상대 score 부분만 넣어도 일부 예측이 바뀌었다(매개나 기여율은 확정하지 않음).
+  - 그러나 정답 class margin은 같은 각도의 무작위 회전이 더 낮췄다.
+  - 그래서 "기억이 query로 들어가 무엇을 읽을지 바꾼다"(접근)까지는 쓸 수 있다. "더 쓸모 있는 것을 고른다"(효용 · 선택)는 쓸 수 없다.
 - 쓰지 않는 문장: "first membrane attention", "superior coupling", "selective / optimal access".
 
 ### 1A.5 평가 protocol (C7)
@@ -255,7 +262,7 @@
   - EBES는 실제 자료에서 순서가 생각보다 덜 중요하다는 반대 증거를 냈다(둘 다 1A.7 재조사 문헌).
 - **delta.** 한 model 안에서 세 가지를 따로 잰다.
   - 저장: 학습 전후의 선형 복원 [N34], [N42]
-  - 접근: 과거 → 뒤 query 경로 개입 [N48], K/V를 고정한 크기 통제 개입 E21(결과 전)
+  - 접근: 과거 → 뒤 query 경로 개입 [N48], K/V를 고정한 크기 통제 개입 [N64](접근 경로는 shown; 정답에 유리한 선택은 확립하지 못함)
   - 효용: 재학습 대조 [N57], [N58]
 - **조건.** 이 protocol은 공통 과제 하나에서 주요 대조를 함께 돌려야 기여가 된다(2026-12-17 01:24 항목).
 
@@ -388,13 +395,13 @@
 | ID | 짧은 이름 | 상태 | 등급 | 핵심 근거 | 남은 실험 |
 |---|---|---|---|---|---|
 | T0 | 전체 주장 | partial | C | C1–C6 | E4, E5 |
-| C1 | token 시간 축 spiking memory | partial (담음·씀 supported, 정확도 이득 not shown) | B (담음·씀) / C (이득) | N19, N20, N21, N22, N06, N07, N08, N09, N34, N37, N38, N39, N41, N42, N43, N45, N46, N47, N48, N51, N52, N53, N54, N55, N56, N57, N58, N59 | E4; E16 · E17 완료 [N58]; task 교체 첫 관문 E18 완료 [N59] (history utility 실패 → (라)) |
+| C1 | token 시간 축 spiking memory | partial (담음·씀 supported, 정확도 이득 not shown) | B (담음·씀) / C (이득) | N19, N20, N21, N22, N06, N07, N08, N09, N34, N37, N38, N39, N41, N42, N43, N45, N46, N47, N48, N51, N52, N53, N54, N55, N56, N57, N58, N59, N64 | E4; E16 · E17 완료 [N58]; task 교체 첫 관문 E18 완료 [N59] (history utility 실패 → (라)) |
 | C2 | CLS = spiking 시간의 두 쓰임 | partial | B | N03, N04, N06, N19, N20, N24, N40 | E11 (제안) |
 | C3 | 문맥 길이에 따라 커지는 Neocortex 기여 | partial (입력 336, 4 dataset 평균 supported; ETTh2 / ETTm2만 not supported; 입력 720 성립 안 함) | C (입력 336, 4 dataset 평균; E2는 12쌍 중 6쌍이 등록 전에 본 결과라 집계) / not supported (ETTh2 / ETTm2만; E1) | N04, N05, N24, N30, N31, N38, N40 | E9 (제안); 철회 권고: log 2026-12-10 19:48, 23:11, 2026-12-11 19:12; 사용자 결정 대기 |
 | C4 | 다중 시간척도 population neuron | partial | C | N11, N12, N44, N49, N63 | E4 |
-| C5 | pre-reset membrane query (v0.3.19: 이름 정정, 이전 'sub-threshold membrane query') | partial | C | N10, N38, N39, N44, N50, N57, N58, N59, N62 | E4; E16 완료 [N58]; E18 F − L [N59]; E21 사전 등록 (qa19) |
+| C5 | pre-reset membrane query (v0.3.19: 이름 정정, 이전 'sub-threshold membrane query') | partial | C | N10, N38, N39, N44, N50, N57, N58, N59, N62, N64 | E4; E16 완료 [N58]; E18 F − L [N59]; E21 완료 [N64] |
 | C6 | 저전력 + 과제 범용 | partial (예측 supported, AD는 Spikformer(DE) 대비 이점 없음) | A (예측) / C (분류) / D (AD) | N01, N02, N06, N16, N18, N25, N26, N27, N57, N60 | E4, E5; MIT-BIH 6 token VAL=0 확인 (제안) |
-| C7 | 기억 주장을 반증하는 절차 (분석 기여) | partial | B | N09, N15, N16, N20, N21, N22, N27 | E21 사전 등록 (qa19; 접근 측정) |
+| C7 | 기억 주장을 반증하는 절차 (분석 기여) | partial | B | N09, N15, N16, N20, N21, N22, N27, N64 | E21 완료 [N64] (접근 측정) |
 
 ### C1. Time-as-token spiking memory
 
@@ -431,6 +438,7 @@
   - 한계: 과거 바꾸기는 과거–현재 연속성도 깬다(민감도이지 과거 내용만의 인과적 몫이 아님). 기준 model의 기억 끄기는 query 크기를 5–6배 줄여 "과거 없음"과 "크기 변화"가 섞인다. 정확도 이득의 근거가 아니다. ETT fill model은 test 때 Neocortex 과거에 거의 기대지 않는데도 정확도가 같다(ETT에서 기억이 필요하지 않다는 기존 결과 [N19]와 맞음).
 - **근거 (과거 → 뒤 표현 개입, fill의 위치 구조; 학습 없음, 사전 등록; v0.3.20):**
   - [N48] model 안의 인과 영향(경로 개입): MIT-BIH에서 과거 원신호 한 구간만 바꾸면(뒤 원신호와 hippocampus 입력은 그대로) 바뀌지 않은 뒤 token의 Neocortex 출력이 바뀌고(3 / 3), token 사이 state 전달을 끄면 그 변화는 정확히 0이다. 뒤 표현에서 나온 query만 바꿔도 logit과 일부 예측이 바뀐다(3 / 3). [N45]의 과거 바꾸기와 달리 뒤 표현 변화에 patch 겹침 불일치가 필요 없다.
+  - (v0.3.33) [N64] K/V · bias · BN 통계 · 현재 patch를 고정하고 query 크기를 head별로 맞춰도, 과거 구간 하나의 변화가 뒤 patch의 key 사이 상대 score와 일부 예측을 바꾼다(seed 5개, bias 끔 · 켬 모두). 같은 각도의 무작위 회전이 정답 margin을 더 낮췄으므로(4 / 5), 정답에 유리한 선택이나 "쓸모 있는 기억"의 근거는 아니다.
     - 한계: 다른 sample의 변화량을 넣은 대조도 비슷한 크기의 logit 변화와 margin 감소를 내므로 자기 과거 특이성은 주장하지 않는다. 학습 전 network에도 상당한 전달이 있고, 학습 전후 순위는 척도(자기 spread로 나눈 값 / 절대값)와 개입 종류에 따라 바뀐다. ETT에서는 뒤 표현과 예측 vector는 바뀌지만 source 평균 예측오차 변화가 작고 부호가 섞인다(수치만). 정확도 이득이나 유용한 장기 기억의 근거가 아니다. 크기를 맞춘 무작위 방향 대조, ±bump 짝 대조는 not run(Codex 결과 감사 H, log 2026-12-13 17:55 4절).
   - [N47] fill model에서 위치 구조가 줄어든 이유: 같은 checkpoint(parameter와 BatchNorm 고정)에서 branch 시작만 0에서 첫 token으로 바꾸면 두 weight 모두 위치의 ridge 선형 해독이 크게 낮아진다. 그래서 학습된 checkpoint 차이만으로 설명하는 단순 가설은 지지되지 않는다. MIT-BIH에서 낮아진 위치 분산 몫은 주로 위치 안 분산 증가와 함께 나타났고, 고정 전류 재생에서는 느린 branch에 남는 sample별 첫 token 잔여가 그 분산을 만든다. 위치 정보는 여전히 선형으로 해독된다(우연보다 높음). 출력의 위치 해독에는 입력의 위치별 차이(beat 정렬, 뒤쪽 0)도 들어 있어, 그 전부를 충전 곡선의 몫으로 읽지 않는다.
     - 한계: 교환 칸은 학습 때 보지 않은 상태다. 선형 probe만 썼다(정보량, 비선형 해독 not run). ETT에서는 위치 사이 분산도 크게 올라 같은 결론이 아니다(수치만).
@@ -550,7 +558,15 @@
   - 한계: prefix를 읽을 때의 손해가 late fusion에서 작게 관측된 것(F − 경계 reset 대 L − L의 경계 reset; 숫자는 [N59])은 interaction을 시험하지 않은 사후 관찰이다. "Late fusion is more robust to prefix memory."는 쓰지 않는다.
 - **근거 (이전 단계, 구 설정; v0.3.32):** [N62] 사전 등록 결합 형태 비교에서 Neocortex를 query에 둔 형태가 key/value에 둔 형태보다 CinC(neuron 4종, 3 / 3)와 Sleep-EDF(두 neuron, 4 / 5)에서 높았다. ETT에서는 차이가 없었다.
   - 한계: 구 설정이다. 그때 query는 대부분 spike readout이었고, key/value 쪽은 원래 NSMT의 융합 X_f가 아니라 바꿔 넣는 형태였다. CinC는 fold 하나다. 지금 model(reset 전 membrane query)의 비교가 아니다.
-- **남은 실험:** E4. E16 완료 [N58]. E18 F − L [N59]. E14 요청 3은 끝났다 [N50]. E21(qa19, K/V 고정 · query 크기 통제 개입, 학습 없음) 사전 등록.
+- **근거 (E21, 사전 등록, 학습 없음; v0.3.33):** [N64] 저장 MIT-BIH checkpoint(seed 5개)에서 K/V · bias · BN 통계 · 현재 patch를 고정하고 과거 원신호 한 구간을 바꾼 뒤, 뒤 patch의 membrane query를 head별 원래 크기로 맞춰 넣었다. bias 끔 · 켬 모두 다음이 등록 기준을 넘었다.
+  - key 사이의 중심화 score · 순서 · 1위 key가 바뀌었다(Q1).
+  - 일부 예측이 바뀌었다(Q2). 상대 score 부분만 넣어도 바뀌었다(Q2r).
+  - 같은 각도의 무작위 회전보다 key 쌍의 순서를 더 많이 바꿨다(Q5aux).
+  - 원래 query의 정답 margin이 4 / 5 seed에서 더 컸다(Q3).
+  - 그러나 같은 각도의 무작위 회전이 정답 margin을 더 낮췄다(Q3p, 4 / 5, 두 설정).
+  - 쓸 수 있는 문장(등록 8절 + Q3p 문장; log 2026-12-17 12:44 항목 6절): "In the trained models meeting the preregistered criteria, perturbing an earlier input segment changed pairwise attention-score differences and key rankings at later patches while preserving each query's per-head norm. Injecting these norm-controlled queries also changed some predictions."
+  - 한계: 접근 경로의 존재를 보인 것이다. 효용 · 선택적 접근 · 정확도 이득의 근거가 아니다. Q3의 margin 차이는 일반적인 query 교란 효과와 양립하며, 과거 내용에 특이적인 정답 이득을 확립하지 못한다(Q3p; Q3과 Q3p가 함께 성립한 seed는 3 / 5). 상대 score 성분만 넣어도 예측이 바뀌지만(Q2r) 공통 이동 부분도 예측을 바꾸므로, 상대 성분의 매개나 기여율은 확정하지 않는다. 등록 개입 조건과 이 F에 한정한다. 개입은 인공 bump 하나(0.3σ)이고, token 11개라 lag ≤ 9다. MIT-BIH 하나다. "selective / optimal access", "the re-weighting mediates the prediction change"는 쓰지 않는다.
+- **남은 실험:** E4. E16 완료 [N58]. E18 F − L [N59]. E14 요청 3은 끝났다 [N50]. E21 완료 [N64].
 
 ### C6. Efficiency with task generality
 
@@ -591,8 +607,9 @@
   - [N15] 저주파 / 원 patch 복원 target은 자기 patch로 대부분 설명된다.
   - [N16] AD에서 Neocortex를 꺼도 결과가 같다.
   - [N27] aux를 켜면 Neocortex 발화율이 크게 오르지만(higher) AD 정확도는 같다. 발화율만으로 경로가 "쓰인다"고 말할 수 없다는 사례다.
-- **한계:** 예측 ETTh1 / ETTm1(최종 설정)과 구 설정 분류의 근거다. probe는 담는 능력만 잰다.
-- **남은 실험:** E21(qa19)은 "접근"을 K/V 고정 · query 크기 통제 개입으로 재는 사전 등록이다(1A.5). E4에서 분류에도 같은 절차를 적용할 수 있다.
+- **근거 (E21, 사전 등록, 학습 없음; v0.3.33):** [N64] "접근"을 K/V 고정 · query 크기 통제 개입으로 따로 쟀다. 같은 model에서 접근은 shown이고, 정답에 유리한 선택은 확립하지 못했다(같은 각도의 무작위 회전이 정답 margin을 더 낮춤). qa19에는 효용의 등록 판정이 없고, 효용은 재학습 대조([N57], [N58])가 따로 다룬다. 접근 경로와 과제 효용을 구분해 평가해야 하는 사례다.
+- **한계:** 예측 ETTh1 / ETTm1(최종 설정)과 구 설정 분류의 근거다. probe는 담는 능력만 잰다. [N64]는 MIT-BIH 하나이고 학습 없는 진단이다.
+- **남은 실험:** E21 완료 [N64]. E4에서 분류에도 같은 절차를 적용할 수 있다.
 
 ---
 
@@ -637,7 +654,7 @@
 | E18 | (사용자 순서 "(가) → task 교체 → (라)"의 둘째; Codex T 1순위, Codex V 수정, Codex W 수정; 사용자 요청 12-15 22:45 3번) task 교체 첫 관문: ETTh2 horizon 96, 입력 336 = prefix 240 + 최근 96, attention · query · head는 최근 24 token만, Neocortex가 prefix 59 token → 최근 24 token을 순차 처리, patch 8 / stride 4, bias 켬, 최근 창 통계로 정규화한 prefix를 ±√95로 자름(Codex W: 자르지 않으면 1 epoch smoke의 D83이 최근 평균 예측으로 무너짐). 10조건 × 3 seed(30 run): Spikformer(DE) 최근만 / 83 token(stage A = 등록한 Spikformer(DE) 설정이 긴 입력에서 나아지는가), F, F의 경계 reset, L, L의 경계 reset, 기억 없음, position-only, 내용 없는 prefix, prefix 순서 섞기 재학습(HU = F가 경계 reset · position-only · 내용 없는 prefix를 각각 이김; R ≤ −1 %, 3 / 3). recipe 실패(최근 평균 예측과 0.1 % 안) 보류 규칙. 통과하면 seed 2개 추가(20 run). 실패하면 (라) | C1, C5 | **완료** [N59]: stage A better(validation으로 고른 checkpoint; 마지막 epoch에서는 사라짐), history utility 실패(F − 경계 reset, F − position-only 모두 worse; F − 0 prefix no clear difference) → (라) | log 2026-12-15 22:35 4절; 사전 등록 2026-12-16 01:17 (tag `exp/nsmt-flif-neo-20261216-qa17-prereg`); 결과 2026-12-16 03:45 (tag `exp/nsmt-flif-neo-20261216-qa17`) |
 | E19 | (사용자 요청 12-15 22:45 4번; Codex T) 겹치지 않는 patch 32 / stride 32: ETT 입력 96(token 4개, 마지막 1개는 복사), pop LIF (나) · Spikformer(DE) × ETTh2 / ETTm2 × H96 / H720 × 3 seed와 Spikformer(DE) patch 8 H96(새 30 run, 저장 patch 8 행과 12쌍 비교); MIT-BIH validation 단계(VAL=1, token 6 vs 11, bias 끔 / 켬, 새 15 run). better / worse 또는 효율 기준(R ≤ +0.5 %, 8 / 12, energy ≤ 0.70배; MIT-BIH −0.2 %p) | C6 | **완료** [N60]: ETT pop LIF (나) 효율 기준 충족(정확도 주장 없음), Spikformer(DE) 미충족; MIT-BIH validation 단계 6 token bias 끔 better, 켬 효율 충족(VAL=0 확인은 제안) | 사전 등록 2026-12-16 01:17 (tag `exp/nsmt-flif-neo-20261216-qa17-prereg`); 결과 2026-12-16 03:45 (tag `exp/nsmt-flif-neo-20261216-qa17`) |
 | E20 | (사용자 요청 12-16 오후 1 · 3번; Codex AA / AC) ETT 입력 96, 최종 recipe: (PS) patch 32 / stride 16 / 8 / 4 / 2 / 1(token 6 / 10 / 18 / 34 / 66), pop LIF (나) · Spikformer(DE) × ETTh2 / ETTm2 × H96 / H720 × 3 seed(120 run)를 저장 P8 / S4와 12쌍 비교; (SY) SpikF temporal synchronization만(--step_loss 1) P8 / S4의 두 model(24 run); 재현 gate 3. better / worse, 채택 기준, 효율 기준, 결정 표(채택 후보 → 5-seed 확인 · 기전 대조) | C6 | **완료** [N61]: 채택 후보 없음 → P8 / S4 유지, 효율 기준 S16 · S8 충족(정확도 주장 없음); 같은 token에서 F가 D보다 뚜렷이 낫지 않음; step loss 두 model 모두 no basis(개선 방향 11 / 12 · 10 / 12, 효과 크기 · MAE margin 미달); 등록 후속 없음 | 사전 등록 2026-12-16 16:33 (tag `exp/nsmt-flif-neo-20261216-qa18-prereg`); 결과 2026-12-17 00:28 (tag `exp/nsmt-flif-neo-20261217-qa18`) |
-| E21 | (사용자 요청 12-17 2번; 감사 AA §3 빈 고리 1, AE P1-4; Codex AF 수정) 저장 MIT-BIH checkpoint 20개(F · M × relative position bias 끔 / 켬 × seed 5개), 학습 없음: K/V · bias · BN 통계 · 현재 patch 고정, 과거 raw 구간 bump 개입 뒤 뒤 patch query를 head별 원래 크기로 맞춰(nc) 주입. Q1 상대 score(차이 · 순서 · 1위) 복합, Q2 예측 도달, Q3 정답 margin 방향(4 / 5 부호); 보조 Q2r(상대 score 부분만 attention LIF 입력에), Q5aux(같은 각도 무작위 회전 대비 뒤집힘), Q3p(쌍 margin); M은 점검(뒤 변화 정확히 0) | C5, C7 (C1) | **사전 등록 (qa19)** | 사전 등록 2026-12-17 11:29 (tag `exp/nsmt-flif-neo-20261217-qa19-prereg`) |
+| E21 | (사용자 요청 12-17 2번; 감사 AA §3 빈 고리 1, AE P1-4; Codex AF 수정) 저장 MIT-BIH checkpoint 20개(F · M × relative position bias 끔 / 켬 × seed 5개), 학습 없음: K/V · bias · BN 통계 · 현재 patch 고정, 과거 raw 구간 bump 개입 뒤 뒤 patch query를 head별 원래 크기로 맞춰(nc) 주입. Q1 상대 score(차이 · 순서 · 1위) 복합, Q2 예측 도달, Q3 정답 margin 방향(4 / 5 부호); 보조 Q2r(상대 score 부분만 attention LIF 입력에), Q5aux(같은 각도 무작위 회전 대비 뒤집힘), Q3p(쌍 margin); M은 점검(뒤 변화 정확히 0) | C5, C7 (C1) | **완료** [N64] (Q1 · Q2 · Q2r shown, Q3 real history 4 / 5, Q5aux more, Q3p lowers less; 두 bias 설정) | 사전 등록 2026-12-17 11:29 (tag `exp/nsmt-flif-neo-20261217-qa19-prereg`); 결과 2026-12-17 12:44 (tag `exp/nsmt-flif-neo-20261217-qa19`, Codex 결과 감사 AG) |
 
 ---
 
@@ -710,6 +727,7 @@
 | N61 | E20 qa18(seed 42 / 7 / 2026, ETT 입력 96, 최종 recipe): PS = F32 / S와 D32 / S(S = 16 / 8 / 4 / 2 / 1, token 6 / 10 / 18 / 34 / 66) 대 저장 F8 / D8(P8 / S4, 24 token); SY = F8y · D8y(step별 L1) 대 F8 · D8 | 12쌍 R %(MSE가 낮은 쌍 / 12, energy 비): T1 F32 / S − F8: S16 −0.197 (8, 0.310배, 효율 met), S8 +0.006 (8, 0.513배, met), S4 +0.526 (8, 0.917배), S2 +0.209 (5, 1.722배), S1 +0.919 (6, 3.340배); T2 F32 / S − D32 / S: +0.110 (7), +0.163 (7), +0.586 (7), −0.031 (6), +0.702 (5), energy 1.031–1.046배; T3 D32 / S − D8: −0.018 (6, 0.300배, met), +0.130 (6, 0.493배, met), +0.234 (6), +0.521 (3), +0.502 (5). 모두 no clear difference, bar 미달. T1 validation 비 +0.185 / −0.113 / −0.080 / +0.064 / +0.419 %; Spearman(token, R T1) +0.90(n = 5 구성); rho_neo S16 0.006287 … S1 0.126830. SY: F8y − F8 −0.557 (11, margin MSE / MAE +0.001599 / +0.000625, 1.005배), D8y − D8 −0.621 (10, +0.002367 / +0.000865, 1.008배), 둘 다 no clear difference · bar 미달; F8y − D8y +0.349 (5); interaction +0.0640 %p. 칸별(보고): T1 S4 ETTh2 H96 +2.304 worse, SY F ETTh2 H96 −1.297 better, SY D ETTh2 H720 −1.515 better. 사후 마지막 checkpoint(등록 아님): T1 S16 … S1 −0.421 / +0.130 / +1.182 / +3.562 / +5.963 (S2 1 / 12, S1 0 / 12); SY F −1.080 (12 / 12), D −0.729 (10 / 12). 등록 label: "no eligible adoption candidate -> keep P8 / S4; efficiency criterion met at S16, S8"; "F not clearly better than D at any patch-32 stride"; "no basis to use the step loss"(F · D). recipe 실패 0, 반올림 경계 0, 예상 15 / 15(비맹검, 중복 있음) | 효율 설정 후보(S16 · S8), 사전 등록(8633c526a). tokenization 묶음(head 크기 · overlap · sequence 길이 · padding 동시 변화); 입력 96에서 overlap 축소 + token 증가 조합은 시험 불가; energy는 syops 추정(H720 약 79 % 가중); 같은 test split, 3 seed | log 2026-12-17 00:28; tag `exp/nsmt-flif-neo-20261217-qa18` |
 | N62 | 이전 단계 결합 형태 비교(사전 등록): Neocortex를 attention query로 둔 형태 − key/value에 둔 형태 | CinC fold 0(seed 42 / 7 / 2026, macro-F1 %p): neuron 4종(LIF, f-LIF, pop LIF, pop f-LIF) 모두 query − key/value 바꿔 넣기 +2.33 ~ +5.84(각 3 / 3); query − B형(덧붙이기) f-LIF · pop LIF · pop f-LIF +1.00 ~ +1.23, LIF 차이 없음; ETT ETTh2 2칸은 주 비교 모두 차이 없음. Sleep-EDF(seed 5개): query − key/value pop LIF +1.83, pop f-LIF +1.43(각 4 / 5) | 구(query는 대부분 spike readout, key/value 쪽은 바꿔 넣기 형태, CinC fold 하나) | 2026-10-31 09:24; 2026-11-26 23:31 |
 | N63 | pop LIF 4-branch 합 kernel h[d] = Σ_k (w_k / τ_k)(1 − 1/τ_k)^d(초기 섞는 weight 0.5, τ = 4 / 8 / 16 / 32)의 단일 지수 근사 (Codex Y 계산, 내가 다시 계산해 같음) | token 6 / 11 / 24: 가장 맞는 단일 τ 6.11 / 6.63 / 7.49, 상대 L2 오차 1.12 / 3.29 / 8.33 %, τ 16 · τ 32 branch kernel의 cosine 0.9985 / 0.9949 / 0.9801 | 초기값 계산(학습된 weight 아님) | 2026-12-16 14:43 |
+| N64 | E21 (qa19): K/V · relative position bias · BN 통계 · 현재 patch를 고정하고, 과거 원신호 구간 하나(0.3σ bump)를 바꾼 뒤 뒤 patch의 membrane query를 head별 원래 크기로 맞춰(nc) 넣음 (학습 없음, 사전 등록; F 10개 판정, M 10개 점검) | bias 끔 / 켬 (seed 42 / 7 / 2026 / 123 / 1024 범위): Q1 shown 5 / 5 · 5 / 5: 중심화 score 상대 변화 0.082–0.098 / 0.029–0.041, key 쌍 뒤집힘률 1.89–2.25 % / 0.64–0.99 %, 1위 key 변화(유일 1위 행 대비) 4.2–5.0 % / 2.2–3.2 %. Q2 shown: dz_rel 0.042–0.046 / 0.043–0.049, 바뀐 예측 51–62 / 27–52 (분모 7 원천 × 4,096 beat = 28,672). Q2r shown: dz_rel 0.035–0.038 / 0.037–0.043, 뒤집힘 35–58 / 25–62. Q3 real history larger margin (size held) 4 / 5 · 4 / 5: margin 변화 평균 −0.0084 / −0.0042 (seed 1024 +0.0003 / +0.0026). Q5aux more reversals than matched-angle random rotations 5 / 5 · 5 / 5: 뒤집힘률 비 nc / rand 1.24–1.38 / 1.38–1.41. Q3p altered-history query lowers the margin less than a matched-angle random rotation 4 / 5 · 4 / 5: 쌍 margin(nc − rand) 평균 +0.0028 / +0.0070; Q3과 Q3p가 함께 성립(원래 > nc > rand)한 seed 3 / 5 · 3 / 5. 보고: query 각도 5.5–6.3°(다른 beat query 69–75°); 다른 beat query의 뒤집힘률 35–38 % / 12–16 %; bias를 뺀 내용 score 뒤집힘률(켬) 2.1–2.6 %; Q4 dz 비 nc / raw 0.85–0.91 / 0.93–0.96; lag 1 → 9 nc 뒤집힘률(seed 평균) 1.88 → 2.07 % (최대 2.18) / 0.64 → 0.88 % (최대 0.92); A = 1.0 쌍 margin 음수 5 / 5 · 3 / 5. M 10개: 뒤 변화 정확히 0 | 저장 MIT-BIH checkpoint(token 11, test 32,833 중 4,096 beat), 학습 없음, 사전 등록 (등급 B; Q3p "lowers less"의 문장은 결과 뒤에 정함; 사전 예상 18개 중 13개 맞음) | 2026-12-17 12:44, 사전 등록 11:29; `classification/results/flif-v1-mitbih-qint/`, 재계산 `forecasting/qa_20261217/recompute_qa19.py`, Codex `forecasting/qa_20261217/codex/out_results_AG.md` |
 
 ---
 
@@ -766,3 +784,4 @@
 | 2026-12-16 | v0.3.30: E18 / E19 결과. N59, N60 추가. C1 근거 · 한계(history utility 실패, stage A의 checkpoint 민감도, 쓰면 안 되는 문장, 문장 v1의 "linear cost"와 "without positional encoding" 범위 — Codex X P1, (라)에서 고침), C5 근거(E18 F − L), C6 근거 · 한계(tokenization 효율, 반복 대조도 query를 공유하므로 비교 범위는 state 전달 + 반복 횟수), 주장 요약표(근거 · 남은 실험 칸), E18 / E19 행. 주장 문장, 상태, 등급은 그대로(문장 교체는 사용자 결정 뒤 (라)) | E18 / E19: 사전 등록 (qa17) → 완료 | 2026-12-16 03:45 |
 | 2026-12-17 | v0.3.31: E20(qa18) 결과. N61 추가. C6에 보고 줄(tokenization 효율 후보, Neocortex 고유 이점 아님, 쓰면 안 되는 문장 둘). E20 행 추가(사전 등록 11절은 "E19로 적는다"고 했으나 E19는 qa17 P32 / S32라 E20으로 정정). 주장 문장, 상태, 등급은 그대로 | E20: 완료 | 2026-12-17 00:28 |
 | 2026-12-17 | v0.3.32: (1) 1A절 신설(사용자 요청 12-17 3번): Introduction 흐름, 기여별 이야기 · 도입 근거 · delta · 후보 문장 · 근거와 반대 근거, 확인한 문헌 목록 R1–R32 · RE1–RE4(30 + 4 확인, 2 서지만; 원문 문장은 `NSMT/research_notes/PAPER_DRAFT 도입근거 문헌 확인/citations_verified.md`)와 재조사 문헌. (2) E21(qa19) 사전 등록 행. (3) N62(이전 단계 결합 형태 비교), N63(4-branch kernel 단일 지수 근사) 추가, C4 한계 [N63], C5 근거 [N62]와 남은 실험, C7 남은 실험, 주장 요약표 C4 / C5 / C7 칸. 주장 문장, 상태, 등급은 그대로 | E21: 없음 → 사전 등록 (qa19) | 2026-12-17 11:29 |
+| 2026-12-17 | v0.3.33: E21(qa19) 결과. N64 추가. 1A.2 · 1A.4 · 1A.5의 E21 언급을 [N64]로 바꿈. C1 근거, C5 근거 · 한계 · 남은 실험, C7 근거 · 한계 · 남은 실험, 주장 요약표 C1 / C5 / C7 칸. 주장 문장, 상태, 등급은 그대로 | E21: 사전 등록 → 완료 | 2026-12-17 12:44 |
