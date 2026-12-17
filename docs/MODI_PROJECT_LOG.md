@@ -28666,3 +28666,240 @@ tmux new-session -d -s flif_qa20 "bash nsmt_flif_v1/forecasting/scripts/qa20_dri
 - 재감사는 하지 않는다(감사 판단: P1 수정과 경계 · 실행 경로 재검증이면 충분). 고친 판정기 · test · 점검의 결과는 7절이다.
 
 PAPER_DRAFT 갱신: v0.3.34 — 1A.2 · 1A.3 · 1A.4 · 1A.7 SpikeWeave 공개 기록 반영(감사 AH P2-10 · P3 문구), MASSANet / Sci. Sin. Inf. 2026-12-17 현재 전문 미확보 표시, §5 E22(사전 등록), §8 이력. 수치 등록부 변경 없음.
+
+## 2026-12-17 17:11 KST — 결과 (qa20 / E22; 사전 등록 833eb160b = tag `exp/nsmt-flif-neo-20261217-qa20-prereg`, 항목 2026-12-17 16:09): 원래 NSMT의 종료 · 평가 규칙 (b)(patience 2, epoch당 validation 1회, 마지막 weight)에서 SpikF step loss와 두 model — S1 · S2 · S4 모두 no clear difference, S1만 채택 기준 pass; 규칙 (a) 대 (b)는 dataset별로 방향이 갈림
+
+### 0. 나쁜 소식, 틀린 예상, 내 실수 먼저
+
+1. **S1(주 질문: pop LIF (나)에 step loss를 더함)은 등록 규칙으로 "no clear difference"다.**
+   - R = −0.984 %, 20쌍 중 17쌍에서 F8y가 낮고, 채택 기준은 pass다(MSE margin +0.003461, MAE margin +0.001927, energy 1.005배).
+   - 등록된 better 문턱 −1 %에 0.016 %p 못 미친다. 가장 유리한 반올림 모서리에서도 −0.984103 %라 반올림 보류도 아니다.
+   - 그래서 최종 label은 **"(b)에서 step loss 근거 없음"**이다. 이 label은 등록된 채택 판단에만 해당한다.
+   - 관측된 개선 방향까지 부정하지는 않는다. 네 칸의 평균 r은 모두 음수다. 새 seed 123 / 1024만 보면 −1.009 %, 8 / 8, better · pass다. 다만 이것은 같은 test 구간을 공유하는 보고용 비교라 등록 판정을 바꾸지 않는다.
+   - seed 구성에는 안정적이지 않다. 사후에 seed 하나씩 빼면 R이 −1.043 %에서 −0.911 %까지 움직인다.
+2. **두 규칙 모두에서 pop LIF (나)가 Spikformer(DE)보다 정확하다는 근거는 없다(S4).**
+   - (b)에서 F8의 MSE는 평균 +0.636 % 높고, 20쌍 중 13쌍에서 높다. MSE margin −0.0020615, MAE margin −0.00119915다.
+   - 등록된 worse 기준에도 이르지 않아 no clear difference, 채택 기준 below다.
+   - (a)에서도 +0.291 %(5 / 12 낮음)였다.
+3. **규칙 (a) 대 (b)는 dataset별로 방향이 갈렸다. 내 초안은 이것을 놓쳤다(Codex AI P2-1).**
+   - 공통 seed 42 / 7 / 2026에서 (b) 마지막 weight를 (a) 등록값(최저 weight)과 비교했다.
+   - ETTh2는 평균 −1.484 %로 (b)가 24쌍 중 20쌍에서 낮다. ETTm2는 평균 +0.672 %로 (b)가 24쌍 중 23쌍에서 높다. ETTm2 H96은 12 / 12쌍 모두 높다.
+   - 조건 × horizon 8칸의 평균 부호가 각 dataset 안에서 모두 같다. 두 dataset을 합치면 (b)가 낮은 쌍은 48쌍 중 21쌍이고, 쌍별 r의 중앙값은 +0.229 %다.
+   - seed 퍼짐((최대 − 최소) / 평균)이 (b)에서 더 큰 칸은 ETTh2 1 / 8, ETTm2 7 / 8이다. 칸 평균은 ETTh2 2.391 % → 1.561 %, ETTm2 0.425 % → 0.794 %다.
+   - **내 실수:** 초안에서 조건별 평균(네 조건 모두 R < 0)과 전체 8 / 16칸 집계만 보고 "평균으로 나빠지지 않았고 seed 퍼짐도 체계적으로 커지지 않았다"고 썼다. Codex가 dataset별로 나눠 반대 방향을 찾았고, 나는 내 script(`bydataset_qa20.py`)로 같은 수를 얻었다. 이 분할은 결과를 본 뒤의 분석이고, 세 seed의 기술 통계다.
+4. **틀린 예상:**
+   - **P1 틀림.** no clear difference와 −1 % < R < 0은 맞았다. 그러나 채택 기준이 below가 아니라 pass였고, MAE margin이 0.001 이상(0.001927)이었다.
+   - **P4 0 / 4.** "네 조건 모두 (b) 마지막 weight의 MSE가 (a) 등록값보다 평균으로 높다"고 예상했으나, 네 조건 모두 평균은 낮았다(R −0.221 / −0.641 / −0.512 / −0.249 %).
+     - 낮은 쌍은 12쌍 중 5 / 7 / 5 / 4쌍이다. 위 3처럼 ETTh2에서 낮고 ETTm2에서 높다.
+   - **맞은 것:** P1 방향(17 ≥ 12), P2, P3, P5(학습 epoch 중앙값 ETTh2 5, ETTm2 5, 최대 epoch 도달 0).
+5. **학습률 감소 1건(Codex AH P1-1의 기전 그대로).**
+   - run: D8 ETTm2 H96 seed 7. 마지막 epoch 8의 scheduler step에서 학습률이 5e−4 → 5e−5로 줄었다.
+   - validation L1은 0.23581 → 0.23579였다. 5자리 출력값 기준 상대 개선은 약 8.5e−5이고, 반올림을 고려한 상한도 약 9.54e−5(Codex)로 scheduler 문턱 1e−4보다 작다. 그래서 early stopping의 대기만 되돌아갔다.
+   - 줄어든 학습률로 학습한 epoch은 0이다. `train_forecast.py` 383–413행의 순서는 학습 → validation → scheduler step → logger 출력 → early stopping 갱신 → epoch 출력 → 종료 검사다. epoch 8 자체는 원래 학습률로 학습했다.
+
+### 1. 실행과 점검
+
+- **실행 환경**
+  - worktree `/dev/shm/claude_scratch_29521dc8/wt-qa20`(tag commit 833eb160b, 깨끗한 detached), tmux `flif_qa20`, 2026-12-17 16:10:58 시작.
+  - precheck PASS(저장 gate 행 hash, data sha256).
+  - env: python 3.10.18, torch 1.12.0+cu113, cuda 11.3, cudnn 8302, numpy 1.26.4, driver 535.113.01.
+- **재현 gate(16:11–16:16):** F8y · D8y ETTh2 H96 seed 42를 규칙 (a)로 다시 학습했다. 저장 qa18sync 행과 지정한 35 field가 글자 그대로 같았다(다른 field는 time_s · sha · dir뿐). PASS.
+- **본 실행(16:16:15–16:55:40):**
+  - RESULT 80 / 80, SKIP 0, pool START · DONE 82 / 82.
+  - 판정기가 모든 행의 file 점검(csv 2개, full_precision.json 2개, best_epoch.txt, logargs, 실제 경로, params)을 통과시켰다.
+  - 붕괴 run 0, 반올림 보류 0.
+- **내 독립 재계산**(`qa_20261217/recompute_qa20.py`; 내 parser와 짝짓기, 분수 정확 계산, 판정기 code 미사용): decision.json과 259개 값을 비교했고 불일치는 0이다.
+- **Codex 결과 감사 AI**(raw에서 따로 parsing, 판정기와 내 code 미사용): decision.json과 809개 항목을 대조했다. 785개는 그대로 같고, 24개는 최대 5.56e−15 %p의 부동소수점 차이다. 등록 판정, label, 예상 채점, gate, 80행의 sha · 고정값 · field 집합, (a) 행의 선택 조건과 content hash가 모두 맞다. 14절.
+
+### 2. 등록 판정 (마지막 weight, 20쌍 = ETTh2 / ETTm2 × H96 / H720 × seed 5개)
+
+| 비교 | 뚜렷한 차이 | 채택 기준 | R | A가 낮은 쌍 | MSE margin | MAE margin | energy |
+|---|---|---|---:|---:|---:|---:|---:|
+| **S1** F8y vs F8 (step loss, pop LIF (나)) | no clear difference | **pass** | −0.984 % | 17 / 20 | +0.003461 | +0.001927 | 1.005배 |
+| S2 D8y vs D8 (step loss, Spikformer(DE)) | no clear difference | below | −0.457 % | 17 / 20 | +0.001340 | +0.000439 | 1.005배 |
+| S4 F8 vs D8 (pop LIF (나) vs Spikformer(DE)) | no clear difference | below | +0.636 % | 7 / 20 | −0.0020615 | −0.00119915 | 0.997배 |
+
+(margin = B − A의 평균 MSE · MAE, energy = A 평균 / B 평균. 4 모서리 R 범위: S1 −0.984103 ~ −0.983406 %, S2 −0.457103 ~ −0.456401 %, S4 +0.635474 ~ +0.636180 %, 모두 판정 변화 없음)
+
+- **칸별 평균 r(A가 낮은 seed / 5)**
+  - S1: ETTh2 H96 −0.922 %(3), ETTh2 H720 −1.104 %(5), ETTm2 H96 −0.555 %(5), ETTm2 H720 −1.354 %(4).
+    - F8y가 높은 3쌍: ETTh2 H96 seed 42 +0.594 %, seed 2026 +0.210 %, ETTm2 H720 seed 7 +0.069 %.
+  - S2: −0.118 %(3), −0.378 %(4), −0.850 %(5), −0.482 %(5).
+  - S4: +1.175 %(2), +0.275 %(2), +0.267 %(1), +0.826 %(2).
+- **S1 label:** "(b)에서 step loss 근거 없음". 등록 우선순위는 보류 → worse → better + pass → energy over → below → 그 밖이고, 이 결과는 앞의 어느 것에도 해당하지 않는다.
+  - label 옆(등록 문장대로): 새 seed 123 / 1024만 보면(8쌍, 보고) better + pass다(R −1.009 %, 8 / 8). 등록 항목 0절 2대로, 기존 seed 12쌍과 test 구간을 공유하는 탐색적 후속 비교이므로 이것으로 label을 바꾸지 않는다.
+- 14 / 20은 2/3 원칙이고 유의성 검정이 아니다.
+
+### 3. 등록 결과와 보고용 보기
+
+| 보기 | S1 F8y − F8 | S2 D8y − D8 | S4 F8 − D8 | S5 F8y − D8y (보고) |
+|---|---|---|---|---|
+| **20쌍, 마지막 weight (등록)** | −0.984 % (17), ncd · pass | −0.457 % (17), ncd · below | +0.636 % (7), ncd · below | +0.093 % (10), ncd · below |
+| 3-seed 42 / 7 / 2026 (12쌍, 8 / 12) | −0.967 % (9), ncd · pass | −0.358 % (10), ncd · below | +0.579 % (5), ncd · below | −0.046 % (7), ncd · below |
+| 새 seed 123 / 1024 (8쌍, 6 / 8) | −1.009 % (8), **better · pass** | −0.605 % (7), ncd · below | +0.721 % (2), ncd · below | +0.303 % (3), ncd · below |
+| 20쌍, validation 최저 weight | −0.507 % (16), ncd · below | −0.486 % (15), ncd · below | +0.040 % (10), ncd · below | +0.017 % (9), ncd · below |
+
+(ncd = no clear difference; 괄호 = A가 낮은 쌍 수. 첫 줄만 등록 판정이고 나머지는 보고다)
+
+- **S3 상호작용** R(S1) − R(S2): −0.527 %p.
+- **학습 epoch**(최저 epoch + 1 + 2, 최대 epoch 도달 0): 중앙값 ETTh2 5, ETTm2 5(범위 3–12).
+  - 최저 epoch이 0인 run은 14 / 80이고 모두 H720이다. 이 run들은 3 epoch만 학습하고 epoch 2의 weight로 test했다.
+- **학습률 감소:** 1 / 80(0절 5). **최저 뒤 6자리 validation 동점:** 0 / 80.
+- 조건 · 칸별 epoch, 학습률 감소, (a)의 margin · energy 등 상세표는 `results/flif-v1-qa20/summary.md`와 `decision.json`에 있다.
+
+### 4. 규칙 (b) 대 (a) (보고; (a) = qa18 설정 patience 10, VPE 4)
+
+**공통 seed 42 / 7 / 2026, 조건별 12쌍 (r = MSE_b / MSE_a − 1)**
+
+| 조건 | (b) 마지막 vs (a) 최저 (= (a) 등록값) | (b) 마지막 vs (a) 마지막 | (b) 최저 vs (a) 최저 |
+|---|---|---|---|
+| F8 | −0.221 % (5 / 12 낮음) | −0.166 % (6) | −0.297 % (8) |
+| F8y | −0.641 % (7) | −0.065 % (5) | −0.111 % (7) |
+| D8 | −0.512 % (5) | −0.125 % (6) | +0.145 % (4) |
+| D8y | −0.249 % (4) | +0.248 % (4) | +0.301 % (5) |
+
+**(b) 마지막 vs (a) 최저를 dataset별로 나눔 (사후; Codex AI P2-1, 내 `bydataset_qa20.py`로 같은 값)**
+
+| dataset | F8 H96 / H720 | F8y | D8 | D8y | 평균 r | (b) 낮은 쌍 | (b) 퍼짐이 큰 칸 | 퍼짐 칸 평균 (a) → (b) |
+|---|---|---|---|---|---:|---:|---:|---|
+| ETTh2 | −1.837 / −0.649 % | −1.350 / −2.192 % | −1.636 / −1.896 % | −1.564 / −0.744 % | −1.484 % | 20 / 24 | 1 / 8 | 2.391 → 1.561 % |
+| ETTm2 | +0.637 / +0.967 % | +0.542 / +0.436 % | +1.032 / +0.455 % | +0.836 / +0.474 % | +0.672 % | 1 / 24 | 7 / 8 | 0.425 → 0.794 % |
+
+- **학습량:** 공통 48행에서 학습 epoch 중앙값은 (a) 15, (b) 5다(ETTh2 13 → 5.5, ETTm2 16.5 → 5). 48행 모두 (b)가 짧다.
+- **(a)의 최저 시점:** (a)의 48행 중 41행은 epoch 중간 validation에서 최저를 기록했다. (b)에는 epoch 중간 validation이 없다.
+
+**같은 비교를 두 규칙에서**
+
+(a)는 12쌍(seed 3개), (b)는 20쌍(seed 5개)이다. 공통 seed의 (b) 결과는 3절의 3-seed 줄이다.
+
+| 비교 | (a) 최저 weight (등록, qa18) | (a) 마지막 weight (사후, energy · 채택 기준 N/A) | (b) 마지막 weight (등록, 이번) | (b) 최저 weight (보고) |
+|---|---|---|---|---|
+| S1 | −0.557 % (11 / 12), ncd · below | −1.080 % (12 / 12), better | −0.984 % (17 / 20), ncd · pass | −0.507 % (16 / 20), ncd · below |
+| S2 | −0.621 % (10 / 12), ncd · below | −0.729 % (10 / 12), ncd | −0.457 % (17 / 20), ncd · below | −0.486 % (15 / 20), ncd · below |
+| S4 | +0.291 % (5 / 12), ncd · below | +0.630 % (5 / 12), ncd | +0.636 % (7 / 20), ncd · below | +0.040 % (10 / 20), ncd · below |
+| S5 | +0.349 % (5 / 12), ncd · below | +0.265 % (1 / 12), ncd | +0.093 % (10 / 20), ncd · below | +0.017 % (9 / 20), ncd · below |
+
+- (a)와 (b)의 비교에는 validation 빈도, patience, 종료 시점, 평가 weight, 실행 batch의 차이가 함께 들어간다(등록 10절). 개별 변경의 효과는 분리하지 않는다. ETTh2 / ETTm2의 방향 차이가 왜 생기는지도 이 자료로는 가리지 못한다.
+
+### 5. 사전 예상 채점 (판정기 자동 산출, 등록 규칙; Codex AI 독립 채점과 같음)
+
+| 예상 | 결과 | 채점 |
+|---|---|---|
+| P1 S1: ncd, −1 % < R < 0, below, MAE margin < 0.001 | ncd, R −0.984 %, **pass**, MAE margin 0.001927 | 틀림 |
+| P1 방향: F8y 낮은 쌍 ≥ 12 / 20 | 17 / 20 | 맞음 |
+| P2 S2: ncd, below | ncd, below | 맞음 |
+| P3 S4: ncd, R의 절댓값 < 1 %, below | ncd, +0.636 %, below | 맞음 |
+| P4 네 조건 모두 (b) 마지막 > (a) 최저 (평균 R > 0) | 0 / 4 (모두 R < 0) | 0 / 4 |
+| P5 epoch 중앙값 ≤ 10 (dataset별), 최대 도달 0 | 5 / 5, 0 | 맞음 |
+
+### 6. 탐색적 관찰 (결과를 본 뒤 계산; 등록 아님; `qa_20261217/{extra_qa20, spread_qa20, bydataset_qa20}.py`)
+
+- **같은 run 안에서 마지막 weight와 최저 weight의 test MSE**(평균 last / best − 1):
+  - F8 +0.023 %(마지막이 낮은 run 8 / 20), F8y −0.465 %(12 / 20), D8 −0.568 %(9 / 20), D8y −0.541 %(16 / 20).
+- **S1 R 분해:**
+  - S1의 R은 최저 weight(−0.507 %)보다 마지막 weight(−0.984 %)에서 0.477 %p 더 음수다.
+  - F8을 최저 weight로 고정하고 F8y만 마지막으로 바꾸면 R이 −0.507 %에서 −0.969 %로 변한다. 반대로 F8만 바꾸면 −0.517 %다.
+  - 그래서 이 차이의 대부분은 산술적으로 F8y 쪽 변화와 연결된다.
+  - 다만 20쌍 중 9쌍에서 두 조건의 최저 epoch이 다르다. 그래서 "최저 뒤 두 epoch"이 같은 학습 구간이라는 보장이 없다. 후반 학습의 안정화나 그 원인은 식별할 수 없다.
+- **seed 사이 퍼짐**(seed 42 / 7 / 2026, 칸별 (최대 − 최소) / 평균):
+  - 전체로는 (b)가 넓은 칸 8 / 16, 좁은 칸 8 / 16이다.
+  - dataset별로는 ETTh2 1 / 8, ETTm2 7 / 8로 갈린다(4절).
+  - 세 seed의 기술 통계이고, 학습 단축이 퍼짐에 미친 영향을 분리할 수 없다.
+- **step loss의 방향:** F8y가 낮은 쌍은 (a) 최저 11 / 12, (a) 마지막(사후 참고 보기) 12 / 12, (b) 마지막 17 / 20, (b) 최저 16 / 20이다.
+  - 개선 방향의 크기는 약 0.5–1.1 %다. 등록된 보기에서는 어느 규칙에서도 better 문턱을 넘지 않았다.
+  - 같은 test 구간과 겹치는 seed라, 이 일관성을 독립 증거 넷으로 세지 않는다.
+
+### 7. 말할 수 있는 것 / 없는 것
+
+- **말할 수 있는 것:**
+  - 원래 NSMT의 종료 · 평가 규칙 (b)에서도, step loss는 등록 판정으로 pop LIF (나) · Spikformer(DE) 모두 no clear difference다.
+  - pop LIF (나)에서는 채택 margin(MSE · MAE · energy)을 넘었으나 R이 문턱에 0.016 %p 모자라, 등록 label은 "근거 없음"이다. 관측 방향은 개선 쪽이다(17 / 20).
+  - 두 규칙 모두에서 pop LIF (나)의 Spikformer(DE) 대비 정확도 우위는 확인하지 못했다. (b)에서는 F8의 MSE가 평균 +0.636 % 높고 13 / 20쌍에서 높았으나, 등록된 worse 기준에도 이르지 않았다.
+  - 이번 네 조건에서 (b)의 마지막 weight는 (a) 등록값 대비, ETTh2에서는 대부분 낮고 ETTm2에서는 거의 모두 높았다(사후 분할). 학습은 epoch 중앙값 15 → 5로 짧아졌다.
+- **말할 수 없는 것:**
+  - "Temporal synchronization improves forecasting accuracy under the original NSMT protocol." (등록 판정 ncd)
+  - "Protocol (b) preserves test accuracy relative to protocol (a)." (ETTm2에서 23 / 24쌍 높음)
+  - "Protocol (b) yields better test accuracy than protocol (a)." (dataset별로 방향이 갈림, 여러 변경의 결합)
+  - "The step loss effect is larger at the last weights because the step loss stabilizes late training." (산술 분해일 뿐 원인 미식별)
+
+### 8. 사용자가 정할 것과 내 추천
+
+- **(A) 앞으로 ETT 판정의 checkpoint 규칙:**
+  - 선택지:
+    - (a) 지금 규칙: patience 10, VPE 4, 최저 weight.
+    - (b) 원래 NSMT: patience 2, VPE 1, 마지막 weight.
+    - (c) 그 밖: 예를 들어 patience 10 + 마지막 weight.
+  - **내 추천(초안보다 약해짐):** 원래 NSMT의 patience · validation 빈도 · 마지막 weight 방식과 맞추는 것과 학습량 절감을 우선한다면, (b)를 주 규칙으로 하고 (a) 최저 weight 값을 민감도 열로 함께 보고하기를 제안한다.
+    - (b)의 장점: 사용자가 써 온 원래 NSMT 방식이다. 학습 epoch 중앙값이 15에서 5로 준다. 등록 비교 S1 / S2 / S4의 판정은 두 규칙에서 같았다(모두 ncd).
+    - 반대 근거: ETTm2에서는 (b)가 MSE(23 / 24쌍 높음, +0.672 %)와 seed 퍼짐(7 / 8칸 큼) 모두 불리했다. 그래서 정확도 보전이나 안정성을 근거로 (b)로 일괄 교체할 수는 없다.
+    - (a) 유지도 타당하다. 기존 ETT 판정(qa13–qa18)과의 연속성과 ETTm2 성능을 우선하는 경우다.
+    - (b)를 골라도 원래 NSMT와 남는 차이가 있다: 동점 처리, scheduler 입력, L1 계산, validation mode.
+  - 어느 규칙을 고르든, 이번 test 결과를 본 뒤 정한 선택임을 밝힌다. 그리고 다음 비교 전에 고정한다.
+  - 단서:
+    - (b)에서는 최저 epoch이 0인 run이 14 / 80(모두 H720)이라, 매우 짧게 학습한 model도 판정에 들어간다.
+    - 바꾸면 이전 ETT 판정(qa13–qa18)은 (a) 기준으로 남는다.
+    - 논문의 ETT 표(N01, C6 근거)를 (b)로 다시 돌릴지는 따로 정해야 한다.
+- **(B) step loss:** 현재 기본 loss 유지를 추천한다.
+  - S1은 두 규칙의 등록 보기에서 모두 no clear difference였다.
+  - 유리한 관측도 있다: (b)의 채택 기준 통과, 새 seed 8 / 8의 개선, 네 보기의 일관된 평균 방향.
+  - 다만 이 결과들은 같은 test 구간과 일부 seed를 공유하므로 독립 반복 증거로 세지 않는다.
+  - 추가 확인의 우선순위는 낮게 둔다. 일반화를 주장하려면 독립 평가 자료가 필요하다. 채택 여부는 사용자가 정한다.
+- **(C) 이전 결정 대기 항목은 그대로다:** (라) 문장, "다양한 해상도로 하나의 patch" 표현, 긴 입력 P32 run, main checkout 갱신(citations_verified.md 충돌).
+
+### 9. 한계
+
+- 등록 항목 10절 그대로다: 규칙 비교의 결합 효과, 3 seed만의 규칙 비교, test 구간 하나, syops energy 추정, 원래 NSMT와 남는 차이 4개.
+- 재현 gate는 (a) 설정의 F8y · D8y ETTh2 H96 seed 42 두 행에서, 지정한 35 field가 저장값과 일치함을 확인했다. (b) 설정의 반복 재현성은 따로 검증하지 않았다.
+- (a)의 48행 중 41행은 epoch 중간 validation에서 최저를 기록했다. (a)의 최저 weight와 (b)의 마지막 weight는 평가 시점의 종류부터 다르다.
+- 0절 3, 4절의 dataset 분할, 6절은 결과를 본 뒤의 계산이다.
+- Codex AI는 나머지 79개 stdout과 run 폴더의 개별 file을 받지 않았다. 그래서 학습률 감소 총 1건과 동점 0건, file 점검은 판정기 보고와의 일치까지만 독립 확인했다.
+
+### 10. 명령
+
+```bash
+# 본 실행 (wt-qa20 NSMT/에서, 16:10:58)
+tmux new-session -d -s flif_qa20 "bash nsmt_flif_v1/forecasting/scripts/qa20_driver.sh 0,1,2,3,0,1,2,3,0,1,2,3,0,1,2,3"
+# 재계산과 탐색 (Git 사본: nsmt_flif_v1/forecasting/qa_20261217/)
+F=/dev/shm/claude_scratch_29521dc8/wt-qa20/NSMT/nsmt_flif_v1/forecasting
+cd $F; for s in recompute_qa20 extra_qa20 spread_qa20 bydataset_qa20; do python -I -B /dev/shm/claude_scratch_29521dc8/qa19/$s.py $F > /dev/shm/claude_scratch_29521dc8/qa19/$s.txt; done   # 실행한 scratch 사본; 같은 내용이 qa_20261217/에 있음
+```
+
+### 11. artifact
+
+- **Git:**
+  - `nsmt_flif_v1/forecasting/results/flif-v1-ett-qa20orig/raw.txt`(80행)
+  - `results/flif-v1-ett-qa20-repro/raw.txt`(gate 2행)
+  - `results/flif-v1-qa20/{summary.md, decision.json}`
+  - `qa_20261217/{recompute_qa20, extra_qa20, spread_qa20, bydataset_qa20}.{py, txt}`
+  - `qa_20261217/codex/{prompt_results_AI.md, out_results_AI.md}`
+- **local만:**
+  - run folder(checkpoint, TensorBoard event, csv, logargs): `wt-qa20/NSMT/nsmt_flif_v1/forecasting/log/flif-v1-ett-qa20{orig,-repro}/`
+  - run stdout, pool log `results/flif-v1-qa20-pool.log`
+  - Codex 입력 사본과 log: `/home/yschoi/codex_audit_qa16_20261215/AI/`
+
+### 12. PAPER_DRAFT (v0.3.35)
+
+- §6 N65(이번 수치), §3 C6 보고(E22) 줄과 한계, §5 E22 → 완료, §8 이력, 버전 줄.
+- 주장 문장, 상태, 등급은 그대로다.
+
+### 13. commit · tag
+
+- 결과 commit과 tag `exp/nsmt-flif-neo-20261217-qa20`(학습 run 완료).
+
+### 14. Codex 결과 감사 AI (2026-12-17 16:59–17:07, read-only; 판정 "고친 뒤 사용")
+
+- 독립 재계산: 1절. 결론을 바꾸는 오류(P1) 없음. 추가 학습 run 필요 없음.
+
+| 지적 | 내용 | 반영 |
+|---|---|---|
+| P2-1 | 규칙 비교의 dataset별 반전(ETTh2 20 / 24 낮음, ETTm2 23 / 24 높음; 퍼짐 1 / 8 대 7 / 8)이 초안에서 빠짐 | 내 script로 같은 값 확인(`bydataset_qa20.py`); 0절 3(내 실수로 기록), 4절 표, 6절, 7절, 8절 |
+| P2-2 | (b) 추천의 근거와 범위가 넓음(정확도 · 안정성 근거 아님, 남는 구현 차이, (a) 41 / 48 epoch 중간 최저, epoch 15 → 5) | 8절 (A) 다시 씀, 9절 |
+| P2-3 | S1 문턱 미달과 긍정적 관측을 함께 보존 | 0절 1(label 범위, 새 seed, 한 seed 빼기 −1.043 ~ −0.911 %) |
+| P2-4 | S4 "낫지 않다"가 우위 부재 확정처럼 읽힘 | 0절 2, 7절 |
+| P2-5 | 마지막 / 최저 분해를 산술 설명으로 한정, 최저 epoch이 다른 쌍 9 / 20 | 6절 |
+| P2-6 | step loss 미채택 추천에 반대 근거 병기 | 8절 (B) |
+| P2-7 | 재현 gate의 보장 범위 | 9절 |
+| P3 | S4 MSE margin −0.0020615, 학습률 감소 표현과 code 범위 383–413, 3절 제목, 4절 표 설명, 5절 R 절댓값 표기의 표 깨짐, 6절 크기 표현, 자리표시자 | 모두 반영 |
+| 감사 한계 | 79개 stdout과 개별 file 미제공 | 9절 |
+
+PAPER_DRAFT 갱신: v0.3.35 — §6 N65(E22 수치), §3 C6 보고(E22) 줄과 한계(규칙 (a) 대 (b)의 dataset별 방향 차이, 쓰면 안 되는 문장 2개), §5 E22 사전 등록 → 완료, §8 이력, 버전 줄. 주장 문장, 상태, 등급은 그대로.

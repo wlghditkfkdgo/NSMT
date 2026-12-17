@@ -1,0 +1,52 @@
+(1) last vs best test MSE within the same run (mean of last/best - 1; pairs = 20 runs)
+  F8: +0.023 %, last lower 8 / 20, higher 12
+     ETTh2 H96: -0.529 % (last lower 3 / 5)
+     ETTh2 H720: -1.015 % (last lower 3 / 5)
+     ETTm2 H96: +0.215 % (last lower 2 / 5)
+     ETTm2 H720: +1.422 % (last lower 0 / 5)
+  F8y: -0.465 %, last lower 12 / 20, higher 8
+     ETTh2 H96: -0.377 % (last lower 3 / 5)
+     ETTh2 H720: -1.409 % (last lower 5 / 5)
+     ETTm2 H96: -0.179 % (last lower 3 / 5)
+     ETTm2 H720: +0.107 % (last lower 1 / 5)
+  D8: -0.568 %, last lower 9 / 20, higher 11
+     ETTh2 H96: -1.828 % (last lower 5 / 5)
+     ETTh2 H720: -1.030 % (last lower 3 / 5)
+     ETTm2 H96: +0.300 % (last lower 1 / 5)
+     ETTm2 H720: +0.286 % (last lower 0 / 5)
+  D8y: -0.541 %, last lower 16 / 20, higher 4
+     ETTh2 H96: -0.650 % (last lower 4 / 5)
+     ETTh2 H720: -1.102 % (last lower 5 / 5)
+     ETTm2 H96: -0.641 % (last lower 5 / 5)
+     ETTm2 H720: +0.228 % (last lower 2 / 5)
+(2) runs with best epoch 0 (trained 3 epochs, tested at epoch 2): 14 / 80: [('D8', 'ETTh2', '720', '1024'), ('D8', 'ETTh2', '720', '7'), ('D8', 'ETTm2', '720', '1024'), ('D8', 'ETTm2', '720', '123'), ('D8y', 'ETTh2', '720', '1024'), ('D8y', 'ETTh2', '720', '7'), ('D8y', 'ETTm2', '720', '1024'), ('D8y', 'ETTm2', '720', '123'), ('F8', 'ETTh2', '720', '1024'), ('F8', 'ETTh2', '720', '7'), ('F8', 'ETTm2', '720', '123'), ('F8', 'ETTm2', '720', '7'), ('F8y', 'ETTh2', '720', '1024'), ('F8y', 'ETTh2', '720', '7')]
+    epochs run: min 3, median 5.0, max 12
+(3) learning-rate lines of D8 ETTm2 H96 seed 7
+    epoch                        0 (lr=0.0005)
+    epoch 0 (lr=5.000e-04) train L1 0.26899 val L1 0.23920 (best 0.23920 @ 0) 60s
+    epoch                        1 (lr=0.0005)
+    epoch 1 (lr=5.000e-04) train L1 0.26052 val L1 0.23757 (best 0.23757 @ 1) 119s
+    epoch                        2 (lr=0.0005)
+    epoch 2 (lr=5.000e-04) train L1 0.26009 val L1 0.23894 (best 0.23757 @ 1) 175s
+    epoch                        3 (lr=0.0005)
+    epoch 3 (lr=5.000e-04) train L1 0.25791 val L1 0.23608 (best 0.23608 @ 3) 223s
+    epoch                        4 (lr=0.0005)
+    epoch 4 (lr=5.000e-04) train L1 0.25622 val L1 0.23611 (best 0.23608 @ 3) 275s
+    epoch                        5 (lr=0.0005)
+    epoch 5 (lr=5.000e-04) train L1 0.25542 val L1 0.23581 (best 0.23581 @ 5) 330s
+    epoch                        6 (lr=0.0005)
+    epoch 6 (lr=5.000e-04) train L1 0.25439 val L1 0.23579 (best 0.23579 @ 6) 386s
+    epoch                        7 (lr=0.0005)
+    epoch 7 (lr=5.000e-04) train L1 0.25451 val L1 0.23601 (best 0.23579 @ 6) 441s
+    epoch                        8 (lr=5e-05)
+    epoch 8 (lr=5.000e-05) train L1 0.25349 val L1 0.23674 (best 0.23579 @ 6) 499s
+    Early stopping
+(4) / (5) per pair r = MSE_A / MSE_B - 1 (%), last weights | best weights
+  S1 ETTh2 H96: 42 +0.594 | -1.669; 7 -3.185 | -1.319; 2026 +0.210 | -1.051; 123 -1.367 | -0.794; 1024 -0.862 | -0.602
+  S1 ETTh2 H720: 42 -2.479 | +0.629; 7 -0.217 | -0.148; 2026 -2.325 | -1.670; 123 -0.198 | -1.487; 1024 -0.300 | -0.892
+  S1 ETTm2 H96: 42 -0.215 | +0.962; 7 -0.697 | -0.469; 2026 -1.003 | -0.393; 123 -0.653 | -0.669; 1024 -0.207 | -0.240
+  S1 ETTm2 H720: 42 -1.407 | +0.616; 7 +0.069 | +0.285; 2026 -0.947 | -0.166; 123 -0.762 | -0.760; 1024 -3.722 | -0.302
+  S4 ETTh2 H96: 42 -0.175 | +0.177; 7 +3.486 | +0.016; 2026 -0.138 | -0.331; 123 +1.285 | -1.281; 1024 +1.418 | +0.680
+  S4 ETTh2 H720: 42 +1.243 | -0.897; 7 -0.741 | -0.756; 2026 +1.577 | +1.504; 123 -0.922 | +1.324; 1024 +0.218 | +0.124
+  S4 ETTm2 H96: 42 +0.024 | -0.921; 7 +0.971 | +1.102; 2026 +0.181 | -0.085; 123 +0.438 | +1.148; 1024 -0.277 | +0.530
+  S4 ETTm2 H720: 42 +1.181 | -0.506; 7 -0.539 | -0.526; 2026 -0.123 | -0.671; 123 +0.833 | -0.227; 1024 +2.779 | +0.399
