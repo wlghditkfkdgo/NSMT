@@ -27663,3 +27663,357 @@ R은 쌍별 (MSE_A / MSE_B − 1)의 평균이다. "낮은 쌍"은 A의 test MSE
   - 조사자들이 받은 metadata · 검색 원자료(scratchpad의 `cue_dl`, `cue_api`, `capdl`, `dl_kirch`)
   - CAP annotation 파일
 - **tag 없음:** 논의 기록이고 실험 run이 아니다.
+
+## 2026-12-17 11:29 KST — 사전 등록 (qa19; 사용자 요청 12-17의 2번 "checkpoint 20개 query 개입 진단부터 진행", 학습 없음): 저장된 MIT-BIH checkpoint 20개(F · M × relative position bias 끔 / 켬 × seed 5개)에서 K/V를 고정하고 query 크기를 통제한 과거 개입 — 뒤 patch의 membrane query가 hippocampus key 사이의 상대 score(차이 · 순서 · 1위)를 바꾸는가, 그 query 변화가 예측에 닿는가, 정답 class 방향은 어느 쪽인가
+
+### 0. 먼저: 내 실수와 단서
+
+- **내가 보낸 보고서와 답에 실행할 수 없는 조합이 있었다.**
+  - 보고서 `NSMT/reports/기여별 데이터셋 감사 반영 재조사.md`의 246행과 401행, 그리고 12-17 01:24 항목에 "저장된 checkpoint 20개에서 lag 22 / 44 / 69 token에 개입"이라고 썼다. 140행은 20개 checkpoint를 말하지만 lag와 묶지는 않았다(감사 AF P3-2가 바로잡음).
+  - 20개는 MIT-BIH token 11개 model이다. 개입 뒤 가장 먼 lag는 9 token이다.
+  - 22 / 44 / 69는 감사 AE가 τ = 32 branch 하나의 선형 잔존율 표(긴 문맥, 예: E18의 Neocortex 83 step)에서 고른 분석 지점이다. 두 권고를 내가 한 문장으로 합쳤다.
+  - 이번 등록은 lag 1–9를 lag별로 보고한다. lag 22 / 44 / 69는 E18 같은 긴 문맥 checkpoint가 필요하므로 이번 등록에 넣지 않는다.
+- **첫 판정기에 본 실행을 멈출 결함이 있었다(감사 AF P1-1, 내가 재현함).**
+  - 각도를 acos(cos)로 계산하면 똑같은 vector끼리도 0이 정확히 나오지 않는다. 옛 code로 (1, 1, 0, 0) 자기 비교는 1.2e−6도, 무작위 query 32,768개 자기 비교의 합은 0.0054도가 나왔다.
+  - M은 "뒤 변화가 정확히 0"이어야 통과하므로, 정상 M에서 본 실행이 멈췄을 것이다.
+  - 첫 smoke는 행 점검을 건너뛰어서 이 결함을 잡지 못했다.
+  - 고침: 각도를 2 atan2(|â − b̂|, |â + b̂|)로 재고, 원소별로 같은 행은 정확히 0으로 둔다. smoke도 본 실행과 같은 행 점검을 한다.
+- **판정기의 다른 결함과 과한 문장도 감사 AF가 찾았다.**
+  - 행 점검이 값의 유효성을 보지 않았다. 예: eval sha "stale", 빈 base, 범위를 벗어난 count가 통과했다.
+  - Q3가 0을 양수 쪽으로 셌다.
+  - score를 잰 query(float64)와 model에 넣은 query(float32)가 달랐다.
+  - "Q1 not shown이면 크기 조절로만 쓴다"는 문장은 틀렸다.
+  - "Q1 · Q2가 함께 통과하면 상대 재가중이 예측에 닿았다"는 문장은 과했다.
+  - 모두 고쳤다(11절).
+- **M(기억 없음)은 비교 대상이 아니라 점검이다.**
+  - M의 뒤 query는 구조상 과거 개입으로 바뀔 수 없다(token마다 0 state에서 한 step). 그래서 M의 뒤 위치 변화가 정확히 0인지만 확인한다.
+  - "F가 M보다 상대 score를 더 바꾼다"는 정의상 참이므로 판정하지 않는다.
+- **smoke 결과에서 metric 값은 보지 않았다.** `--smoke`는 점검 결과, 형태, 시간만 출력한다(F bias 끔 seed 42와 M bias 켬 seed 42, 256 beat). 예상(7절)은 smoke 뒤, 결과 전에 적었다. 고친 판정기의 smoke 뒤에 더한 예상은 그렇다고 표시했다.
+
+### 1. 목적과 질문
+
+감사 AA(§3 ②, "빈 고리 1–2")와 AE(P1-4)가 C-c(membrane-guided spiking attention)의 다음 근거로 권한 학습 없는 진단이다.
+
+- 지금 근거([N48] 경로 개입)는 "과거 입력이 뒤 query를 거쳐 예측을 바꿀 수 있다"까지다.
+- 그런데 query 크기만 바뀌어도 score와 출력은 바뀐다. 그래서 그 결과만으로는 "어느 token을 상대적으로 더 읽는가"가 바뀌었는지 알 수 없다.
+- 특히 relative position bias가 있으면 query 크기만 바뀌어도 순위가 뒤집힌다(시험 3번).
+
+**주 질문 (판정)**
+- **Q1 상대 score 변화:** 과거 raw 구간 하나를 바꾸면, 뒤 patch의 query가 head마다 원래 크기를 유지해도(norm-controlled) 다음이 바뀌는가? 세 가지를 따로 재고, 셋이 함께 성립하는지를 판정한다.
+  - hippocampus key 사이의 score 차이(중심화 score)
+  - 원래 동점이 아니던 key 쌍의 순서
+  - 원래 유일하던 1위 key
+- **Q2 예측 도달:** 그 크기 통제 query만 넣었을 때 예측이 바뀌는가?
+- **Q3 정답 방향:** 그때 정답 class margin이 줄어드는 seed가 많은가? 즉, 크기를 같게 둔 채로 실제 과거의 query가 바뀐 과거의 query보다 정답 margin이 큰가?
+
+**보조 질문 (판정, 감사 AF P1-2 · P2-2 · P2-3에 따라 추가)**
+- **Q2r 상대 부분만:** query 변화가 만든 attention 출력 변화 Z′ − Z 중 상대 score 부분((c′ − c) V)만 attention LIF 입력에 넣어도 예측이 바뀌는가?
+- **Q5aux:** 같은 각도의 무작위 회전보다 순서가 뒤집히는 쌍이 많은가?
+- **Q3p:** 같은 beat · 원천에서 바뀐 과거의 query가 같은 각도의 무작위 회전보다 정답 margin을 더 낮추는가?
+
+### 2. branch, 기준, code
+
+- branch `exp/nsmt-flif-neo`, 기준 commit 336c77c09(12-17 01:24 논의 기록). 작업 worktree `/dev/shm/claude_scratch_29521dc8/wt-qa19`.
+- 새 file:
+  - `NSMT/nsmt_flif_v1/classification/qint_eval.py`(진단). 다음을 그대로 쓴다.
+    - `causal_eval.py`의 개입(`intervene`, `tokens`, `pred_metrics`, `margin`)
+    - `summarize_qa16.py`의 저장 행 읽기(`load_stored`: 엄격한 RESULT 해석, qa16 등록 때 고정한 내용 hash). 읽기만 한다.
+  - `test_qint_eval.py`: 손으로 만든 tensor, 완전한 가짜 20행과 한 field씩 바꾼 행으로 metric, 행 점검, 판정 규칙을 확인한다. 93개 PASS.
+  - `scripts/qa19_qint_run.sh`: 출처 확인 → 시험 → preflight → GPU 4개 shard → 요약.
+- 학습 code와 기존 평가 code는 바꾸지 않는다.
+
+### 3. 대상 checkpoint (20개; qa16이 쓴 저장 행과 같음)
+
+| model | bias | seed 42 / 7 / 2026 | seed 123 / 1024 |
+|---|---|---|---|
+| F = pop LIF (나) `rd_pop_lif_memd` | 끔 | `flif-v1-mitbih-rd` (ebcf18399) | `flif-v1-mitbih-qa15t` (6de61f99b) |
+| M = 기억 없음 `rd_pop_lif_memd_nml` | 끔 | `flif-v1-mitbih-ctl` (c75bce3a9) | `flif-v1-mitbih-qa15t` (6de61f99b) |
+| F | 켬 | `flif-v1-mitbih-pe1` (6ea4f79c1) | `flif-v1-mitbih-qa15tb` (6de61f99b) |
+| M | 켬 | `flif-v1-mitbih-pe1` (6ea4f79c1) | `flif-v1-mitbih-qa15tb` (6de61f99b) |
+
+- 행은 `summarize_qa16.load_stored`로 읽는다. 중복 key가 있는 RESULT 줄은 거절하고, 저장 행 묶음 8개가 qa16 등록 때의 sha256과 같아야 한다.
+- 각 key마다 raw 줄이 정확히 하나 맞아야 한다. 고정값도 맞아야 한다: 조건, seed, pe, 등록 sha, lr 0.01, VAL 0, 30 epoch, wdx 1, α 0.5, aux 0, n_test 32,833, patch / stride field 없음.
+- 출력 행에 RESULT 줄, `best+model.pt`, `config.pt`의 sha256을 남긴다. 요약 단계에서 셋을 다시 계산해 대조한다.
+- 불러온 config가 key와 같아야 한다: seed, `ssa_pe`, `neo_memoryless`, `neo_neuron pop_lif`, `neo_readout memd`, `neo_res ms`, hippocampus residual IAND, attention block 1개, direct query 형태, head 8개, γ = 384^−0.5.
+- preflight(학습 · model load 없음)에서 20개 모두 통과했다. checkpoint 14개는 `/dev/shm/claude_scratch_29521dc8/wt-qa15`, `wt-qa13run` 아래에 있다(local, Git 밖).
+
+### 4. 방법
+
+**model 사실 (code 확인).** hippocampus attention은 block 하나다.
+- query: q = q_bn(memd)이다. 실수값이고 T_h = 4 step에 같은 값을 쓴다.
+- key / value: k, v는 hippocampus 경로에서만 나온 0 / 1 spike다.
+- score: head h(8개, d_h = 48)마다 score = γ q_i · k_j + B_h(j − i)다. bias가 꺼져 있으면 B = 0이다.
+- 출력: Z_i = Σ_j score_ij v_j이고 softmax가 없다. 그 뒤에 attention LIF가 온다.
+- test mode에서 Neocortex 출력은 q로만 예측에 닿는다.
+
+**표본.** MIT-BIH test 32,833 beat 중 고르게 뽑은 4,096개이며 causal_eval과 같다. σ는 학습 beat 8,192개의 표준편차다.
+
+**개입.** causal_eval과 같고, Neocortex 입력에만 넣는다. hippocampus 입력은 자기 beat 그대로다.
+- 구간 k: sample [16k, 16k + 16)이고 k = 1..7이다.
+- 바뀌는 token은 S = {k−1, k}다. [token, beat] 변화 mask 전체가 기대 mask와 같아야 한다(감사 AF P2-5). r = k다.
+- 형태: A σ sign_i sin² window다. 주 판정은 A = 0.3, 보고만 하는 것은 A = 1.0이다.
+- 바꾸는 query: 뒤 위치 t = r+1..10의 query만 바꾼다. lag = t − r이다. 원천 위치와 그 앞 query는 원래 값을 쓴다.
+
+**뒤 위치 query 조건 (beat · 위치 · head마다).**
+- 모든 조건 query는 먼저 float32로 둥근다. model이 받는 값이 이것이다. 그 같은 값을 double로 올려 score 지표에 쓴다(감사 AF P1-6).
+
+| 조건 | query | 역할 |
+|---|---|---|
+| raw | q′ (개입 뒤 query) | 크기 변화 포함 |
+| **nc** | q′ · ‖q‖ / ‖q′‖ | **주 조건**(head별 원래 크기) |
+| nc_content | nc와 같은 query, score에서 bias를 뺌(γ q · k만) | bias를 뺀 내용 score의 변화(보고; 감사 AF P2-1) |
+| rand0–2 | ‖q‖ (cos θ q̂ + sin θ û), û는 q̂에 수직인 무작위 단위 vector, θ = ∠(q, q′); 고정 draw 3개 | 같은 각도의 무작위 회전(Q5aux · Q3p 기준) |
+| other | ‖q‖ d̂, d = 다른 beat의 같은 위치 · head 원래 query | beat 간 기준(보고만) |
+
+**score 수준 합 (원천 · 뒤 위치마다 저장; 행 = step 4 × beat × head 8).**
+- 각도: 2 atan2(|â − b̂|, |â + b̂|)로 잰다. 원소별로 같은 행은 정확히 0이다.
+- 조건마다 원래 query 대비 query 각도와 크기 변화
+- 중심화 score 상대 변화 ‖c′ − c‖ / ‖c‖ (c = score − 11개 key 평균; ‖c‖ ≤ 1e−9인 행은 빼고 셈)
+- 중심화 score 행 사이의 각도(크기와 무관한 방향 변화)
+- 원래 동점이 아닌 key 쌍 중 순서가 뒤집힌 쌍
+  - 동점: |s_j − s_j′| ≤ 1e−9 (1 + max|s|)
+  - 새로 동점이 된 쌍은 뒤집힘으로 세지 않고 따로 센다.
+  - 두 차이가 모두 1e−5 (1 + max|s|)보다 큰 뒤집힘도 따로 센다("robust"; float32 계산 민감도 확인용).
+- 1위 key 변화: 원래 1위가 유일한 행에서, 그 key가 더 이상 유일한 최대가 아님
+- attention 출력 Z(LIF 전)의 각도와 상대 변화
+- zero-norm query 처리: nc 계산에서 ‖q‖ 또는 ‖q′‖가 1e−12 이하면 멈춘다(smoke 0건).
+
+**예측.** 주어진 query가 q_bn 출력을 대신한다. K / V는 바뀌지 않은 hippocampus 입력에서 나온다. raw / nc / rand0–2의 뒤 위치만 넣어 attention LIF와 나머지 model을 지나게 하고 다음을 잰다(causal_eval.pred_metrics).
+- logit spread 대비 logit 변화
+- 예측 뒤집힘. 두 출력 모두 최대 logit에 정확한 동점이 없는 뒤집힘도 따로 센다(감사 AF P3-3).
+- 정답 margin 변화 (개입 뒤 − 원래; 평균, SE)
+- cross-entropy 변화
+- subset macro-F1 변화
+
+**분해 (Q2r; 감사 AF P1-2).**
+- nc query에서 s′ − s = (c′ − c) + (s̄′ − s̄)·1이다. 그래서 Z′ − Z = (c′ − c) V + (s̄′ − s̄) Σ_j v_j다.
+- nc_rel: Z0 + (c′ − c) V를 attention LIF 입력으로 넣는다. Z0는 원래 forward에서 잡은 attention LIF 입력이다. 바꾸는 것은 뒤 위치만이다.
+- nc_com: Z0 + (s̄′ − s̄) Σ_j v_j를 같은 방식으로 넣는다.
+- 둘 다 나머지 model을 지나게 하고 위와 같은 예측 지표를 잰다. LIF가 비선형이라 두 효과가 더해진다고 가정하지 않는다.
+
+**쌍 margin (Q3p; 감사 AF P2-3).** beat와 원천마다 [margin 변화(nc) − draw 3개 평균 margin 변화(rand)]를 잰다. seed 값은 원천 평균의 beat 평균이다.
+
+**점검 (20개 모두, smoke도 같음; 하나라도 실패하면 멈추고 판정하지 않음).**
+1. whole-test macro-F1이 RESULT와 같다(≤ 1e−6). test 32,833개, 표본 4,096개, fit 8,192개, σ > 0.
+2. 자기 query를 주어 돌린 forward가 일반 forward와 bit 단위로 같다.
+3. 변화 0(D = 0)을 고친 Neocortex 입력 경로로 넣은 forward가 일반 forward와 bit 단위로 같다(logit, q, k, v).
+4. 자기 Z를 attention LIF 입력으로 주어 돌린 forward가 일반 forward와 bit 단위로 같다.
+5. 저장한 (q, k, v)와 bias로 다시 만든 Z가 attention LIF 입력과 같다(최대 절대 오차 ≤ 1e−4 (1 + max|Z|)).
+6. Z0에 분해한 두 부분을 더한 값이 nc forward의 attention LIF 입력과 같다(같은 허용 오차).
+7. 개입마다 K / V와 min(S) 앞의 모든 query가 bit 단위로 같다. nc forward의 K / V도 같다.
+8. [token, beat] 변화 mask가 기대 mask와 같다.
+9. forward마다 q_bn은 한 번 불린다.
+10. float32로 둥근 뒤 nc · rand의 크기 상대 오차 ≤ 1e−5, rand의 각도 오차 ≤ 1e−4도.
+11. 평가 전후 model state(parameter, BN running 통계)가 같다.
+12. M은 모든 뒤 query가 bit 단위로 같다. 그래서 other를 뺀 모든 뒤 query · score · 예측 · 쌍 margin 변화가 정확히 0이다.
+13. 모든 field의 type · 범위 · 파생 관계를 확인한다. 예: 0 ≤ rev + newtie ≤ pairs ≤ 55 × 행, top1_ch ≤ top1_n ≤ 행, flip = n_flip / n, 각도합 ≤ 180 × 행. eval sha는 등록 tag의 commit과 같아야 한다(감사 AF P1-5).
+
+**smoke (고친 판정기, 256 beat; metric 값은 출력하지 않음): F · M 모두 행 점검까지 PASS.**
+
+| 점검 | F (bias 끔, seed 42) | M (bias 켬, seed 42) |
+|---|---|---|
+| base 편차 | 1.0e−7 | 1.8e−7 |
+| Z 재구성 오차 | 6.4e−6 | 4.2e−6 |
+| 분해 오차 | 1.3e−5 | 0 |
+| nc 크기 오차 | 3.8e−8 | 0 |
+| rand 크기 오차 | 4.0e−8 | 0 |
+| rand 각도 오차 | 9.7e−7도 | 0 |
+| 시간 | 14.4 s | 5.9 s |
+| 최대 GPU 사용 | 0.52 GB | 0.52 GB |
+
+### 5. 판정 (사전 고정; F, bias 설정마다, seed 5개; A = 0.3, 원천 7개와 뒤 위치 모두 합산)
+
+- **Q1 (상대 score 변화, 크기 통제; 복합 판정)**
+  - seed 통과 조건: nc의 합산 중심화 score 상대 변화 ≥ 0.01, 뒤집힌 쌍 ≥ 1, 1위 key 변화 ≥ 1. 셋이 함께 성립해야 한다.
+  - 판정: 5 / 5 "shown", 0 / 5 "not shown", 그 밖은 "mixed".
+  - 세 조건을 몇 seed가 통과했는지 따로 보고한다.
+  - "not shown"은 복합 기준 미충족일 뿐이다. 방향 효과가 없다거나 크기 조절만 있다는 뜻이 아니다(순서가 그대로여도 score 차이는 바뀔 수 있다).
+- **Q2 (예측 도달, 크기 통제)**
+  - seed 통과 조건: nc 뒤 위치만 넣었을 때 원천 평균 dz_rel ≥ 0.01이고, 뒤집힌 예측이 원천 합으로 1개 이상.
+  - 판정: 5 / 5 "shown", 0 / 5 "not shown", 그 밖은 "mixed". [N48] K2와 같은 지표 · 같은 규칙이다.
+- **Q2r (보조; 상대 score 부분만)**
+  - seed 통과 조건: nc_rel의 원천 평균 dz_rel ≥ 0.01이고 뒤집힘 ≥ 1.
+  - 판정은 Q2와 같은 5 / 5 규칙이다.
+- **Q3 (정답 방향, 크기 통제)**
+  - seed 값은 nc 뒤 위치만 넣었을 때 원천 평균 정답 margin 변화(개입 뒤 − 원래)다. 음수 seed 수와 양수 seed 수를 따로 센다. 정확히 0인 seed는 어느 쪽에도 넣지 않는다(감사 AF P1-4).
+  - 음수가 4 / 5 이상이면 "real history larger margin (size held)", 양수가 4 / 5 이상이면 "altered history larger margin (size held)"이다.
+  - 5개 모두 0이면 "all zero", 그 밖은 "mixed"다.
+  - 5개 seed의 산술평균은 따로 보고한다. 문장의 주어는 "5개 중 4 / 5개 seed에서"로 한정한다.
+- **Q5aux (보조)**
+  - D_rev = 뒤집힘률(nc) − 뒤집힘률(rand, draw 3개 합산)이다.
+  - 4 / 5 이상 양수이고 평균이 양수면 "more reversals than matched-angle random rotations"다.
+  - 4 / 5 이상 음수이고 평균이 음수면 "fewer ..."다. 그 밖은 "no consistent difference"다. 0은 어느 쪽에도 넣지 않는다.
+  - 판정이 성립해도 정확도 효용이나 최적 접근으로 해석하지 않는다.
+- **Q3p (보조)**
+  - seed 값(쌍 margin)이 4 / 5 이상 음수면 "altered-history query lowers the margin more than a matched-angle random rotation"이다.
+  - 4 / 5 이상 양수면 "... less than ..."이고, 그 밖은 "mixed"다.
+- **near threshold:** Q1 중심화 변화, Q2 · Q2r dz_rel이 0.009 이상 0.011 이하이면 표시한다(양끝 포함). 판정은 바꾸지 않는다.
+- **문턱의 뜻:**
+  - 0.01은 각 지표의 최소 존재 기준이다. 과제 효용이나 효과 크기의 기준이 아니다.
+  - Q1의 0.01(중심화 score 변화)과 [N48] K2의 0.01(logit 변화)은 다른 양이다.
+  - 5 / 5와 4 / 5는 고정 test 표본에서 학습 seed 일관성을 보는 운영 규칙이다.
+  - 존재 기준이 약하다는 점(seed 하나에 score 행 약 550만, key 쌍 최대 약 3억, 예측 개입 28,672회)은 Q5aux · Q3p와 크기 표로 보완한다.
+
+### 6. 보고만 하는 것
+
+- **Q4:** dz_rel(nc) / dz_rel(raw), margin 변화(nc) / margin 변화(raw).
+  - 분자, 분모, 부호를 함께 적는다.
+  - 비선형 후속 계산을 포함한 두 개입 효과의 비라서 "방향 변화가 차지한 몫"으로 읽지 않는다. 분모가 0에 가까우면 불안정하다.
+- **Q6:** beat 간 기준(other)의 뒤집힘률. 각도를 맞추지 않은 기준이라 강한 판정을 하지 않는다.
+- **nc_content:** bias를 뺀 내용 score의 뒤집힘, robust 뒤집힘, 중심화 행 각도, 동점 없는 예측 뒤집힘.
+- **nc_com:** 공통 이동 부분만 넣은 예측 변화.
+- **lag별 (1–9) 표:** nc와 rand.
+  - lag마다 기여하는 원천 수(lag 1–3은 7개, lag 9는 1개)와 유효 분모를 함께 적는다.
+  - 뒤 위치 7–10에서 원신호가 모두 0인 beat가 54.5–94.4 %다(log 24085행). 그래서 거리별 변화를 단일 기억 감쇠율로 읽지 않는다.
+- **기타:** A = 1.0의 nc · nc_rel 값과 쌍 margin, bias 끔 대 켬, M 점검 결과, 원천별 margin 95 % 구간이 0 아래인 원천 수.
+
+### 7. 사전 예상 (smoke 뒤, 결과 전)
+
+| 항목 | bias 끔 | bias 켬 |
+|---|---|---|
+| Q1 | shown (5 / 5) | shown (5 / 5) |
+| Q2 | shown | shown |
+| Q3 | real history larger margin (≥ 4 / 5) | mixed |
+| Q4 dz 비 | 0.5–1.0 | 0.5–1.0 |
+| Q5 (뒤집힘률 nc / rand) | > 1 (4 / 5 seed 이상) | > 1 |
+| lag | 뒤집힘률이 lag가 커질수록 대체로 줄어듦 | 같음 |
+| Q2r* | shown | shown |
+| Q5aux* | more reversals | more reversals |
+| Q3p* | altered-history query lowers the margin more (≥ 4 / 5) | mixed |
+
+- \* 표시는 고친 판정기의 smoke 뒤에 더한 예상이다. 그 smoke도 metric 값을 출력하지 않았다.
+- 근거:
+  - [N48]에서 bias 끔 F의 뒤 query 경로가 3 / 3 seed에서 예측을 바꾸고 margin을 낮췄다.
+  - bias 켬에서는 F − M이 보이지 않았다([N58]).
+  - 학습된 query는 key를 가르는 방향으로 움직일 것이라 본다. 48차원에서 무작위 방향은 key 11개가 펼치는 공간 밖으로 많이 빠지므로, 같은 각도라도 score를 덜 바꿀 것이라 본다(Q5aux, Q3p).
+- 채점은 결과 항목에서 한다.
+
+### 8. 결과에 따라 쓸 수 있는 문장 (미리 정함; bias 설정마다 따로)
+
+- **Q1 · Q2 shown이고 Q3이 real history일 때 (감사 AF 6절 10번 문장):**
+  > In the trained models meeting the preregistered criteria, perturbing an earlier input segment changed pairwise attention-score differences and key rankings at later patches while preserving each query's per-head norm. Injecting these norm-controlled queries also changed some predictions. In at least four of five seeds, the original queries yielded a larger mean correct-class margin than the perturbed queries. These observations do not isolate the predictive contribution of relative reweighting or establish a task-specific benefit of selective access.
+- **Q2r shown이면 덧붙인다:**
+  > Feeding only the relative-score part of this change into the attention neuron also changed some predictions.
+  - "the re-weighting mediates / causes the prediction change"는 쓰지 않는다. 공통 이동 부분도 따로 효과가 있을 수 있고, LIF가 비선형이기 때문이다.
+- **Q3p:**
+  - "lowers the margin more"이면 "the perturbed-history queries lowered the margin more than matched-angle random rotations"를 쓸 수 있다.
+  - mixed이면 "the margin decrease is consistent with a generic query-perturbation effect"로 쓴다.
+- **Q1 shown, Q2 not shown:** 상대 score 변화는 attention score 수준까지만 말한다.
+- **Q1 not shown:**
+  > The registered composite criterion for relative-score and ranking changes was not met. This alone does not establish the absence of a direction effect or a pure size-modulation mechanism.
+  - 세 구성 조건을 따로 적는다.
+- **쓰지 않는 문장 (모든 경우):** "selective / optimal access", "the model retrieves the relevant history", "improves accuracy", "carried state raises accuracy", "history-dependent weighting is better than late fusion / analog recurrence".
+
+### 9. 한계
+
+- **개입:** bump는 인공 개입이다(0.3σ, 한 구간). 실제 데이터에서 과거가 바뀌는 방식과 다르다.
+- **norm 통제의 범위:**
+  - q_bn 뒤 실제 query의 양의 배율 변화 효과만 없앤다.
+  - K가 보는 query 투영의 크기(K q의 norm)까지 고정하지 않는다.
+  - bias가 켜진 조건에서는 bias 포함 score와 내용 score(nc_content)를 나눠 보고한다.
+- **Q3 해석:** Q3는 실제 과거 대 교란된 과거의 비교다. 훈련 분포에서 멀어진 query가 일반적으로 margin을 낮출 수도 있다([N48]의 다른 표본 대조도 3 / 3 seed에서 margin을 낮췄다). 그래서 Q3만으로는 "쓸모 있는 선택"의 근거가 아니다.
+- **rand 기준의 한계:** rand는 head별 각도와 크기를 맞추지만, 위치 · head 사이의 자연스러운 공동 변화까지 맞추지는 않는다. other는 각도를 맞추지 않은 기준이다.
+- **score 지표의 정밀도:** score 지표는 float32 query를 double로 다시 계산한 값이다. model forward 안의 아주 작은 순위 차이와 같다고 주장하지 않는다(robust 뒤집힘을 함께 적는다).
+- **문맥 길이:** token 11개라 lag ≤ 9다. lag 9에는 원천이 하나뿐이다. 긴 문맥의 선택 접근은 이 진단으로 말할 수 없다.
+- **step 합산:** score 지표는 T_h step 4개를 같은 무게로 합한다. attention 뒤 LIF의 비선형은 예측 지표에만 들어간다.
+- **표본과 seed:** test 32,833개 중 4,096개다. seed는 고정 test에 대한 학습 잡음이다. 전체 test 재현은 topk(1), subset 지표는 argmax로 예측하므로 logit 동점에서 다를 수 있다(동점 없는 뒤집힘을 따로 적음).
+- **저장 model:** 서로 다른 commit에서 학습됐다(3절). 학습 없이 같은 평가 code로 읽는다.
+- **범위:** MIT-BIH 하나뿐이다. 다른 과제, 그리고 late fusion · analog recurrence 대비 우위(AA 빈 고리 3)는 이 진단의 범위 밖이다.
+
+### 10. 명령
+
+```bash
+cd /dev/shm/claude_scratch_29521dc8/wt-qa19/NSMT
+bash nsmt_flif_v1/classification/scripts/qa19_qint_run.sh
+```
+
+- driver가 순서대로 한다:
+  1. 출처 확인: HEAD = 등록 tag `exp/nsmt-flif-neo-20261217-qa19-prereg`의 commit, classification 아래 미commit .py / .sh 없음, 결과 폴더 없음. 하나라도 어긋나면 STOP.
+  2. 시험(`test_qint_eval.py`)
+  3. `--preflight`: 저장 행 20개와 checkpoint 파일 확인
+  4. `CUDA_VISIBLE_DEVICES=i python -I -B qint_eval.py --shard i --nshard 4` (i = 0..3). 각 shard도 시작 때 등록 commit과 미commit code를 다시 확인한다.
+  5. `--summarize`: 행 20개를 엄격하게 다시 읽고, RESULT 줄 · weight · config hash를 다시 계산해 대조한다.
+- 산출물:
+  - `classification/results/flif-v1-mitbih-qint/{rows-shard*of4.jsonl, readings.json}`: Git에 넣는다.
+  - console log `classification/log/flif-v1-mitbih-qint/`: local에 둔다.
+- 환경:
+  - `/home/yschoi/.conda/envs/snn_recall/bin/python -I -B`를 쓴다.
+  - `LD_LIBRARY_PATH`에 env의 lib를 앞에 둔다. 없으면 timm import가 `torch.fx` / GLIBCXX 오류로 멈춘다(첫 smoke에서 확인).
+  - cuDNN deterministic, benchmark 끔.
+  - GPU 4개는 11:2x 기준 비어 있다(각 12 MiB 사용).
+
+### 11. 감사
+
+**Codex 계획 감사 AF: "고친 뒤 승인" (P1 6 · P2 7 · P3 3).**
+- 감사 범위:
+  - Codex는 이 환경의 `/dev/shm`을 읽지 못했다. 그래서 project 기록에서 네 file의 작성 · 수정 내용을 복원해 검토했다(초안 166행, `qint_eval.py` 608행, 시험 136행, driver 25행).
+  - 나는 지적마다 실제 file과 대조했다. 맞지 않는 지적은 없었다.
+  - 저장 RESULT 20행이 qa16 등록 hash와 같은 것은 Codex도 확인했다.
+- prompt와 출력: `NSMT/nsmt_flif_v1/forecasting/qa_20261217/codex/{prompt_plan_AF.md, out_plan_AF.md}`.
+
+| 지적 | 내용 | 고침 |
+|---|---|---|
+| P1-1 | 똑같은 vector의 acos 각도가 0이 아님 → 정상 M에서 본 실행 중단. smoke는 행 점검 생략 | 안정된 각도 식, 같은 행은 정확히 0. smoke도 행 점검. 시험 7번(내가 옛 code로 재현: 1.2e−6도) |
+| P1-2 | Q1 · Q2 동시 통과로 "상대 재가중이 예측에 닿았다"를 말할 수 없음(공통 이동 부분) | 8절 문장 교체. 분해(nc_rel / nc_com)와 Q2r 추가 |
+| P1-3 | "Q1 not shown → 크기 조절로만"은 틀림 | 문장 삭제. 세 조건 따로 보고. 시험 5번 |
+| P1-4 | Q3가 0을 양수로 셈 | 음수 · 양수 · 0 따로 셈, "all zero", 평균 따로. 시험 |
+| P1-5 | 행 점검이 값의 유효성을 안 봄 | type · 범위 · 파생 관계, M 0 계산, eval sha = 등록 tag, hash 재계산. 한 field씩 바꾼 시험 34개 |
+| P1-6 | score용 query(float64) ≠ 넣은 query(float32) | float32로 둥근 값을 score에도 씀. 크기 · 각도 오차 점검. robust 뒤집힘 |
+| P2-1 | norm 통제 뒤에도 bias와 내용 score 배율의 상호작용 | nc_content, 중심화 행 각도. 시험 6번 |
+| P2-2 | 존재 문턱이 약함 | Q5aux(nc vs rand, draw 3개) 등록. 문턱의 뜻 명시 |
+| P2-3 | Q3가 일반 교란과 구별 안 됨 | Q3p(같은 beat · 원천의 쌍 차이) 등록 |
+| P2-4 | qang / qnrel이 모든 조건에서 raw 값 | 조건마다 query 측정 |
+| P2-5 | token 집합 · sham 검사가 문구보다 약함 | [token, beat] mask 직접 비교. D = 0 경로 · 자기 Z · nc forward K/V · model state 점검 |
+| P2-6 | 시험 범위가 좁음 | 권한 12개 모두 추가. 완전한 20행 fixture, 93개 PASS |
+| P2-7 | 출처와 표본 수 검증 | 등록 tag · clean tree(driver와 shard), qa16 `load_stored`(엄격 해석 + hash), n_test 32,833 / 4,096 / 8,192 / σ, preflight, cd · mkdir 실패 시 멈춤 |
+| P3-1 | near threshold 양끝 | 0.009 ≤ x ≤ 0.011, 대상 명시. 시험 |
+| P3-2 | lag 정정의 출처 행, 거리별 해석 | 0절 행 번호 정정(246 · 401), lag별 원천 수 · 분모 |
+| P3-3 | Q4 비율, 예측 동점 용어 | 분자 · 분모 · 부호, 동점 없는 뒤집힘 |
+
+- Codex가 동의한 것:
+  - 개입 위치: q_bn 뒤 head별 norm 복원, K/V · 현재 patch · BN 고정.
+  - γ / head 분할, bias 방향, Z 재구성, M을 점검으로만 쓰는 판단.
+- Codex가 정한 주장 범위:
+  - 이번 진단으로 측정할 수 있는 것: 과거 개입이 뒤 query 방향을 바꿈, norm을 유지해도 score 차이 · 순위가 바뀜, 크기 통제 query가 일부 예측을 바꿈, margin 방향의 관찰.
+  - 추가 개입이 필요한 것: 상대 재가중 성분의 예측 기여.
+  - 미확립: 정답에 유리한 선택, carried state의 정확도 이득.
+  - 범위 밖: late fusion · analog recurrence 대비 우위.
+
+### 12. 같은 commit: 사용자 요청 12-17의 3번 (PAPER_DRAFT 1A절)
+
+- **무엇:** 기여(C-a, C-b, C-c, 평가 protocol)마다 다음을 한곳에 정리했다.
+  - 이야기로 잇기
+  - 도입 근거(문제 → 원리 → 선행)
+  - delta
+  - 후보 문장
+  - 지금 근거와 반대 근거
+- **문헌 확인:**
+  - 하위 조사자 한 명이 32편과 추가 4편을 확인했다. 학술 API(arXiv, Crossref, OpenAlex, OpenReview, PubMed / PMC)와 공개 proceedings에서 서지 정보와 원문 문장을 맞췄다.
+  - 결과: 30 + 4편 확인, 2편은 서지만 확인(Desimone & Duncan 1995, Maass 1997). 원문은 403이거나 초록이 없었고, 우회하지 않았다.
+  - 원문 문장: `NSMT/research_notes/PAPER_DRAFT 도입근거 문헌 확인/citations_verified.md`
+- **확인 결과 고친 쓰임 (내 초안의 잘못):**
+  - S4D는 decay 실수부가 공통이다. "decay를 퍼뜨린 초기화"의 근거는 LRU로 바꿨다.
+  - SeqSNN은 series step 하나를 sub-step T_s개로 나눈다. "step 하나에 step 하나"의 선례로 쓰지 않는다.
+  - Bernacchia는 보상 기억 흔적이고, 넓은 분포는 neuron 사이의 분포다.
+  - Chaudhuri는 model 연구다. 측정된 위계는 Murray로 인용한다.
+  - "permutation-invariant"는 Zeng 외의 표현이다. 우리 목소리로는 permutation-equivariant라고 쓰고 Yun 외를 붙인다.
+  - 서지 정정 4개: SpikeGPT TMLR 2024, R-Transformer preprint, Mozer NIPS 4(1991), Guo ECCV판 저자 9명.
+- **바꾸지 않은 것:** 3절 주장 문장(C1–C7)은 (라) 결정 전까지 그대로 둔다. 1A의 영어 문장은 모두 후보다.
+- **PAPER_DRAFT 갱신:** v0.3.32.
+  - 1A절 신설
+  - E21 행(사전 등록)
+  - N62(이전 단계 결합 형태 비교), N63(4-branch kernel 단일 지수 근사)
+  - C4 한계 [N63], C5 근거 [N62]와 남은 실험, C7 남은 실험
+  - 주장 요약표 C4 / C5 / C7 칸
+  - 8절 이력
+
+### 13. commit · tag
+
+- **commit에 넣는 것 (한 commit):**
+  - 이 항목
+  - `qint_eval.py`, `test_qint_eval.py`, `scripts/qa19_qint_run.sh`
+  - PAPER_DRAFT
+  - `citations_verified.md`
+  - Codex AF prompt와 출력 사본
+- **snapshot tag:** `exp/nsmt-flif-neo-20261217-qa19-prereg`. 사전 등록 snapshot이고 학습 run이 아니다. driver는 이 tag의 commit에서만 돈다.
+- **local에만 두는 것:** Codex log `log_AF.txt`, smoke 출력, 실행 console log.
