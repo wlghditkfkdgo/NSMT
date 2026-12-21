@@ -29142,3 +29142,305 @@ PAPER_DRAFT 갱신: v0.3.36 — §5 E23 사전 등록 행, §8 이력, 버전 �
 - 이어서 내 독립 재계산, P2-3 재평가, Codex 결과 감사(AK)를 한다.
 
 PAPER_DRAFT 갱신: v0.3.37 — §8 이력, 버전 줄(E23 판정기 v2 정정 기록). 수치 등록부, 주장 문장, 상태, 등급, §5 E23 행은 그대로.
+
+
+## 2026-12-22 00:17 KST — 사전 등록 (qa22 / E24; 사용자 요청 12-21 "세 task 성능을 올릴 값싼 방법 - multi-timescale query를 시도해보자"): multi-timescale query의 validation 단계 screen — MQ-m(non-resetting branch-state query: query channel 4 block이 branch 4개의 state를 하나씩 읽음) · MQ-s(soma가 자기 block의 branch만 읽음, query는 그대로 reset 전 soma membrane) × MIT-BIH(VAL=1, relative position bias 끔 / 켬, seed 3개) + ETT 규칙 (b)(ETTh1 / ETTm1 × H96 / H720 × seed 3개), 재현 gate 2
+
+### 0. 먼저: 내가 정한 것, 본 값, 단서, 내 실수
+
+1. **(내 판단) 변형을 두 개로 했다.** 사용자는 "multi-timescale query"만 말했다.
+   - **MQ-m**이 말 그대로의 multi-timescale query다.
+     - query가 soma membrane이 아니라 reset 없는 branch state가 된다. 그래서 C5의 이름("pre-reset membrane query")과 맞지 않는다. 이 항목부터 MQ-m을 "non-resetting branch-state query"로 따로 부른다.
+     - 감쇠 상태를 query로 쓰는 점은 선행 연구와 겹친다(Codex AK P3-4):
+       - Mega(Ma et al., ICLR 2023, §3.1–3.2): 감쇠 EMA 출력으로 query · key를 만든다.
+       - RetNet(Sun et al., 2023, §2 식 8): retention head마다 감쇠율이 다르다.
+       - DH-SNN(Zheng et al., Nature Communications 2024): 한 neuron 안의 dendritic branch마다 시간척도가 다르다.
+     - 이번 구현의 구조적 차이는 둘이다: 기존 population branch를 고정 block으로 골라 query에 직접 넣는 것, 감쇠가 Neocortex query 생성 경로에 있다는 것. 같은 조합의 선행 구현이 있는지는 확인하지 못했다. 최초성은 주장하지 않는다.
+   - **MQ-s**는 query를 그대로 reset 전 soma membrane으로 두고, soma가 읽는 branch만 block마다 하나로 제한한다. C5 문장을 그대로 쓸 수 있는 판이다.
+   - 어느 쪽을 가져갈지(새로움 위험)는 사용자가 정한다. 다만 사후 선택을 막으려고 **둘 다 screen을 통과하면 둘 다 test 단계 확인으로 넘긴다**고 지금 정해 둔다(Codex AK P2-5).
+2. **(내 판단) test가 아니라 validation 단계 screen으로 한다.** test set은 이미 여러 번 읽혔다. test 값을 보고 변형을 고르면 사후 선택이 된다. 정확한 범위는 다음과 같다(Codex AK P1-4로 정정; 첫 초안의 "판정기는 validation 열만 읽는다"는 사실과 달랐다):
+   - **정확도 판정**은 validation 지표만 쓴다(MIT-BIH `val_f1`, ETT `val_loss_best`).
+   - **energy 조건**은 등록된 연산량 추정치 `total_fft_uJ`를 쓴다. 이 값은 test 입력으로 잰다(ETT는 최저 validation checkpoint). test 입력에 따라 firing과 energy가 model마다 달라질 수 있으므로, test 입력이 energy 조건을 거쳐 선택에 닿는다. test 정확도로 우열을 정하는 누수와는 다르다.
+   - **재현 gate**(G1 · G2)는 test 열을 포함한 RESULT의 모든 field를 문자열로 기계 비교한다. 다르면 field 이름만 출력하고 값은 출력하지 않는다.
+   - **내 절차:** screen 판정이 나오기 전에는 새 행의 test 열을 열람하지 않는다. 진행 확인은 행 수와 rc만 센다. 판정기 출력(summary · decision)에는 test 열이 없다. screen 뒤 이 run들의 test 열을 쓸지는 test 단계 확인을 등록할 때 정한다.
+   - screen pass는 채택이 아니다. 세 task 개선이나 통계적 우월성의 근거도 아니다. 별도로 등록하는 test 단계 확인(AD 포함)으로 넘어갈 자격일 뿐이다.
+3. **(내 판단) ETT는 규칙 (b)로 학습한다.** 사용자는 (b)를 아직 확정하지 않았다("결과를 보고 다시 논의").
+   - 이유: ETTh1 / ETTm1 × H96 / H720의 F 행(qa21, seed 3개)이 규칙 (b)로 생기므로 F를 다시 돌리지 않아도 된다.
+   - 단서: 결론은 규칙 (b) 학습 조건에 한정한다. 규칙 (a)(patience 10, VPE 4)로 옮겨지는지는 따로 확인해야 한다.
+4. **AD는 screen하지 않는다.** AD에는 validation 기반 정확도 지표가 없다(validation은 정상 창의 재구성 오차뿐이다). AD는 test 단계 확인에서만 넣고, AD 성능에 관한 결론은 그때까지 유보한다.
+5. **본 값 (맹검 아님):**
+   - 이 설계의 동기가 된 진단: 저장 checkpoint seed 42 하나, 마지막 Neocortex 층의 soma mixing weight(시작값 0.5).
+     - ETTh1 H720: branch별 평균 0.531 / 0.505 / 0.488 / 0.481, 표준편차 0.06–0.08로 거의 움직이지 않았다.
+     - MIT-BIH: 평균 0.548 / 0.644 / 0.631 / 0.621, 표준편차 0.37–0.39로 unit마다 크게 갈렸다.
+   - MIT-BIH F VAL=1 seed 42의 저장 행(qa15 재현 gate, `val_f1` 포함)은 qa15 때 봤다.
+   - qa21의 F ETTh1 / ETTm1 행은 학습 중이다. 나는 행 수만 셌고 값을 읽지 않았다. 행 hash를 고정할 때도 값을 출력하지 않는다.
+   - smoke(1 epoch, 등록 설정 아님) RESULT 줄의 값(test 열 포함)은 봤다.
+   - build 점검에서 학습 전(초기화 직후) eval 출력은 세 model이 같았다(b3 보고). 원인은 확인하지 않았다. 학습 step의 loss와 query 값은 다르다.
+6. **(내 실수, smoke에서 발견) 판정기의 ETT 고정값 `exp`를 `nsmt_flif_v1_gen_ett`로 적었다.**
+   - 이 값은 Spikformer(DE) runner(`run_ett_mixer.sh`)의 것이다. pop LIF runner(`run_ett_dual.sh`)의 행과 qa21 F 행은 `nsmt_flif_v1_ett_dual`이다.
+   - 이대로였다면 판정기가 precheck(또는 G2)에서 멈췄을 것이다. 틀린 판정은 나오지 않는 방향이었다.
+   - 합성 test가 같은 틀린 값으로 행을 만들어서 이를 잡지 못했다(Codex AK P1-1도 같은 지적). 고친 뒤 실제 smoke 행(MIT-BIH MQ-s, ETT MQ-m)을 그대로 넣은 형식 test를 더했다. 지금 있는 qa21 F 행 6개(H720)도 고친 행 점검을 통과한다.
+
+### 1. 목적과 질문
+
+- 목적: query가 여러 시간척도를 따로 읽게 하면(MQ-m), 또는 soma가 block마다 한 branch만 읽게 하면(MQ-s), validation 정확도가 값싸게(energy 1.5배 이하) 오르는지 본다.
+- 동기(가설 수준; seed 42 checkpoint 하나의 진단): F에서는 시간척도 4개의 응답이 channel마다 soma readout 하나로 합쳐진다. ETTh1에서는 그 섞는 비율이 시작값에서 거의 움직이지 않았다. 두 변형은 attention에 시간척도를 따로 준다.
+  - MIT-BIH weight의 표준편차가 크다는 것만으로 unit이 특정 branch를 고른다고 할 수는 없다. 같은 unit 안의 상대 weight나 branch 제거 효과는 보지 않았다(Codex AK P3-3).
+- 등록 출력: 변형마다 MIT-BIH bias 끔 · 켬의 label · bar, ETT label · bar, energy, screen(pass / stop / withheld). 정의는 5절이다.
+
+### 2. 변형 (code)
+
+| 이름 | 조건 | query | 바뀌는 것 | 새 parameter |
+|---|---|---|---|---|
+| F | `rd_pop_lif_memd` (pop LIF (나)) | 마지막 Neocortex 층의 reset 전 soma membrane(실수값) → q_bn | — | — |
+| MQ-m | `rd_pop_lif_memd_mtqm` (`--neo_mtq member`) | query channel을 연속 block K = 4개로 나눈다. block k = unit [k·D/K, (k+1)·D/K)이고, 그 query는 branch k(τ 4 / 8 / 16 / 32)의 reset 없는 state(현재 token 전류 반영 후) → q_bn | 마지막 층 query만 바뀐다. 앞 층의 spike 전달, membrane shortcut, 마지막 soma 실행과 spike 형식은 그대로다 | 없음 |
+| MQ-s | `rd_pop_lif_memd_mtqs` (`--neo_mtq soma`) | 그대로 reset 전 soma membrane | 마지막 층에서 unit d의 soma가 branch k(d) = ⌊d / (D/K)⌋만 읽는다(고정 mask buffer `blk_mask`, forward마다 weight × mask). 남는 weight의 시작값은 그 행의 합(0.5 × 4 = 2.0)이다 | 없음(mask는 buffer, 가려진 weight는 forward에 기여하지 않고 gradient 0) |
+
+- **MQ-s 시작값의 의미(Codex AK P2-3으로 정정):** 행 합 2.0을 보존할 뿐, soma 입력 크기를 보존하지는 않는다.
+  - 예: state 0에서 첫 전류가 1이면 branch state는 1/4, 1/8, 1/16, 1/32다.
+  - 그러면 첫 soma 입력은 F 0.234375인데, MQ-s는 τ 4 block 0.5, τ 8 block 0.25, τ 16 block 0.125, τ 32 block 0.0625가 된다.
+  - 따라서 MQ-s는 branch 제한과 block별 초기 구동 크기 변화를 함께 시험한다.
+- **head와 block:**
+
+  | 과제 | D | head | block 폭 | head가 읽는 branch |
+  |---|---|---|---|---|
+  | MIT-BIH | 384 | 8 | 96 | 0, 0, 1, 1, 2, 2, 3, 3(두 head가 한 branch를 나눔) |
+  | ETTh1 | 32 | 2 | 8 | {0, 1}, {2, 3} |
+  | ETTm1 | 64 | 8 | 16 | 0, 0, 1, 1, 2, 2, 3, 3 |
+  | AD | 32 / 64 / 128 | 8 | D/4 | head마다 branch 1개(두 head가 나눔) |
+
+  build 점검 b6이 과제마다 head당 branch 수를 확인했다(AD는 SMD만).
+- **허용 범위(Codex AK P3-1로 정정):** pop LIF memd query model에만 붙는다. 다음은 model 생성 때 거절한다.
+  - 기억 없음 · late fuse · position-only 조건
+  - prefix token을 쓰는 조건(`prefix_tokens > 0`). `prefix_use none`이면 `prefix_len > 0`이어도 prefix token이 0이라 거절되지 않는다(이번 queue에는 없음).
+  - soma가 없는 neuron
+  - subtractive가 아닌 soma reset(subtractive reset이 필수다)
+  - D가 K로 나뉘지 않는 경우
+- `analog='members'`는 `LIFNeuron.forward`에 있고, `FLIFNeuron`과 `PopulationFLIF`가 상속한다.
+- MQ-m의 block 추출은 gather 대신 block slice의 concat이다. gather의 CUDA backward(scatter_add)는 결정적 모드에서 거절된다(개발 중 발견).
+
+### 3. branch, 기준, code 변경
+
+- branch `exp/nsmt-flif-neo`, 기준 commit 4f5a644cb(qa21 판정기 v2 정정). 개발 worktree `/dev/shm/claude_scratch_29521dc8/wt-qa19`. 실행 worktree는 이 항목의 tag에서 새로 만든다(`wt-qa22`, dataset은 local symlink).
+- 바뀐 file(기본값 `--neo_mtq none`이면 그대로; 점검 b1 · k0):
+  - `classification/neurons.py`: `Soma.enable_block_mask()`, soma forward의 mask 곱, `LIFNeuron.forward`의 `analog='members'`(branch state를 돌려줌).
+  - `classification/layers.py`: `NeoNeuron`의 `members_blk` 경로(block slice concat).
+  - `classification/model.py`: `neo_mtq` 인자, 허용 범위 점검, 마지막 층 query 선택, MQ-s mask 켜기.
+  - `classification/config.py`(`--neo_mtq`, folder 이름 `_mtqm` / `_mtqs`), `classification/load_model.py`.
+  - runner 3개(`run_mitbih4.sh`, `run_ett_dual.sh`, `run_ad_dual.sh`): 조건 접미사 `_mtqm` / `_mtqs` → `--neo_mtq member / soma`. `rd_pop_lif_memd` 말고 다른 조건에 붙이면 python 전에 거절한다.
+- 새 file:
+  - `forecasting/scripts/qa22_driver.sh`, `forecasting/scripts/check_qa22_cmd.sh`(명령 점검)
+  - `classification/check_qa22_build.py`(build 점검), `classification/check_qa22_unit.py`(neuron 단위 점검), `classification/check_qa22_reload.py`(checkpoint 재로드 점검)
+  - `forecasting/summarize_qa22.py`(판정기), `forecasting/test_summarize_qa22.py`
+- driver는 4f5a644cb(상수, 환경 변수로 바꿀 수 없음) 대비 NSMT 아래 바뀐 `.py` · `.sh`가 허용 목록 15개 안에 있는지 확인한다.
+
+### 4. run
+
+| 단계 | suite | 내용 | run |
+|---|---|---|---|
+| 1 (gate) | `flif-v1-mitbih-qa22-repro` | G1: F MIT-BIH VAL=1 bias 끔 seed 42 = 저장 qa15 재현 행(sha 6de61f99b) | 1 |
+| 1 (gate) | `flif-v1-ett-qa22-repro` | G2: F ETTh1 H96 seed 42 규칙 (b) = 저장 qa21 행(sha d717b462c). 대표 칸 하나의 재현 점검이다 | 1 |
+| 2 | `flif-v1-mitbih-qa22v` | bias 끔: F seed 7 / 2026(seed 42는 G1 행을 씀) + MQ-m · MQ-s × seed 3개 | 8 |
+| 2 | `flif-v1-mitbih-qa22vb` | bias 켬: F · MQ-m · MQ-s × seed 3개 | 9 |
+| 2 | `flif-v1-ett-qa22` | MQ-m · MQ-s × ETTh1 / ETTm1 × H96 / H720 × seed 3개(F = 저장 qa21 행 12개) | 24 |
+
+- 합계 43 run(gate 2 + 41). gate의 모든 field가 time_s · sha · dir 말고 같은 순서로 글자 그대로 같아야 2단계를 돌린다.
+- MIT-BIH: patch 32 / stride 16(token 11개), emb 384, head 8, 30 epoch cosine, VAL=1(학습 file(beat 단위)의 층화 5-fold 중 fold 0이 validation, 80 / 20). `val_f1` = 마지막 epoch weight의 validation macro-F1.
+- ETT: 최종 recipe(HWD 10, DROP 0.1, patch 8 / stride 4, token 24개, bias 끔), PATIENCE 3, VPE 1(ETTh1 · ETTm1의 NSMT patience). runner의 dataset별 값은 그대로다(ETTh1 emb 32 · head 2 · lr 5e−4, ETTm1 64 · 8 · 1e−3, 최대 50 epoch).
+- 순서: ETTm1 H720, ETTh1 H720, MIT-BIH, ETTm1 H96, ETTh1 H96(긴 것부터).
+- slot: qa21 AD pool이 GPU를 함께 쓰므로 GPU당 2개(8 slot)다. driver 기본값도 8이다. smoke의 memory는 6절에 있다. 끝나는 시각은 어림하지 않는다.
+- **실패 처리(Codex AK P2-7 · P2-8):**
+  - 단계마다 새 pool log(`flif-v1-qa22-stage1.log`, `-stage2.log`)를 쓴다. 등록 job마다 START 1회 · DONE(rc=0) 1회여야 하고, 다른 DONE 줄이 없어야 한다. gpu_pool2.sh는 job의 종료 코드를 자기 종료 코드로 넘기지 않기 때문이다.
+  - 1단계 job이 하나라도 실패하면 2단계를 시작하지 않는다.
+  - HEAD = tag는 각 단계 전후와 판정 전에 다시 확인한다.
+  - OOM 등으로 job이 실패하면 판정기가 멈춘다. 같은 줄을 같은 seed · 같은 설정으로 다시 돌리는 것은 날짜를 단 정정 항목을 쓴 뒤에만 한다.
+- **qa21 F 행 재사용의 보증(Codex AK P2-6):**
+  - G2는 ETTh1 H96 seed 42 한 칸만 재학습해서 확인한다.
+  - 나머지 11칸은 다음 넷으로 보강한다.
+    - 각 행의 줄 hash
+    - 짝 run의 logargs 전체(새 run과 같아야 함)
+    - ETT data hash(qa21 등록값과 같음)
+    - 기본 경로 동일성(b1 · k0)
+  - ETTm1 H720 재현 gate는 넣지 않았다. 가장 긴 run이라 2단계 시작이 그만큼 늦어진다. 남는 위험은 다른 칸에서만 생기는 비결정성이다.
+
+### 5. 판정 (등록, 두 판정을 항상 함께)
+
+- 값은 인쇄된 소수 6자리 문자열이다. 판정에 쓰는 `val_f1` · `val_loss_best` · `total_fft_uJ`는 정확히 6자리여야 한다. 비 · 평균 · 경계 비교는 정확한 유리수로 계산한다(Codex AK P2-1: 유한 정밀도 Decimal 나눗셈이 경계를 바꾸는 반례 2개를 test에 넣었다).
+- **MIT-BIH** (변형 × bias 설정마다 seed 3쌍, d = 100 × (val_f1_V − val_f1_F) %p):
+  - label: better = 평균 ≥ +0.5이고 3쌍 중 2쌍 이상 d > 0. worse = 평균 ≤ −0.5이고 2쌍 이상 d < 0. 그 밖은 no clear difference.
+  - bar(screen 기준): 평균 ≥ +0.1이고 2쌍 이상 d > 0.
+- **ETT** (변형마다 12쌍, r = val_loss_best_V / val_loss_best_F − 1, R = 평균 r):
+  - label: better = R ≤ −1 %이고 12쌍 중 8쌍 이상 r < 0. worse = R ≥ +1 %이고 8쌍 이상 r > 0. 그 밖은 no clear difference.
+  - bar: R ≤ −0.5 %이고 7쌍 이상 r < 0.
+  - dataset × horizon별 평균 r과 낮은 쌍 수를 항상 함께 낸다(보고만, 판정 없음).
+- **energy:** E = 쌍별 `total_fft_uJ` 비의 평균이다. 반올림 상자 전체에서 E ≤ 1.5면 ok, 상자 전체에서 > 1.5면 over, 1.5를 걸치면 withheld다. energy 조건은 bar로 쓰이는 설정에만 적용한다. 세 설정 모두 1.5배 이하라는 보장은 아니다.
+- **반올림 보류:** 인쇄값 v는 [v − 5e−7, v + 5e−7]을 뜻한다. 그 상자 안에서 label이나 bar가 바뀔 수 있으면 withheld다.
+  - label 영역은 각 d · r에 단조다. r = V / F − 1은 V에 대해 증가하고 F에 대해 감소한다. 그래서 양 끝 모서리 두 개로 판단한다.
+  - energy는 4 모서리 범위를 쓴다.
+- **설정별 screen bar:**
+  - met: 정확도 bar가 상자 전체에서 충족되고 energy가 ok다.
+  - not: bar가 상자 전체에서 미충족이거나 energy가 over다. 보류된 bar라도 energy가 over면 not이다(Codex AK P2-2).
+  - 그 밖은 withheld다.
+- **screen (변형마다, 이 순서):**
+  1. label 하나라도 보류 → withheld
+  2. label 하나라도 worse(MIT-BIH 끔, 켬, ETT) → stop
+  3. 설정 하나라도 screen bar met → pass(다른 bar가 보류여도)
+  4. screen bar 하나라도 withheld → withheld
+  5. 그 밖 → stop
+- **결과의 처리:**
+  - pass → test 단계 확인으로 넘긴다(별도 등록). 둘 다 pass면 둘 다 넘긴다.
+  - withheld → 넘기지 않는다. 보류로 보고하고 다시 계산하지 않는다.
+  - stop → 넘기지 않는다.
+- **멈춤 (판정 없음, exit 1):**
+  - 저장 file · 고정 행
+    - 저장 MIT file의 sha256이 고정값과 다름
+    - qa21 F 행 12개 각각의 줄 sha256(개행 제외)이 고정값과 다름, 고정 행이 12개가 아님
+    - 고정 칸에 RESULT가 정확히 1줄이 아니거나 다른 줄(SKIP 등)이 있음. qa21 file의 모든 줄을 field 단위로 읽으므로 공백 · 순서가 달라도 잡는다(Codex AK P1-2)
+    - qa21 F run folder가 실제 folder가 아니거나 logargs가 없음
+    - data hash가 다름(ETT 2개 = qa21 등록값, MIT-BIH 2개)
+  - 새 행
+    - 빠진 · 중복 · 등록 밖 RESULT, SKIP, RESULT가 아닌 줄
+    - 조건 · seed · 설정 · suite · sha가 등록과 다름
+    - 고정값이 다름. MIT-BIH: exp, MITBIH, lr 0.01, val 1, epochs 30, epochs_run 30, wdx 1, alpha 0.5, aux 0. ETT: exp `nsmt_flif_v1_ett_dual`, seq_len 96, drop 0.1, wdx 1, vpe 1, hwd 10, patience 3, pe 0
+    - RESULT field 목록 · 순서가 등록 형식(MIT-BIH: 저장 G1 행, ETT: qa21 짝 행)과 다름. 등록 밖 field가 붙어도 멈춘다(Codex AK P1-3)
+    - 값 형식이 틀림: 판정 값이 6자리가 아님, 숫자가 아니거나 유한하지 않음, val_f1 · val_tot_acc가 (0, 1] 밖, val_loss · energy가 0 이하, Neocortex model의 rho_neo가 None
+    - ETT `best:val:epochs`가 `val_loss_best`와 다르거나 epochs ≠ min(best + 4, 50)
+  - run 자신의 file과 다름(Codex AK P1-3)
+    - MIT-BIH: `best_log_0.csv` epoch 0–29, 마지막 epoch의 val_f1 · val_tot_acc, `final+result.csv`의 total_fft_uJ
+    - ETT: `log/best_epoch.txt`, `final+result.csv` best 행의 val_loss_best · total_fft_uJ. qa21 F 행 12개에도 같은 점검을 한다
+  - run folder
+    - 정규화된 절대 경로가 아님, suite 밖, 경로의 어느 성분에든 link가 있음
+    - `log/final+result.csv` · `logargs.txt`가 실제 비어 있지 않은 file이 아님
+    - 두 행이 같은 folder(device, inode)를 씀
+  - gate field가 하나라도 다름
+  - logargs가 짝 run과 다름
+    - 경로 · date와 바꾼 option만 다를 수 있다.
+    - MIT-BIH의 짝은 G1 run이다. G1은 patch 32 · emb 384 · head 8 · mitbih_val True · epoch 30 · lr 0.01 · seed 42 · neo_mtq none · bias 끔이어야 한다.
+    - ETT(G2 포함)의 짝은 같은 칸 · seed의 저장 qa21 F run이다. 새 code가 더한 `neo_mtq` 줄 하나만 추가로 허용하고, epoch 50 · patience 3 · val_per_epoch 1이어야 한다.
+    - root_path는 실제 folder가 같아야 하고, `save_result_path`는 그 행의 run folder여야 한다. 그래서 서로 바뀐 folder도 잡는다.
+
+### 6. 점검 (모두 실행 전에 끝냄)
+
+| 점검 | 결과 |
+|---|---|
+| neuron 단위 점검 `classification/check_qa22_unit.py`(CPU) | 12 / 12 PASS. 확인 항목: `analog='members'` 값 = branch state 기록, 그때 spike가 같음, block slice 추출 = 손으로 쓴 gather, 읽은 뒤 mode가 'pre'로 돌아감, mask 행마다 1개 · 올바른 block, 남는 weight = 행 합 = 2.0, soma 입력 = 2.0 × branch k(d), 가려진 weight gradient 0 · 남는 weight gradient ≠ 0, `blk_mask`가 state_dict에 있음 |
+| `check_qa22_build.py` (GPU, 5 설정: MIT-BIH bias 끔 · 켬, ETTh1, ETTm1, AD SMD) | **ALL PASS (70)**. 옛 tree: 바뀐 python 5개가 4f5a644cb 사본과 같음(5). 설정마다 13개: b1 F 새 code = 옛 code(초기 state_dict, optimizer group, RNG, eval 출력, 점검용 step 1회의 loss와 그 뒤 parameter); b2 MQ-m 초기 상태 = F, MQ-s는 마지막 soma weight(= mask × 행 합)와 `blk_mask`만 다름, RNG · group 같음; b3 query 재계산(F = reset 전 soma membrane, MQ-m = branch k(d) state, MQ-s = 손으로 쓴 masked soma loop; 최대 차이 0). 학습 step loss는 F와 다름. 초기화 직후 eval 출력은 세 model이 같음(원인 확인 안 함); b4 MQ-m은 q_bn · Neocortex w_in에 gradient, 마지막 soma weight는 grad None, MQ-s는 가려진 weight gradient 정확히 0 · 남는 weight ≠ 0; b5 run folder 이름의 seed 성분에 표시가 맞음(F 없음, `_mtqm`, `_mtqs`); b6 head당 branch 수(MIT-BIH · ETTm1 · AD 1, ETTh1 2) |
+| `check_qa22_cmd.sh` (가짜 python, 새 임시 folder) | **651 PASS, 0 FAIL.** k0: 이전 queue 365줄(qa15–qa21)의 F · 기존 조건 명령이 4f5a644cb runner와 python 인자 · stdout 이름까지 같음, MQ 36줄은 이전 runner가 거절, AD 조건도 같은 방식이다. k1: 41 + 2줄이 config로 읽히고 `neo_mtq` 값이 맞음. k2: queue = `summarize_qa22.queue_table()`, tag가 (suite, 설정)마다 다름. k3: 짝 줄은 `neo_mtq` 또는 bias만 다름. kn: 잘못된 조건 접미사 거절. 가짜 python 점검이라 RESULT 생성과 checkpoint 저장 · 복원은 확인하지 않는다. 이 둘은 smoke와 재로드 점검이 본다 |
+| `test_summarize_qa22.py` (심은 행) | **106 PASS, 0 FAIL** |
+| `check_qa22_reload.py` (CPU, smoke checkpoint 4개) | **19 / 19 PASS** |
+| driver `jobs_ok` 단위 점검(심은 pool log) | 정상 log 통과. rc 1, 빠진 job, 두 번 실행, 이름이 앞부분만 같은 job은 모두 거절 |
+| smoke (1 epoch, scratch suite, GPU 2; qa21 pool과 GPU 공유) | **MIT-BIH VAL=1 F · MQ-m · MQ-s(bias 켬)**: rc 0, RESULT 44 field = 저장 G1 행과 이름 · 순서 같음, parameter F · MQ-m 1,083,264, MQ-s 1,083,432(+168 = bias table 21 × head 8 → token 11개), logargs는 경로 · `neo_mtq` · `ssa_pe`만 다름, process당 GPU memory 최고 2.99–3.00 GB, 약 306 s. **ETT 규칙 (b)**(ETTh1 H96 MQ-m · F, ETTm1 H720 MQ-s): rc 0, RESULT 42 field = qa21 F 행의 field 목록, logargs는 qa21 짝과 `neo_mtq` 추가 · 경로 · root_path(같은 실제 folder) · smoke의 epoch / pred_len만 다름, 최고 1.50 / 1.51 / 1.90 GB, ETTh1 epoch당 약 273 s. **AD**(screen 밖, test 단계 확인용 점검): SMD MQ-m rc 0(976 s, 최고 6.63 GB); SMAP MQ-s는 1 epoch 학습 · checkpoint 저장까지 끝났고 test 채점은 이 항목 작성 때 진행 중(최고 6.43 GB). 8 slot(GPU당 2개)에서 GPU당 추가 memory는 최대 약 6 GB |
+| 판정기 precheck | qa21 F 12행이 끝난 뒤 행 hash를 고정하고 돌렸다(고정 전에는 의도대로 "pins 0 rows"로 멈춤). 12행을 2026-12-22 00:17에 고정했다(`mq/pin_qa21.py`: qa21 raw의 F RESULT 줄을 field로 읽고 칸 · seed마다 정확히 1줄인지 확인, 줄 바꿈 없는 줄의 sha256). `--precheck` 출력 "PRECHECK PASS: MIT gate row (pinned file) + 12 stored qa21 F rows (pinned rows)"; 판정기 test 다시 106 PASS. 등록 시각이 12-22로 넘어가 tag 이름의 날짜를 commit 날짜로 바꿨다(`exp/nsmt-flif-neo-20261222-qa22-prereg`; `qa22_driver.sh` TAG, `summarize_qa22.py` TAG 상수 포함). 바꾼 뒤 판정기 test 106 PASS, `check_qa22_cmd.sh` 651 PASS, precheck PASS |
+
+`test_summarize_qa22.py` 106개의 내용:
+- 경계와 반올림: MIT-BIH · ETT label · bar 경계(평균 정확히 +0.5 · +0.1, R 정확히 −1 % · −0.5 % → 보류), 동점 seed는 "높음"이 아님, energy 1.5 정확 → 상자가 걸침
+- Codex AK 반례 2개: energy 상한이 정확히 3/2 → ETT bar pass, R 정확히 −0.5 % → bar met · 보류
+- screen 조합 11가지(보류된 bar + energy over → stop 포함)와 queue 43
+- 실제 smoke 행 형식: MIT-BIH · ETT 통과, 1 epoch 행 거절, Spikformer(DE) exp 거절
+- 심은 끝-끝 판정: 같은 값 → 둘 다 stop, MQ-m bias 켬 +0.8 → pass, MQ-s ETT +2 % → worse · stop. logargs 43개 · run file 55개 점검, 출력에 test 열 없음, decision.json의 정확한 유리수와 설정별 bar / energy 상태
+- 멈춤 경우:
+  - 행: 중복, 빠짐, 등록 밖, SKIP, sha, patience, NaN, 0, 7자리 · 2자리 값, energy 0, val=0, bias 설정, 등록 밖 field(ETT patch, MIT-BIH emb), ETT best:val:epochs 비어 있음 · epoch 수 · 값
+  - run file: MIT-BIH best_log 값 · epoch 29개, final csv energy, ETT best_epoch.txt · final csv, qa21 짝 best_epoch.txt
+  - folder: link folder, link 부모, link csv, suite 밖 folder, csv 없음, 공유 folder, 서로 바뀐 folder
+  - gate: G1 field(메시지에 값 없음), G2 field 집합
+  - logargs: 짝과 다름 12가지, qa21 짝 logargs 없음
+  - data hash: ETT, MIT-BIH
+  - 고정값: 저장 file hash, qa21 행 hash, 고정 11개, 고정 비어 있음
+  - qa21 file: 행 순서만 바뀜(통과), 같은 칸 SKIP 3가지(끝이 seed=42, pl · ds 순서 바뀜 포함), 공백 두 칸 RESULT, 같은 행 두 번
+
+`check_qa22_reload.py` 19개의 내용(smoke checkpoint를 실제 `config.pt` → `LOAD_MODEL` 경로로 다시 만들어 strict load):
+- 네 run(F, MQ-m, MQ-s, ETT MQ-m) 모두 `neo_mtq`가 config에 남고 time_block · mask 상태가 맞으며, 독립 재로드 두 번의 eval 출력이 같다.
+- MQ-m weight를 F로 만들면 strict load는 통과하지만(같은 key) 출력이 다르다(MIT-BIH 최대 차이 3, ETT 실제 test batch 0.121). 따라서 둘을 가르는 것은 config.pt뿐이고, 그것이 남는다.
+  - ETT는 처음에 random 입력으로 차이 0이 나왔다. 실제 test batch(7 channel)로 바꾸니 차이가 났다. random 입력의 모양(1 channel)이 실제 입력과 달랐다.
+- MQ-s weight는 F로 만들면 `blk_mask` 때문에 거절된다.
+
+### 7. 사전 예상 (결과를 보기 전에 고정)
+
+- **P1 (MQ-m, MIT-BIH):** bias 끔 · 켬 모두 no clear difference, bar 미충족. 근거는 약하다. E16에서 query 연결 방식을 바꿨을 때(direct membrane query − late additive fusion) MIT-BIH 차이가 bias 끔 +0.044, 켬 −0.107 %p로 두 설정 모두 not shown이었다(seed 5개, test). 11 token이 짧다는 것은 근거가 아니다: 일정 입력 1, 시작 0이면 11 token 뒤 τ 16 · τ 32 응답은 0.508 · 0.295로 다르다(Codex AK P3-3).
+- **P2 (MQ-s, MIT-BIH):** 두 설정 모두 no clear difference이고 평균 d < 0. 가설: MIT-BIH에서 이미 크게 갈린 soma weight를 고정 block으로 제한하는 것이 손해다.
+- **P3 (ETT):** 두 변형 모두 label no clear difference. (등록 label은 쌍 수 조건 때문에 |R| ≥ 1 %에서도 no clear difference일 수 있다.)
+- **P4 (screen):** 두 변형 모두 stop. 확신은 낮다(bar가 낮아 seed 잡음으로도 넘을 수 있다).
+- **P5 (energy):** 두 변형 모두 E가 0.95–1.05 안이다. 확신은 낮다.
+
+### 8. 한계
+
+- **평가 범위:**
+  - validation 단계다. MIT-BIH validation은 학습 file(beat 단위)의 층화 5-fold 중 fold 0(80 / 20, 환자 분리 아님)이다. ETT validation은 표준 split의 validation 구간이다.
+  - ETT `val_loss_best`는 early stopping 기준의 최저값이라 낙관적이지만, F와 변형에 같은 방식이다.
+  - energy 조건은 test 입력에서 잰 추정치다(0절 2).
+- **판정 강도:**
+  - seed 3개이고 bar가 낮다(+0.1 %p, −0.5 %). 변형 2개 × 읽기 3개 중 하나만 넘으면 pass다. screen은 일부러 느슨하다.
+  - ETT 12쌍은 설정 4개 × seed 3개라 독립 dataset 12개가 아니다.
+  - seed 변동성 자료가 없어 거짓 pass 확률이나 검정력은 모른다. test 단계 확인이 거짓 pass를 반드시 거른다고 할 수 없다.
+- **비교 대상:** ETT F 행은 다른 batch(qa21, 다른 동시 부하)에서 왔다. 보증 범위는 4절과 같다. 규칙 (b)는 확정되지 않았다(0절 3).
+- **변형 정의:**
+  - MQ-s는 branch 제한과 초기 구동 크기 변화를 함께 시험한다(2절). 시작값은 2.0만 본다.
+  - MQ-m은 C5 이름과 맞지 않고, 감쇠 상태 query라는 점에서 Mega · RetNet과 겹친다(0절 1).
+- **energy 산정(Codex AK P2-4로 정정):**
+  - `total_fft_uJ`는 같은 code의 상대 energy 추정치(synapse syops + FiringRateRecorder의 neuron energy)다.
+  - `train_forecast.py` 224–226행의 syops custom hook 목록에는 `PopulationFLIF`와 `Soma`가 없다. syops가 정확한 module type으로 hook을 붙인다는 것은 Codex가 설치본(`syops/engine.py`)에서 확인했다. MQ-s의 가려진 branch와 MQ-m에서 쓰이지 않는 마지막 soma가 추정에 어떻게 들어가는지는 확인하지 않았다. 첫 초안의 "syops에 들어가 크게 잡힌다"는 근거 없는 문장이었다.
+  - 실제 GPU 시간 · memory와는 다를 수 있다(MQ-m은 [T, B, D, K] state를 쌓고, MQ-s는 매 step mask를 곱한다).
+- **점검 범위:**
+  - b1은 점검용 optimizer step 하나다. 실제 학습 loop(scheduler, 가중 CE, 첫 batch)와 다르므로 대표 회귀 점검이지 전체 run 동일성 점검이 아니다.
+  - k0는 가짜 python의 인자 비교다.
+- AD는 screen하지 않는다(0절 4).
+
+### 9. Codex 계획 감사 AK
+
+- 입력: `/home/yschoi/codex_audit_qa16_20261215/AK/in/`. 출력: `out_plan_AK.md`.
+- 판정: **"고친 뒤 승인"**("이 조건을 충족하면 현재의 두 변형과 2 + 41 run 설계를 유지해도 된다").
+
+| # | 지적 | 처리 |
+|---|---|---|
+| P1-1 | ETT `exp` 불일치로 G2가 반드시 실패 | 고침(0절 6). 실제 행 형식 test 추가 |
+| P1-2 | qa21 고정 행의 중복 · SKIP 검사가 문자열 포함 검사라 fail-open(공백 두 칸 중복, `seed=42`로 끝나는 SKIP, 순서 바뀐 SKIP 통과) | 고침. 모든 줄을 field 단위로 읽어 칸마다 RESULT 정확히 1개 · 다른 줄 0개. 반례 4개 test |
+| P1-3 | 다른 recipe 행 통과(등록 밖 field, 빈 best:val:epochs), folder 성분 link · 서로 바뀐 folder 미검출, csv `x` 한 줄 허용 | 고침. RESULT field 목록 = 등록 형식, logargs 짝 전체 비교, run 자신의 csv · epoch file 대조, ETT epoch 수 규칙, 경로 성분 link 금지, (device, inode), save_result_path = run folder |
+| P1-4 | "validation 전용" 선언이 실제(energy는 test 입력, gate는 test 열 비교)와 다름 | 정정(0절 2). gate 불일치 메시지에서 값 제거, 열람 절차 명시 |
+| P2-1 | Decimal 나눗셈 오차로 경계 판정이 바뀜(반례 2개), 6자리 형식 미검사 | 고침. Fraction 연산, 판정 값 6자리 강제, 반례 test |
+| P2-2 | 보류 bar + energy over가 withheld로 남음, summary의 "bar met"가 energy 탈락을 가림 | 고침. 설정별 bar / energy 상태를 따로 출력, 순서 등록 |
+| P2-3 | MQ-s 행 합 보존 ≠ 초기 soma 입력 보존 | 정정(2절), 한계 추가 |
+| P2-4 | "미사용 soma · 가려진 branch가 syops에 들어간다"는 근거 없음 | 정정(8절) |
+| P2-5 | 둘 다 pass일 때 선택, withheld 처리 미고정 | 고정(5절: 둘 다 넘김, withheld는 넘기지 않음), dataset · horizon별 보고 추가 |
+| P2-6 | G2 보증 범위가 좁음, data hash 미대조, ETT energy는 best checkpoint 값 | data hash 대조 추가, 범위 명시(4절). ETTm1 H720 gate는 비용 때문에 넣지 않음 |
+| P2-7 | 1단계 job별 실패를 2단계 전에 확인하지 않음, 누적 log | 고침. 단계별 새 log, job별 START · DONE(rc=0) 1회 |
+| P2-8 | `QA22_BASE` 덮어쓰기, HEAD 재확인 없음, slot 기본값 16 | 고침. BASE 상수, 단계 전후 HEAD = tag, 기본 8 slot, 실패 재실행 절차 |
+| P2-9 | 명령 점검이 인자 folder를 `rm -rf`, build 점검이 `<tmp>/old` 삭제, 등록 명령에 인자 빠짐 | 고침. 새 임시 folder만 만들고 지우지 않음, 명령 보완(10절) |
+| P3-1 | reset 조건 반대, "query가 spike를 거의 내지 않음" 틀림(memd는 실수값), `analog='members'` 위치 | 정정(2절, 0절 5) |
+| P3-2 | b1 · b4 · b5 · k0 범위 | b1 문구, b4는 `grad is None`, b5는 seed folder만, 재로드 점검 추가 |
+| P3-3 | 동기 · 예상의 인과 해석 과함 | 정정(1절, 7절) |
+| P3-4 | 새로움 위험 구체화, "head마다 다른 감쇠율"은 부정확 | 정정(0절 1, 2절 표) |
+
+- Codex가 정상으로 확인한 것:
+  - MQ-m block 추출과 head 대응, MQ-s mask · checkpoint(CPU에서 AdamW 3 step 뒤 가려진 gradient 0, strict 재로드)
+  - 기본 경로 변경 없음, 결정성(slice · concat)
+  - 판정식과 두 모서리 단조성 증명, 4 모서리 energy
+  - G1 field 구조 일치(44 field), queue 43
+- Codex가 확인하지 못한 것: 전체 CUDA 학습의 반복 결정성, `gpu_pool2.sh`(입력에 없었음; 내가 읽어 job rc를 넘기지 않음을 확인), `energy.py`, 30 epoch 값의 실제 재현, AD loop.
+- Codex 의견 중 받지 않은 것:
+  - "ETTm1 H720 재현 gate 추가": 비용 때문이다(4절).
+  - "PROJECT_LOG": 이번 감사에는 그런 제안이 없었다.
+
+### 10. 다음 (제안, 등록 아님)
+
+- 한 변형이라도 pass면 test 단계 확인을 따로 등록한다(둘 다 pass면 둘 다).
+  - 구성: MIT-BIH VAL=0 seed 5개 bias 끔 · 켬, ETT 16칸 × seed 3개(규칙은 사용자 결정에 따름), AD 4 dataset × seed 3개.
+  - 규칙은 지금 main 비교와 같은 것을 쓴다.
+- 둘 다 stop이거나 withheld면 결과를 보고한다. 그 뒤 남은 값싼 후보(AD memory score, 모든 model에 같이 적용하는 EMA / SWA)를 사용자와 다시 정한다.
+
+### 11. 명령 · 환경 · 산출물
+
+- 실행(실행 worktree의 `NSMT/`에서, tag checkout):
+  - `tmux new-session -d -s flif_qa22 "DATA=/home/yschoi/CLS_spiking_transformer/Bio-inspired-Spiking-Memory-Transformer-for-time-series-representation-learning/NSMT/nsmt_base/classification/ECG/data bash nsmt_flif_v1/forecasting/scripts/qa22_driver.sh"`(기본 8 slot)
+  - driver 순서: precheck → 1단계 gate 2개 → job별 완료 점검 → `summarize_qa22.py --gate-only`(gate · logargs · file 점검) → 2단계 41 run → job별 완료 점검 → 판정기
+- 점검(개발 worktree의 `NSMT/`에서):
+  - `bash nsmt_flif_v1/forecasting/scripts/check_qa22_cmd.sh <있는 scratch 부모>`(그 아래 `qa22cmd.XXXXXX`를 새로 만듦)
+  - `CUDA_VISIBLE_DEVICES=<g> python -I -B check_qa22_build.py --orig <4f5a644cb의 바뀐 python 5개> --argv <명령 점검 folder>/argv.txt --tmp <scratch>`(`classification/`에서)
+  - `python -I -B check_qa22_unit.py <classification>`, `python -I -B check_qa22_reload.py <classification> <smoke res>`(`classification/`에서)
+  - `python -I -B test_summarize_qa22.py`(`forecasting/`에서)
+- 환경: snn_recall(Python 3.10, torch 1.12.0+cu113), GPU 4개(qa21 AD pool과 공유). driver가 env · data sha256을 pool log에 적는다.
+- 산출물:
+  - 결과: `classification/results/flif-v1-mitbih-qa22-repro/raw.txt`, `flif-v1-mitbih-qa22v/raw.txt`, `flif-v1-mitbih-qa22vb/raw.txt`, `forecasting/results/flif-v1-ett-qa22-repro/raw.txt`, `flif-v1-ett-qa22/raw.txt`, `forecasting/results/flif-v1-qa22/{summary.md, decision.json}`
+  - pool log `forecasting/results/flif-v1-qa22-pool.log`, `-stage1.log`, `-stage2.log`, checkpoint · event · stdout은 local에 둔다.
+- commit / tag: 이 항목이 든 commit = tag `exp/nsmt-flif-neo-20261222-qa22-prereg`(SNAPSHOT, 학습 없음).
+
+PAPER_DRAFT 갱신: v0.3.38 — §5 E24 사전 등록 행, §8 이력, 버전 줄. 수치 등록부, 주장 문장, 상태, 등급은 그대로.

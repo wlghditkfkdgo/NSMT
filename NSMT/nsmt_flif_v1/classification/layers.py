@@ -555,6 +555,16 @@ class NeoNeuron(nn.Module):
             T, B, N1, D = x.shape
             mode = getattr(self, '_want_mem_mode', 'pre')                # MODI 2026-12-13 (--neo_readout memr): 'analog' = after reset
             self._want_mem_mode = 'pre'
+            if mode == 'members_blk':                                    # MODI 2026-12-21 (MQ-m, --neo_mtq member): unit d reads its
+                s, aux = self.neuron(x.reshape(T, B * N1, D), analog='members')   # branch k(d) = d // (D / K) (K contiguous blocks)
+                m = aux['analog']                                        # [T, B * N1, D, K]
+                K = m.shape[-1]
+                if D % K:
+                    raise ValueError(f'member query: D = {D} must be a multiple of K = {K}')
+                W = D // K                                               # block k = units [k W, (k + 1) W) -> branch k; slices +
+                self._mem_out = torch.cat([m[:, :, k * W:(k + 1) * W, k] for k in range(K)], dim=-1).reshape(T, B, N1, D)   # cat:
+                # deterministic backward (gather's CUDA backward is scatter_add, refused under torch.use_deterministic_algorithms)
+                return s.reshape(T, B, N1, D)
             s, aux = self.neuron(x.reshape(T, B * N1, D), analog=mode)
             self._mem_out = aux['analog'].reshape(T, B, N1, D)
             return s.reshape(T, B, N1, D)

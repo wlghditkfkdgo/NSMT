@@ -1,4 +1,9 @@
 #!/usr/bin/env bash
+# MODI 2026-12-21 (qa22 / E24, multi-timescale query; user request 12-21 "multi-timescale query를 시도해보자"; pre-registered in
+#   docs/MODI_PROJECT_LOG.md): rd_pop_lif_memd also takes the last suffixes _mtqm (--neo_mtq member: MQ-m, the query channels in K
+#   contiguous blocks, block k = branch k state of the last Neocortex layer) and _mtqs (--neo_mtq soma: MQ-s, each unit's soma reads its
+#   block branch only, the query stays the reset-before soma membrane); rd_pop_lif_memd only (checked before python). The stdout
+#   name and the run folder carry COND (folder _mtqm / _mtqs). Every other condition: unchanged (check_qa22_cmd.sh).
 # MODI 2026-12-17 (qa20 / E22; user decision 12-17: the original NSMT checkpoint protocol, option (b)): env PATIENCE given (a
 #   positive integer) is checked before python; the stdout name, --tag and the run folder lookup gain _pat<P> (after every other
 #   component); RESULT gains patience=<P> and the last-epoch weights' last_syn_energy_uJ= last_total_fft_uJ= last_total_direct_uJ=
@@ -212,6 +217,7 @@ case $COND in                     # MODI 2026-10-29: dual-path models, B-form se
       *_nml) RB=${RB%_nml}; CX="--neo_memoryless" ;; *_nshuf) RB=${RB%_nshuf}; CX="--neo_shuffle" ;; *_bdmean|*_bdsum|*_bdbnsum|*_bdhalf|*_bdgate) BM=${RB##*_bd}; RB=${RB%_bd*}; CX="--neo_bidir_merge $BM" ;;
       *_ltau) RB=${RB%_ltau}; CX="--neo_learn_tau 1" ;; *_nqu) RB=${RB%_nqu}; CX="--neo_query_u0 1" ;;
       *_lf) RB=${RB%_lf}; CX="--neo_late_fuse 1" ;; *_npos) RB=${RB%_npos}; CX="--neo_memoryless --neo_qpos 1" ;;   # MODI 2026-12-15 (qa17)
+      *_mtqm) RB=${RB%_mtqm}; CX="--neo_mtq member" ;; *_mtqs) RB=${RB%_mtqs}; CX="--neo_mtq soma" ;;   # MODI 2026-12-21 (qa22)
       *_fill) RB=${RB%_fill}; CX="--neo_init first" ;; *_hq) RB=${RB%_hq}; CX="--neo_from_hippo 1" ;; *_kd) RB=${RB%_kd}; CX="--neo_kd_w ${KDW:-}" ;; esac   # MODI 2026-12-11   # MODI 2026-11-30 (bidirectional / learnable tau)   # MODI 2026-11-29
     [[ $RB == *_acc ]] && { RB=${RB%_acc}; RX="--aux_past rand --past_aux_w 0.1"; }   # (spikes / membrane via q_linear / membrane as the
     RR=${RB##*_}; RN=${RB%_*}                                                          # queries) and, with _acc, the accumulation aux
@@ -228,6 +234,7 @@ case $COND in                     # MODI 2026-10-29: dual-path models, B-form se
     if [ "$CX" = "--neo_learn_tau 1" ] && [ "$RN" != lif ] && [ "$RN" != pop_lif ]; then echo "bad cond $COND: _ltau for lif / pop_lif only"; exit 1; fi   # MODI 2026-11-30
     if [ "$CX" = "--neo_query_u0 1" ] && { [ "$RN" != pop_lif ] || [ "$RR" != memd ] || [ "$RX" != "--neo_readout memd" ]; }; then echo "bad cond $COND: _nqu for rd_pop_lif_memd only"; exit 1; fi   # MODI 2026-12-10
     if [[ $CX == "--neo_late_fuse 1" || $CX == *"--neo_qpos 1" ]] && { [ "$RN" != pop_lif ] || [ "$RR" != memd ] || [ "$RX" != "--neo_readout memd" ]; }; then echo "bad cond $COND: _lf / _npos for rd_pop_lif_memd only"; exit 1; fi   # MODI 2026-12-15 (qa17)
+    if [[ $CX == "--neo_mtq "* ]] && { [ "$RN" != pop_lif ] || [ "$RR" != memd ] || [ "$RX" != "--neo_readout memd" ]; }; then echo "bad cond $COND: _mtqm / _mtqs for rd_pop_lif_memd only"; exit 1; fi   # MODI 2026-12-21 (qa22)
     if [[ $CX == "--neo_init first" || $CX == "--neo_from_hippo 1" || $CX == --neo_kd_w* ]] && { [ "$RN" != pop_lif ] || [ "$RR" != memd ] || [ "$RX" != "--neo_readout memd" ]; }; then echo "bad cond $COND: _fill / _hq / _kd for rd_pop_lif_memd only"; exit 1; fi   # MODI 2026-12-11
     if [[ $CX == --neo_kd_w* ]]; then [[ ${KDW:-} =~ ^([0-9]+(\.[0-9]+)?|\.[0-9]+)$ ]] && awk -v v="$KDW" 'BEGIN{exit !(v+0>0)}' || { echo "_kd needs KDW, a plain decimal > 0"; exit 1; }; fi   # MODI 2026-12-11
     CF="--model myModel $NF --hippo_T 4 --hippo_xattn --hippo_xattn_mode query --neo_grad 1.0 --neo_res ms --neuron_all lif${RX:+ $RX}${CX:+ $CX}" ;;

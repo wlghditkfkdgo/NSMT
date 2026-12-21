@@ -28,6 +28,10 @@
 #   also tests the weights where training stopped = rule (b), into log/last/final+result.csv). Given: the tag / stdout name / run folder
 #   get _lw, the RESULT line gets lastw=1 after the best-weight fields and, at its end before sha, every column of the last csv but
 #   'weights' as last_<column>=<value>; a missing last csv is a SKIP. Any other value stops before python. Unset: unchanged.
+# MODI 2026-12-21 (qa22 / E24, multi-timescale query; user request 12-21 "multi-timescale query를 시도해보자"; pre-registered in
+#   docs/MODI_PROJECT_LOG.md): COND rd_pop_lif_memd_mtqm (--neo_mtq member, MQ-m) and rd_pop_lif_memd_mtqs (--neo_mtq soma, MQ-s) =
+#   pop LIF (나) with the multi-timescale query (see classification/model.py neo_mtq); tag / stdout / folders carry COND. Every other
+#   condition: command line, folders and RESULT unchanged.
 set -u
 DS=${1:?}; S=${2:?}; GPU=${3:?}
 W="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"   # task root (nsmt_flif_v1/anomaly_detection)
@@ -43,7 +47,9 @@ case $COND in
   rd_pop_lif_memd_acc) CF="$BASE --aux_past rand --past_aux_w 0.1" ;;
   spkall_lif)          CF="--model myModel --hippo_ssa --hippo_T 4 --neuron_all lif" ;;   # MODI 2026-12-03: Spikformer(DE), as run_ett_mixer.sh
   rd_pop_lif_memd_nsaux) CF="$BASE" ;;                                                 # MODI 2026-12-09: + NSMT aux (per dataset, below)
-  *) echo "bad cond $COND (rd_pop_lif_memd | rd_pop_lif_memd_acc | spkall_lif | rd_pop_lif_memd_nsaux)"; exit 1 ;;
+  rd_pop_lif_memd_mtqm) CF="$BASE --neo_mtq member" ;;                                 # MODI 2026-12-21 (qa22): MQ-m
+  rd_pop_lif_memd_mtqs) CF="$BASE --neo_mtq soma" ;;                                   # MODI 2026-12-21 (qa22): MQ-s
+  *) echo "bad cond $COND (rd_pop_lif_memd | rd_pop_lif_memd_acc | spkall_lif | rd_pop_lif_memd_nsaux | rd_pop_lif_memd_mtqm | rd_pop_lif_memd_mtqs)"; exit 1 ;;
 esac
 case $DS in                       # patch emb heads mlp neocortex-layers lr batch | anomaly ratio   (NSMT AD scripts)
   SMD)  HP="--patch_size 8  -emb 32  -nh 8 --mlp_ratios 4 --time_layers 2 -lr 0.0005 -bs 128"; AR=0.5 ;;

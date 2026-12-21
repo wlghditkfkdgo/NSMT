@@ -512,6 +512,8 @@ class NeoLayer(nn.Module):
             self.lif._want_mem = True
             if mem == 'post':                                # MODI 2026-12-13 (--neo_readout memr): the soma membrane after its reset
                 self.lif._want_mem_mode = 'analog'
+            elif mem == 'members':                           # MODI 2026-12-21 (MQ-m, --neo_mtq member): unit d's branch k(d) state
+                self.lif._want_mem_mode = 'members_blk'
             s = self.lif(u)
             return u, s, self.lif._mem_out
         return u, self.lif(u)
@@ -621,7 +623,8 @@ class TemporalBlock(nn.Module):
             u = u0                                       # embedding neuron's input current; layer i: u <- u + BN_i(W_i s), s = n_i(u)
             for i in range(self.num_layers):
                 if readout in ('mem', 'memd', 'memr') and i == self.num_layers - 1:   # MODI 2026-11-27: the last layer's soma membrane before reset
-                    u, x, m = self.Mem[i].forward_ms(x, u, mem=('post' if readout == 'memr' else True))   # MODI 2026-12-13: memr = after reset
+                    mq = 'members' if (readout == 'memd' and getattr(self, '_mtq', 'none') == 'member') else True   # MODI 2026-12-21 (MQ-m)
+                    u, x, m = self.Mem[i].forward_ms(x, u, mem=('post' if readout == 'memr' else mq))   # MODI 2026-12-13: memr = after reset
                     if getattr(self, '_keep_spk', False):        # MODI 2026-12-11 (idea B, neo_kd_w > 0): the last layer's spikes
                         self._last_spk = x                       # (unused by the memd query) feed myModel.neo_kd_dec
                     return m
@@ -1325,6 +1328,38 @@ class myModel(nn.Module):
                     new.load_state_dict(old.state_dict())
                     setattr(owner, name, new)
                     self._prefix_bns.append(new)
+
+        # MODI 2026-12-21 (multi-timescale query, user request 12-21 "multi-timescale query를 시도해보자"; qa22 / E24): the K branches
+        # (tau 4 / 8 / 16 / 32) of the last Neocortex layer are given to K contiguous blocks of query channels, block k = units
+        # [k D / K, (k + 1) D / K) (with H heads and H a multiple of K every head reads one branch; ETTh1 H = 2: two branches per head).
+        #  neo_mtq 'member' (MQ-m): block k's query is branch k's state itself (non-resetting, already holding the token's input), through
+        #    q_bn as memd (layers.NeoNeuron mode 'members_blk'). The last layer's soma still runs; its spikes stay unused, as with memd.
+        #  neo_mtq 'soma' (MQ-s): the last layer's soma of unit d reads branch k(d) only (neurons.Soma.enable_block_mask: fixed 0 / 1 mask,
+        #    the kept weight starts at the unit's weight sum); the query stays its reset-before membrane (memd).
+        #  Both: pop LIF memd query model only, no other Neocortex option or control; set after every other module, no RNG, no new
+        #  parameter (MQ-s adds the buffer blk_mask). 'none' (default): no change in construction, RNG use or any output.
+        self.neo_mtq = kwargs.get('neo_mtq', 'none') or 'none'
+        if self.neo_mtq not in ('none', 'member', 'soma'):
+            raise ValueError(f"neo_mtq must be 'none', 'member' or 'soma', got {self.neo_mtq!r}")
+        if self.neo_mtq != 'none':
+            if not (neo_neuron == 'pop_lif' and neo_where == 'both' and self.neo_readout == 'memd' and self.neo_res == 'ms'
+                    and self.hippo_xattn and self.hippo_xattn_mode == 'query' and not self.neo_learn_tau
+                    and self.neo_tau_eps == 'none' and self.neo_shuffle is None and not self.neo_trep and self.token_shuffle is None
+                    and self.neo_bidir_merge == 'none' and not self.neo_bidir and not self.neo_streams and self.neo_band == 'none'
+                    and not self.neo_current and not self.neo_dh and not self.neo_query_u0 and self.aux_past == 'none'
+                    and self.encoding_neo.pos is None and self.neo_init == 'zero' and not self.neo_from_hippo and self.neo_kd_w == 0
+                    and self.attn_scale_mult == 1.0 and getattr(self, 'res_mode', 'iand') == 'iand' and not self.neo_memoryless
+                    and not self.neo_late_fuse and not self.neo_qpos and not self.prefix_tokens):
+                raise NotImplementedError('neo_mtq: on the pop LIF memd query model only (no other Neocortex option, control, attention '
+                                          'scale, prefix or hippocampus membrane shortcut)')
+            n = getattr(getattr(self.time_block.Mem[-1], 'lif', None), 'neuron', None)
+            if not (type(n).__name__ == 'PopulationFLIF' and n.has_soma and not n.members_fire and n.soma.reset_mode == 'subtract'
+                    and embed_dim % n.num_members == 0):
+                raise NotImplementedError('neo_mtq: the last Neocortex layer must be a population LIF with its subtractive soma, D % K = 0')
+            if self.neo_mtq == 'member':
+                self.time_block._mtq = 'member'
+            else:
+                n.soma.enable_block_mask()
 
         if ((self.train_mode != 'training') and (self.train_mode != 'pre_training')):
             for module in self.modules():

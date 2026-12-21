@@ -120,8 +120,25 @@ class Soma(nn.Module):
         rho = self._parameters.get('tau_s_rho')                     # MODI 2026-11-30: None unless enable_learnable_tau()
         return self.tau_s if rho is None else 1. + torch.exp(rho)
 
+    def enable_block_mask(self):
+        """MODI 2026-12-21 (multi-timescale query MQ-s, user request 12-21 "multi-timescale query를 시도해보자"): unit d reads one
+        branch only, k(d) = d // (D / K) (K contiguous blocks of units; with H heads and H a multiple of K, every head has one branch).
+        A fixed 0 / 1 buffer `blk_mask` [D, K] multiplies the mixing weights; the kept weight starts at the unit's weight sum (K x the
+        initial 1/K or pop_soma_init value), the others at 0 (masked: no gradient). No RNG. Without this call nothing changes."""
+        D, K = self.weight.shape
+        if D % K:
+            raise ValueError(f'block mask: D = {D} must be a multiple of K = {K}')
+        if 'blk_mask' in self._buffers:
+            raise RuntimeError('block mask already enabled')
+        mask = torch.zeros(D, K, dtype=self.weight.dtype, device=self.weight.device)
+        mask[torch.arange(D), torch.div(torch.arange(D), D // K, rounding_mode='floor')] = 1.
+        self.register_buffer('blk_mask', mask)
+        with torch.no_grad():
+            self.weight.copy_(mask * self.weight.sum(-1, keepdim=True))
+
     def forward(self, u, v):                                         # u: [B, D, K]   v: [B, D]
-        a = (self.weight * u).sum(-1)                                # 구성원 혼합 -> 소마 입력 전류
+        m = self._buffers.get('blk_mask')                            # MODI 2026-12-21 (MQ-s): None unless enable_block_mask()
+        a = ((self.weight if m is None else self.weight * m) * u).sum(-1)   # 구성원 혼합 -> 소마 입력 전류
         charge = v + (a - v) / self.current_tau_s()
         s = arctan_spike(charge - self.threshold, self.surrogate_scale)
 
@@ -449,6 +466,10 @@ class LIFNeuron(nn.Module):
                 if self.soma.reset_mode != 'subtract':                   # (v_after = charge - theta s.detach() -> charge = v_after + theta s)
                     raise ValueError("analog 'pre' needs the subtractive soma reset")
                 live.append(soma + self.soma.threshold * out.detach())
+            elif analog == 'members':                                 # MODI 2026-12-21 (MQ-m): the K branch states u(t+1, k) [B, D, K]
+                if self.members_fire:                                    # (non-resetting branches that already hold I_t; graph attached)
+                    raise ValueError("analog 'members': the branches of a soma neuron (members_fire False)")
+                live.append(nxt)
             elif analog:
                 live.append(drive if analog == 'drive' else soma)
             if return_aux:

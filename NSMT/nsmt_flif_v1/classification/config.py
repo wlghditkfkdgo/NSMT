@@ -170,6 +170,11 @@ def parse_arguments():
     snn_arg.add_argument('--neo_qpos', type=int, choices=[0, 1], default=0,
                          help='MODI 2026-12-15 (position-only control): 1 = with --neo_memoryless, a learned absolute position vector per token '
                               '(zeros at the start) is added to the Neocortex membrane before q_bn; 0 = unchanged')
+    snn_arg.add_argument('--neo_mtq', choices=['none', 'member', 'soma'], default='none',
+                         help='MODI 2026-12-21 (multi-timescale query, qa22 / E24; pop LIF memd query model only): the K branches of the last '
+                              'Neocortex layer go to K contiguous blocks of query channels; member = block k queries with branch k state '
+                              '(MQ-m), soma = the soma of each unit reads its block branch only, the query stays the reset-before soma '
+                              'membrane (MQ-s); none = unchanged')
     # MODI 2026-12-11 (user requests 12-11 item 3, ideas A and B; pop LIF memd query model only; defaults = unchanged)
     snn_arg.add_argument('--neo_init', choices=['zero', 'first'], default='zero',
                          help='MODI 2026-12-11: first = every Neocortex population neuron starts its branches at its own token-0 input current')
@@ -398,6 +403,8 @@ class Config():
             _iso += "_nlf"
         if int(getattr(args, 'neo_qpos', 0) or 0):                         # MODI 2026-12-15 (position-only control)
             _iso += "_nqpos"
+        if (getattr(args, 'neo_mtq', 'none') or 'none') != 'none':          # MODI 2026-12-21 (multi-timescale query MQ-m / MQ-s)
+            _iso += {'member': '_mtqm', 'soma': '_mtqs'}[args.neo_mtq]
         if getattr(args, 'neo_init', 'zero') != 'zero':                     # MODI 2026-12-11 (first-token fill)
             _iso += f"_ni{args.neo_init}"
         if int(getattr(args, 'neo_from_hippo', 0) or 0):                    # MODI 2026-12-11 (idea A)
