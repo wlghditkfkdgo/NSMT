@@ -28903,3 +28903,171 @@ cd $F; for s in recompute_qa20 extra_qa20 spread_qa20 bydataset_qa20; do python 
 | 감사 한계 | 79개 stdout과 개별 file 미제공 | 9절 |
 
 PAPER_DRAFT 갱신: v0.3.35 — §6 N65(E22 수치), §3 C6 보고(E22) 줄과 한계(규칙 (a) 대 (b)의 dataset별 방향 차이, 쓰면 안 되는 문장 2개), §5 E22 사전 등록 → 완료, §8 이력, 버전 줄. 주장 문장, 상태, 등급은 그대로.
+
+## 2026-12-21 17:38 KST — 사전 등록 (qa21 / E23; 사용자 요청 12-21 "2. ETT 남은 12칸과 AD를 (b)로 재학습해줘. (아직 (b)가 확정은 아님. 결과를 보고 다시 논의)"): 원래 NSMT의 종료 · 평가 규칙 (b)로 main table 완성 — ETT 남은 12칸(pop LIF (나) · Spikformer(DE), 72 run)과 AD 4 dataset(두 model, 24 run, 마지막 weight 평가 추가), 재현 gate 2
+
+### 0. 먼저: 내가 정한 것, 본 값, 단서
+
+1. **(내 판단) Spikformer(DE)를 두 과제 모두에 넣었다.** 12-21 답에서 "Spikformer(DE) 열도 함께 넣을까요?"라고 물었고 사용자는 이 부분에 답하지 않았다.
+   - 넣은 이유:
+     - ETT의 Neocortex 제거 비교를 규칙 (b)에서 16칸으로 하려면 필요하다(규칙 (a)에서는 H720 4칸만 있다).
+     - AD에서 우리 마지막 weight를 Spikformer(DE)의 최저 weight와 비교하면 규칙이 섞인다.
+   - 비용: ETT 36 run(수십 분)과 AD 12 run이다. AD Spikformer(DE)는 pop LIF (나)보다 짧고, queue에서 pop LIF (나) 12 run 뒤에 둔다.
+   - 사용자가 원하지 않으면 AD Spikformer(DE) run은 PID로 멈출 수 있다. 그 경우 C3은 판정하지 않는다.
+2. **(내 판단) Codex 계획 감사 AJ를 학습과 동시에 돌린다.** 사용자가 "재학습해줘"라고 했고 AD가 GPU 수십 시간이 걸려서 학습을 먼저 시작한다.
+   - 감사가 설계 결함을 찾으면 판정 전에 날짜를 단 정정 항목으로 기록한다.
+   - 학습에 영향이 있는 결함이면 해당 run을 다시 등록해 다시 돌린다.
+3. **본 값 (맹검 아님):**
+   - qa20 4칸의 규칙 (b) 값(F8 · D8, seed 5개)은 이미 봤고, 12-21 답에 표로 썼다.
+   - AD smoke(SMD seed 42, 1 epoch 3개, 4 epoch · patience 1 1개)의 test 값을 봤다. 등록 설정(최대 100 epoch · patience 3)이 아니다.
+4. **원래 NSMT의 ETT patience는 dataset마다 다르다**(`nsmt_base/forecasting/scripts/run_ett.sh`: ETTh1 3, ETTh2 2, ETTm1 3, ETTm2 2).
+   - qa20은 ETTh2 / ETTm2만 돌려서 patience 2였다.
+   - 이번 ETTh1 / ETTm1은 patience 3이다.
+5. **분류(MIT-BIH)는 돌리지 않는다.** 원래 NSMT 분류 규칙(cosine 30 epoch, early stopping 없음, 마지막 weight 저장 · test)과 지금 규칙이 같다. 12-21 답에서 code로 확인했다.
+
+### 1. 목적과 질문
+
+- 목적: 규칙 (b)에서 세 과제의 main table이 어떻게 되는지 보여 주고, 규칙 (a) / (b) 결정(사용자)에 쓸 자료를 만든다. 이 batch는 규칙을 채택하지 않는다.
+- 등록 출력: T1 · C1 · C2(ETT), T2 · C3 · C4(AD). 정의는 5절에 있다.
+
+### 2. 규칙 (b) (원래 NSMT code로 확인)
+
+| 과제 | 원래 NSMT | 이번 (b) | 규칙 (a) (지금 main table) |
+|---|---|---|---|
+| ETT | `nsmt_base/forecasting/train.py`: epoch 끝 validation L1 early stopping(patience = dataset별 값), ReduceLROnPlateau, 학습 뒤 현재 model로 test | PATIENCE = ETTh1 3 / ETTh2 2 / ETTm1 3 / ETTm2 2, VPE=1, `last_*` = 멈춘 epoch의 weight(qa20과 같은 runner 경로) | patience 10, VPE 4, validation 최저 weight |
+| AD | `nsmt_base/anomaly_detection/train.py`: `EarlyStopping(patience=3)`(validation loss), scheduler reduce, 학습 뒤 최종 model 저장 · test | patience 3, epoch당 validation 1회, `--test_last 1`로 멈춘 epoch의 weight를 test(`last_*`). NSMT epoch 상한(SMD / MSL / PSM 100, SMAP 50) | 같은 학습, validation 최저 weight test(N26) |
+
+- 남는 차이:
+  - ETT는 qa20 2절의 네 가지(동점 `≤` 대 `<`, scheduler 입력, L1 계산, validation mode)가 그대로다.
+  - AD는 N26의 차이가 그대로다(early stopping 기준은 window 재구성 MSE, 원래 NSMT의 aux 결합 loss와 다름 등; 12-09 항목).
+- AD에서 바뀌는 것은 test하는 weight뿐이다. 학습 궤적은 저장 run과 같아야 한다. 그래서 새 run의 최저 weight field가 저장 행과 글자 그대로 같은지가 재현 점검이 된다(5절).
+
+### 3. branch, 기준, code 변경
+
+- branch `exp/nsmt-flif-neo`, 기준 commit 110cd32ce(qa20 결과, tag `exp/nsmt-flif-neo-20261217-qa20`). 개발 worktree `/dev/shm/claude_scratch_29521dc8/wt-qa19`. 실행 worktree는 이 commit의 tag에서 새로 만든다(`wt-qa21`, dataset은 local symlink).
+- `classification/train_ad.py`: `--test_last` 추가(기본 0 = 그대로).
+  - 1이면 학습이 끝난 뒤 현재 weight를 `model_state/last+model.pt`로 저장하고, `log/last/final+result.csv`(weights `last`)로 먼저 test한다. 이때 test 시 Neocortex 변형(reliance)은 돌리지 않는다.
+  - 그 뒤 최저 weight를 불러와 지금과 똑같이 test한다.
+  - `final_test`에 `weights`, `reliance` 인자를 더했다(기본값이면 그대로).
+- `anomaly_detection/scripts/run_ad_dual.sh`: env `LASTW=1`.
+  - `--test_last 1`을 넘기고, tag · stdout 이름 · run folder에 `_lw`를 붙인다.
+  - RESULT에서 `wdx=1` 뒤에 `lastw=1`과 마지막 csv의 모든 열(`last_<열>`)을 붙인다.
+  - 마지막 csv가 없으면 SKIP이다. 1이 아닌 값은 python 전에 거절한다. 주지 않으면 그대로다.
+- 새 file:
+  - `forecasting/scripts/qa21_driver.sh`
+  - `forecasting/summarize_qa21.py`(판정기)와 `forecasting/test_summarize_qa21.py`
+  - `forecasting/scripts/check_qa21_cmd.sh`(명령 점검)
+- ETT 학습 code와 runner는 바꾸지 않는다(점검 e0). driver는 110cd32ce 대비 NSMT 아래 바뀐 `.py` · `.sh`가 허용 목록 6개 안에 있는지 확인한다.
+
+### 4. run
+
+| 이름 | 조건 | runner 환경 |
+|---|---|---|
+| F8 | pop LIF (나) `rd_pop_lif_memd` | `COND=rd_pop_lif_memd HWD=10 DROP=0.1 PATIENCE=<ds> VPE=1` (run_ett_dual.sh) |
+| D8 | Spikformer(DE) `spkall_lif` | `COND=spkall_lif HWD=10 DROP=0.1 PATIENCE=<ds> VPE=1` (run_ett_mixer.sh) |
+| AP | pop LIF (나) AD | `COND=rd_pop_lif_memd EPOCHS=<cap> PATIENCE=3 LASTW=1` (run_ad_dual.sh) |
+| AS | Spikformer(DE) AD | `COND=spkall_lif EPOCHS=<cap> PATIENCE=3 LASTW=1` |
+
+- **ETT:** qa20에서 돌리지 않은 12칸(ETTh1 / ETTm1 × H96 / 192 / 336 / 720, ETTh2 / ETTm2 × H192 / 336) × seed 42 / 7 / 2026 × F8 · D8 = **72 run**, suite `flif-v1-ett-qa21orig`.
+  - 나머지 4칸은 저장 qa20 행(F8 · D8, seed 42 / 7 / 2026)을 쓴다. 파일 sha256을 고정했다.
+  - runner의 dataset별 값은 바꾸지 않는다: ETTh1 width 32, head 2, MLP 1, time layer 2, lr 5e−4; ETTm1 64, 8, 1, 2, lr 1e−3; ETTh2 · ETTm2는 qa20과 같다. 최대 epoch는 ETTh1 50, ETTh2 100, ETTm1 50, ETTm2 50이다.
+- **AD:** SMD / MSL / SMAP / PSM × seed 42 / 7 / 2026 × AP · AS = **24 run**, suite `flif-v1-ad-qa21orig`.
+  - 설정은 N26과 같다: NSMT AD script의 dataset별 값, 상한 SMD / MSL / PSM 100 · SMAP 50, patience 3, recipe 없음, reliance(pop LIF (나)만).
+- **재현 gate (1단계, 2 run, suite `flif-v1-ett-qa21-repro`):**
+  - G1: F8 규칙 (b) ETTh2 H96 seed 42 = 저장 qa20orig 행.
+  - G2: F8 규칙 (a)(PATIENCE · VPE 주지 않음) ETTh1 H96 seed 42 = 저장 `flif-v1-ett-hdrop0.1h96` 행.
+  - time_s · sha · dir 말고 모든 field가 같은 순서로 글자 그대로 같아야 한다. 실패하면 2단계를 돌리지 않는다.
+- **AD 재현 점검 (판정기):** 새 24행 각각에서 최저 weight field가 저장 행(pop LIF: `flif-v1-ad-ep100` SMD, `flif-v1-ad-nsmtcap` 나머지; Spikformer(DE): `flif-v1-ad-ep100` SMD, `flif-v1-ad-sfdecap` 나머지)과 time_s · sha · dir 말고 모두 같아야 한다. 다르면 판정하지 않는다.
+- **pool (2단계, 두 pool을 동시에 돌림):**
+  - AD는 slot 16개(GPU당 4)다. pop LIF (나) 12 run을 먼저 넣고(SMAP → PSM → MSL → SMD), Spikformer(DE) 12 run이 뒤다.
+  - ETT는 slot 8개(GPU당 2)이고, 긴 칸부터 넣는다.
+  - 저장 run의 최대 GPU memory는 pop LIF (나) AD MSL 8.40 GB, PSM 5.53, SMAP 4.46이다(stdout `peak_mem_GB`).
+  - 끝나는 시각은 어림하지 않는다. 저장 run 시간은 pop LIF (나) SMAP 6.5–7.7 시간, PSM 5.5–6.5, MSL 2.9–4.3, SMD 2.2–2.9였다(다른 동시 부하).
+
+### 5. 판정 · 출력 (등록)
+
+- **값:**
+  - 규칙 (b) = 마지막 weight(`last_mse`, `last_mae`, `last_syn_energy_uJ`; AD `last_pa_f1`, `last_aucpr`, `last_syn_energy_uJ`).
+  - 규칙 (a) = 저장 main-table 행(ETT `mse` · `mae` · `syn_energy_uJ`, 최저 weight) / AD 최저 weight.
+- **T1 (ETT main table, 규칙 (b)):** pop LIF (나), 16칸, 칸 = seed 3개 평균.
+  - 공개 8행(SpikF / SpikeRNN / iSpikformer / Informer / FEDformer / PatchTST / ETSformer / Autoformer; `summarize_hd01.refs`)과 비교한다.
+  - 보고하는 값:
+    - 9행 중 순위(동점은 우리 편으로 셈, summarize_hd01과 같음)
+    - 16칸 평균
+    - 행마다 margin(행 − 우리)과 11-24 'line'(MSE · MAE 둘 다 ≥ 0.001), 우리가 낮은 칸 수
+    - energy 규칙(모든 칸에서 SpikF보다 낮음)
+  - 규칙 (a) 값을 옆에 둔다.
+- **C1 (ETT Neocortex 제거, 규칙 (b), 등록):** F8 vs D8, 48쌍(16칸 × seed 3개).
+  - r = MSE_F8 / MSE_D8 − 1, R = 평균 r이다.
+  - better: R ≤ −1 %이고 48쌍 중 32쌍 이상(2/3 올림) 낮음. worse: 그 반대. 그 밖은 no clear difference다.
+  - 채택 기준: 48행 평균 MSE · MAE에서 D8 − F8이 둘 다 0.001 이상이고, energy 비가 1.5 이하면 pass다. margin만 넘으면 energy over, 그 밖은 below다.
+  - 4 모서리 반올림 보류와 붕괴 검사(최근 평균 예측의 0.1 % 안)는 qa20 함수를 그대로 쓴다.
+    - 최근 평균 예측의 MSE / MAE는 16칸 모두 등록 때 계산했다. qa20의 4칸 값과 소수 여섯 자리까지 같다.
+    - 나머지 12칸 값은 `summarize_qa21.MEAN0`에 있다.
+  - dataset별 · horizon별(12쌍, 8 / 12)은 보고만 한다.
+- **C2 (보고):** F8 규칙 (b) vs F8 규칙 (a), 48쌍. label은 C1과 같다. 규칙 선택에 쓰는 자료이며 model 비교가 아니다. dataset별 · horizon별을 함께 낸다.
+- **T2 (AD table, 규칙 (b)):** 두 model의 마지막 weight PA-F1 · AUC-PR을 dataset별 · 4개 평균으로 낸다.
+  - 옆에 둘 것:
+    - 최저 weight(= 저장 행)
+    - DNN 5행과 NSMT Table 9(`flif-v1-ad-dnnref.json`, PA-F1)
+    - 무작위 점수(`flif-v1-ad-random.json`)
+- **C3 (AD pop LIF (나) − Spikformer(DE), 규칙 (b), 등록):** 12쌍, AUC-PR(주)과 PA-F1, d = A − B.
+  - 12-02 A1 규칙: better = 평균 d ≥ +0.01이고 12쌍 중 8쌍 이상 d > 0. worse는 그 반대, 그 밖은 no clear difference다.
+  - 채택 기준: 평균 d ≥ 0.001이고 energy 비(`last_syn_energy_uJ` 평균의 비) ≤ 1.5다.
+  - 4 모서리 반올림 보류를 적용한다. 최저 weight로 같은 판정(= N26 S1)을 옆에 둔다.
+- **C4 (보고):** model마다 마지막 − 최저 weight, 12쌍.
+- **멈춤 (판정 없음, exit 1):**
+  - 빠진 · 중복 · 남는 RESULT, SKIP, RESULT가 아닌 줄
+  - field 순서가 등록(ETT: qa20 같은 조건 행의 순서; AD: 저장 행 + `lastw` + `last_*`)과 다름
+  - 고정값(seq_len 96, drop 0.1, wdx 1, vpe 1, hwd 10, pe 0, patience = dataset별)이 다름, sha가 tag commit이 아님, n이 test 크기와 다름
+  - metric이 유한하지 않거나 0 이하, 6자리가 아님, 범위 밖
+  - 학습 epoch ≠ min(E, 최저 + 1 + patience)
+  - 최저 epoch = 마지막 epoch인데 last ≠ best 값
+  - run folder가 suite 밖이거나 이름 조각이 없거나 재사용됨
+  - csv · json · `best_epoch.txt` · logargs가 RESULT · 등록값과 다름. AD는 `model_state/last+model.pt`가 없거나 logargs `test_last` ≠ 1이어도 멈춘다.
+  - 저장 file의 sha256이 다름, gate나 AD 재현 점검 실패
+
+### 6. 점검 (모두 실행 전에 끝냄)
+
+| 점검 | 결과 |
+|---|---|
+| AD smoke 4 run(SMD seed 42; scratch suite; GPU 4개) | 모두 RESULT. `LASTW=1` 1 epoch과 `LASTW` 없음 1 epoch의 최저 weight field 차이 0개(time_s · sha · dir 제외), 붙은 field는 `lastw` + `last_*` 31개이고 순서가 맞음. 1 epoch에서 last = best(pop LIF (나), Spikformer(DE)). 4 epoch · patience 1은 validation이 매 epoch 좋아져 last = best(epoch 3) — **마지막 ≠ 최저인 경로는 smoke에서 확인하지 못했다.** 본 run은 항상 최저 + 3 epoch에서 멈추므로 거기서 처음 확인된다(C4) |
+| `test_summarize_qa21.py` (심은 행) | 30 PASS, 0 FAIL: gate 통과 · 변경 시 멈춤, ETT 96행(새 72 + qa20 24), C1 심은 better / pass, R 정확값, T1 순위, R = −1 % 정확 → 반올림 보류, 붕괴 run → recipe failure 보류, patience · n · sha · epoch 수 · 빠짐 · 중복 · SKIP 멈춤, AD C3 심은 +2 %p → better, 최저 weight PA-F1 = N26(−1.45, worse), T2 최저 PA-F1 평균 82.23 = N26, AD 최저 field 변경 → 재현 점검 실패로 멈춤, last_best_epoch 변경 · lastw 빠짐 · 행 빠짐 멈춤, AD d = +0.01 정확 → 보류, energy over, markdown |
+| `check_qa21_cmd.sh` (가짜 python) | 151 PASS, 0 FAIL: e0 ETT runner 2개 110cd32ce 대비 변경 없음; e1 ETT 72줄 각각이 같은 줄의 규칙 (a) 명령과 patience(10 → 3 / 2) · val_per_epoch(4 → 없음 = 1) · tag / log_dir 이름만 다르고 epoch 50 / 100 / 50 / 50, stdout 이름은 `_pat<P>`만 다름; a0 AD runner `LASTW` 없이 4 조건 × 4 dataset × env 3종 48줄이 110cd32ce runner와 python 인자 · stdout 이름 같음; a1 AD 24줄이 `LASTW` 없는 줄 + ` --test_last 1`과 tag `_lw`만 다름; a2 `LASTW=0 / 2 / yes / 01` 거절 |
+| 판정기 precheck | PASS: qa20 F8 / D8 40행, 규칙 (a) 48행, AD 저장 24행, AD 참고 file 2개 sha256, ETT 공개 행 · SpikF energy 읽기 |
+| 최근 평균 예측 16칸 | 계산(`/dev/shm/claude_scratch_29521dc8/qa21/mean0.py`, forecasting data_provider test split). qa20 등록 4칸 값과 6자리 일치, test 원소 수 = qa20 NTEST |
+
+### 7. 사전 예상 (결과를 보기 전에 고정)
+
+- **P1 (T1):** 규칙 (b) 16칸 평균 MSE는 규칙 (a)(0.3682)와 ±0.003 안이다. 방향은 ETTh 계열이 낮아지고 ETTm 계열이 높아진다(qa20의 dataset별 방향; ETTh1 · ETTm1은 아직 보지 않음).
+- **P2 (T1):** SpikF 행의 11-24 line(MSE · MAE margin 둘 다 ≥ 0.001)은 규칙 (b)에서도 pass다(확신 낮음: 규칙 (a) margin +0.00183 / +0.00149).
+- **P3 (C1):** no clear difference이고 R > 0(D8이 평균적으로 낮음; qa20 4칸 +0.636 %)이다. 채택 기준은 below다.
+- **P4 (C2):** no clear difference이고, ETTh2는 (b)가 낮고 ETTm2는 (b)가 높다(qa20 사후 분할과 같은 방향).
+- **P5 (AD 재현):** 24 / 24 통과한다.
+- **P6 (C4):** pop LIF (나)의 마지막 − 최저 PA-F1 평균은 ±1 %p 안, AUC-PR은 ±0.5 %p 안이다.
+- **P7 (C3):** AUC-PR은 no clear difference, PA-F1은 Spikformer(DE)보다 낮다(평균 d < 0).
+
+### 8. 한계
+
+- 같은 test split과 같은 code다. ETT seed 42 / 7 / 2026은 규칙 (a) main table과 qa20과 겹친다. qa20 4칸 값은 이미 봤다.
+- 규칙 (a)와 (b)는 patience · validation 횟수 · 종료 시점 · 평가 weight · 실행 batch가 함께 다르다. C2는 이것들을 분리하지 않는다.
+- 공개 행은 각 저자의 protocol(셋째 자리 인쇄값)이다. PA-F1은 무작위 점수가 모든 행보다 높아 AD 순위의 근거가 될 수 없다.
+- AD 마지막 weight에서는 reliance(Neocortex 변형 test)를 돌리지 않는다.
+- AD 최저 weight 값은 저장 행과 같아야 하므로 새 정보가 아니다. 새 정보는 마지막 weight와 학습 시간이다.
+- energy는 syops 추정이다.
+
+### 9. 명령 · 환경 · 산출물
+
+- 실행(실행 worktree의 `NSMT/`에서, tag checkout):
+  - `tmux new-session -d -s flif_qa21 "DATA_ROOT=/home/yschoi/CLS_spiking_transformer/Bio-inspired-Spiking-Memory-Transformer-for-time-series-representation-learning/NSMT/anomaly_detection/dataset bash nsmt_flif_v1/forecasting/scripts/qa21_driver.sh"`
+- 점검:
+  - `bash nsmt_flif_v1/forecasting/scripts/check_qa21_cmd.sh <scratch>`
+  - `python -I -B nsmt_flif_v1/forecasting/test_summarize_qa21.py`
+- 환경: snn_recall(Python 3.10, torch 1.12.0+cu113), GPU 4개. driver가 env · data sha256을 pool log에 적는다.
+- 산출물:
+  - 결과: `forecasting/results/flif-v1-ett-qa21orig/raw.txt`, `flif-v1-ett-qa21-repro/raw.txt`, `anomaly_detection/results/flif-v1-ad-qa21orig/raw.txt`, `forecasting/results/flif-v1-qa21/{summary.md, decision.json}`
+  - pool log `forecasting/results/flif-v1-qa21-pool.log`는 local에 둔다.
+  - checkpoint · event · stdout은 local에 둔다.
+- commit / tag: 이 항목이 든 commit = tag `exp/nsmt-flif-neo-20261221-qa21-prereg`(SNAPSHOT, 학습 없음).
+
+PAPER_DRAFT 갱신: v0.3.36 — §5 E23 사전 등록 행, §8 이력, 버전 줄. 수치 등록부, 주장 문장, 상태, 등급은 그대로.

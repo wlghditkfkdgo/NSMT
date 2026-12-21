@@ -24,6 +24,10 @@
 #   per-dataset values (nsmt_base/anomaly_detection/scripts/<DS>.sh: --alpha a, --keep_ratio k; MSL sets no keep_ratio = NSMT config
 #   default 0.25): SMD 0.2 / 0, MSL 0.5 / 0.25, SMAP 0.1 / 0.1, PSM 0.9 / 0.25. Its RESULT line gains nsa=<a> kr=<k>. Every other
 #   condition: command line, folders and RESULT unchanged.
+# MODI 2026-12-21 (qa21 / E23; user request 12-21 "ETT 남은 12칸과 AD를 (b)로 재학습해줘"): env LASTW=1 adds '--test_last 1' (train_ad.py
+#   also tests the weights where training stopped = rule (b), into log/last/final+result.csv). Given: the tag / stdout name / run folder
+#   get _lw, the RESULT line gets lastw=1 after the best-weight fields and, at its end before sha, every column of the last csv but
+#   'weights' as last_<column>=<value>; a missing last csv is a SKIP. Any other value stops before python. Unset: unchanged.
 set -u
 DS=${1:?}; S=${2:?}; GPU=${3:?}
 W="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"   # task root (nsmt_flif_v1/anomaly_detection)
@@ -65,6 +69,11 @@ if [ -n "$DROP" ]; then
   [[ $DROP =~ ^0\.[0-9]*[1-9][0-9]*$ ]] || { echo "DROP: a plain decimal with 0 < p < 1"; exit 1; }
   RX="${RX}_hdrop${DROP}"; HX="$HX --head_dropout $DROP"; RF="$RF hdrop=$DROP"
 fi
+LASTW=${LASTW:-}; LX=""; LF=""                                   # MODI 2026-12-21 (qa21): rule (b) last-weight test (unset = unchanged)
+if [ -n "$LASTW" ]; then
+  [ "$LASTW" = 1 ] || { echo "LASTW: 1 or unset"; exit 1; }
+  RX="${RX}_lw"; LX=" --test_last 1"; LF=" lastw=1"
+fi
 TAG=${COND}_ep${E}_pt${P}${RX}
 [[ $E =~ ^[1-9][0-9]*$ ]] || { echo "EPOCHS: a positive integer"; exit 1; }
 [[ $P =~ ^[1-9][0-9]*$ ]] || { echo "PATIENCE: a positive integer"; exit 1; }
@@ -81,7 +90,7 @@ OUT=$LOG/ad_${DS}_${TAG}_seed${S}_${TS}_${SHA}.stdout; t0=$(date +%s)
   --log_dir "$LOG/$DS" --seed $S -s -nd 0 --gating attn --no-bias --scheduler reduce -e $E --warm_up_epoch 0 \
   --layers 1 --tau 2.0 --weight_decay 0.06 --patience $P --anomaly_ratio $AR --reliance $RL \
   --data $DS --root_path "$DATA_ROOT/$DS" --seq_len 100 \
-  $HP $CF --ssa_pe 0 --wd_exclude_1d 1$HX --tag $TAG seed$S > "$OUT" 2>&1)
+  $HP $CF --ssa_pe 0 --wd_exclude_1d 1$HX$LX --tag $TAG seed$S > "$OUT" 2>&1)
 RC=$?
 D=$(ls -td "$LOG/$DS"/*/*"+${TAG}+seed${S}+"*"+epoch+${E}+lr+${LRF}+"*/seed${S}_* 2>/dev/null | head -1)
 CSV="$D/log/final+result.csv"
@@ -93,6 +102,21 @@ print(' '.join(f'{k}={v}' for k, v in b.items() if k != 'weights'))
 PYEOF
 )
 [ -z "$VALS" ] && { echo "SKIP(result parse failed) ds=$DS cond=$COND seed=$S out=$OUT" | tee -a "$RES/raw.txt"; exit 1; }
+LV=""
+if [ -n "$LASTW" ]; then                                          # MODI 2026-12-21 (qa21): the last-weight row
+  LCSV="$D/log/last/final+result.csv"
+  [ -s "$LCSV" ] || { echo "SKIP(rc=$RC, no last result) ds=$DS cond=$COND seed=$S out=$OUT" | tee -a "$RES/raw.txt"; exit 1; }
+  LV=$($PY - "$LCSV" <<'PYEOF'
+import csv, sys
+b = next(csv.DictReader(open(sys.argv[1])))
+if b.get('weights') != 'last':
+    sys.exit(0)
+print(' '.join(f'last_{k}={v}' for k, v in b.items() if k != 'weights'))
+PYEOF
+)
+  [ -z "$LV" ] && { echo "SKIP(last result parse failed) ds=$DS cond=$COND seed=$S out=$OUT" | tee -a "$RES/raw.txt"; exit 1; }
+  LV=" $LV"
+fi
 PAR=$(grep -a 'number of parameters' "$OUT" | grep -oE 'parameters : [0-9]+' | grep -oE '[0-9]+')
 TOK=$(grep -a 'number of parameters' "$OUT" | grep -oE 'tokens [0-9]+' | grep -oE '[0-9]+'); t1=$(date +%s)
-echo "RESULT exp=nsmt_flif_v1_ad ds=$DS cond=$COND seed=$S ar=$AR epochs=$E patience=$P reliance=$RL tokens=$TOK $VALS params=$PAR time_s=$((t1-t0)) pe=0 wdx=1$RF$NSF sha=$SHA dir=$D" | tee -a "$RES/raw.txt"
+echo "RESULT exp=nsmt_flif_v1_ad ds=$DS cond=$COND seed=$S ar=$AR epochs=$E patience=$P reliance=$RL tokens=$TOK $VALS params=$PAR time_s=$((t1-t0)) pe=0 wdx=1$RF$NSF$LF$LV sha=$SHA dir=$D" | tee -a "$RES/raw.txt"

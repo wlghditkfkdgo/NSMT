@@ -39,6 +39,12 @@ itself (--keep_ratio 0: the raw window-normalised patch; > 0: the patch of the D
 loss = (1 - a) MSE(reconstruction of the window) + a MSE(aux) (NSMT: score * (1 - alpha) + rec * alpha). Validation, the lr scheduler,
 early stopping and model selection stay on the window-reconstruction MSE (NSMT stops on the combined loss: a deviation, kept so that every
 AD row is selected the same way). The decoder is not used at test time. 0 (default): unchanged code path and RNG use.
+MODI 2026-12-21 (qa21 / E23; user request 12-21 "ETT 남은 12칸과 AD를 (b)로 재학습해줘"): --test_last 1 also tests the weights where
+training stopped (rule (b) = the original NSMT AD procedure, nsmt_base/anomaly_detection/train.py: EarlyStopping patience 3, the final
+model tested). After the epoch loop the current (last-epoch) weights are saved to model_state/last+model.pt and tested first into
+log/last/final+result.csv (weights 'last'; the test-time Neocortex variants of --reliance are not run for them); then the best-validation
+weights are loaded and tested exactly as before (log/final+result.csv). Training, selection and the best-weight test are unchanged.
+0 (default): unchanged code path.
 usage: python train_ad.py --data MSL --root_path <dataset/MSL> --seq_len 100 --anomaly_ratio 1 --model myModel ... (scripts/run_ad_dual.sh)
 """
 import argparse
@@ -82,6 +88,8 @@ def split_args():
     ap.add_argument('--head_dropout', type=float, default=0.0)
     # MODI 2026-12-09: NSMT's own AD aux loss weight (see the docstring); 0 = none (unchanged).
     ap.add_argument('--nsmt_aux_w', type=float, default=0.0)
+    # MODI 2026-12-21 (qa21): also test the last-epoch weights (rule (b)); 0 = unchanged.
+    ap.add_argument('--test_last', type=int, choices=[0, 1], default=0)
     fc, rest = ap.parse_known_args()
     sys.argv = sys.argv[:1] + rest
     return fc
@@ -165,7 +173,9 @@ def scores(model, dl, device, recorder=None):
     return np.concatenate(out_s), np.concatenate(out_y)
 
 
-def final_test(args, fc, model, train_score_dl, test_dl, out_dir):
+def final_test(args, fc, model, train_score_dl, test_dl, out_dir, weights='best', reliance=None):
+    # MODI 2026-12-21 (qa21): weights = the label of the csv row ('best' / 'last'); reliance None = fc.reliance (unchanged)
+    use_rel = fc.reliance if reliance is None else reliance
     os.makedirs(out_dir, exist_ok=True)
     rec = FiringRateRecorder(model.inner)
     test_s, test_y = scores(model, test_dl, args.device, recorder=rec)
@@ -173,7 +183,7 @@ def final_test(args, fc, model, train_score_dl, test_dl, out_dir):
     train_s, _ = scores(model, train_score_dl, args.device)
     met = ad_metrics(train_s, test_s, test_y, fc.anomaly_ratio)
     rel = {}
-    if fc.reliance:                                                    # report only: the same weights, test-time Neocortex variants
+    if use_rel:                                                  # report only: the same weights, test-time Neocortex variants
         body = model.inner
         if getattr(body, 'neo_memoryless', False) or getattr(body, 'neo_shuffle', None) is not None:
             raise RuntimeError('reliance: the model already has neo_memoryless / neo_shuffle')
@@ -217,7 +227,7 @@ def final_test(args, fc, model, train_score_dl, test_dl, out_dir):
     ok = all(math.isfinite(float(v)) for v in list(met.values()) + list(rel.values()) + [syn_uJ]) and syn_uJ > 0
     head = ['weights', 'val_mse_best', 'best_epoch', 'epochs_run'] + list(met) + list(rel) + \
            ['total_op_M', 'AC_op_M', 'MAC_op_M', 'params_M', 'syops_firing_rate', 'syn_energy_uJ'] + en['columns'] + ['check']
-    row = ['best', f'{args.best_val_loss:.6f}', str(args.best_epoch), str(args.epochs_run)] + \
+    row = [weights, f'{args.best_val_loss:.6f}', str(args.best_epoch), str(args.epochs_run)] + \
           [f'{v:.6f}' if isinstance(v, float) else str(v) for v in met.values()] + [f'{v:.6f}' for v in rel.values()] + \
           [f'{ops[0] / 1e6:.4f}', f'{ops[1] / 1e6:.4f}', f'{ops[2] / 1e6:.4f}', f'{params / 1e6:.6f}', f'{fr:.6f}', f'{syn_uJ:.6f}'] + \
           en['values'] + ['ok' if ok else 'FAIL']
@@ -313,6 +323,9 @@ def main():
     args.save_arg(); logger.close()
     with open(os.path.join(args.save_log_path, 'best_epoch.txt'), 'w') as f:
         f.write(f'{best_epoch} {best:.6f} {epochs_run}\n')
+    if fc.test_last:                                                   # MODI 2026-12-21 (qa21): rule (b), the weights at the stop
+        torch.save(model.state_dict(), os.path.join(args.save_model_state_path, 'last+model.pt'))
+        final_test(args, fc, model, train_score_dl, test_dl, os.path.join(args.save_log_path, 'last'), weights='last', reliance=0)
     model.load_state_dict(torch.load(ckpt, map_location=args.device))
     final_test(args, fc, model, train_score_dl, test_dl, args.save_log_path)
     print(f'done in {time.time() - t0:.0f}s')
