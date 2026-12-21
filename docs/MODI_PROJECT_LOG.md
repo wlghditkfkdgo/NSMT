@@ -29776,3 +29776,36 @@ smoke (값은 출력하지 않은 점검 script `swa/smoke5/check5.py`로 읽음
   - 결과 · 판정: `forecasting/results/flif-v1-ett-qa23swa/raw.txt`, `classification/results/flif-v1-mitbih-qa23swa/raw.txt`, S1 `classification/results/flif-v1-mitbih-qa23sf/raw.txt`, 판정 `forecasting/results/flif-v1-qa23/`
   - local에만 둔다: run 폴더(`sealed/`, checkpoint, event), S1 `sealed_stdout/`, pool log
 - 환경: python 3.10, torch 1.12.0+cu113, timm 1.0.19, spikingjelly cupy backend; GPU 0–3을 qa21 AD pool과 함께 쓴다(GPU당 1 slot; smoke GPU peak 최대 1,661 MiB).
+
+## 2026-12-22 06:53 KST — qa23 / E25 S3 원본 pin (사전 등록 9f060c244 = tag `exp/nsmt-flif-neo-20261222-qa23-prereg`의 PART A 뒤; 판정 전, 값 없음)
+
+### 0. 이 항목이 하는 일
+
+- 사전 등록 4절의 순서대로, S1(Spikformer(DE) MIT-BIH VAL=1 원본 3개)이 끝났으므로 S3에 쓸 원본을 고정한다.
+- 고정 파일은 `NSMT/nsmt_flif_v1/forecasting/qa23_pins_s3.json`이다.
+  - 내용은 PART A 끝에서 판정기 `--build-sources s3sf`가 만든 후보 파일(`forecasting/results/flif-v1-qa23-s3sf-sources.candidate.json`)과 byte 단위로 같다.
+  - sha256 b1f5fa3873bd9851d74c6a6c56170c14326ab1cbb78d79ed45af05f91c3714dc
+  - 3 항목(seed 42 / 7 / 2026). 각 항목은 raw 경로, RESULT 줄 sha256, run 폴더, 원본 파일 4개(config.pt, best+model.pt, best_log_0.csv, final+result.csv)의 sha256, config 핵심 hash, b 29 / N 30이다.
+  - 만드는 함수가 recipe key를 점검했다(config 묶음 1개, 핵심 hash 하나).
+- 사전 등록 10절에 적은 대로 계획 · 노트 · 감사 원문을 `NSMT/nsmt_flif_v1/forecasting/results/flif-v1-qa23-plan/`에 넣는다.
+  - 계획 v1 / v2 / v3, 정정한 문헌 노트, Codex AN · AQ의 prompt와 출력이다.
+  - 계획 v3 · 노트 · v2 · v1의 sha256은 사전 등록 10절에 적은 값과 같다(fa6ad2db…, 9c2746ac…, 753990c4…, 83a052a4…).
+
+### 1. PART A (06:07:33–06:53:13, worktree `/dev/shm/claude_scratch_29521dc8/wt-qa23`, detached 9f060c244)
+
+| 점검 | 결과 |
+|---|---|
+| S0 precheck s2 | PASS (24 qa21 행 + manifest 27개) |
+| pool | 27 job, START 27 / DONE(rc=0) 27, STOP 0 |
+| S1 | RESULT 3 / 3, SKIP 0. 각 seed의 출력 전체는 `classification/results/flif-v1-mitbih-qa23sf/sealed_stdout/`에만 있다(열지 않음) |
+| S2 | RESULT 24 / 24, SKIP 0; `--check-only ett` PASS(행과 `swa_result.json` 24개; 판정은 계산하지 않음) |
+| S1 원본 manifest | 3 항목, 위 sha256 |
+
+- 나는 RESULT 행, `swa_result.json`, S1 출력의 값을 열지 않았다. 진행 확인은 START / DONE 행 수와 점검 줄만 셌다.
+
+### 2. 다음
+
+- 이 commit에 tag `exp/nsmt-flif-neo-20261222-qa23-pins`(TAG3)를 단다.
+- `wt-qa23`에서 `git checkout --detach` TAG3를 한 뒤 다음을 돌린다: `PART=B TAG3=exp/nsmt-flif-neo-20261222-qa23-pins DATA=<MIT-BIH csv dir> bash nsmt_flif_v1/forecasting/scripts/qa23_driver.sh`
+- PART B는 S3 6 run을 돌린 뒤 판정기 `--sha 9f060c244 --sha3 <TAG3 commit>`을 실행한다.
+- 이 commit은 pin 파일 하나를 더하고, 그 밖에는 문서와 `results/` 파일만 바꾼다(driver 검사).
