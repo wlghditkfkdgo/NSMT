@@ -29837,3 +29837,164 @@ smoke (값은 출력하지 않은 점검 script `swa/smoke5/check5.py`로 읽음
 - 사본도 job 줄은 등록 driver(`nsmt_flif_v1/forecasting/scripts/qa23_driver.sh job …`)를 부른다. 따라서 S3 계산, 원본 확인, 판정기 명령은 등록 그대로다.
 - 명령(`wt-qa23/NSMT`에서): `PART=B TAG3=exp/nsmt-flif-neo-20261222-qa23-pins DATA=<MIT-BIH csv dir> bash /dev/shm/claude_scratch_29521dc8/swa/qa23_driver_partB_lstree.sh`
 - `wt-qa23`의 HEAD는 TAG3 그대로 둔다. 이 정정 항목은 branch에만 commit한다(code 변경 없음, tag 없음). 결과 항목에 사본과 이 일탈을 다시 적는다.
+
+## 2026-12-22 07:24 KST — 결과 (qa23 / E25; 사전 등록 9f060c244 = tag `exp/nsmt-flif-neo-20261222-qa23-prereg`, 항목 2026-12-22 06:06; S3 원본 pin 650bbcf16 = tag `exp/nsmt-flif-neo-20261222-qa23-pins`, 항목 06:53; driver 정정 de2ca8faa, 항목 06:55): 저장 checkpoint에 더한 SWA(pretrained AdamW 변형)의 validation 단계 screen — 네 읽기(F · Spikformer(DE) × MIT-BIH VAL=1 · ETT 규칙 (b)) 모두 no clear difference, bar 미충족, 두 model 모두 stop(test 단계 없음)
+
+### 0. 먼저: 나쁜 소식과 내 실수
+
+- **SWA는 두 model 어디에서도 validation 지표를 뚜렷이 바꾸지 못했다.** F와 Spikformer(DE) 모두 **stop**이다.
+  - 네 읽기(model 2 × MIT-BIH · ETT)가 모두 no clear difference다(동등성이 증명된 것은 아니다).
+  - bar도 하나도 넘지 못했다.
+  - 등록 규칙에 따라 test 단계 확인은 하지 않는다.
+- **MIT-BIH에서는 평균 방향이 오히려 음수다.** F −0.062 %p(+1 / −2), Spikformer(DE) −0.143 %p(+1 / −2).
+  - 분해(보고만)에서 재시작을 포함한 추가 학습 항은 두 model 모두 3 / 3 seed에서 음수다(F −0.425, Spikformer(DE) −0.368 %p). 평균 항은 두 model 모두 3 / 3 양수다(+0.183 / +0.374).
+  - 두 model의 양상은 다르다. F에서는 평균 항이 추가 학습 손실의 약 43 %만 회복했다(두 항의 합 −0.242). 나머지는 BN 재계산 항(+0.181)이 일부 메웠다. Spikformer(DE)에서는 평균 항이 추가 학습 손실을 거의 상쇄했지만(두 항의 합 +0.006), BN 재계산 항이 음수였다(−0.149). (Codex AT P2-2로 정정: 초안은 두 model 모두 "거의 상쇄"라고 썼다.)
+  - 관측된 분해만으로는 lr, optimizer 재시작, 추가 epoch의 효과를 따로 식별할 수 없다.
+- **ETT에서 F의 R −0.368 %는 bar의 쌍 수 조건(9 / 12 ≥ 7)은 채웠지만 평균 조건(≤ −0.5 %)은 채우지 못했다.**
+  - 낮아진 쌍은 ETTm1에 몰려 있다(H96 −1.113 % 3 / 3, H720 −0.395 % 3 / 3; 칸별 보고, 판정 아님).
+  - ETTh1 H96은 +0.075 %(1 / 3)로 불리했다.
+- **사전 예상 P4가 절반 틀렸다.** MIT-BIH 평균 항의 절댓값을 0.1 %p 미만으로 예상했는데 실제는 +0.183 / +0.374였다.
+- **내 실수 (driver):** PART B의 pin 파일 mode 검사(`git ls-tree`)가 현재 폴더 기준 경로 때문에 항상 실패했다.
+  - 06:54에 아무것도 돌기 전에 멈췄다(fail-closed).
+  - 정정 항목(06:55, commit de2ca8faa)을 먼저 남겼다. 그다음 그 한 줄만 `--full-tree`로 바꾼 repo 밖 사본으로 PART B를 돌렸다.
+  - job 줄, 원본 확인, 판정기 명령은 등록 그대로다.
+  - 이 경로는 사전 등록 전에 실제 tag로 시험하지 않았다.
+- **사전에 알던 값 (사전 등록 0절):** Spikformer(DE) ETTh1 H96 seed 42 쌍은 등록 전 smoke에서 같은 계산의 validation 값을 봤다.
+  - 그 쌍을 빼도 Spikformer(DE) ETT R은 −0.167 %(7 / 11)다. 넣었을 때는 −0.170 %(8 / 12)다(내 재계산, 보고만).
+- **test 처리:** 각 arm의 test 성능은 실행 중에 계산해 `sealed/`에 저장했다.
+  - A0의 재현성은 프로그램이 원본 전체 행과 자동으로 대조했다.
+  - 나는 그 test 성능을 열람하지 않았다. 판정에는 validation 지표와 등록된 inference energy 추정(test 입력)만 썼다.
+  - F가 stop이므로 추가 test 단계로 가지 않는다. 그래서 "test를 전혀 쓰지 않았다"고는 쓰지 않는다.
+  - S1 원본 raw.txt(Spikformer(DE) MIT-BIH VAL=1, runner의 test 열 포함)는 관행대로 commit하지만 나는 열지 않았다.
+- **사전 등록 항목의 오류 (Codex AT P2-1):** 사전 등록 7절의 "ETT K는 1–5라 시작점 비중이 25–50 %"는 틀렸다.
+  - 평균에 들어가는 model은 K + 1개라 ŵ의 비중은 16.7–50 %다. K별 run 수는 K 1 2개(50 %), K 2 8개(33.3 %), K 3 10개(25 %), K 4 2개(20 %), K 5 2개(16.7 %)다.
+  - 추가 epoch 비율 K / B는 ETT 25–40 %, MIT-BIH 26.7 %다. 등록 계산식과 실제 실행은 맞다.
+
+### 1. 판정 (등록 판정기 출력, sha 9f060c244 (ETT) / 650bbcf16 (MIT-BIH))
+
+| model | MIT-BIH (SWA − A0, %p; seed 42 / 7 / 2026) | ETT (R, 낮은 쌍 / 12) | energy E | screen |
+|---|---|---|---|---|
+| F | no clear difference; −0.062 (−0.2098 / −0.2815 / +0.3067); bar 미충족 | no clear difference; −0.368 %, 9 / 12; bar 미충족(평균 조건 미달) | 1.0030 / 1.0009 | **stop** |
+| Spikformer(DE) | no clear difference; −0.143 (−0.1902 / −0.3998 / +0.1616); bar 미충족 | no clear difference; −0.170 %, 8 / 12; bar 미충족 | 1.0024 / 1.0012 | **stop** |
+
+- seed별 값은 네 자리로 적는다. 판정기와 내 재계산의 세 자리 출력은 float로 바꾼 뒤 반올림해서 F seed 7을 −0.281로 보였다. 정확한 값은 −0.2815다(Codex AT P2-5). 판정은 정확한 유리수로 했으므로 영향이 없다.
+- 반올림 상자(±5e-7) 안에서 label과 bar가 바뀌는 경우는 없다. 보류는 0이다.
+- energy는 test 입력에서 잰 syops + neuron inference energy 추정(`total_fft_uJ`)이다. 추가 학습 비용(K epoch, BN pass)은 판정에 넣지 않았다. 단계별 시간은 summary에 있다.
+
+### 2. 보고 (판정 아님)
+
+**분해** (MIT-BIH는 %p, ETT는 A0 대비 %; 부호 수 + / −)
+
+| model | 과제 | 평균 (SWA − SWA-last-BN) | 추가 학습 (SWA-last-BN − A0-BN) | BN 재계산 (A0-BN − A0) | 합 (SWA − A0) |
+|---|---|---|---|---|---|
+| F | MIT-BIH | +0.183 (3 / 0) | −0.425 (0 / 3) | +0.181 (2 / 1) | −0.062 |
+| F | ETT | −0.088 (2 / 10) | −0.324 (5 / 7) | +0.044 (9 / 3) | −0.368 |
+| Spikformer(DE) | MIT-BIH | +0.374 (3 / 0) | −0.368 (0 / 3) | −0.149 (1 / 2) | −0.143 |
+| Spikformer(DE) | ETT | −0.107 (3 / 9) | −0.179 (4 / 8) | +0.116 (6 / 6) | −0.170 |
+
+- MIT-BIH의 원본 lr 경로는 epoch 29에 2.7391e-5로 끝난다. SWA의 일정 lr 0.001은 그 약 36.5배다.
+- 추가 학습 항이 0 / 3인 데에는 이 lr 차이, 새 AdamW의 재시작, 추가 epoch 자체 등 여러 설명이 가능하다. 대조군이 없어 어느 것인지 확인하지 않았다(미검증 가설).
+
+**ETT 칸별** (100 r 평균, 낮은 쌍 / 3, run별 K)
+
+| model | ETTh1 H96 | ETTh1 H720 | ETTm1 H96 | ETTm1 H720 |
+|---|---|---|---|---|
+| F | +0.075, 1 / 3 (K 4 / 2 / 3) | −0.038, 2 / 3 (3 / 3 / 3) | −1.113, 3 / 3 (1 / 2 / 2) | −0.395, 3 / 3 (3 / 2 / 2) |
+| Spikformer(DE) | −0.235, 3 / 3 (2 / 3 / 4) | +0.012, 1 / 3 (3 / 5 / 3) | −0.447, 3 / 3 (1 / 2 / 3) | −0.011, 1 / 3 (5 / 3 / 2) |
+
+- model 간 차이(F − Spikformer(DE)): MIT-BIH +0.081 %p, ETT −0.198 %. K가 다르면 추가 학습량 차이가 섞인다. "F에 고유한 SWA 이득"은 보이지 않는다.
+- 보간(seed 42; ŵ → w_SWA, 점마다 BN 재계산, validation). t = 0은 BN을 다시 계산한 A0-BN이고 저장 A0가 아니다.
+  - MIT-BIH F는 0.9153 → 0.9101이고 중간이 단조가 아니다. Spikformer(DE)는 0.9078 → 0.9117이다. 저장 A0는 0.913593이므로 끝점 증가를 원본 대비 개선으로 읽으면 안 된다.
+  - ETTh1 H96 F의 validation MAE는 0.5485 → 0.5489, Spikformer(DE)는 0.5514 → 0.5507이다.
+  - 6점은 basin이나 평탄도의 증명이 아니다.
+- 기타
+  - 상대 이동량 ‖w_SWA − ŵ‖/‖ŵ‖은 MIT-BIH 0.061–0.071, ETT 0.007–0.058이다.
+  - `firing_rate` 비(SWA / A0) 평균은 1.0006–1.0017이다(`rho_neo` · `rho_hippo`와 별개).
+  - ETT F는 run마다 `inner.weak_decoder.recon2.weight` 하나가 갱신되지 않았다(gradient 없음).
+  - GPU peak allocated는 최대 1,647 MiB다(reserved 1,812 MiB).
+- **group별 AdamW 보고 (등록 보고 항목; Codex AT P2-4로 추가):** `groups_qa23.txt`(run × group 84줄: base lr, lr, weight decay, 실제 step 최소 · 최대, 갱신 안 된 tensor, decay 인자)
+  - 모든 group의 lr은 base × 0.1이다.
+  - 실제 step은 K × 등록 batch 수다. 예외는 ETT F의 `inner.weak_decoder.recon2.weight`로, 12 run 모두 step 0이다.
+  - weight decay 10 group(ETT head)의 누적 decay 인자 (1 − ηλ)^s(gradient 항 제외)는 ETTh1 0.735–0.875, ETTm1 0.071–0.584다. 최솟값은 Spikformer(DE) ETTm1 H720 seed 42의 2,640 step이다. 실제 weight norm의 변화율이 아니다.
+  - ETT A0의 batch 평균 validation L1을 다시 계산하면 저장값과 24 / 24에서 다르다(최대 |차| 0.000495; 섞인 loader의 batch 경계 때문). 보고 항목이고 gate는 원소 단위 MAE로 했다(24 / 24 일치).
+
+### 3. 점검
+
+| 점검 | 결과 |
+|---|---|
+| PART A | pool 27 job START 27 / DONE(rc=0) 27; S1 RESULT 3 / 3, S2 24 / 24, SKIP 0; check-only ett PASS |
+| PART B | precheck s3 PASS(6 원본); TAG → TAG3 검사 PASS(사본 driver); S3 RESULT 6 / 6; 판정기 rc 0(행 · json · manifest 검사 포함) |
+| driver git 검사의 범위 (Codex AT P2-6) | BASE..PA 자동 검사(177행)는 현재 폴더 기준 pathspec이라 `NSMT/` 안만 봤다. repo root에서 손으로 다시 검사해 비어 있음을 정정 항목(06:55)에 적었다. TAG..TAG3와 PA..HA 검사는 pathspec이 없어 전체를 봤다. 다음 driver에서는 repo root를 명시한다 |
+| 모든 run 안 | A0 validation gate와 test · energy gate PASS(gate=PASS 30 / 30) |
+| 내 재계산 `recompute_qa23.py` (별도 parser, 행 집합 대조, 정확한 유리수, 상자 구간) | 판정기와 같다: 네 label, bar, 평균, 부호 수, E, 분해 세 항, model 간 차이 |
+| Codex 결과 감사 AT | **"정정 후 사용"**, P1 없음. 감사자의 독립 계산이 네 label · bar · energy · 보류와 일치했다. 사본 driver의 hash와 diff(206행 한 줄)를 대조해 결과 훼손을 찾지 못했다. P2 6개와 P3를 반영했다(8절) |
+
+### 4. 사전 예상 채점
+
+| 예상 | 내용 | 결과 | 채점 |
+|---|---|---|---|
+| P1 | F MIT-BIH: no clear difference, bar 미충족 | 그대로 | 맞음 |
+| P2 | F ETT: no clear difference(부호는 예상 안 함) | 그대로 | 맞음 |
+| P3 | Spikformer(DE)도 F와 같은 label | 두 설정 모두 같음 | 맞음 |
+| P4 | 평균 항: MIT-BIH \|평균\| < 0.1 %p, ETT \|평균\| < 0.5 % | MIT-BIH +0.183 / +0.374(틀림), ETT −0.088 / −0.107(맞음) | 절반 틀림 |
+
+### 5. 한계
+
+- 등록 K(0.25 budget)와 lr(base × 0.1) 한 값만 봤다. 다른 길이나 lr에서 SWA가 도움이 되는지는 답하지 않는다.
+- ETT K는 1–5이고 시작점 비중은 16.7–50 %다.
+- ETT A0는 같은 validation의 batch 평균 L1로 고른 checkpoint다. 판정에 쓰는 원소 단위 MAE의 최저점이라는 보장은 없다. K도 같은 validation의 early stopping에서 정해졌다. 그래서 독립적인 일반화 추정으로 읽을 수 없다.
+- ETT 12쌍은 같은 시계열과 3 seed를 다시 쓴 기술적 screen 기준이다. 독립 표본 12개의 유의성 검정으로 읽을 수 없다.
+- MIT-BIH VAL=1은 학습 beat의 층화 fold 0이다(환자 분리 아님). seed는 3개다.
+- 원본 optimizer state가 없어 새 AdamW로 다시 시작했다. "원래 학습을 이어 평균"한 SWA가 아니다.
+- validation 단계 screen이다. test 성능에 대한 결론은 없다.
+
+### 6. 다음 (등록 아님)
+
+- 등록 규칙에 따라 SWA를 test 단계로 넘기지 않는다.
+- 사용자가 정할 것: SWA를 다른 설정(예: 더 긴 K, 원본 마지막 lr 근처의 일정 lr, cyclical lr)으로 다시 볼지.
+  - 이것은 새 탐색이다. 같은 validation을 다시 쓰므로 선택 편향이 커진다.
+  - 한다면 후보와 선택 규칙을 미리 고정하고 모든 후보를 보고한다.
+  - 기존 test set도 여러 번 썼다. 독립적인 확인에는 쓰지 않은 평가 자료가 필요하다.
+- (이 실험과 별개인 프로젝트 현황) memory score 계획 v5와 MQ-s test 단계 확인 제안은 모두 등록 전이다.
+
+### 8. Codex 결과 감사 AT 반영
+
+| 지적 | 내용 | 반영 |
+|---|---|---|
+| P2-1 | 시작점 비중 25–50 %는 틀림(16.7–50 %) | 0절 · 5절; 사전 등록 항목의 같은 오류를 정정 |
+| P2-2 | MIT-BIH "평균 항이 거의 상쇄"는 F에 맞지 않음 | 0절 |
+| P2-3 | ETT A0 선택 기준과 selection bias 서술 | 5절, 2절 group 보고(batch 평균 L1 24 / 24 차이) |
+| P2-4 | 등록한 group별 step · decay 보고가 결과에 없음 | `groups_qa23.py` / `.txt` 추가, 2절 |
+| P2-5 | F seed 7 세 자리 표시 −0.281(정확 −0.2815) | 1절 네 자리 |
+| P2-6 | driver 자동 검사 범위와 수동 보완 구분 | 3절 |
+| P3 | 37배 → 36.5배와 단일 원인 삭제, energy 정의, 보간 t = 0 = A0-BN, firing_rate · GPU 표기, 절 참조, 파일 이름과 상대 import, 시각 기준 | 반영(시각은 pool 시작 기준) |
+
+- 감사자가 확인하지 못한 것: commit 시각 순서(de2ca8faa → 재실행), 실행 당시 사본 hash, TAG3 tree mode와 ancestry, 177행의 root 재검사 원문. 감사 환경에서 commit object를 조회할 수 없었기 때문이다.
+  - 내 기록: commit de2ca8faa의 commit 시각 06:56:12 +0900(곧바로 push, ls-remote로 확인), PART B 사전 검사 06:56:22, pool 시작 06:56:23.
+  - TAG3 tree의 pin 파일은 `100644 blob 9cf22b94…`다(`git ls-tree --full-tree`).
+- 쓸 수 있는 문장 (감사 권고)
+  - "등록한 pretrained AdamW SWA recipe를 MIT-BIH VAL=1과 ETT 규칙 (b)에 적용한 validation screen에서 F와 Spikformer(DE) 모두 네 설정의 label이 no clear difference였고, 어느 설정도 improvement bar를 충족하지 못했다."
+  - "MIT-BIH에서는 두 model 모두 averaging 항이 세 seed에서 양수였지만 restart를 포함한 추가 학습 항이 세 seed에서 음수였다."
+  - "F의 ETT validation MAE는 12쌍 중 9쌍에서 낮아졌고(평균 −0.368 %), ETTm1의 여섯 쌍에서 모두 낮아졌으나 등록 bar에는 미달했다."
+- 쓰면 안 되는 문장
+  - "SWA는 SNN에서 효과가 없다."
+  - "SWA와 원본의 성능은 동등하다."
+  - "MIT-BIH 저하는 37배 큰 lr 때문이다."
+  - "SWA가 F의 ETT를 유의하게 개선했다."
+  - "F에 고유한 SWA 이득"
+  - "SWA가 energy를 절감했다."
+  - "test를 전혀 사용하지 않았다."
+  - "test에서도 이득이 없었다." 
+
+### 7. 파일 · 명령
+
+- 결과(Git):
+  - `NSMT/nsmt_flif_v1/classification/results/flif-v1-mitbih-qa23sf/raw.txt`(S1, test 열 포함; 내가 열지 않음)
+  - `.../classification/results/flif-v1-mitbih-qa23swa/raw.txt`
+  - `.../forecasting/results/flif-v1-ett-qa23swa/raw.txt`
+  - `.../forecasting/results/flif-v1-qa23/{summary.md, decision.json, recompute_qa23.py, recompute_qa23.txt, cells_qa23.py, cells_qa23.txt, groups_qa23.py, groups_qa23.txt, qa23_driver_partB_lstree_COPY.sh, codex/{prompt,out}_results_AT.md}`
+- commit · tag: 이 항목의 commit = annotated tag `exp/nsmt-flif-neo-20261222-qa23`(완료한 run의 결과 tag, snapshot 아님). 사전 등록 tag `…-qa23-prereg`(9f060c244)와 pin tag `…-qa23-pins`(650bbcf16)는 snapshot이다.
+- local에만: run 폴더(`sealed/` test 지표, checkpoint, event), S1 `sealed_stdout/`, pool · part log
+- 명령: 사전 등록 10절, 정정 항목 06:55
+  - PART A pool 06:07:33 시작, 06:53:13 끝
+  - PART B pool 06:56:23 시작(사전 검사 06:56:22), 07:12:39 판정기까지 끝
