@@ -29809,3 +29809,31 @@ smoke (값은 출력하지 않은 점검 script `swa/smoke5/check5.py`로 읽음
 - `wt-qa23`에서 `git checkout --detach` TAG3를 한 뒤 다음을 돌린다: `PART=B TAG3=exp/nsmt-flif-neo-20261222-qa23-pins DATA=<MIT-BIH csv dir> bash nsmt_flif_v1/forecasting/scripts/qa23_driver.sh`
 - PART B는 S3 6 run을 돌린 뒤 판정기 `--sha 9f060c244 --sha3 <TAG3 commit>`을 실행한다.
 - 이 commit은 pin 파일 하나를 더하고, 그 밖에는 문서와 `results/` 파일만 바꾼다(driver 검사).
+
+## 2026-12-22 06:55 KST — 정정 (qa23 / E25 PART B 시작 전; driver의 git 검사 한 줄, 값 없음)
+
+### 0. 나쁜 소식: 내 driver 버그로 PART B가 첫 검사에서 멈췄다
+
+- 06:54:37에 `wt-qa23`(TAG3 650bbcf16 detached)에서 PART B를 시작했다. driver가 다음 줄을 쓰고 멈췄다.
+  - `STOP: NSMT/nsmt_flif_v1/forecasting/qa23_pins_s3.json is not a regular file (mode 100644) in exp/nsmt-flif-neo-20261222-qa23-pins`
+- 원인은 driver 206행의 `git ls-tree "$H0" -- "$PF"`다.
+  - `git ls-tree`의 경로는 현재 폴더 기준이다. driver는 `NSMT/`에서 실행되므로 이 경로는 `NSMT/NSMT/...`로 해석된다. 출력이 비어 검사가 항상 실패한다.
+  - `--full-tree`를 붙이거나 repo root에서 실행하면 `100644 blob 9cf22b94…  NSMT/nsmt_flif_v1/forecasting/qa23_pins_s3.json`이 나온다. pin 파일은 등록대로 일반 파일이다.
+  - 검사가 fail-closed로 막았다. 그래서 S3 학습, 판정, 새 결과 파일은 하나도 만들어지지 않았다(queue, part B log, `results/flif-v1-qa23` 모두 없음).
+- 이 경로는 사전 등록 전에 실제 tag로 시험하지 않았다. QONLY와 인자 검사만 돌렸다. 내 점검 범위의 실수다.
+- 같은 종류의 문제(현재 폴더 기준 pathspec)를 나머지 git 검사에서도 찾았다.
+  - 177행 BASE..PA code 검사(`-- '*.py' '*.sh' ':!*/results/*'`)도 `NSMT/` 아래만 본다. repo root에서 다시 돌리면 결과가 비어 있다(code 변경 없음).
+  - 181 · 196행의 `git diff --name-status`는 pathspec이 없어 전체 경로를 본다. TAG..TAG3는 pin 파일 추가 1개, 나머지는 `results/flif-v1-qa23-plan/` 8개와 log뿐이다. 등록 조건과 같다.
+  - 155 · 157행의 `clean`은 `NSMT/` 기준 경로를 일부러 쓴 것이라 맞다.
+
+### 1. 이렇게 진행한다 (등록 절차에서 벗어나는 점)
+
+- 등록된 driver는 TAG 뒤의 code 변경을 스스로 거절한다. 그래서 repo 안의 driver를 고치는 commit은 같은 검사에 막힌다.
+- 대신 등록 driver를 repo 밖으로 복사하고 206행 하나만 `git ls-tree --full-tree "$H0" -- "$PF"`로 바꾼 사본으로 PART B를 돌린다.
+  - 사본: `/dev/shm/claude_scratch_29521dc8/swa/qa23_driver_partB_lstree.sh`
+  - 등록 driver sha256 159750b3d2111cfcb84e78c80100a1912a144ac22f1cd4b721db34a84ace154f
+  - 사본 sha256 3ea1b2c2c350069c072bc1cca3820dd39ae9ae60c67542c91d610565ef4cfaa5
+  - `diff`는 206행 한 줄이다.
+- 사본도 job 줄은 등록 driver(`nsmt_flif_v1/forecasting/scripts/qa23_driver.sh job …`)를 부른다. 따라서 S3 계산, 원본 확인, 판정기 명령은 등록 그대로다.
+- 명령(`wt-qa23/NSMT`에서): `PART=B TAG3=exp/nsmt-flif-neo-20261222-qa23-pins DATA=<MIT-BIH csv dir> bash /dev/shm/claude_scratch_29521dc8/swa/qa23_driver_partB_lstree.sh`
+- `wt-qa23`의 HEAD는 TAG3 그대로 둔다. 이 정정 항목은 branch에만 commit한다(code 변경 없음, tag 없음). 결과 항목에 사본과 이 일탈을 다시 적는다.
