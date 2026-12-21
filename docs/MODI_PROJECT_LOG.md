@@ -29444,3 +29444,115 @@ PAPER_DRAFT 갱신: v0.3.37 — §8 이력, 버전 줄(E23 판정기 v2 정정 �
 - commit / tag: 이 항목이 든 commit = tag `exp/nsmt-flif-neo-20261222-qa22-prereg`(SNAPSHOT, 학습 없음).
 
 PAPER_DRAFT 갱신: v0.3.38 — §5 E24 사전 등록 행, §8 이력, 버전 줄. 수치 등록부, 주장 문장, 상태, 등급은 그대로.
+
+## 2026-12-22 05:53 KST — 결과 (qa22 / E24; 사전 등록 4c72bdf0a = tag `exp/nsmt-flif-neo-20261222-qa22-prereg`, 항목 2026-12-22 00:17): multi-timescale query의 validation 단계 screen — 여섯 읽기 모두 no clear difference, MQ-m stop, MQ-s는 MIT-BIH bias 끔의 screen bar 하나로 pass(test 단계 확인 자격일 뿐, 채택 · 개선 근거 아님)
+
+### 0. 먼저: 나쁜 소식과 내 실수
+
+- **어느 변형도 어느 설정에서도 뚜렷한 차이가 없다.** 여섯 읽기(변형 2 × MIT-BIH bias 끔 / 켬 · ETT)의 label이 모두 no clear difference다. 동등성이나 효과 부재가 증명됐다는 뜻은 아니다.
+- **MQ-m은 stop**이다. 어느 bar도 넘지 못했다. bias 끔 평균 +0.324 %p는 seed 42 하나(+1.099)에 기댄다. 나머지 두 seed는 음수다.
+- **MQ-s는 pass**다. MIT-BIH bias 끔에서 bar 하나만 넘었다(평균 +0.382 %p, seed +0.845 / +0.545 / −0.242). 등록대로 이것은 별도 등록하는 test 단계 확인으로 넘어갈 자격일 뿐이다.
+  - screen이 일부러 느슨하다(변형마다 세 읽기 중 bar 하나면 pass, bar +0.1 %p). seed 잡음만으로도 pass가 나올 수 있다.
+  - bias 끔 d의 seed 간 폭(1.087 %p)이 평균(+0.382)보다 크다.
+  - MQ-s bias 켬은 평균 −0.050 %p다(seed 42 −0.803; 양수 seed는 2 / 3).
+- **ETT는 두 변형 모두 ETTh1에서 불리했다**(칸별 보고, 판정 아님). ETTh1 H96 · H720에서 평균 validation L1이 커졌고, 낮은 쌍은 각각 1 / 3이다. 전체 R이 음수(MQ-m −0.10 %, MQ-s −0.06 %)인 것은 ETTm1의 감소가 ETTh1의 증가를 상쇄한 결과다. MQ-m은 낮은 쌍 수(7 / 12)만 bar 조건을 채웠고 평균 조건(R ≤ −0.5 %)은 채우지 못했다.
+- **사전 예상 P4가 틀렸다**("두 변형 모두 stop" → MQ-s pass). P2는 부분적으로 틀렸다(label은 맞음, bias 끔 평균 부호 틀림).
+- **내 절차 실수 (공개, Codex AR P2-1).** 등록 절차는 "screen 판정이 나오기 전에는 새 행의 test 열을 열람하지 않는다"였다.
+  1. 판정기 출력 파일(`summary.md`, `decision.json`; mtime 05:27:56)이 생긴 뒤, test 단계 확인을 등록하기 전에 `flif-v1-qa22-stage2.log` 끝 30줄을 화면에 띄웠다. RESULT 9행의 앞부분(test 열 일부 포함)을 봤다.
+     - MQ-m: ETTh1 H96 seed 7 · 2026, ETTm1 H96 seed 7
+     - MQ-s: ETTh1 H96 seed 42 · 7 · 2026, ETTm1 H96 seed 7 · 2026, MIT-BIH bias 켬 seed 2026
+     - 판정은 이미 출력된 뒤였고 판정기는 test 열을 쓰지 않는다. 그래서 qa22 판정은 바뀌지 않는다. Codex AR은 신고한 시간 순서가 맞다면 등록의 판정 전 열람 금지 위반으로 단정하지 않는다고 봤다. 판정 출력과 화면 열람의 선후는 제공 자료로는 독립 확인되지 않았다.
+     - 대신 후속 확인을 설계하는 사람(나)이 일부 test 결과를 안다. 그래서 MQ-s test 단계 확인은 새 seed · 새 run으로 설계한다(6절). 기존 qa22 run의 test 열은 주확인에 쓰지 않는다(노출된 5행만 빼고 나머지를 쓰는 방식도 피한다).
+  2. 같은 시각 qa21(E23)의 pool log 끝을 띄워 AD test 행 2개(MSL F seed 42, PSM F seed 7; aucpr 등)를 qa21 판정 전에 봤다. 이것은 qa21 결과 항목에도 따로 공개한다. qa22는 AD를 쓰지 않는다.
+  3. 원인: 진행 확인에 RESULT 원문이 섞인 pool log를 그대로 tail했다. 앞으로 진행 확인은 START / DONE 행 수와 rc만 센다(`grep -c`). qa23 driver는 S1 학습 출력을 격리한다(Codex AQ P1-4).
+  - qa22에서 정확도 판정은 validation 지표만 썼다. energy는 test 입력에서 얻은 추정치다. gate도 test 열까지 문자열로 비교했다. 따라서 "실험 전체가 test 정보와 무관했다", "완전 맹검이었다"고 쓰지 않는다.
+
+### 1. 판정 (등록 판정기 출력; sha 4c72bdf0a)
+
+| 변형 | MIT-BIH bias 끔 | MIT-BIH bias 켬 | ETT (12쌍) | screen |
+|---|---|---|---|---|
+| MQ-m | no clear difference; 평균 +0.324 %p; seed +1.099 / −0.107 / −0.019; bar 미충족 | no clear difference; +0.063 %p; +0.221 / −0.554 / +0.521; bar 미충족 | no clear difference; R −0.10 %; 낮은 쌍 7 / 12; bar 미충족 | **stop** |
+| MQ-s | no clear difference; **+0.382 %p**; +0.845 / +0.545 / −0.242; **bar 충족** | no clear difference; −0.050 %p; −0.803 / +0.073 / +0.578; bar 미충족 | no clear difference; R −0.06 %; 6 / 12; bar 미충족 | **pass** (MIT-BIH bias 끔) |
+
+- 반올림 상자(±5e-7) 안에서 36개 d · r의 부호가 모두 유지된다. 보류(withheld)는 없다.
+- energy: 여섯 설정에서 대응 F와 parameter 수가 같았다. 등록된 `total_fft_uJ`의 쌍별 비 평균은 0.9929–1.0032배였다. 모든 설정에서 반올림 상자 전체가 1.5배 이하다. 이 값은 test 입력에서 산출한 상대 energy 추정치이며, 실제 연산 비용과 차이의 원인은 확인하지 않았다. (Codex AR P2-4로 정정: 초안의 "firing rate 차이만"이라는 원인 설명은 지웠다. MQ-s의 mask 곱, MQ-m의 branch state 경로, syops hook 범위를 확인하지 않았다.)
+
+ETT 칸별 (보고만, 판정 아님; 100 r, 음수 = 변형의 validation L1이 F보다 낮음):
+
+| 변형 | 칸 | seed 42 | seed 7 | seed 2026 | 칸 평균 | 낮은 쌍 |
+|---|---|---:|---:|---:|---:|---:|
+| MQ-m | ETTh1 H96 | +0.539 | +0.109 | −0.574 | +0.025 | 1 / 3 |
+| MQ-m | ETTh1 H720 | +0.170 | +0.102 | −0.076 | +0.065 | 1 / 3 |
+| MQ-m | ETTm1 H96 | −0.473 | −0.795 | +0.363 | −0.302 | 2 / 3 |
+| MQ-m | ETTm1 H720 | −0.312 | −0.003 | −0.267 | −0.194 | 3 / 3 |
+| MQ-s | ETTh1 H96 | +0.794 | +0.414 | −0.235 | +0.324 | 1 / 3 |
+| MQ-s | ETTh1 H720 | −0.085 | +0.191 | +0.051 | +0.052 | 1 / 3 |
+| MQ-s | ETTm1 H96 | −0.678 | −1.029 | +0.275 | −0.477 | 2 / 3 |
+| MQ-s | ETTm1 H720 | −0.212 | +0.247 | −0.397 | −0.121 | 2 / 3 |
+
+validation 원값(MIT-BIH 마지막 epoch macro-F1, ETT 최저 validation L1)과 보고 항목(best epoch, rho_neo, time_s)은 `forecasting/results/flif-v1-qa22/summary.md`에 있다.
+
+### 2. 점검
+
+| 점검 | 결과 |
+|---|---|
+| 재현 gate | G1(MIT-BIH F VAL=1 seed 42 ↔ qa15-repro 행) 41 field 같음 PASS; G2(ETTh1 H96 F seed 42 규칙 (b) ↔ qa21 F 행) 39 field 같음 PASS(time_s / sha / dir 제외, test 열 포함 문자열 비교) |
+| 행 | 새 RESULT 43 / 43(stage 1: 2, stage 2: 41), SKIP 0; START 43 / DONE(rc=0) 43; 저장 qa21 F 12행은 줄 단위 sha256 pin 12 / 12 일치 |
+| 판정기 run file 점검 | logargs 43개, run file 55개(새 행 + 저장 qa21 F 12행) PASS |
+| 내 재계산(`recompute_qa22.py`, 별도 parser) | 여섯 읽기의 d · R · 낮은 쌍 수 · energy · screen이 판정기와 같다. Codex AR P3-1을 반영해 고쳤다: qa21 F 행 dict의 중복 검사(등록 12 key 집합 대조), 중복 field는 중단, 항상 통과하던 `assert ... or True` 삭제, 설정별 screen bar(확실한 energy 초과는 불확실한 bar를 'not'으로)를 먼저 계산. 고친 뒤 출력 같음 |
+| Codex 결과 감사 AR | **"정정 후 사용"**, P1 없음. 판정기 · 내 재계산 · 감사자 독립 계산이 여섯 읽기에서 일치(decision.json 유리수 60개 포함) |
+
+### 3. 사전 예상 채점
+
+| 예상 | 내용 | 결과 | 채점 |
+|---|---|---|---|
+| P1 | MQ-m MIT-BIH 두 설정 no clear difference, bar 미충족 | 그대로 | 맞음 |
+| P2 | MQ-s MIT-BIH 두 설정 no clear difference, 평균 d < 0 | label 맞음; bias 끔 +0.382(틀림), 켬 −0.050(맞음) | 부분적으로 틀림 |
+| P3 | ETT 두 변형 label no clear difference | 그대로 | 맞음 |
+| P4 | 두 변형 모두 stop | MQ-s pass | 틀림 |
+| P5 | E가 0.95–1.05 안 | 0.9929–1.0032 | 맞음 |
+
+### 4. Codex 결과 감사 AR 반영
+
+| 지적 | 내용 | 반영 |
+|---|---|---|
+| P2-1 | test 열람의 시점과 영향을 구분해 공개 | 0절 |
+| P2-2 | MQ-s test 단계 확인은 사전 정보가 있는 상태에서 설계: 새 seed · 새 run, 기존 qa22 test 결과는 탐색 자료로 분리, qa21 AD 행을 주확인 기준으로 재사용하지 않는 방안 | 6절 제안에 반영(등록 아님) |
+| P2-3 | ETTh1 두 칸의 불리한 결과, MQ-s bias 켬 seed 42 −0.803, MQ-m ETT가 쌍 수만 채운 것 | 0절 · 1절 |
+| P2-4 | energy 차이 원인을 firing rate로 돌린 문장 삭제, 범위 0.9929–1.0032 | 1절 |
+| P3-1 | 내 재계산의 잠재 오류 4개 | 고침(2절) |
+| P3-2 | 등록 판정기의 잠재 fail-open: `lr_final` · `params_M`의 비유한 값 형식 검사 없음, CSV의 중복 header · 여분 열을 `dict(zip())`가 숨김, 저장 행 쪽 logargs 링크 · inode 검사가 새 행보다 약함, 미등록 START만 추가된 경우 | 이번 실제 입력에서는 해당 없음(감사자 확인). 판정기는 고치지 않는다(등록 판정기, 판정 끝남). qa23 판정기에는 같은 종류의 검사를 넣었다(Codex AQ P1-2 / P1-3) |
+| P3-3 | driver 주석의 "판정기는 test 열을 읽지 않는다"는 gate가 test 열을 비교하므로 부정확; pool 출력을 그대로 tee해 진행 확인 때 RESULT가 노출됨 | 기록. 0절의 원인과 같다 |
+
+### 5. 한계
+
+- MIT-BIH는 beat 단위 validation 분할(VAL=1: 학습 파일의 층화 5-fold 중 fold 0)이다. 환자 분리 검증이 아니다.
+- ETT는 규칙 (b)와 early stopping에 쓴 최저 validation L1에 한정된다. 12쌍은 독립 dataset 12개가 아니다.
+- 느슨한 screen이다. 거짓 pass 확률과 검정력은 모른다. test 단계 확인이 거짓 pass를 반드시 거른다고 할 수 없다.
+- MQ-s는 branch 제한과 block별 초기 구동 크기 변화를 함께 바꾼다. 관찰된 차이를 branch 제한 하나로 돌릴 수 없다.
+- AD 성능에 관한 결론은 없다(AD는 screen하지 않았다).
+
+### 6. 다음 (제안, 등록 아님; 사용자 결정 필요)
+
+등록 규칙에 따라 **MQ-s만** test 단계 확인으로 넘긴다. MQ-m은 넘기지 않는다. 확인은 따로 사전 등록한다(실험 ID는 등록 때 정한다). Codex AR P2-2를 반영한 기본안은 다음과 같다.
+
+| 과제 | 기본안 | 기존 자료 |
+|---|---|---|
+| MIT-BIH | F와 MQ-s 모두 VAL=0 full train, bias 끔 · 켬, 사전 고정한 같은 새 seed 5개 | VAL=1 run은 screen 자료로만 |
+| ETT | F와 MQ-s 모두 새로 학습, 16칸 × 새 짝 seed 3개. 종료 · 평가 규칙 (a) / (b)는 실행 전에 확정 | 기존 qa22 · 대응 qa21 F의 test 결과는 탐색 · 보조 분석으로만 |
+| AD | F와 MQ-s 모두 새로 학습, 4 dataset × 새 짝 seed 3개 | qa21 AD 행(일부 열람됨)은 주확인 기준으로 재사용하지 않음 |
+
+- 새 seed를 써도 같은 test 집합을 다시 쓴다. "독립적인 외부 검증"이라고 쓰지 않는다.
+- 사용자가 정할 것: ETT 규칙 (a) / (b) / (c)(열린 결정), 이 규모(대략 MIT-BIH 20 run + ETT 96 run + AD 24 run)로 진행할지.
+
+### 7. 파일 · 명령 · 환경
+
+- 명령: `tmux new-session -d -s flif_qa22 "DATA=<MIT-BIH csv dir> bash nsmt_flif_v1/forecasting/scripts/qa22_driver.sh"` (worktree `/dev/shm/claude_scratch_29521dc8/wt-qa22`, detached 4c72bdf0a). stage 1 01:16:57 끝, stage 2 05:27:55 끝, 판정기는 driver 끝에서 실행(`summarize_qa22.py --sha 4c72bdf0a`).
+- commit하는 파일:
+  - `NSMT/nsmt_flif_v1/classification/results/flif-v1-mitbih-qa22-repro/raw.txt` · `flif-v1-mitbih-qa22v/raw.txt` · `flif-v1-mitbih-qa22vb/raw.txt`
+  - `NSMT/nsmt_flif_v1/forecasting/results/flif-v1-ett-qa22/raw.txt` · `flif-v1-ett-qa22-repro/raw.txt`
+  - `NSMT/nsmt_flif_v1/forecasting/results/flif-v1-qa22/{summary.md, decision.json, recompute_qa22.py, recompute_qa22.txt, codex/prompt_results_AR.md, codex/out_results_AR.md}`
+  - 재계산 script를 이전처럼 `forecasting/qa_<date>/`가 아니라 `results/` 아래에 둔다. qa23 driver가 사전 등록 commit의 부모까지 `*/results/*` 밖의 code 변경을 거절하기 때문이다(Codex AQ P2-6).
+- local에만: run 폴더(checkpoint, TensorBoard event), stdout, pool · stage log(RESULT 원문 포함).
+- 환경: python 3.10, torch 1.12.0+cu113, spikingjelly cupy backend(등록 항목과 같음).
+- PAPER_DRAFT v0.3.39: §6 N66(E24 결과), §3 C4 · C5 보고 줄, §5 E24 행(사전 등록 → screen 완료, MQ-s → test 단계 확인 제안), §8 이력.
