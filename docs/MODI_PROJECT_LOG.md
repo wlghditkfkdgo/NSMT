@@ -29556,3 +29556,223 @@ validation 원값(MIT-BIH 마지막 epoch macro-F1, ETT 최저 validation L1)과
 - local에만: run 폴더(checkpoint, TensorBoard event), stdout, pool · stage log(RESULT 원문 포함).
 - 환경: python 3.10, torch 1.12.0+cu113, spikingjelly cupy backend(등록 항목과 같음).
 - PAPER_DRAFT v0.3.39: §6 N66(E24 결과), §3 C4 · C5 보고 줄, §5 E24 행(사전 등록 → screen 완료, MQ-s → test 단계 확인 제안), §8 이력.
+
+## 2026-12-22 06:06 KST — 사전 등록 (qa23 / E25; 사용자 요청 12-21 2번 "[SWA (Stochastic Weight Averaging, Izmailov et al., UAI 2018)]를 일부 task에 대해서 진행해보자"; 이 commit에서는 아무것도 학습하지 않음): 저장 checkpoint에 SWA(pretrained AdamW 변형)를 더하는 validation 단계 screen — pop LIF (나) F와 Spikformer(DE) × MIT-BIH VAL=1 · ETT 규칙 (b), 33 run, 각 model의 자기 원본(A0) 대비; base d285f91fe (qa22 결과)
+
+### 0. 먼저: 내가 정한 것, 이미 본 값, 내 실수
+
+- **사용자 요청 (12-21, 2번 원문):** "[SWA (Stochastic Weight Averaging, Izmailov et al., UAI 2018)]를 일부 task에 대해서 진행해보자."
+- **내가 정한 것 (사용자 결정 아님):**
+  - 과제는 MIT-BIH(VAL=1, bias 끔)와 ETT 규칙 (b)(ETTh1 / ETTm1 × H96 / H720)다.
+  - AD는 넣지 않는다. validation에 정답 label이 없어 screen 기준을 세울 수 없다.
+  - model은 pop LIF (나) F와 Spikformer(DE) 둘이고, 각 model을 자기 원본(A0)과 비교한다.
+  - 원 논문 Algorithm 1에서 착안한 **pretrained AdamW SWA 변형**이다. "원 알고리즘 그대로"라고 쓰지 않는다.
+  - 판정은 "규칙 (b) / VAL=1 recipe + SWA"의 **validation 단계 screen**이다. 이 batch로는 아무것도 채택하지 않는다.
+- **이미 본 값 (공개).** 감사 AQ 전인 12-22 smoke 세 번(scratch `swa/smoke`)에서 RESULT 행을 화면에 띄웠다. RESULT 행에는 5개 arm의 validation 지표, energy, metadata만 있고 test 지표는 없다. test 지표는 `sealed/`에만 쓰고 열지 않았다.
+  1. **Spikformer(DE) ETTh1 H96 seed 42, 등록 K = 2 그대로:** 이 run은 S2의 등록 run과 같은 계산이다. 그래서 S2 24쌍 중 이 1쌍의 validation 값을 나는 이미 안다(GPU 비결정성이 없으면 같은 값이 나온다).
+  2. **F ETTh1 H96 seed 42를 K = 2로 줄인 run:** 등록 K는 4다. 앞 2 epoch의 궤적이 등록 run과 같다.
+  3. **MIT-BIH F seed 42를 K = 2로 줄인 run:** 등록 K는 8이다. 앞 2 epoch가 같다.
+  - 이번 감사 뒤 smoke 5개(3절)는 값을 출력하지 않는 점검 script로만 읽었다.
+    - 다만 smoke B 출력의 진행 줄에서 F ETTm1 H720 seed 7의 첫 SWA epoch 학습 loss 하나를 봤다(등록 K는 2).
+    - smoke C는 위 1과 같은 계산이다.
+  - scratch Spikformer(DE) MIT-BIH seed 1 원본(등록 seed 아님, smoke E용): 기록에는 val_f1 0.904333만 읽었다고 남아 있다. 그 RESULT 행(test 열 포함)이 화면에 나왔는지는 확인하지 못했다.
+  - 판정에는 이 값들을 빼지 않는다. 결과를 본 뒤에 빼면 그것이 선택이 되기 때문이다. 대신 결과 항목에 "알고 있던 1쌍을 뺀 값"을 내 재계산으로 보고만 한다.
+- **내 실수 (이 batch 준비 중):**
+  - Spikformer(DE) MIT-BIH의 aux 계수: recipe 점검이 처음에 모든 model에 alpha 0을 요구했다. 저장 Spikformer(DE) MIT-BIH 행은 모두 aux 0.1이다(runner 기본값). 실제 원본 run에 돌려 보고서야 알았다. (과제, model)별 값으로 고쳤다.
+  - 그 밖에 고친 것:
+    - `rel_dist` device 혼용
+    - MIT-BIH energy field 이름(`syn_energy_uJ`)
+    - driver가 seed 42 보간 진단 옵션(`--interp 5`)을 넘기지 않음
+    - 판정기 test fixture의 seed key 오류
+  - 계획 v2의 smoke 행에 "F ETTm1 H96"이라고 적었다. 실제로 돌린 것은 ETTh1 H96이다(v3에서 고침).
+  - 판정기의 첫 판은 감사 AQ에서 fail-open 반례 여러 개를 받았다(P1-2, P1-3, P1-5; 8절).
+
+### 1. 목적과 질문
+
+- 질문: 저장된 학습 결과(ŵ)에서 짧게 일정 lr로 더 학습하며 epoch마다 weight를 평균하면(SWA), 같은 model의 원본보다 validation 지표가 뚜렷이 좋아지는가? F와 Spikformer(DE) 각각에 대해 묻는다.
+- "F에 고유한 SWA 이득"은 이 batch로 보이지 않는다. 두 model의 차이는 보고만 한다.
+
+### 2. 등록값 (계획 v3 = `swa/plan_v3.md`, sha256 fa6ad2db64a8c32a…; 10절)
+
+| 항목 | MIT-BIH | ETT |
+|---|---|---|
+| ŵ (A0) | `best+model.pt` = 30 epoch cosine run의 마지막 epoch | `checkpoint.pth` = 섞인 validation loader의 batch 평균 L1이 처음 최저인 epoch b의 weight(원소 단위 MAE 최저라는 보장 없음) |
+| budget B | 30 | N = epochs_run = min(b + 4, 50) |
+| K = ceil(B / 4) | 8 (평균 model 9개) | run마다 1–5 (F: ETTh1 H96 4 / 2 / 3, H720 3 / 3 / 3, ETTm1 H96 1 / 2 / 2, H720 3 / 2 / 2; Spikformer(DE): 2 / 3 / 4, 3 / 5 / 3, 1 / 2 / 3, 5 / 3 / 2; seed 42 / 7 / 2026) |
+| lr (모든 group, 일정) | base 0.01 × 0.1 = 0.001 | ETTh1 5e-4 → 5e-5, ETTm1 1e-3 → 1e-4 |
+| optimizer | 새 AdamW(`make_adamw`, 원본과 같은 group과 weight decay). scheduler · warmup · Plateau · early stopping 없음 | 같음 |
+| 재시드 | 원본처럼 epoch마다 | 원본처럼 loop 앞 한 번 |
+| capture | 각 SWA epoch 끝. 평균 = (ŵ + w_1 + … + w_K)/(K + 1), float64 누적 | 같음 |
+| BN 재계산 R | running 통계가 있는 모든 `_BatchNorm`: reset, momentum None, `no_grad`, train mode, 학습 loader 한 번, batch 앞뒤 `reset_net`, pass 전 `set_random_seed`. 등록 batch 수 120 | ETTh1 H96 133, H720 123, ETTm1 H96 538, H720 528 |
+
+- **arm (seed마다 짝, 추가 학습은 한 번):**
+  - A0: ŵ, 저장 BN
+  - A0-BN: ŵ, R
+  - SWA-last: w_K, 학습 중 BN
+  - SWA-last-BN: w_K, R
+  - SWA: 평균, R
+- **주 판정은 SWA − A0**(전체 recipe의 효과)다. 분해는 보고만 한다: 평균 = SWA − SWA-last-BN, 추가 학습(재시작 포함) = SWA-last-BN − A0-BN, BN 재계산 = A0-BN − A0. ETT는 같은 분모(A0)를 쓴다.
+- **멈추는 경우:** 평균은 parameter만 한다. BN 통계 밖의 buffer가 ŵ와 다르면 멈춘다.
+- **A0 gate (run 안):**
+  - 다시 계산한 A0 validation 문자열 = 저장값. MIT-BIH는 마지막 epoch `val_f1`, ETT는 best epoch `val_mae`다.
+  - A0 test · energy 행 전체 = 원본 `final+result.csv`(값은 출력하지 않음). 실패하면 멈춘다.
+- **보간 진단(보고만):** seed 42의 MIT-BIH F · Spikformer(DE)와 ETTh1 H96 F · Spikformer(DE)에서 w(t) = (1 − t)ŵ + t w_SWA, t = 0, 0.2, …, 1. 점마다 R을 하고 validation만 잰다. 6점은 basin이나 평탄도의 증명이 아니다.
+
+### 3. 판정 (qa22와 같은 수치 규칙; 판정기가 qa22 함수 `mit_verdict` / `ett_verdict` / `energy` / `bar_status`를 import)
+
+- **값의 정의 (출력된 6자리 문자열의 정확한 유리수):**
+  - MIT-BIH: d = 100 × (val_f1_SWA − val_f1_A0) %p, seed 3쌍
+  - ETT: r = val_mae_SWA / val_mae_A0 − 1(원소 단위 validation MAE), 12쌍, R = 평균
+- **label과 bar:**
+
+| 과제 | better | worse | bar |
+|---|---|---|---|
+| MIT-BIH | 평균 ≥ +0.5 %p, 양수 ≥ 2 / 3 | 평균 ≤ −0.5 %p, 음수 ≥ 2 / 3 | 평균 ≥ +0.1 %p, 양수 ≥ 2 / 3 |
+| ETT | R ≤ −1 %, 음수 ≥ 8 / 12 | R ≥ +1 %, 양수 ≥ 8 / 12 | R ≤ −0.5 %, 음수 ≥ 7 / 12 |
+
+- **energy:** E = 쌍별 `total_fft_uJ` 비(SWA / A0)의 평균(test 입력의 syops 추정)이다. 반올림 상자 전체에서 ≤ 1.5면 ok, > 1.5면 over, 그 사이는 보류다. 추가 학습 비용은 따로 보고한다.
+- **반올림 상자:** 출력값 v는 [v − 5e-7, v + 5e-7]이다. 상자 안에서 label이나 bar가 바뀔 수 있으면 보류한다.
+- **screen (model마다, 설정 'mit' · 'ett'):**
+  1. label 보류가 있으면 withheld
+  2. worse가 있으면 stop
+  3. 한 설정 이상에서 bar와 energy가 상자 전체에서 충족되면 pass
+  4. 충족 설정이 없고 bar나 energy 보류가 있으면 withheld
+  5. 나머지는 stop
+- **결과 처리:**
+  - F pass면 test 단계 확인을 따로 등록한다(비교하는 모든 model에 SWA를 똑같이 적용).
+  - F withheld면 넘기지 않는다. F stop이면 Spikformer(DE) 결과와 무관하게 보고만 한다.
+- **오류는 판정 없이 exit 1로 처리하고, 통계적 보류와 구분한다:**
+  - 빠짐 · 중복 · SKIP · STOP 줄
+  - manifest · pin 불일치, 비유한 값 · 범위 밖 값 · 형식이 다른 값
+  - field 목록 불일치, gate가 PASS가 아닌 행
+  - `swa_result.json`과 행의 불일치, 같은 폴더나 json을 두 행이 공유하는 경우(경로 · inode)
+- **보고(판정 아님):**
+  - 분해 세 항
+  - model 간 차이(MIT-BIH d_F − d_SF, ETT r_F − r_SF; K가 다르면 추가 학습량 차이가 섞임)
+  - run별 b · N · K · step · group별 실제 AdamW step · 갱신되지 않은 tensor · 누적 decay 인자 · 상대 이동량
+  - BN batch 수, 발화율, 보간, 단계별 시간, GPU peak
+  - (판정기 밖, 내 재계산) 0절에서 알고 있던 1쌍을 뺀 ETT Spikformer(DE) R
+- 12쌍은 같은 시계열과 3 seed를 다시 쓰는 기술적 screen 기준이다. 독립 표본 12개의 유의성 검정이 아니다.
+
+### 4. run과 순서 (`qa23_driver.sh`)
+
+| 묶음 | 내용 | 수 |
+|---|---|---|
+| S0 | `summarize_qa23.py --precheck s2`: 원본 24 ETT 행 + qa22 F 3행의 줄 단위 sha256과 manifest 27개 항목(원본 파일 4개의 sha256, config 핵심 hash, b, N) 확인 | — |
+| S1 | Spikformer(DE) MIT-BIH VAL=1 bias 끔 30 epoch, seed 42 / 7 / 2026, 저장 runner 그대로(`COND=spkall_lif VAL=1`). 출력 전체는 `classification/results/flif-v1-mitbih-qa23sf/sealed_stdout/seed<s>.txt`에만, pool log에는 값 없는 상태 줄 하나 | 3 |
+| S2 | ETT SWA: {F, Spikformer(DE)} × ETTh1 / ETTm1 × H96 / H720 × 3 seed, ŵ = qa21 규칙 (b) run | 24 |
+| S3 | MIT-BIH SWA: F(ŵ = qa22 gate G1 seed 42, qa22v seed 7 / 2026), Spikformer(DE)(ŵ = S1) | 6 |
+
+- **PART A (이 tag에서):** S0 → S1 + S2 한 pool(GPU당 1 slot) → `--check-only ett`(판정 없음) → S1 원본 manifest 후보 생성(개수와 sha256만 출력).
+- **PART B:**
+  - S1 원본 3개를 날짜 단 항목으로 `forecasting/qa23_pins_s3.json`에 고정하고 commit한 뒤 tag `exp/nsmt-flif-neo-<date>-qa23-pins`(TAG3)를 단다.
+  - 같은 worktree에서 `git checkout --detach TAG3` → S3 → 판정기(`--sha <TAG> --sha3 <TAG3>`) → `forecasting/results/flif-v1-qa23/`.
+- **Git 검사 (driver, 감사 AQ P2-6):**
+  - HEAD가 tag와 같은지 pool 앞뒤로 확인한다.
+  - 이 사전 등록 commit은 정확히 6개 파일을 더하고 문서만 고친다.
+  - BASE 4c72bdf0a에서 부모 commit까지 `*/results/*` 밖의 code 변경이 없다.
+  - TAG3는 TAG의 자손이다. TAG..TAG3는 pin 파일 하나(일반 파일, mode 100644)와 문서 · 결과 파일만 바꾼다.
+
+### 5. 점검 (모두 실행 전)
+
+| 점검 | 결과 |
+|---|---|
+| 단위 `check_qa23_unit.py` | CPU 55 PASS / 0 FAIL, GPU 경우 PASS(CUDA_VISIBLE_DEVICES=3). CUDA가 없으면 GPU는 NOT RUN으로 따로 보고(FAIL로 세지 않음) |
+| 판정기 test `test_summarize_qa23.py` | 68 PASS / 0 FAIL. t1–t18: 경계값(MIT 정확히 +0.1 %p → bar 보류, ETT 정확히 −1 % → label 보류, decision.json flag 포함). f1–f50: 감사 AQ 반례, 범위, json · 폴더 공유, hard link inode, manifest 오류, NaN json, 실제 MIT-BIH SKIP 형식. 실패마다 의도한 이유로 멈추는지 message까지 확인 |
+| manifest `qa23_sources.json` | 27 항목(ETT 24 + MIT-BIH F 3), sha256 6de3fe9df0f310ca80839004bac4806eed99c4336f0b0650b6974de037c8c9b4. alpha 수정 뒤 다시 만들어 byte 단위로 같음. 만드는 함수가 같은 칸의 F와 Spikformer(DE) config 차이가 등록된 key 집합 안에 있는지 확인 |
+| precheck s2 | PASS (원본 행 + manifest 27개; 아래 11절 명령) |
+| driver | `bash -n` OK; `QONLY` PART A 27줄, B 6줄; 잘못된 seed · 인자 수 · 칸 · model · GPU를 넣으면 rc 1(raw에 쓰지 않음) |
+| smoke 5개 (감사 AQ 수정 뒤, scratch 출력, 아래 표) | 모두 rc 0, A0 validation gate와 test · energy gate PASS |
+
+smoke (값은 출력하지 않은 점검 script `swa/smoke5/check5.py`로 읽음):
+
+| smoke | 원본 | K | 판정기 행 점검 | artifact 점검 | BN batch | 기타 |
+|---|---|---|---|---|---|---|
+| A | F ETTh1 H96 seed 42 | 2로 줄임(등록 4) | K 규칙에서만 실패(의도) | PASS | 133 × arm 3, module 10 | 보간 3점; `inner.weak_decoder.recon2.weight` 하나가 AdamW step 0(gradient 없음) — 등록 run에서도 보고; 비BN buffer 20 / 전체 21 불변; offline 평균 대 누적 평균 차 2.2e-16; 158 s, GPU peak 296 MiB |
+| B | F ETTm1 H720 seed 7 | 1로 줄임(등록 2) | K 규칙에서만 실패(의도) | PASS | 528, module 10 | K = 1 경우(평균 model 2개); step 528; `recon2.weight` step 0; weight decay 10 head group(1,105,920 parameter)의 decay 인자 0.590(한 epoch, gradient 항 제외); 878 s(BN 259 s, sealed 336 s), GPU peak 624 MiB |
+| C | Spikformer(DE) ETTh1 H96 seed 42 | 등록 2 | **PASS** | PASS | 133, module 7 | 231 s, GPU peak 206 MiB |
+| D | F MIT-BIH seed 42 (qa22 G1) | 2로 줄임(등록 8) | K 규칙에서만 실패(의도) | PASS | 120, module 10 | step 240 = 2 × 120; 260 s, GPU peak 1,661 MiB |
+| E | Spikformer(DE) MIT-BIH seed 1 (scratch 원본) | 2 | K 규칙에서만 실패(의도) | PASS | 120, module 7 | 보간 2점; 112 s |
+
+- 모든 smoke에서 확인한 것:
+  - parameter group lr = base × 0.1, group별 실제 step = K × batch 수
+  - source CSV와 원본 행의 공통 field 일치(ETT 19, MIT-BIH 25)
+  - recipe key 점검 수(ETT 45, MIT-BIH 37)
+  - data 파일 sha256 = pin(ETT는 worktree dataset link를 거침, 실제 경로 기록)
+- ETT의 weight decay 10 group(head)은 decay 인자만으로 ETTh1 H96 K 2에서 0.875배, ETTm1 H720 한 epoch에서 0.590배가 된다(gradient 항 제외; 등록 K는 ETTm1에서 최대 5). 원본 학습도 같은 weight decay를 썼으므로 이 수축은 gradient 항과의 평형 쪽으로 가는 움직임일 것이다(내 추론, 확인 안 함). 다만 "일정 lr이 작아 weight가 거의 안 움직인다"고는 쓰지 않는다. 등록 run에서 group별로 보고한다.
+
+### 6. 사전 예상 (탐색적; 근거가 약함)
+
+- **P1** F MIT-BIH: no clear difference, bar 미충족.
+- **P2** F ETT: no clear difference. R의 부호는 예상하지 않는다.
+- **P3** Spikformer(DE)도 F와 같은 label.
+- **P4** 평균 항 SWA − SWA-last-BN: MIT-BIH는 3 seed 평균의 절댓값 < 0.1 %p, ETT는 A0 대비 평균의 절댓값 < 0.5 %. 확신이 낮다.
+
+### 7. 한계
+
+- **이론 가정:**
+  - SNN에 SWA를 직접 쓴 결과는 이번 검색 범위에서 찾지 못했다.
+  - Spiking Transformer 학습 recipe에 model EMA를 쓴 사례는 있다(Hybrid Attention Spike Transformer 2025; 감사 AN의 인용이고 원문은 내가 열지 않았다).
+  - hard threshold 때문에 원 논문 §3.5의 매끄러움 가정을 일반적으로 보장할 수 없다(연속 경로도 있다). 평균 model의 성능과 발화는 경험적으로 확인한다.
+- **원 논문과의 차이:** 원 논문은 SGD · 영상 분류 · 3 run이다. AdamW 결과는 엇갈린다.
+- **optimizer와 설정:** 원래 optimizer state가 없어 새 AdamW로 다시 시작한다. K와 lr은 한 값만 본다. ETT K는 1–5라 시작점 비중이 25–50 %다.
+- **선택 편향:** ETT A0는 같은 validation에서 고른 최저점이고 K도 그 early stopping에서 나온다. 독립적인 일반화 추정이 아니다.
+- **MIT-BIH:**
+  - VAL=1은 학습 beat의 층화 fold 0이다(환자 분리 아님).
+  - epoch마다 같은 seed로 다시 시작해 sampler 순서가 반복된다.
+- **원본 출처:** ETT 원본은 qa21, MIT-BIH F는 qa22, Spikformer(DE)는 S1에서 온다. 결론은 규칙 (b) · VAL=1에 한정한다.
+- **test 단계 확인:** 이후 확인도 여러 번 본 같은 test set이다.
+
+### 8. Codex 감사 (계획 AN, 코드 AQ)
+
+- AN(계획 v1): "수정 후 승인", P1 7 / P2 11 / P3 3. 모두 계획 v2에 반영했다(계획 v3 §10 대응표).
+- AQ(코드 + 계획 v2): **"수정 후 승인"**, P1 5 / P2 9 / P3 2. AN 대응 판정은 해결 10 / 부분 해결 11 / 미해결 0이었다.
+
+| AQ | 지적 | 대응 |
+|---|---|---|
+| P1-1 | RESULT pin만으로는 실제 recipe와 checkpoint가 고정되지 않음 | manifest(원본 파일 4개 sha256 · config 핵심 hash · b · N)를 읽기 전에 대조하고 끝날 때 다시 hash. 등록 recipe key 점검((과제, model)별, dataset별, model 구조 key). F 대 Spikformer(DE) config 차이를 허용 key 집합으로 제한. S1 원본은 따로 날짜 단 pin |
+| P1-2 | A0 gate가 원본 log와 행의 일관성을 충분히 보지 않음 | best_log epoch = 0..N−1. MIT-BIH 마지막 `val_f1` · `val_tot_acc` = 행, epoch 30. ETT b = val_loss의 첫 argmin, 그 값(6자리) = `val_loss_best` = config `best_val_loss`. 원본 `final+result.csv`는 header + 1행, 등록 열 그대로, 공통 field = 행 |
+| P1-3 | 판정기가 다른 run의 json을 재사용해도 pass 가능 | json 정체(과제 · model · seed · 칸 · key · 원본 dir / raw / config hash / 파일 hash · 비율)를 manifest와 대조. 폴더 · json의 경로와 inode가 행마다 유일. link 거절. 등록 run 경로. group lr · step, BN batch 수 |
+| P1-4 | S1 test 지표가 공용 stdout과 pool log에 노출 | `job s1` wrapper: runner 출력 전체를 `sealed_stdout/seed<s>.txt`로, pool log에는 값 없는 상태 줄만 |
+| P1-5 | 비정상 metric이 정상값으로 쓰일 수 있음 | 범위(vf1 (1e-6, 1], vmae (1e-6, 1000], energy > 1e-6, 발화율 [0, 1], 이동량은 양수 · 지수 형식), weight · loss · 평균 · BN 통계의 유한성, json `allow_nan=False`와 엄격한 읽기 |
+| P2-1 | 실제 MIT-BIH SKIP 형식을 원본 선택이 무시 | 같은 model · seed의 SKIP은 다른 val / pe가 명시된 경우만 넘기고 그 밖은 멈춤. 실제 형식으로 test |
+| P2-2 | link · data hash 범위가 좁음 | raw · run 폴더 · log · csv · 출력 상위 경로 link 정지. data는 link 허용 + sha256 pin + 경로 · 실제 경로 · hash 기록 |
+| P2-3 | BN 재계산의 mode 복원 · 수치 검사 | try/finally로 momentum · 모든 module mode · `train_mode` 복원. batch 수 ≠ 등록 또는 0이면 정지. 비유한 통계 정지. 비BN buffer 불변 |
+| P2-4 | group별 실제 step · decay 보고 오류 | optimizer state의 실제 step, 갱신되지 않은 tensor 이름, 실제 decay 인자 최소 · 최대 |
+| P2-5 | decision.json에서 보류 정보가 사라짐 | label · withheld · bar · bar_status · energy_status flag |
+| P2-6 | TAG3 검사가 code 불변을 보장하지 않음 | 4절 Git 검사 |
+| P2-7 | lock 실패 · job 실패 때 STOP 처리 | STOP 줄은 lock 아래에서만 쓰고 stderr에도 씀. append는 lock 필수 + rc 확인. 인자 · GPU 번호 검사 |
+| P2-8 | 등록 보고 항목과 판정기 출력이 다름 | 단계별 시간, GPU peak, 보간, 발화율, step 보고를 summary에 |
+| P2-9 | smoke 범위와 unit 합격 조건 | smoke 5개(5절), CPU / GPU 분리 보고 |
+| P3-1 | 문헌 노트에 AN 정정 미반영 | 노트 사본을 고침(EMA 사례, 연속 경로, VAL=1 정의, "선행 없음" 단정 제한) |
+| P3-2 | MIT 원본 lr peak와 base lr 구분, ETT A0 선택 기준 | timm 1.0.19로 다시 계산해 같음: epoch 6이 실제 최대 0.009045085, epoch 29는 2.7391e-5. ETT A0 = batch 평균 L1 기준 checkpoint |
+
+### 9. 다음 (등록 아님)
+
+- PART A가 끝나면 S1 원본 pin 항목을 쓴다(값 없이 sha256만). commit, TAG3, `git checkout --detach TAG3`, PART B 순서다.
+- F가 pass면 test 단계 확인을 따로 설계 · 감사 · 등록한다.
+
+### 10. 명령 · 환경 · 산출물
+
+- 사전 등록 commit(이 항목)은 정확히 6개 파일을 더하고 문서 2개를 고친다(driver 검사):
+  - `NSMT/nsmt_flif_v1/classification/{swa_posthoc.py, check_qa23_unit.py}`
+  - `NSMT/nsmt_flif_v1/forecasting/{summarize_qa23.py, test_summarize_qa23.py, qa23_sources.json, scripts/qa23_driver.sh}`
+  - 문서: `docs/MODI_PROJECT_LOG.md`, `NSMT/docs/PAPER_DRAFT_FOR_NSMT_POP_LIF_MEM_QUERY.md`(v0.3.40, E25 행)
+- 계획 · 노트 · 감사 원문은 driver 검사(사전 등록 commit은 code 6개 + 문서만)를 지키려고 TAG3 pin commit에 `NSMT/nsmt_flif_v1/forecasting/results/flif-v1-qa23-plan/`으로 넣는다. 지금 내용의 sha256:
+  - 계획 v3 `swa/plan_v3.md`: fa6ad2db64a8c32ab965d616a605d356085c99b53235c9e3afd3e8cc49c2d48a
+  - 문헌 노트(정정본) `swa/lit/swa_literature.md`: 9c2746acdb9f4d8b9a62aeb8d39f8709f669450eb3f70b17b529e77e86060237
+  - 계획 v2: 753990c4b7a377408782d425ee2cf45445f5dafaa25dca259b3f086e29539acc; 계획 v1 `swa/plan_draft.md`: 83a052a466aa542c57a4b34e20379f5f4e5c04b6518a5a6577f7bc6ac1b2c29d
+  - 감사 원문: `/home/yschoi/codex_audit_qa16_20261215/AN/out_plan_AN.md`, `AQ/out_code_AQ.md`(prompt 포함)
+- 점검 명령(새 base d285f91fe 위에서 다시 돌림):
+  - `cd NSMT/nsmt_flif_v1/forecasting && python -I -B test_summarize_qa23.py` → 68 PASS
+  - `python -I -B summarize_qa23.py --precheck s2` → PASS
+  - `cd ../classification && CUDA_VISIBLE_DEVICES=0 python -B check_qa23_unit.py` → CPU 55 PASS, GPU case PASS
+  - `cd NSMT && QONLY=<file> PART=A|B bash nsmt_flif_v1/forecasting/scripts/qa23_driver.sh` → 27 / 6줄
+- 실행:
+  - 새 worktree `/dev/shm/claude_scratch_29521dc8/wt-qa23`를 이 tag에 detached로 만든다.
+  - `cd NSMT && tmux new-session -d -s flif_qa23 "PART=A DATA=<MIT-BIH csv dir> bash nsmt_flif_v1/forecasting/scripts/qa23_driver.sh"`
+  - 원본 경로(읽기만): `wt-qa21/.../flif-v1-ett-qa21orig/raw.txt`, `wt-qa22/.../flif-v1-mitbih-qa22-repro/raw.txt`, `.../flif-v1-mitbih-qa22v/raw.txt`. 이 worktree들은 지우지 않는다.
+- 산출물:
+  - 결과 · 판정: `forecasting/results/flif-v1-ett-qa23swa/raw.txt`, `classification/results/flif-v1-mitbih-qa23swa/raw.txt`, S1 `classification/results/flif-v1-mitbih-qa23sf/raw.txt`, 판정 `forecasting/results/flif-v1-qa23/`
+  - local에만 둔다: run 폴더(`sealed/`, checkpoint, event), S1 `sealed_stdout/`, pool log
+- 환경: python 3.10, torch 1.12.0+cu113, timm 1.0.19, spikingjelly cupy backend; GPU 0–3을 qa21 AD pool과 함께 쓴다(GPU당 1 slot; smoke GPU peak 최대 1,661 MiB).
