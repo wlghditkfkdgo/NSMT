@@ -76,12 +76,28 @@ while read -r l; do j=$((j+1))
   u=${l/ LASTW=1 / }
   rn=$(run "B$j" "$l"); ru=$(run "V$j" "$u")
   an=${rn##*|}; au=${ru##*|}; nn=${rn%%|*}; nu=${ru%%|*}
+  # v2 (Codex AJ P2-10): each side on its own -- a non-empty argv and a stdout file, exactly one '--test_last 1' (none without
+  # LASTW), the _lw tag, the dataset's epoch cap
+  ds=$(awk '{print $(NF-1)}' <<<"$l"); case $ds in SMAP) we=50 ;; *) we=100 ;; esac
+  [ -n "$an" ] && [ -n "$au" ] && [ "$nn" != NONE ] && [ "$nu" != NONE ] || { fail "a1 $j: empty argv or no stdout ($nn / $nu)"; continue; }
+  [ "$(grep -o -- ' --test_last 1' <<<"$an" | wc -l)" -eq 1 ] && [[ $au != *"--test_last"* ]] || { fail "a1 $j: --test_last count"; continue; }
+  [[ " $an " == *" --tag "*"_pt3_lw "* ]] && [[ " $an " == *" -e $we "* ]] && [[ $nn == *"_pt3_lw_seed"* ]] || { fail "a1 $j: tag / epochs / name: $nn"; continue; }
   w=$(sed -E 's/ --tag ([^ ]+)/ --test_last 1 --tag \1_lw/' <<<"$au")
   [ "$(norm <<<"$an")" = "$(norm <<<"$w")" ] || { fail "a1 $j argv: $(norm <<<"$an") vs $(norm <<<"$w")"; continue; }
   [ "$nn" = "$(sed -E 's/_pt3_seed/_pt3_lw_seed/' <<<"$nu")" ] || { fail "a1 $j stdout name $nn vs $nu"; continue; }
   pass
 done < "$SP/qa.txt"
 [ "$j" -eq 24 ] && pass || fail "a1: $j AD lines (want 24)"
+# q (v2, Codex AJ P2-10): the driver's three queues = the judge's independently written registered job lists (summarize_qa21.queues)
+QONLY=$SP/q1.txt STAGE=1 bash $FS/qa21_driver.sh >/dev/null || { echo "queue 1 failed"; exit 1; }
+PYR=${PYR:-/home/yschoi/.conda/envs/snn_recall/bin/python}
+for x in "pool:q1" "AD pool:qa" "ETT pool:qe"; do
+  p=${x%%:*}; f=$SP/${x##*:}.txt
+  LD_LIBRARY_PATH=${LD_LIBRARY_PATH:-} "$PYR" -I -B -c "import importlib.util as u,sys; s=u.spec_from_file_location('j', sys.argv[1]); m=u.module_from_spec(s); s.loader.exec_module(m); print('\n'.join(m.queues()[sys.argv[2]]))" \
+    nsmt_flif_v1/forecasting/summarize_qa21.py "$p" > "$SP/judge_$p.txt" 2>"$SP/judge_$p.err" || { fail "q $p: judge queues() failed"; continue; }
+  n=$(sort -u "$f" | wc -l); m=$(wc -l < "$f")
+  [ "$n" = "$m" ] && cmp -s <(sort "$f") <(sort "$SP/judge_$p.txt") && pass || fail "q $p: driver queue ($m lines, $n unique) != the judge's registered jobs"
+done
 # a2
 for v in 0 2 yes 01; do
   r=$(run "N$v" "COND=rd_pop_lif_memd LASTW=$v SUITE=x bash $RA SMD 42")

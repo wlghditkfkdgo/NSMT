@@ -48,6 +48,25 @@ or without the registered name parts, a csv / json artifact that differs from RE
 differs, a failed gate or AD reproduction check.
 
 usage: python -I -B summarize_qa21.py --sha <short sha> [--gate-only | --precheck] [--no-artifacts] [--root <test folder>]
+                                      [--out <folder>]
+
+MODI 2026-12-21 18:xx -- judge v2 after the Codex AJ plan audit ('approve after fixes'), written while the pools ran and before any
+judged output existed (the registered v1 output is kept beside the v2 output; docs/MODI_PROJECT_LOG.md 2026-12-21 correction entry):
+  P1-1  every AD field from val_mse_best to check, best and last, has a type / range rule (AD_SPEC; AUC-PR, AUC-ROC and the PA
+        metrics in (0, 1]); total = synaptic + neuron energy; last structure fields = best ones. No field without a rule.
+  P2-1  wording: rule (b) = NSMT's per-dataset patience and the test on the end-of-training weights (the original test path was
+        traced on 12-21: no --saved_epoch in the scripts -> test(args) -> best+model.pt = model.state_dict() at the stop, strict
+        load); not a replica of every original training detail (AD stop / scheduler inputs, aggregation, ties, min_lr differ).
+  P2-4  artifacts: exact csv headers, every csv column against RESULT, AD log/best_epoch.txt, AD logargs = the stored run's logargs
+        but date / save paths (+ the registered neutral values of the options added later), checkpoints non-empty zip files.
+  P2-5  gate folders: absolute normalised existing paths without links, model / seed / dataset / horizon names, four distinct
+        folders on disk with the stored ones, the gate csv and logargs (G1 patience 2 / VPE 1 / 100 epochs, G2 10 / 4 / 50).
+  P2-6  data: the pool-log ETT hashes and the current files = DATA_SHA; AD reference json hashes in the judged run as well; the
+        published rows and SpikF energy read from the pinned commit PIN (hash-checked), not the moving branch.
+  P2-7  the recent-mean collapse withholding on every split comparison (per dataset / horizon, new 12, qa20 4 cells).
+  P2-8  T1 means, ranks, lower-cell counts, margins, line and energy rule in exact Decimal from the printed strings.
+  P2-9  pool log: every registered job (2 / 24 / 72) has exactly one START and one DONE(rc=0) in its own pool, nothing else.
+  P3    md wording: random PA-F1 compared with each row (not 'above every row'); C1 = the F8 / D8 structure comparison.
 """
 import argparse
 import hashlib
@@ -58,6 +77,7 @@ import os
 import re
 import statistics as stt
 import sys
+import zipfile
 from decimal import Decimal, getcontext
 
 getcontext().prec = 60
@@ -139,6 +159,153 @@ LOGARGS_COMMON = {k: v for k, v in Q20.LOGARGS_COMMON.items() if k not in ('lr',
 ROOTS = {'ett': HERE, 'ad': os.path.join(V1, 'anomaly_detection')}   # tests point these elsewhere
 Q20.MEAN0 = MEAN0                     # summarize_qa20.degenerate reads its module MEAN0: all 16 cells here
 
+# ---- judge v2 (Codex AJ) constants
+PIN = '2f82e2a2d4615865b2300ebf48603fb4fc24448e'   # origin/exp/f-lif-pop-v3 on 2026-12-21 (commit of 2026-12-04); read only
+PIN_SHA = {H01.REFS: '31f32c7a20e6d0fa22aaeaad67d130d443fd599ed4ffc5510faa7819c6f91be6',
+           H01.SPIKF_E.format('ETTh1'): '15b1d2b66f8d911138d972e213801067d6747732070a81500369e105f32f164d',
+           H01.SPIKF_E.format('ETTh2'): 'ba2c8fc8479ee9e08d6ac59c56e5ac405063f3ad3169ee805fe23578900aa663',
+           H01.SPIKF_E.format('ETTm1'): 'fb5c7f15157883f734391422b505c7278f283bcfb7736daf89d66eee29c0824e',
+           H01.SPIKF_E.format('ETTm2'): 'c04e4619674656ed17f621d5b2ff1ada2be25fb7d8494d3f3fd19cd64f85437c'}
+H01.BRANCH = PIN                      # summarize_hd01.git_show reads its module BRANCH
+ETT_CSV = ('weights mse mae val_loss_best n total_op_M AC_op_M MAC_op_M params_M syops_firing_rate syn_energy_uJ neuron_lif_uJ '
+           'neuron_model_fft_uJ neuron_model_direct_uJ total_fft_uJ total_direct_uJ rho_neo rho_hippo n_spiking_layers kappa').split()
+ETT_LAST_SAME = ('n', 'val_loss_best', 'params_M', 'n_spiking_layers', 'kappa')    # last csv = RESULT best fields
+ETT_LAST_RES = {'mse': 'last_mse', 'mae': 'last_mae', 'syn_energy_uJ': 'last_syn_energy_uJ', 'total_fft_uJ': 'last_total_fft_uJ',
+                'total_direct_uJ': 'last_total_direct_uJ', 'syops_firing_rate': 'last_syops_firing_rate'}
+# AD field rules: p01 = 6 decimals in (0, 1]; u01 = 6 decimals in [0, 1]; pos6 / nn6 = 6 decimals > 0 / >= 0; nn4 = 4 decimals >= 0;
+# int = digits; ok = 'ok'; rho_neo = u01 for pop LIF, 'None' for Spikformer(DE)
+AD_SPEC = {'val_mse_best': 'pos6', 'best_epoch': 'int', 'epochs_run': 'int', 'aucpr': 'p01', 'aucroc': 'p01', 'thr': 'pos6',
+           'raw_p': 'u01', 'raw_r': 'u01', 'raw_f1': 'u01', 'pa_p': 'p01', 'pa_r': 'p01', 'pa_f1': 'p01', 'n_points': 'int',
+           'anomaly_frac': 'p01', 'total_op_M': 'nn4', 'AC_op_M': 'nn4', 'MAC_op_M': 'nn4', 'params_M': 'pos6',
+           'syops_firing_rate': 'u01', 'syn_energy_uJ': 'pos6', 'neuron_lif_uJ': 'nn6', 'neuron_model_fft_uJ': 'nn6',
+           'neuron_model_direct_uJ': 'nn6', 'total_fft_uJ': 'pos6', 'total_direct_uJ': 'pos6', 'rho_neo': 'rho_neo',
+           'rho_hippo': 'u01', 'n_spiking_layers': 'int', 'kappa': 'pos6', 'check': 'ok'}
+for _p in REL:
+    AD_SPEC.update({f'{_p}aucpr': 'p01', f'{_p}aucroc': 'p01', f'{_p}dmax': 'nn6', f'{_p}fchg': 'u01'})
+AD_LAST_SAME = ('val_mse_best', 'best_epoch', 'epochs_run', 'n_points', 'anomaly_frac', 'params_M', 'n_spiking_layers', 'kappa')
+FOUR = re.compile(r'\d+\.\d{4}')
+# logargs: the stored run's logargs must match but these keys; options added to the code after the stored runs must hold these
+# neutral values (read from the 12-21 smoke runs of both models at the registered code)
+AD_ARGS_FREE = ('date', 'save_log_path', 'save_model_state_path', 'save_result_path')
+AD_ARGS_NEW = {'head_wd': 'None', 'cls_head_dropout': '0.0', 'neo_query_u0': '0', 'neo_late_fuse': '0', 'neo_qpos': '0',
+               'neo_init': 'zero', 'neo_from_hippo': '0', 'neo_kd_w': '0.0', 'neo_kd_rank': '0', 'neo_kd_drop': '0.1',
+               'neo_kd_wd': '1.0', 'neo_tau_eps': 'none', 'neo_trep': '0', 'token_lpad': '0', 'attn_scale_mult': '1.0',
+               'head_dropout': '0.0', 'nsmt_aux_w': '0.0', 'test_last': '1'}
+POOL_LOG = 'flif-v1-qa21-pool.log'
+RD, RX = 'nsmt_flif_v1/forecasting/scripts/run_ett_dual.sh', 'nsmt_flif_v1/forecasting/scripts/run_ett_mixer.sh'
+RA = 'nsmt_flif_v1/anomaly_detection/scripts/run_ad_dual.sh'
+
+
+def queues():
+    """the registered job lines per pool (qa21_driver.sh queue())"""
+    fr = 'HWD=10 DROP=0.1'
+    s1 = [f'COND=rd_pop_lif_memd {fr} PATIENCE=2 VPE=1 SUITE={GE} bash {RD} ETTh2 96 42',
+          f'COND=rd_pop_lif_memd {fr} SUITE={GE} bash {RD} ETTh1 96 42']
+    ad = [f'COND={c} SUITE={SA} EPOCHS={AD_E[ds]} PATIENCE=3 LASTW=1 bash {RA} {ds} {s}'
+          for c in AD_NAME for ds in ('SMAP', 'PSM', 'MSL', 'SMD') for s in SEEDS]
+    ett = [f'COND={c} {fr} PATIENCE={PATIENCE[ds]} VPE=1 SUITE={SB} bash {r} {ds} {pl} {s}'
+           for ds, pl in NEWC for s in SEEDS for c, r in (('rd_pop_lif_memd', RD), ('spkall_lif', RX))]
+    return {'pool': s1, 'AD pool': ad, 'ETT pool': ett}
+
+
+def pool_check():
+    """P2-9: every registered job has exactly one START and one DONE(rc=0) in its own pool; no other job line, no nonzero rc"""
+    p = os.path.join(ROOTS['ett'], 'results', POOL_LOG)
+    if not os.path.isfile(p):
+        stop(f'{p}: missing')
+    want = queues()
+    seen = {(pool, ev, cmd): 0 for pool, cs in want.items() for cmd in cs for ev in ('START', 'DONE')}
+    pat = re.compile(r'^\[(pool|AD pool|ETT pool) gpu\d+ \d\d:\d\d:\d\d\] (START|DONE\(rc=(-?\d+)\))\s+(.*?)\s*$')
+    for i, ln in enumerate(open(p), 1):
+        m = pat.match(ln)
+        if not m:
+            if re.match(r'^\[(pool|AD pool|ETT pool) gpu', ln) and not re.match(r'^\[(pool|AD pool|ETT pool) gpu\d+\] queue drained, '
+                                                                                 r'worker exit\s*$', ln):
+                stop(f'{POOL_LOG}:{i}: unparsed job line {ln[:100]!r}')
+            continue
+        pool, ev, rc, cmd = m.group(1), m.group(2), m.group(3), m.group(4)
+        ev = 'START' if ev == 'START' else 'DONE'
+        if ev == 'DONE' and rc != '0':
+            stop(f'{POOL_LOG}:{i}: nonzero rc {rc}: {cmd[:100]}')
+        if (pool, ev, cmd) not in seen:
+            stop(f'{POOL_LOG}:{i}: unregistered job in {pool}: {cmd[:120]}')
+        seen[(pool, ev, cmd)] += 1
+    bad = [k for k, v in seen.items() if v != 1]
+    if bad:
+        stop(f'{POOL_LOG}: {len(bad)} job events not seen exactly once, e.g. {bad[0][0]} {bad[0][1]} x{seen[bad[0]]}: {bad[0][2][:100]}')
+    return f'pool log: {sum(len(v) for v in want.values())} registered jobs (2 / 24 / 72), each one START and one DONE(rc=0): PASS'
+
+
+def data_check():
+    """P2-6: the ETT hashes the driver printed at the start and the current files equal DATA_SHA"""
+    p = os.path.join(ROOTS['ett'], 'results', POOL_LOG)
+    ln = [x for x in open(p) if '] data sha256: ' in x]
+    if len(ln) != 1:
+        stop(f'{POOL_LOG}: {len(ln)} data sha256 lines')
+    got = {f: h for h, f in re.findall(r'([0-9a-f]{64})\s+(ETT\w+\.csv)', ln[0])}
+    if got != DATA_SHA:
+        stop(f'{POOL_LOG}: ETT data hashes at the start differ from the registered ones')
+    dd = os.path.join(ROOTS['ett'], '..', '..', 'forecasting', 'dataset', 'ETT-small')
+    for f, h in DATA_SHA.items():
+        if sha_file(os.path.join(dd, f)) != h:
+            stop(f'{dd}/{f}: content differs from the registered hash')
+    return 'ETT data: the 4 hashes printed at the start and the current files equal the registered ones: PASS'
+
+
+def pinned_check():
+    for f, h in PIN_SHA.items():
+        if hashlib.sha256(H01.git_show(f).encode()).hexdigest() != h:
+            stop(f'{PIN[:9]}:{f}: content differs from the pinned hash')
+    for f, h in AD_REF.items():
+        if sha_file(os.path.join(ROOTS['ad'], 'results', f)) != h:
+            stop(f'{f}: content differs from the file fixed at the qa21 registration')
+
+
+def spec_ok(kind, v, cond):
+    if kind == 'rho_neo':
+        return v == 'None' if cond == 'spkall_lif' else spec_ok('u01', v, cond)
+    if kind == 'ok':
+        return v == 'ok'
+    if kind == 'int':
+        return v.isdigit()
+    if kind == 'nn4':
+        return bool(FOUR.fullmatch(v))
+    if not SIX.fullmatch(v):
+        return False
+    x = Decimal(v)
+    return {'p01': Decimal(0) < x <= 1, 'u01': x <= 1, 'pos6': x > 0, 'nn6': True}[kind]
+
+
+def ad_fields(d, keys, prefix, where):
+    """P1-1: type / range of every AD field from val_mse_best to check (prefix '' = best weights, 'last_' = last weights)"""
+    for k in keys:
+        if k not in AD_SPEC:
+            stop(f'{where}: field {k} has no registered rule')
+        v = d.get(prefix + k)
+        if v is None or not spec_ok(AD_SPEC[k], v, d['cond']):
+            stop(f'{where}: {prefix}{k}={v!r} fails the {AD_SPEC[k]} rule')
+    for t, nm in (('total_fft_uJ', 'neuron_model_fft_uJ'), ('total_direct_uJ', 'neuron_model_direct_uJ')):
+        gap = abs(Decimal(d[prefix + t]) - Decimal(d[prefix + 'syn_energy_uJ']) - Decimal(d[prefix + nm]))
+        if gap > Decimal('0.0000016'):
+            stop(f'{where}: {prefix}{t} != {prefix}syn_energy_uJ + {prefix}{nm} (gap {gap})')
+
+
+def real_dir(p, where):
+    """P2-5 / P2-4: an absolute normalised existing folder that is not and does not pass through a symbolic link"""
+    if not (os.path.isabs(p) and os.path.normpath(p) == p):
+        stop(f'{where}: run folder is not an absolute normalised path: {p}')
+    if not os.path.isdir(p):
+        stop(f'{where}: run folder missing on disk: {p}')
+    if os.path.realpath(p) != p:
+        stop(f'{where}: run folder is or passes through a symbolic link: {p}')
+    s = os.stat(p)
+    return (s.st_dev, s.st_ino)
+
+
+def zip_ok(p, where):
+    if not os.path.isfile(p) or os.path.getsize(p) == 0 or not zipfile.is_zipfile(p):
+        stop(f'{where}: {p} missing, empty or not a torch zip file')
+
 
 def sha_file(p):
     return hashlib.sha256(open(p, 'rb').read()).hexdigest()
@@ -215,20 +382,42 @@ def read_logargs(p, where):
     return args
 
 
-def ett_artifacts(d, where):
+def ett_csvs(d, where, last=True):
+    """v2 (P2-4): exact headers; every best column = the RESULT field of that name; the last csv = RESULT last_* / structure fields,
+    the rest typed and in range"""
     b = Q20.read_csv(os.path.join(d['dir'], 'log', 'final+result.csv'), where)
+    if list(b) != ETT_CSV:
+        stop(f'{where}: log/final+result.csv header {list(b)} != registered')
+    if b['weights'] != 'best':
+        stop(f'{where}: log/final+result.csv weights={b["weights"]}')
+    for k in ETT_CSV[1:]:
+        if b[k] != d[k]:
+            stop(f'{where}: log/final+result.csv {k}={b[k]} != RESULT {d[k]}')
+    if not last:
+        return b, None
     la = Q20.read_csv(os.path.join(d['dir'], 'log', 'last', 'final+result.csv'), where)
-    if b.get('weights') != 'best' or la.get('weights') != 'last':
-        stop(f'{where}: csv weights labels {b.get("weights")} / {la.get("weights")}')
-    for k in Q20.CSV_BEST:
-        if b.get(k) != d[k]:
-            stop(f'{where}: log/final+result.csv {k}={b.get(k)} != RESULT {d[k]}')
-    for k, ck in Q20.CSV_LAST.items():
-        if la.get(ck) != d[k]:
-            stop(f'{where}: log/last/final+result.csv {ck}={la.get(ck)} != RESULT {k}={d[k]}')
-    for k in ('n', 'val_loss_best'):
-        if la.get(k) != d[k]:
-            stop(f'{where}: log/last/final+result.csv {k}={la.get(k)} != RESULT {d[k]}')
+    if list(la) != ETT_CSV or la['weights'] != 'last':
+        stop(f'{where}: log/last/final+result.csv header {list(la)} / weights {la.get("weights")}')
+    for k in ETT_LAST_SAME:
+        if la[k] != d[k]:
+            stop(f'{where}: log/last/final+result.csv {k}={la[k]} != RESULT {d[k]}')
+    for k, rk in ETT_LAST_RES.items():
+        if la[k] != d[rk]:
+            stop(f'{where}: log/last/final+result.csv {k}={la[k]} != RESULT {rk}={d[rk]}')
+    for k in ('total_op_M', 'AC_op_M', 'MAC_op_M'):
+        if not FOUR.fullmatch(la[k]):
+            stop(f'{where}: log/last/final+result.csv {k}={la[k]!r}')
+    for k in ('neuron_lif_uJ', 'neuron_model_fft_uJ', 'neuron_model_direct_uJ', 'rho_hippo') + \
+            (('rho_neo',) if d['cond'] == 'rd_pop_lif_memd' else ()):
+        if not SIX.fullmatch(la[k]) or (k.startswith('rho') and Decimal(la[k]) > 1):
+            stop(f'{where}: log/last/final+result.csv {k}={la[k]!r}')
+    if d['cond'] == 'spkall_lif' and la['rho_neo'] != 'None':
+        stop(f'{where}: log/last/final+result.csv rho_neo={la["rho_neo"]} (Spikformer(DE): None)')
+    return b, la
+
+
+def ett_artifacts(d, where):
+    b, la = ett_csvs(d, where)
     for sub, cs in (('log', b), (os.path.join('log', 'last'), la)):
         fp = os.path.join(d['dir'], sub, 'full_precision.json')
         try:
@@ -313,6 +502,7 @@ def ett_check(d, sha, order, where, artifacts=True):
             or part not in d['dir'] or f'+epoch+{E}+' not in d['dir']):
         stop(f'{where}: run folder {d["dir"]} is not a {SB} folder with {part}')
     if artifacts:
+        d['_ino'] = real_dir(d['dir'], where)
         ett_artifacts(d, where)
     return name, b, e
 
@@ -326,9 +516,10 @@ def load_ett(sha, artifacts=True):
         k = (name, d['ds'], d['pl'], d['seed'])
         if k in got:
             stop(f'{SB}: {k} twice')
-        if d['dir'] in dirs:
+        if d['dir'] in dirs or d.get('_ino', d['dir']) in dirs:
             stop(f'{SB}: run folder reused {d["dir"]}')
         dirs.add(d['dir'])
+        dirs.add(d.get('_ino', d['dir']))
         got[k] = d
         meta[k] = (b, e)
     want = {(n, ds, pl, s) for n in COND for (ds, pl) in NEWC for s in SEEDS}
@@ -352,7 +543,34 @@ def load_ett(sha, artifacts=True):
     return got, meta, A
 
 
-def gate_check(sha):
+GATE_DIR = {'G1': ('ETTh2', '+rd_pop_lif_memd_hwd10_pat2+seed42+', '+epoch+100+', '_wdx_hwd10',
+                   {'patience': '2', 'val_per_epoch': '1', 'epoch': '100', 'seed': '42', 'data': 'ETTh2', 'pred_len': '96'}),
+            'G2': ('ETTh1', '+rd_pop_lif_memd_hwd10+seed42+', '+epoch+50+', '_wdx_hwd10_vpe4',
+                   {'patience': '10', 'val_per_epoch': '4', 'epoch': '50', 'seed': '42', 'data': 'ETTh1', 'pred_len': '96'})}
+
+
+def gate_dir(g, a, ref, artifacts):
+    """v2 (P2-5): name parts always; on disk (exists, no link, distinct from the stored folder), csv and logargs with artifacts"""
+    ds, part, ep, end, la = GATE_DIR[g]
+    p = a['dir']
+    root = os.path.join(ROOTS['ett'], 'log', GE, ds, 'p96') + os.sep
+    if not (os.path.isabs(p) and os.path.normpath(p) == p and p.startswith(root) and part in p and ep in p and p.endswith(end)):
+        stop(f'gate {g}: run folder is not a normalised {GE}/{ds}/p96 folder with {part}, {ep} and ending {end}: {p}')
+    if not artifacts:
+        return None
+    ino = real_dir(p, f'gate {g}')
+    sp = ref['dir']
+    if os.path.isdir(sp) and (os.stat(sp).st_dev, os.stat(sp).st_ino) == ino:
+        stop(f'gate {g}: run folder is the stored folder on disk: {p}')
+    ett_csvs(a, f'gate {g}', last=(g == 'G1'))
+    args = read_logargs(os.path.join(p, 'logargs.txt'), f'gate {g}')
+    for k, v in la.items():
+        if args.get(k) != v:
+            stop(f'gate {g}: logargs {k}={args.get(k)!r} (want {v})')
+    return ino
+
+
+def gate_check(sha, artifacts=True):
     q20, _ = qa20_rows()
     st_g1 = q20[('F8', 'ETTh2', '96', '42')]
     st_g2 = [d for d in raw_lines('ett', 'flif-v1-ett-hdrop0.1h96', STORED_ETT)
@@ -374,7 +592,7 @@ def gate_check(sha):
         if d['sha'] != sha:
             stop(f'{GE} {g}: sha {d["sha"]} != {sha}')
         got[g] = d
-    out = []
+    out, inos = [], {}
     for g, ref in (('G1', st_g1), ('G2', st_g2)):
         a = got[g]
         if a['_order'] != ref['_order']:
@@ -385,9 +603,10 @@ def gate_check(sha):
         root = os.path.join(ROOTS['ett'], 'log', GE) + os.sep
         if not a['dir'].startswith(root) or os.path.realpath(a['dir']) == os.path.realpath(ref['dir']):
             stop(f'gate {g}: run folder {a["dir"]} outside {GE} or the stored folder')
+        inos[g] = gate_dir(g, a, ref, artifacts)
         out.append(f'gate {g} {a["ds"]} H96 seed 42: PASS ({len(a["_order"]) - len(FREE)} fields equal to the stored row, sha '
                    f'{ref["sha"]} -> {a["sha"]})')
-    if got['G1']['dir'] == got['G2']['dir']:
+    if got['G1']['dir'] == got['G2']['dir'] or (artifacts and inos['G1'] == inos['G2']):
         stop('gates share one run folder')
     return out
 
@@ -434,11 +653,15 @@ def ad_check(d, ref, sha, where, artifacts=True):
     b, e = int(d['best_epoch']), int(d['epochs_run'])
     if not 0 <= b < e <= int(AD_E[ds]) or e != min(int(AD_E[ds]), b + 1 + 3):
         stop(f'{where}: best epoch {b} / epochs run {e} (want epochs_run = min(E, best + 4))')
-    for k in ('val_mse_best', 'best_epoch', 'epochs_run', 'n_points', 'anomaly_frac', 'params_M'):
+    for k in AD_LAST_SAME:
         if d[f'last_{k}'] != d[k]:
             stop(f'{where}: last_{k}={d["last_" + k]} != {k}={d[k]}')
     if d['last_check'] != 'ok':
         stop(f'{where}: last_check={d["last_check"]}')
+    i0, j0 = ref['_order'].index('val_mse_best'), ref['_order'].index('check')
+    bkeys = ref['_order'][i0:j0 + 1]
+    ad_fields(d, bkeys, '', where)                          # v2 P1-1: best weights
+    ad_fields(d, [k[5:] for k in lk], 'last_', where)       # v2 P1-1: last weights
     for k in AD_EQ:
         x = Q20.fnum(d, f'last_{k}', where)
         if x < 0 or (k in AD_UNIT and x > 1):
@@ -456,10 +679,13 @@ def ad_check(d, ref, sha, where, artifacts=True):
             or part not in d['dir'] or f'+epoch+{AD_E[ds]}+' not in d['dir']):
         stop(f'{where}: run folder {d["dir"]} is not a {SA} folder with {part}')
     if artifacts:
+        d['_ino'] = real_dir(d['dir'], where)
         bcsv = Q20.read_csv(os.path.join(d['dir'], 'log', 'final+result.csv'), where)
         lcsv = Q20.read_csv(os.path.join(d['dir'], 'log', 'last', 'final+result.csv'), where)
         if bcsv.get('weights') != 'best' or lcsv.get('weights') != 'last':
             stop(f'{where}: csv weights labels {bcsv.get("weights")} / {lcsv.get("weights")}')
+        if list(bcsv) != ['weights'] + bkeys:                 # v2 P2-4: exact header and order
+            stop(f'{where}: log/final+result.csv header differs from weights + the stored fields val_mse_best .. check')
         for k, v in bcsv.items():
             if k != 'weights' and d.get(k) != v:
                 stop(f'{where}: log/final+result.csv {k}={v} != RESULT {d.get(k)}')
@@ -468,13 +694,25 @@ def ad_check(d, ref, sha, where, artifacts=True):
         for k, v in lcsv.items():
             if k != 'weights' and d.get('last_' + k) != v:
                 stop(f'{where}: log/last/final+result.csv {k}={v} != RESULT last_{k}={d.get("last_" + k)}')
-        for f in ('last+model.pt', 'best+model.pt'):
-            if not os.path.isfile(os.path.join(d['dir'], 'model_state', f)):
-                stop(f'{where}: model_state/{f} missing')
+        be = os.path.join(d['dir'], 'log', 'best_epoch.txt')     # v2 P2-4
+        bt = open(be).read().split() if os.path.isfile(be) else None
+        if bt != [d['best_epoch'], d['val_mse_best'], d['epochs_run']]:
+            stop(f'{where}: log/best_epoch.txt {bt} != best_epoch / val_mse_best / epochs_run {d["best_epoch"]} {d["val_mse_best"]} '
+                 f'{d["epochs_run"]}')
+        for f in ('last+model.pt', 'best+model.pt', 'config.pt'):  # v2 P2-4: non-empty torch zip files
+            zip_ok(os.path.join(d['dir'], 'model_state', f), where)
         args = read_logargs(os.path.join(d['dir'], 'logargs.txt'), where)
         for k, v in {'test_last': '1', 'patience': '3', 'epoch': AD_E[ds], 'seed': s, 'data': ds}.items():
             if args.get(k) != v:
                 stop(f'{where}: logargs {k}={args.get(k)!r} (want {v})')
+        sa = read_logargs(os.path.join(ref['dir'], 'logargs.txt'), f'{where} stored run')   # v2 P2-4: the stored run's logargs
+        if set(args) != set(sa) | set(AD_ARGS_NEW):
+            stop(f'{where}: logargs keys differ from the stored run + the registered new options (missing '
+                 f'{sorted(set(sa) | set(AD_ARGS_NEW) - set(args))[:4]}, extra {sorted(set(args) - set(sa) - set(AD_ARGS_NEW))[:4]})')
+        diff = [k for k in sa if k not in AD_ARGS_FREE and args[k] != sa[k]]
+        diff += [k for k, v in AD_ARGS_NEW.items() if k not in sa and args[k] != v]
+        if diff:
+            stop(f'{where}: logargs differ from the stored run in {diff[:6]}: ' + ', '.join(f'{k} {args[k]!r}' for k in diff[:3]))
 
 
 def load_ad(sha, artifacts=True):
@@ -490,9 +728,12 @@ def load_ad(sha, artifacts=True):
         if d.get('exp') != 'nsmt_flif_v1_ad':
             stop(f'{SA} row {i + 1}: exp={d.get("exp")}')
         ad_check(d, ref[k], sha, f'{SA} {k}', artifacts)
-        if d['dir'] in dirs or d['dir'] == ref[k]['dir']:
+        if d['dir'] in dirs or d['dir'] == ref[k]['dir'] or d.get('_ino', d['dir']) in dirs:
             stop(f'{SA}: run folder reused {d["dir"]}')
+        if artifacts and os.path.isdir(ref[k]['dir']) and (os.stat(ref[k]['dir']).st_dev, os.stat(ref[k]['dir']).st_ino) == d['_ino']:
+            stop(f'{SA}: run folder is the stored folder on disk {d["dir"]}')
         dirs.add(d['dir'])
+        dirs.add(d.get('_ino', d['dir']))
         got[k] = d
     if set(got) != set(ref):
         stop(f'{SA}: {len(got)} rows; missing {sorted(set(ref) - set(got))[:4]}')
@@ -535,22 +776,49 @@ def mean(v):
     return stt.mean(v)
 
 
+def dmean(v):
+    """exact mean of printed decimal strings (v2 P2-8)"""
+    v = [Decimal(x) for x in v]
+    return sum(v) / len(v)
+
+
+def refs_dec():
+    """the published rows as Decimal from the json text (v2 P2-8), pinned commit"""
+    j = json.loads(H01.git_show(H01.REFS), parse_float=Decimal, parse_int=Decimal)['models']
+    out = {m: {(ds, pl): tuple(Decimal(str(x)) for x in j[m]['rows'][f'{ds} {pl}']) for ds in DSS for pl in PL4} for m in H01.BASE}
+    fl = H01.refs()
+    if any(float(out[m][c][i]) != fl[m][c][i] for m in H01.BASE for c in out[m] for i in (0, 1)):
+        stop('published rows: Decimal and float readings differ')
+    return out
+
+
+def spikf_energy_dec():
+    out = {}
+    for ds in DSS:
+        for d in H01.csv.DictReader(H01.io.StringIO(H01.git_show(H01.SPIKF_E.format(ds)))):
+            out[(d['ds'], d['pl'])] = Decimal(d['energy_uJ'])
+    fl = H01.spikf_energy()
+    if set(out) != set(fl) or any(float(out[k]) != fl[k] for k in fl):
+        stop('SpikF energy: Decimal and float readings differ')
+    return out
+
+
 def ett_build(got, meta, A):
-    ref, se = H01.refs(), H01.spikf_energy()
+    ref, se = refs_dec(), spikf_energy_dec()
     cells = {}
     for ds in DSS:
         for pl in PL4:
             F = [got[('F8', ds, pl, s)] for s in SEEDS]
             D = [got[('D8', ds, pl, s)] for s in SEEDS]
             a = [A[(ds, pl, s)] for s in SEEDS]
-            c = dict(mse=mean(float(r['last_mse']) for r in F), mae=mean(float(r['last_mae']) for r in F),
+            c = dict(mse=dmean(r['last_mse'] for r in F), mae=dmean(r['last_mae'] for r in F),
                      mse_sd=stt.stdev(float(r['last_mse']) for r in F), mae_sd=stt.stdev(float(r['last_mae']) for r in F),
-                     energy=mean(float(r['last_syn_energy_uJ']) for r in F), spikf_energy=se[(ds, pl)],
+                     energy=dmean(r['last_syn_energy_uJ'] for r in F), spikf_energy=se[(ds, pl)],
                      seeds_mse=[float(r['last_mse']) for r in F], seeds_mae=[float(r['last_mae']) for r in F],
-                     a_mse=mean(float(r['mse']) for r in a), a_mae=mean(float(r['mae']) for r in a),
-                     a_energy=mean(float(r['syn_energy_uJ']) for r in a),
-                     d8_mse=mean(float(r['last_mse']) for r in D), d8_mae=mean(float(r['last_mae']) for r in D),
-                     d8_energy=mean(float(r['last_syn_energy_uJ']) for r in D),
+                     a_mse=dmean(r['mse'] for r in a), a_mae=dmean(r['mae'] for r in a),
+                     a_energy=dmean(r['syn_energy_uJ'] for r in a),
+                     d8_mse=dmean(r['last_mse'] for r in D), d8_mae=dmean(r['last_mae'] for r in D),
+                     d8_energy=dmean(r['last_syn_energy_uJ'] for r in D),
                      best_epoch=mean(meta[('F8', ds, pl, s)][0] for s in SEEDS), epochs=mean(meta[('F8', ds, pl, s)][1] for s in SEEDS),
                      d8_epochs=mean(meta[('D8', ds, pl, s)][1] for s in SEEDS),
                      a_epochs=mean(int(r['best_epoch_val_epochs'].split(':')[2]) for r in a),   # (a): best:val:epochs:step/steps
@@ -560,25 +828,27 @@ def ett_build(got, meta, A):
                 c[f'a_rank_{x}'] = 1 + sum(ref[m][(ds, pl)][i] < c[f'a_{x}'] for m in H01.BASE)
                 c[f'rank_snn_{x}'] = 1 + sum(ref[m][(ds, pl)][i] < c[x] for m in H01.SNN)
             cells[f'{ds} {pl}'] = c
-    m16 = {x: mean(c[x] for c in cells.values()) for x in ('mse', 'mae', 'energy', 'a_mse', 'a_mae', 'a_energy', 'd8_mse', 'd8_mae')}
-    avg = {ds: {x: mean(cells[f'{ds} {pl}'][x] for pl in PL4) for x in ('mse', 'mae', 'a_mse', 'a_mae', 'd8_mse', 'd8_mae')}
+    dm = lambda v: sum(v) / len(v)  # noqa: E731  (exact for the Decimal cell values)
+    m16 = {x: dm([c[x] for c in cells.values()]) for x in ('mse', 'mae', 'energy', 'a_mse', 'a_mae', 'a_energy', 'd8_mse', 'd8_mae')}
+    avg = {ds: {x: dm([cells[f'{ds} {pl}'][x] for pl in PL4]) for x in ('mse', 'mae', 'a_mse', 'a_mae', 'd8_mse', 'd8_mae')}
            for ds in DSS}
     rows_ = {}
+    T = Decimal('0.001')
     for m in H01.BASE:
-        r16 = [mean(ref[m][(ds, pl)][i] for ds in DSS for pl in PL4) for i in (0, 1)]
+        r16 = [dm([ref[m][(ds, pl)][i] for ds in DSS for pl in PL4]) for i in (0, 1)]
         mg = [r16[0] - m16['mse'], r16[1] - m16['mae']]
         mga = [r16[0] - m16['a_mse'], r16[1] - m16['a_mae']]
-        rows_[m] = dict(mse=r16[0], mae=r16[1], margin=mg, line='pass' if mg[0] >= 0.001 and mg[1] >= 0.001 else 'fail',
-                        a_margin=mga, a_line='pass' if mga[0] >= 0.001 and mga[1] >= 0.001 else 'fail',
+        rows_[m] = dict(mse=r16[0], mae=r16[1], margin=mg, line='pass' if mg[0] >= T and mg[1] >= T else 'fail',
+                        a_margin=mga, a_line='pass' if mga[0] >= T and mga[1] >= T else 'fail',
                         lower_mse=sum(cells[f'{ds} {pl}']['mse'] < ref[m][(ds, pl)][0] for ds in DSS for pl in PL4),
                         lower_mae=sum(cells[f'{ds} {pl}']['mae'] < ref[m][(ds, pl)][1] for ds in DSS for pl in PL4),
                         a_lower_mse=sum(cells[f'{ds} {pl}']['a_mse'] < ref[m][(ds, pl)][0] for ds in DSS for pl in PL4),
                         a_lower_mae=sum(cells[f'{ds} {pl}']['a_mae'] < ref[m][(ds, pl)][1] for ds in DSS for pl in PL4),
-                        avg={ds: [mean(ref[m][(ds, pl)][i] for pl in PL4) for i in (0, 1)] for ds in DSS},
+                        avg={ds: [dm([ref[m][(ds, pl)][i] for pl in PL4]) for i in (0, 1)] for ds in DSS},
                         cells={f'{ds} {pl}': list(ref[m][(ds, pl)]) for ds in DSS for pl in PL4})
     e_ok = all(c['energy'] < c['spikf_energy'] for c in cells.values())
     T1 = dict(cells=cells, mean16=m16, avg=avg, rows=rows_, energy_rule='pass' if e_ok else 'fail',
-              energy_x_spikf=m16['energy'] / mean(se.values()),
+              energy_x_spikf=m16['energy'] / dm(list(se.values())),
               all_rows='pass' if e_ok and all(r['line'] == 'pass' for r in rows_.values()) else 'fail',
               best_cells_mse=sum(c['rank_mse'] == 1 for c in cells.values()), best_cells_mae=sum(c['rank_mae'] == 1 for c in cells.values()),
               a_best_cells_mse=sum(c['a_rank_mse'] == 1 for c in cells.values()),
@@ -595,13 +865,15 @@ def ett_build(got, meta, A):
     for cname, X, Y in (('C1', Fd, Dd), ('C2', Fd, Ad)):
         x = Q20.compare(X, Y, keys)
         x = Q20.with_degen(x, X, Y, keys, 'last_mse', 'last_mae')
-        x['per_dataset'] = {ds: Q20.compare(X, Y, [k for k in keys if k[0] == ds]) for ds in DSS}
-        x['per_horizon'] = {pl: Q20.compare(X, Y, [k for k in keys if k[1] == pl]) for pl in PL4}
+        # v2 P2-7: the collapse withholding on every split as well (no seed excluded)
+        sp = lambda ks: Q20.with_degen(Q20.compare(X, Y, ks), X, Y, ks, 'last_mse', 'last_mae')  # noqa: E731
+        x['per_dataset'] = {ds: sp([k for k in keys if k[0] == ds]) for ds in DSS}
+        x['per_horizon'] = {pl: sp([k for k in keys if k[1] == pl]) for pl in PL4}
         C[cname] = x
     # report: the C1 comparison on the 12 new cells only and on the 4 qa20 cells only; the rule (a) ablation is not available for
     # all cells (only H720 was run with Spikformer(DE) under rule (a)), so none is computed here
-    C['C1_new12'] = Q20.compare(Fd, Dd, [k for k in keys if (k[0], k[1]) in NEWC])
-    C['C1_qa20cells'] = Q20.compare(Fd, Dd, [k for k in keys if (k[0], k[1]) in OLD])
+    for nm, ks in (('C1_new12', [k for k in keys if (k[0], k[1]) in NEWC]), ('C1_qa20cells', [k for k in keys if (k[0], k[1]) in OLD])):
+        C[nm] = Q20.with_degen(Q20.compare(Fd, Dd, ks), Fd, Dd, ks, 'last_mse', 'last_mae')
     return T1, C
 
 
@@ -650,12 +922,13 @@ def pc(x):
 
 def md(o):
     T1, C, AD, CA = o['T1'], o['ett_comparisons'], o['ad_tables'], o['ad_comparisons']
-    L = [f'# qa21 / E23: main tables under rule (b) (generated by summarize_qa21.py; sha {o["sha"]})', '',
-         'Rule (b) = the original NSMT stop / test procedure: per-dataset patience (ETT: ETTh1 3, ETTh2 2, ETTm1 3, ETTm2 2; AD 3), '
-         'one validation per epoch, the test on the weights where training stopped. Rule (a) = our earlier rule (ETT: patience 10, '
-         '4 validations per epoch, best-validation weights; AD: patience 3, best-validation weights). Not adopted here: the choice is '
-         "the user's.", '']
+    L = [f'# qa21 / E23: main tables under rule (b) (generated by summarize_qa21.py judge {o.get("judge", "v1")}; sha {o["sha"]})', '',
+         "Rule (b) = NSMT's per-dataset patience (ETT: ETTh1 3, ETTh2 2, ETTm1 3, ETTm2 2; AD 3), one validation per epoch and the "
+         'test on the weights where training stopped (the original NSMT test path, traced 12-21); our training loop otherwise, not a '
+         'replica of every original training detail. Rule (a) = our earlier rule (ETT: patience 10, 4 validations per epoch, '
+         "best-validation weights; AD: patience 3, best-validation weights). Not adopted here: the choice is the user's.", '']
     L += [f'Gates: {g}' for g in o['gates']]
+    L += [f'Checks: {x}' for x in o.get('checks', [])]
     L += [f'AD reproduction check: {o["ad_repro"]}', '']
     L += ['## T1. ETT main table under rule (b) (input 96; pop LIF (나), last weights, mean of seeds 42 / 7 / 2026)', '',
           '| cell | ours (b) mean ± std | ours (a) | ' + ' | '.join(H01.BASE) + ' | rank (b) MSE / MAE | rank (a) | energy (b) / (a) / SpikF (µJ) | epochs (b) / (a) | source of (b) |',
@@ -688,7 +961,8 @@ def md(o):
     L += ['', f"All rows' line + energy rule (b): {T1['all_rows']}.", '',
           '## C1 / C2. ETT comparisons (48 pairs = 16 cells x 3 seeds; rule (b) values = last weights)', '',
           '| comparison | R (%) | A lower / higher (need) | verdict | margin MSE / MAE (B - A) | energy x | bar |', '|---|---|---|---|---|---|---|']
-    names = {'C1': 'C1 F8 vs D8 (Neocortex ablation, rule (b); registered)', 'C2': 'C2 F8 rule (b) vs F8 rule (a) (report for the choice)',
+    names = {'C1': 'C1 F8 vs D8 (registered F8 / D8 structure comparison, rule (b); registered)',
+             'C2': 'C2 F8 rule (b) vs F8 rule (a) (report for the choice)',
              'C1_new12': 'C1 on the 12 new cells only (report)', 'C1_qa20cells': 'C1 on the 4 qa20 cells, 3 seeds (report)'}
     for k in ('C1', 'C2', 'C1_new12', 'C1_qa20cells'):
         x = C[k]
@@ -732,10 +1006,18 @@ def md(o):
     for k, x in CA.items():
         L.append(f"| {nm[k]} | {x['mean_d_pct']:+.2f} | {x['pos']} / {x['neg']} | {x['verdict']} | {x['energy_ratio']:.3f} | {x['bar']} | "
                  + ' | '.join(f"{x['per_dataset_pct'][ds]:+.2f}" for ds in ADS) + ' |')
-    L += ['', 'Limits: one test split per dataset; seeds are training noise on a fixed test set; the published rows were trained by '
+    rm = r['pa_f1']['mean']
+    below = [f"{AD_NAME[c]} {w}" for c in AD_NAME for w in ('last', 'best') if AD['table'][c][w]['pa_f1']['mean'] < rm]
+    below_ds = [f"{AD_NAME[c]} {w} {ds}" for c in AD_NAME for w in ('last', 'best') for ds in ADS
+                if AD['table'][c][w]['pa_f1'][ds] < r['pa_f1'][ds]]
+    L += ['', f"PA-F1 of uniform random scores (4-dataset mean {pc(rm)} %): our rows with a lower 4-dataset mean: "
+          f"{', '.join(below) if below else 'none'}; per dataset lower: {', '.join(below_ds) if below_ds else 'none'}. "
+          'PA-F1 alone does not rank AD detectors.', '',
+          'Limits: one test split per dataset; seeds are training noise on a fixed test set; the published rows were trained by '
           'their authors under their own protocols (3-decimal ETT values, PA-F1 from TimesNet Table 15 / One Fits All Table 27); '
-          'PA-F1 of uniform random scores is above every row, so PA-F1 alone does not rank AD detectors; energy is the syops '
-          'synaptic estimate.', '']
+          'C1 compares the two registered structures (F8: Neocortex and its cross-attention query; D8: hippo SSA), not one '
+          'component in isolation; energy is the syops synaptic estimate; run times (not tabulated) include the extra last-weight '
+          'test and syops; AD validation windows overlap the training windows and the threshold uses train and test scores.', '']
     return '\n'.join(L)
 
 
@@ -750,6 +1032,7 @@ def precheck():
             stop(f'{p}: content differs from the file fixed at the qa21 registration')
     H01.refs()
     H01.spikf_energy()
+    pinned_check()
     out.append('precheck: stored ETT (qa20 F8 / D8 40 rows, rule (a) 48 rows), stored AD (24 rows), AD references and the ETT '
                'published rows / SpikF energy read: PASS')
     return out
@@ -761,19 +1044,26 @@ def main():
     ap.add_argument('--gate-only', action='store_true')
     ap.add_argument('--precheck', action='store_true')
     ap.add_argument('--no-artifacts', action='store_true')
-    ap.add_argument('--root', default=None, help='test folder holding forecasting/ and anomaly_detection/')
+    ap.add_argument('--root', default=None, help='folder holding forecasting/ and anomaly_detection/ (tests; or the run worktree)')
+    ap.add_argument('--out', default=None, help='output folder (default <forecasting>/results/flif-v1-qa21)')
     a = ap.parse_args()
     if a.root:
         ROOTS['ett'] = os.path.join(a.root, 'forecasting')
         ROOTS['ad'] = os.path.join(a.root, 'anomaly_detection')
+    checks = []
     try:
         if a.precheck:
             print('\n'.join(precheck()))
             return 0
-        gates = gate_check(a.sha)
+        gates = gate_check(a.sha, not a.no_artifacts)
         if a.gate_only:
             print('\n'.join(gates))
             return 0
+        pinned_check()
+        checks.append(f'published rows / SpikF energy at {PIN[:9]} and the AD reference json: hashes PASS')
+        if not a.no_artifacts:
+            checks.append(data_check())
+            checks.append(pool_check())
         got, meta, A = load_ett(a.sha, not a.no_artifacts)
         T1, C = ett_build(got, meta, A)
         adg, adr = load_ad(a.sha, not a.no_artifacts)
@@ -781,9 +1071,10 @@ def main():
     except Stop as e:
         print(f'STOP: {e}')
         return 1
-    o = dict(sha=a.sha, tag=TAG, gates=gates, ad_repro=f'PASS (24 / 24 rows: best-weight fields equal the stored rows)',
+    o = dict(sha=a.sha, tag=TAG, judge='v2 (Codex AJ corrections)', gates=gates, checks=checks,
+             ad_repro=f'PASS (24 / 24 rows: best-weight fields equal the stored rows)',
              T1=T1, ett_comparisons=C, ad_tables=AD, ad_comparisons=CA)
-    od = os.path.join(ROOTS['ett'], 'results', OUTN)
+    od = a.out or os.path.join(ROOTS['ett'], 'results', OUTN)
     os.makedirs(od, exist_ok=True)
     text = md(o)
     open(os.path.join(od, 'summary.md'), 'w').write(text)

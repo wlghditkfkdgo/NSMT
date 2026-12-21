@@ -29071,3 +29071,74 @@ PAPER_DRAFT 갱신: v0.3.35 — §6 N65(E22 수치), §3 C6 보고(E22) 줄과 �
 - commit / tag: 이 항목이 든 commit = tag `exp/nsmt-flif-neo-20261221-qa21-prereg`(SNAPSHOT, 학습 없음).
 
 PAPER_DRAFT 갱신: v0.3.36 — §5 E23 사전 등록 행, §8 이력, 버전 줄. 수치 등록부, 주장 문장, 상태, 등급은 그대로.
+
+## 2026-12-21 18:06 KST — 정정 (qa21 / E23 사전 등록; Codex 계획 감사 AJ 반영, 판정기 v2). 학습 중이며 판정 출력이 나오기 전이다
+
+### 0. 요약
+
+- Codex 계획 감사 AJ(입력 `/home/yschoi/codex_audit_qa16_20261215/AJ/`, 출력 `out_plan_AJ.md`)의 판정은 **"고친 뒤 승인"**이다.
+  - 진행 중인 학습을 무효로 만드는 설계 오류는 없다고 했다.
+  - 판정기의 검증 누락 P1 1건, 판정 전에 고칠 것 P2 11건, 문구 P3 3건을 지적했다.
+- 학습은 그대로 둔다. 실행 worktree `wt-qa21`은 tag `exp/nsmt-flif-neo-20261221-qa21-prereg`(d717b462c)에 고정이고, 학습 code는 바꾸지 않는다.
+- 이 commit은 판정기 v2(`summarize_qa21.py`), 그 test, 명령 점검 보완, 재평가 script(`classification/reeval_ad_qa21.py`, 학습 없음)만 바꾼다.
+  - 이 commit의 판정기 변경은 학습에 들어가지 않는다. driver가 학습 전에 허용 목록을 점검한 시점은 17:41이고, 실행 worktree의 file은 그대로다.
+- 최종 판정은 v2로 낸다. driver가 마지막에 돌리는 등록 판정기(v1)의 출력도 옆에 남기고, 둘이 다르면 그 차이를 보고한다.
+- 이 정정을 쓴 시각(18:06)에는 끝난 학습 run이 없었다(pool log에 2단계 DONE 0개). 판정 출력도 없다.
+
+### 1. P2-1 (원래 NSMT가 마지막 weight를 test하는가): 원본 code로 추적했다
+
+- **결론:** 원래 NSMT는 ETT와 AD 모두 **학습이 멈춘 시점의 weight를 test한다.**
+- **경로** (`nsmt_base/{forecasting,anomaly_detection}`):
+  1. `config.py`: `--saved_epoch` 기본값은 `[1]`이다. 원본 script(`scripts/run_ett.sh`, AD `SMD.sh` 등 7개)는 이 option을 넘기지 않는다.
+  2. `train.py`(forecasting 257–279행, AD 279–299행): early stopping으로 loop를 끝낸 뒤 현재 `model.state_dict()`를 `model_state/best+model.pt`에 저장한다. `args.saved_epoch[-1] (= 1) == args.epoch − 1`은 epoch 2일 때만 참이므로 else 분기 `test(args=args)`로 간다.
+  3. `test.py`: `model is None`이면 `LOAD_MODEL[args.model](args, train=False)`를 부른다(forecasting 185행, AD 187행).
+  4. `model.py` / `load_model.py` `load_mymodel(train=False)`: `create_model(..., checkpoint_path=<run>/model_state/best+model.pt)`. timm `create_model`은 `checkpoint_path`가 있으면 `load_checkpoint(model, path)`를 부르며, 기본값은 strict다(설치된 timm 1.0.19 `_factory.py` 146–147행, `_helpers.py`).
+  5. 이름은 `best+model.pt`지만 내용은 2.에서 저장한 마지막 weight다. EarlyStopping이 저장한 최저 validation weight(`checkpoint.pth`)는 test에서 읽지 않는다.
+- **한계:** 원본이 쓰던 timm 판의 `create_model`은 확인하지 못했다. 설치된 판으로만 확인했다.
+- **문구 정정:** 등록문의 "원래 NSMT의 종료 · 평가 규칙"은 "NSMT의 dataset별 patience와 종료 시점 weight 평가를 적용한 규칙 (b)"로 좁힌다. 학습 세부까지 원본과 같지는 않다(아래 P2-2). 판정기 출력 머리말도 이렇게 바꿨다.
+
+### 2. Codex AJ 지적과 처리
+
+| # | 지적 | 처리 |
+|---|---|---|
+| P1-1 | AD 판정기가 `last_aucpr=0`, `last_pa_f1=0`, `last_rho_hippo=nan`, `last_neuron_lif_uJ=nan`, `last_kappa=foo`를 통과시킨다. Codex 반례로 Spikformer(DE) SMD seed 7 / 2026의 `last_aucpr`만 0으로 바꾸면 C3 AUC-PR이 no clear difference(−0.0381 %p, 6 / 12)에서 better(+2.798, 8 / 12)로 바뀐다. | **고침.** `AD_SPEC`에서 val_mse_best부터 check까지 모든 field(최저 · 마지막)에 형식 · 범위 규칙을 둔다. AUC-PR · AUC-ROC · PA-P / R / F1 · anomaly_frac은 6자리 (0, 1], raw P / R / F1 · firing · rho는 6자리 [0, 1], energy · thr · kappa · params_M은 6자리 > 0, neuron energy는 6자리 ≥ 0, op 수는 4자리 ≥ 0, 정수 열은 숫자, rho_neo는 Spikformer(DE)이면 `None`, check는 `ok`다. 규칙이 없는 field가 있으면 멈춘다. 총 energy = synapse + neuron(반올림 허용 1.6e−6), 마지막의 구조 field(params_M, n_spiking_layers, kappa 등)는 최저 field와 같아야 한다. Codex 반례 5개와 C3 반례는 회귀 test로 넣었고 모두 멈춘다. |
+| P2-1 | 원래 NSMT의 마지막 weight test 단정이 입증되지 않았다 | 1절에서 추적해 확인했다. 문구는 좁혔다. |
+| P2-2 | AD 원본과의 차이: 종료 기준(time_block이면 결합 score), scheduler 입력, validation 집계(batch 평균의 평균 대 전체 원소 MSE), validation `train_mode`(원본 training 유지 대 testing), 동점(원본은 개선으로 처리 대 우리 엄격한 `<`), scheduler `min_lr`(0 대 1e−6) | **기록.** 이번 목적(N26의 학습 궤적을 유지하고 test하는 weight만 바꿈)에는 지금 설정이 맞다. 원본의 결합 loss · 동점 처리까지 복제하려면 학습 조건이 바뀌므로 별도 등록이 필요하다. Codex 확인: AD epoch 상한(SMD / MSL / PSM 100, SMAP 50)과 ETT dataset별 patience · 최대 epoch는 원본과 같다. |
+| P2-3 | `--test_last`의 두 평가 경로(마지막 → 최저)를 실증해야 한다. smoke에서는 last ≠ best 경로가 없었다 | **script 준비, 실행은 run이 끝난 뒤.** `classification/reeval_ad_qa21.py`는 새 process에서 run과 같은 argv로 model을 만들고 저장 `last+model.pt` / `best+model.pt`를 불러 `final_test`를 다시 돌린다. 그 결과 csv의 모든 열을 run의 csv와 비교한다. pop LIF (나)와 Spikformer(DE)에서 각각 1개 이상, best ≠ last인 run에 돌린다. 다르면 판정을 보류하고, 평가 단계의 오염인지 학습 궤적의 차이인지 분리한다. 최저 weight test가 앞선 마지막 test에 영향을 받지 않았는지는 AD 재현 점검(최저 field = 저장 행, 저장 행은 마지막 test 없이 나옴)으로도 확인된다. |
+| P2-4 | artifact 검사가 불완전하다: 있는 열만 비교, AD `best_epoch.txt` 미검사, AD logargs 5개만 검사, checkpoint는 존재만 확인. 메모리 모의로 열이 빠진 csv와 `scheduler=cosine` logargs가 통과했다 | **고침.** ETT · AD csv 머리글은 정확한 목록과 순서를 요구하고, 모든 열을 RESULT와 비교한다. AD `best_epoch.txt`는 (best_epoch, val_mse_best, epochs_run)과 같아야 한다. AD logargs는 저장 run의 logargs(24개 모두 local에 있음)와 date · save 경로 3개 말고 모두 같아야 한다. 저장 run 뒤에 생긴 option 18개는 등록 중립값(12-21 smoke 두 model의 값, 예: `nsmt_aux_w 0.0`, `neo_kd_w 0.0`, `test_last 1`)이어야 한다. checkpoint 3개(`last+model.pt`, `best+model.pt`, `config.pt`)는 비어 있지 않은 torch zip이어야 한다. 반례(열 빠짐, cosine, 새 option 값, epoch file, 빈 checkpoint)를 test로 넣었다. |
+| P2-5 | gate가 없는 folder(`…/flif-v1-ett-qa21-repro/../does-not-exist/one`)를 허용한다 | **고침.** gate folder는 정규화된 절대 경로이고 `GE/<ds>/p96/` 아래여야 하며, model · seed · epoch 이름 조각과 끝(G1 `_wdx_hwd10`, G2 `_wdx_hwd10_vpe4`)을 갖춰야 한다. 디스크에 있고 link가 아니며, 두 gate와 저장 folder가 서로 다른 folder(device, inode)여야 한다. gate csv(G1은 마지막 csv 포함)와 logargs(G1 patience 2 · val_per_epoch 1 · epoch 100, G2 10 · 4 · 50)도 본다. **실제 G1 · G2 artifact에 v2 gate 점검을 돌렸고 PASS(39 / 34 field)다.** ETT · AD 본 run folder에도 같은 실체 검사를 넣었다. |
+| P2-6 | 등록된 ETT `DATA_SHA`를 비교하는 code가 없다. 공개값은 움직일 수 있는 branch에서 읽는다 | **고침 · 확인.** pool log의 시작 해시와 지금 file 해시가 `DATA_SHA`와 같아야 한다. 실제로 돌려서 4개 모두 같음을 확인했다. 공개 행과 SpikF energy는 `origin/exp/f-lif-pop-v3`가 아니라 고정 commit `2f82e2a2d`(지금 그 branch의 끝, 12-04 commit)에서 읽고, file 5개의 sha256을 고정했다. AD 참고 json 해시도 본 판정에서 다시 본다. AD 데이터는 등록 해시가 없다(driver가 file 해시들의 sha256 앞자리 `e6c560fcf242bc31`만 출력). AD 재현 점검(최저 field가 저장 행과 글자 그대로 같음)이 데이터 동일성의 실질적 점검이다. |
+| P2-7 | 붕괴 보류가 분할 비교(dataset별 · horizon별 · 새 12칸 · qa20 4칸)에서 빠졌다 | **고침.** 모든 분할에 같은 보류를 적용한다(seed를 빼고 다시 계산하지 않는다). Codex 반례(ETTh1 H96 seed 7 붕괴 → `C1_new12` 채택 기준 pass)는 test에서 보류로 바뀐다. 붕괴 행이 없는 분할은 보류하지 않는다. |
+| P2-8 | T1 동점이 float라 정확한 십진 동점에서 등록 규칙(동점은 우리 편)을 어긴다(ETTh1 H192 MAE 0.421007 / 0.421007 / 0.420986 → 평균 0.42100000000000004, SpikF 0.421보다 큼) | **고침.** 칸 평균 · 순위 · 낮은 칸 수 · margin · line · energy 규칙을 인쇄 문자열의 Decimal로 계산한다. 공개 행은 json 원문을 Decimal로 읽고 float 판과 같은지 확인한다. 반례를 test로 넣었다. |
+| P2-9 | 두 pool의 종료 확인이 불완전하다(job별 완료 미확인, `wait` 반환값 무시, 공용 log에서 nonzero 문구만 셈) | **고침(판정기 쪽).** pool log에서 등록 job 98개(2 / 24 / 72; driver queue와 독립으로 판정기에 다시 씀)가 각자 자기 pool에서 START 1회 · DONE(rc=0) 1회여야 한다. 등록 밖 job, nonzero rc, 해석 못 한 job 줄이 있으면 멈춘다. driver는 실행 중이라 고치지 않는다(다음 driver에 반영). |
+| P2-10 | 명령 점검 a1은 양쪽이 모두 python 전에 실패해도 PASS할 수 있다 | **고침.** a1에서 양쪽 각각 비어 있지 않은 argv · stdout file, `--test_last 1` 정확히 1회(LASTW 없는 쪽은 0회), tag `_pt3_lw`, dataset별 epoch 상한(`-e 100` / SMAP 50)을 따로 본다. 새 점검 q: driver의 세 queue(2 / 24 / 72)가 판정기의 등록 job 목록과 같다. **154 PASS, 0 FAIL**(이전 151). 첫 재실행에서 a2 4개가 FAIL했다. 내가 `LD_LIBRARY_PATH`를 script 전체에 export해서 bash가 libtinfo 경고를 runner 첫 줄로 낸 탓이다. export 없이 원래 방식으로 다시 돌려 0 FAIL이다. |
+| P2-11 | AS 취소 방안과 GPU memory 계획에 공백이 있다 | **확인 · 정정.** GPU memory는 2단계 시작 뒤 GPU당 29.4–34.7 GB / 49.1 GB(17:54, 18:05 두 번)였고, 다른 사용자의 process는 없었다(compute app 24개 = 내 job). **AD Spikformer(DE) run을 멈추는 것은 지금 구현에서는 전체 판정을 멈추게 한다**(driver와 판정기 모두 24행을 요구). 사용자가 중단을 원하면 먼저 어떤 출력이 유효한지(T1 · C1 · C2 · T2 pop LIF 행 · C4 pop LIF)를 정정으로 등록한 뒤 멈춘다. 등록문 0절 1의 "PID로 멈출 수 있다. 그 경우 C3은 판정하지 않는다"는 이 절차가 빠진 문장이었다. |
+| P3-1 | 사전 예상의 선행 수치 | **기록.** P3의 "qa20 4칸 +0.636 %"는 seed 5개 값이다. 이번에 쓰는 seed 3개 값은 +0.579 %다(Codex 계산). P6(±1 %p / ±0.5 %p)은 last ≠ best smoke가 없어 근거가 약하다. 예상 자체는 바꾸지 않는다. |
+| P3-2 | 무작위 PA-F1 88.53 %는 두 model의 **4 dataset 평균**보다 높을 뿐이다(SMD에서는 무작위 79.81 %가 AP 84.30, AS 86.17보다 낮다). `time_s`는 추가 test와 syops를 포함한 전체 시간이다 | **고침.** 판정기 출력의 "모든 행보다 높다" 문장을 지우고, 무작위보다 낮은 우리 행을 평균 · dataset별로 계산해 적는다. 등록문 8절 "무작위 점수가 모든 행보다 높아"도 같은 이유로 틀린 문장이다. 시간은 전체 실행 시간이라고 적는다. AD validation 창이 학습 창과 겹치고 threshold가 train + test 점수에서 정해진다는 한계를 판정기 출력에 넣었다. |
+| P3-3 | C1을 Neocortex 단일 요소의 인과 효과로 읽으면 안 된다(F8은 Neocortex + cross-attention query, D8은 hippo SSA) | **고침.** 판정기 출력의 이름을 "registered F8 / D8 structure comparison"으로 바꾸고 한계에 적었다. 결과 해석에서도 이 범위로 쓴다. |
+
+- Codex가 정상으로 확인한 것: 등록 해시(저장 raw 7개, AD json 2개), queue 2 / 24 / 72(중복 없음), qa20 재사용 24행 선택, 규칙 (a) 48행, C1 · C2 · C3 · C4 식, 4 모서리 반올림, MEAN0 16칸 연결, T1(기존 (a)의 순위 32개 · margin 16개 재현), N26 재현(AUC-PR 6승 6패, PA-F1 4승 8패, energy 1.031009배).
+- Codex가 확인하지 못한 것: 새 12칸 MEAN0의 독립 재계산(dataset 미제공). Codex는 `mean0.py`의 `task_name`이 `long_term_forecast`이고 학습은 `forecasting`인 차이도 지적했다.
+  - 내가 확인했다: `forecasting/data_provider/data_factory.py`는 `task_name`이 `anomaly_detection` · `classification`일 때만 따로 가고, 둘 다 그 밖의 같은 분기다.
+  - `data_loader.py`는 `task_name`을 읽지 않는다. 따라서 loader 경로는 같다.
+  - test 원소 수(NTEST)도 16칸 모두 저장 규칙 (a) 행과 같다(Codex 확인).
+
+### 3. 점검 (이 commit)
+
+| 점검 | 결과 |
+|---|---|
+| `test_summarize_qa21.py` | **68 PASS, 0 FAIL**(이전 30). 추가한 것: gate folder `..` · 서로 바뀜 · 디스크에 없음 · csv 없음 멈춤; 붕괴 행이 든 분할만 보류; T1 십진 동점 순위(평균 0.421 = SpikF, 우리 편)와 v1 float 평균이 0.421보다 큰 것; AD P1-1 반례 10개 · Spikformer(DE) rho_neo · energy 합 불일치 · C3 반례 멈춤; AD artifact 통과와 열 빠짐 · cosine · 새 option 값 · epoch file · 빈 checkpoint 멈춤; pool log 통과 · nonzero rc · job 빠짐 · 두 번 · 등록 밖 job 멈춤; 데이터 해시 통과 · 시작 줄 두 개 멈춤; 고정 commit 공개 자료와 AD json 해시 |
+| `check_qa21_cmd.sh` | **154 PASS, 0 FAIL**(위 P2-10) |
+| v2 precheck, v2 gate 점검(실제 artifact, `--root wt-qa21/NSMT/nsmt_flif_v1`), 데이터 해시 | 모두 PASS |
+| v2 pool 점검(실행 중) | 예상대로 "미완료"로 멈춤(18:0x 기준 job 사건 196개 중 168개 미관측) |
+| `reeval_ad_qa21.py` script 점검(1 epoch smoke run, SMD seed 42, pop LIF (나), GPU 2) | 새 process에서 run의 argv(runner로 포착)로 다시 test: last 31 / 31열, best 43 / 43열(reliance 변형 포함) 글자 그대로 같음. smoke는 last = best라 두 경로가 다른 경우의 점검은 아니다. 본 run에서 P2-3대로 다시 한다 |
+
+### 4. 판정 절차 (바뀐 것)
+
+- driver가 마지막에 등록 판정기(v1)를 돌린다. 출력은 실행 worktree의 `forecasting/results/flif-v1-qa21/`에 남는다.
+- 그 뒤 개발 worktree의 v2를 돌린다:
+  `python -I -B nsmt_flif_v1/forecasting/summarize_qa21.py --sha d717b462c --root /dev/shm/claude_scratch_29521dc8/wt-qa21/NSMT/nsmt_flif_v1 --out <개발 worktree>/NSMT/nsmt_flif_v1/forecasting/results/flif-v1-qa21`
+- commit에는 v2 출력을 `flif-v1-qa21/`에, v1 출력을 `flif-v1-qa21/registered_v1/`에 둔다. 판정이 다르면 보고한다.
+- 이어서 내 독립 재계산, P2-3 재평가, Codex 결과 감사(AK)를 한다.
+
+PAPER_DRAFT 갱신: v0.3.37 — §8 이력, 버전 줄(E23 판정기 v2 정정 기록). 수치 등록부, 주장 문장, 상태, 등급, §5 E23 행은 그대로.
