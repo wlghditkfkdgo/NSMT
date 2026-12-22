@@ -33747,3 +33747,151 @@ BH 반영: P2-1(C2 문장) §0 · §3, P2-2(C1 세 변경 · C2 네 효과 · �
 - 같은 폴더 `recompute_qa25.py`, `recompute_qa25.txt`(출력; `.out` 이름만 바꿈), `codex/{prompt_results_BI.md, out_results_BI.md}`.
 - local: console log `forecasting/log/flif-v1-ett-qint/`(wt-qa25run), driver 출력 `/dev/shm/claude_scratch_29521dc8/qa25run_driver.out`, Codex 입력 사본 `/home/yschoi/codex_audit_qa16_20261215/BI/`.
 - commit = 이 항목을 더한 commit = tag `exp/nsmt-flif-neo-20261223-qa25`(학습 없는 평가 run의 결과). PAPER_DRAFT v0.3.53(§5 E28 완료 [N72], §6 N72, §3 C1 · C5 · C7 근거에 N72; 주장 문장 · 등급 그대로).
+
+## 2026-12-23 03:50 KST — 결과 (qa24 / X0-M / E27; 사전 등록 31639178c = tag `exp/nsmt-flif-neo-20261223-qa24-prereg`, 항목 2026-12-23 01:46; 정정 fix1 3e3631c06 = tag `exp/nsmt-flif-neo-20261223-qa24-fix1`, 항목 02:22; 사용자 요청 12-23 "[4. 통합 실험 우선순위]에 적힌 내용대로 진행. 최대한 빠르게 우선순위가 구분 없는 작업들을 병렬적으로 착수해줘", 학습 없음): MIT-BIH 저장 F 10개(bias 끔 / 켬 × seed 5)에서 마지막 Neocortex 층 soma spike가 그대로인 channel의 graded membrane 변화만 query에 넣어도 attention score와 일부 예측이 바뀌었다 — 관찰값(R)과 head 안 norm 통제(N) 모두 두 bias 설정에서 주 판정 shown; G4(정답 margin)는 bias 켬 mixed, 가산성 예상은 틀림
+
+### 0. 먼저: 나쁜 결과, 틀린 예상, 단서와 공개
+
+**나쁜 결과**
+- **bias 켬에서 G4(I 안 같은 각도 회전 대비 평균 정답 margin)는 R · N 모두 mixed(3 / 5)다.** G4 문장은 bias 끔에서만 쓴다. bias 켬 평균은 양수지만 seed 1024가 평균에 크게 기여한다(N seed 값 +0.004293 / −0.004708 / −0.002673 / +0.005063 / +0.019609).
+- **bias 끔의 G4 "higher"도 방향이 약하다.** seed 42는 반대다(R −0.006608, N −0.005753). N seed 7은 +0.000015598로 부호 기준에 겨우 들어간다(반올림 전 값으로 판정). 조건과 기준 모두 원래 model보다 margin을 낮췄다(bias 끔 평균 Δmargin: R −0.011206 대 rIR −0.012022, N −0.006041 대 rI −0.008665). 그래서 "기준보다 높다"는 맞지만 "원래 model의 margin을 높였다"는 틀린 해석이다(Codex BJ P2-1).
+- **보고 전용 A = 1.0에서는 쌍 margin 방향이 반대다**(Codex BJ P1-3, 내 초안에서 빠졌다):
+
+  | 진폭 | bias | R 쌍 margin 평균 | 양수 seed | N 쌍 margin 평균 | 양수 seed |
+  |---|---|---:|---:|---:|---:|
+  | 0.3 (판정) | 끔 | +0.000816 | 4 / 5 | +0.002624 | 4 / 5 |
+  | 0.3 (판정) | 켬 | +0.003510 | 3 / 5 | +0.004317 | 3 / 5 |
+  | 1.0 (보고) | 끔 | **−0.029958** | 1 / 5 | **−0.033848** | 0 / 5 |
+  | 1.0 (보고) | 켬 | **−0.009911** | 1 / 5 | **−0.008673** | 1 / 5 |
+
+  A = 1.0에 새 판정("lower")을 붙이지 않는다. 진폭이 바뀌면 rand draw와 I / J 구성도 바뀌므로 진폭 효과로도 읽지 않는다. 그러나 G4가 개입 강도에 걸쳐 일관된다고 쓸 수 없다.
+- **margin 가산성 잔차가 크다**(예상 < 0.5, 두 설정 모두 0 / 5 충족). relative와 common 성분을 각각 넣었을 때의 margin 변화 합은 전체 변화와 크게 다르다(N 잔차 비 bias 끔 0.697–0.796, 켬 0.834–0.880; RMS(Δmargin_full) 0.435–0.476 / 0.412–0.484라 분모가 작아서 생긴 값이 아니다). 이 잔차에는 attention LIF 이후의 계산, 경쟁 class 선택을 포함한 margin 정의(z_y − max_{j≠y} z_j), float32 주입 차이가 함께 들어 있다. 각 원인의 크기는 분리하지 않았다. 내 초안의 "후속 attention LIF가 강하게 비가산적"은 원인 귀속이 지나쳐 고쳤다(Codex BJ P1-2). Codex BJ의 사후 진단: 세 조건 어느 것에서도 예측이 뒤집히지 않은 관측만 남겨도 잔차 비는 0.696–0.796 / 0.835–0.878이고, 잔차 제곱합의 98.7–99.6 %가 그 관측에 있다. 드문 예측 flip만으로 생긴 잔차는 아니다(경쟁 class 변화는 배제하지 못함).
+- natural 행 비율 예상(30–90 %, 모든 seed)은 bias 끔에서 틀렸다(seed 123 29.638 %, 1024 28.265 %). Hn 판정 조건(≥ 1 %)은 충족했다.
+
+**틀린 예상** (등록 §8; 한 칸 = 한 항목, 두 비 항목은 두 bias 설정을 합친 한 항목씩; 채점 **22 / 26**, Codex BJ 확인)
+- 틀림 4개: natural 행 비율(끔), margin 가산성 < 0.5(끔, 켬), G4 higher(켬).
+- 서로 종속인 판정이 함께 들어 있어 "독립 예측 26회의 적중률"로 읽지 않는다.
+
+**단서와 공개**
+- **사후 후속 분석이다. 독립 재현이 아니다.** [N64](qa19) 결과를 본 뒤 설계했고, 같은 checkpoint 20개 · beat 4,096개 · 원천 7개 · 진폭 · rand draw를 쓴다.
+- **"같은 spike"의 범위:** 같은 beat · 같은 patch 위치 · 같은 channel에서 **마지막 Neocortex 층의 soma spike**가 같다는 뜻이다. 앞 층 · 앞 시점의 spike나 전체 spike train이 같다는 뜻이 아니다. 그 channel의 membrane 변화는 앞 위치나 앞 층의 spike 변화에서 왔을 수 있다.
+- **등록 전 실행 규율 이탈 (등록 §0, Codex BA P1-4; 결과 기록에도 다시 적는다, Codex BJ P2-6):** 등록 전 구현 점검에서 F와 M 각 1개를 64 beat로 세 번 평가했고, 비용 측정을 위해 M 1개(bias 끔, seed 42)를 4,096 beat 전체에서 평가했다. 공통 점검 지침("checkpoint 1개와 작은 부분집합")을 넘었다. M의 뒤 변화는 구조상 0이고 판정 code는 그 값으로 돌리지 않았다. 본 실행에서 그 M도 다시 평가했다.
+- **첫 등록 실행 실패 (정정 fix1, 02:22 항목):** 01:48:43에 시작한 등록 실행의 두 shard가 첫 F key의 npz를 쓴 직후 segfault로 죽었다. JSONL은 0행이었지만 **npz 두 개(F0 seed 42 · 7)는 생성됐다.** 원인은 numpy MKL 다중 thread `dsyrk`(`np.corrcoef` 안)에서 null 함수 pointer 호출이었다(별도 재현의 faulthandler · gdb stack). fix1은 Spearman의 Pearson 계산을 `pearson_sums`로 바꾸고, 출처 확인 · driver 덮어쓰기 방지 · faulthandler · 시험 fixture만 고쳤다(판정 규칙 · 지표 · 문턱 · 표본 그대로). Codex BJ: 두 commit의 직접 부모 관계와 실제 diff(code 4개 + log 하나), 제공 code 5개 = fix1 tag blob, Spearman 정의 · 표본 · 문턱 · 판정 변경 없음을 확인했다. 실패 실행의 F0 seed 42 · 7 npz의 기록된 sha256이 이번 fix1 실행 npz와 각각 같다. 다만 이것은 bug fix 설명을 뒷받침할 뿐, 당시 사람이 어떤 값을 봤는지를 독립적으로 증명하는 자료는 아니다.
+- **fail-closed 검사의 누락 (Codex BJ P2-3):** 판정기 검사 함수에 메모리 안에서만 오류를 넣어 본 결과, 다음은 통과했다. (1) F0 seed 42 N_rel 원천 7개의 `dz_rel`만 0으로 바꾼 경우(G2r가 5 / 5 → 4 / 5로 바뀜; `dz_rel` = `dz` / base logit spread의 파생 관계를 검사하지 않고, npz에 logits가 없어 직접 복원할 수 없음), (2) natural 변경 행 108,976개를 둔 채 `natchg_beats`를 1로 바꾼 경우, (3) `dmargin_se`를 상대 5e−5 늘린 경우(등록문은 상대 1e−5, code는 `1e-4·SE + 1e-9·scale`), (4) `S=[0,1]`을 `[False, True]`로 바꾼 경우. **이번 실제 결과에는 이 오류가 없다**: F 예측 기록 2,660개에서 같은 checkpoint의 raw로 복원한 spread로 `dz_rel` 재계산 오차 0, dmargin 평균 오차 0, SE 최대 상대 오차 3.01e−14 미만, natural 변경 beat 수 일관, `S` 원소 모두 정수. 그래서 결과는 쓰되 "§5의 모든 파생 관계가 fail-closed로 검증된다"고 쓰지 않는다. 검사기 보완은 후속 과제다.
+- 판정기 실행 전에 나는 shard 결과를 열지 않았다(START · DONE 줄만 봤다).
+
+### 1. 실행
+
+- branch `exp/nsmt-flif-neo`. 등록 `31639178c`(qa26 사전 등록과 같은 commit), 정정 `3e3631c06`(부모 `31639178c`). 기준 `6dd0070fc`.
+- worktree: fix1 tag에 고정한 `/dev/shm/claude_scratch_29521dc8/wt-qa24fix1run`(추적 file 변경 0, dataset symlink 2개).
+- 명령: `cd wt-qa24fix1run/NSMT && GPUS="0 2" bash nsmt_flif_v1/classification/scripts/qa24_x0m_run.sh`.
+- 시간: driver 02:23:41(HEAD = fix1 tag, 미commit .py / .sh 없음) → 시험 2개(ALL PASS 245, 93) → preflight 02:24:05(저장 행 20개, checkpoint 폴더, qa19 행) → shard 2개(PID 2356189 / 2356190, GPU 0 · 2) 02:24:05 → shard 1 행 03:09, shard 0 행 03:27 → `--summarize` → ALL DONE 03:27:55(1시간 4분 14초), rc 0.
+- 환경: snn_recall python 3.10.18, torch 1.12.0+cu113, cuDNN deterministic, benchmark 끔, shard · 요약 `python -X faulthandler -I -B`.
+- 대상: qa19와 같은 MIT-BIH checkpoint 20개 = F `rd_pop_lif_memd` · M `rd_pop_lif_memd_nml` × 상대 위치 bias 끔(pe0) / 켬(pe1) × seed 42 / 7 / 2026 / 123 / 1024; token 11, test 32,833 중 고정 4,096 beat; 원천 7개(과거 원신호 구간 하나에 0.3σ bump, A = 0.3 주 / 1.0 보고); 뒤 위치 · head 8개 · channel 48개.
+- 조건: R(I channel에만 관찰 변화; q_I = q′_I, q_J = q_J), N(R + I 안 norm을 원래로), N_rel / N_com(N의 relative / common 성분만 attention LIF 입력에), C(changed-only, J만), 기준 rI(N 기준) · rIR(R 기준; I 안 같은 각도 회전, draw 3개), Hn(head 48 channel 모두 spike가 그대로인 natural 행에만 nc), Hr · rsubI · rsubJ(보고).
+
+### 2. 결과 (판정기 = 내 재계산 = Codex BJ 재계산, 불일치 0)
+
+**판정 (F, A = 0.3, seed 5개)**
+
+| | bias 끔 | bias 켬 |
+|---|---|---|
+| R G1 / G2 | shown / shown | shown / shown |
+| N G1 / G2 | shown / shown | shown / shown |
+| **주 판정** (R · N G1 · G2) | **shown** | **shown** |
+| N G2r (relative 성분만) | shown | shown |
+| R G3 / N G3 (같은 각도 회전 대비 뒤집힘) | more 5 / 5 · 5 / 5 | more 5 / 5 · 5 / 5 |
+| R G4 / N G4 (정답 margin) | higher 4 / 5 · 4 / 5 | **mixed 3 / 5 · 3 / 5** |
+| natural 행 비율 (Hn 판정 조건 ≥ 1 %) | 28.265–32.989 % | 33.547–40.681 % |
+| Hn G1 / G2 | shown / shown | shown / shown |
+| near-threshold 표시 | 0 | 0 |
+
+- G1 · G2 · G2r · Hn의 shown은 모두 5 / 5다. R · N G1의 세 조건(중심화 ≥ 0.01, 뒤집힘 ≥ 1, 1위 key 변화 ≥ 1)도 각각 5 / 5다.
+
+**seed별 (42 / 7 / 2026 / 123 / 1024)**
+
+| 지표 | bias 끔 | bias 켬 |
+|---|---|---|
+| R 중심화 score 상대 변화 | .10337 / .08709 / .09374 / .09523 / .09175 | .03764 / .03601 / .03593 / .03036 / .04304 |
+| N 중심화 | .09421 / .07780 / .08352 / .08563 / .08277 | .03448 / .03222 / .03143 / .02711 / .03895 |
+| R dz_rel | .05073 / .04525 / .04943 / .05008 / .05008 | .04470 / .04921 / .04610 / .04415 / .04970 |
+| N dz_rel | .04401 / .04128 / .04223 / .04410 / .04538 | .04259 / .04626 / .04321 / .04213 / .04802 |
+| N_rel dz_rel | .03465 / .03512 / .03462 / .03612 / .03647 | .03819 / .03923 / .03644 / .03660 / .04124 |
+| Hn dz_rel | .01916 / .01462 / .01766 / .01749 / .01650 | .02187 / .02412 / .02379 / .02235 / .02438 |
+| R 뒤집힘 (원천 합) | 68 / 72 / 54 / 58 / 79 | 41 / 45 / 58 / 31 / 29 |
+| N 뒤집힘 | 56 / 55 / 55 / 44 / 66 | 49 / 45 / 50 / 23 / 30 |
+| R D_rev (G3) | .00523 / .00529 / .00604 / .00470 / .00478 | .00236 / .00216 / .00239 / .00189 / .00281 |
+| N D_rev | .00524 / .00532 / .00606 / .00471 / .00481 | .00246 / .00226 / .00235 / .00189 / .00286 |
+| R G4 (R − rIR) | −.006608 / +.002197 / +.000493 / +.007572 / +.000426 | −.000491 / +.000450 / −.003210 / +.005399 / +.015404 |
+| N G4 (N − rI) | −.005753 / +.000016 / +.004322 / +.008755 / +.005782 | +.004293 / −.004708 / −.002673 / +.005063 / +.019609 |
+| J(spike 변경) channel 비율 | .02795 / .03091 / .02824 / .03147 / .03254 | .02331 / .02424 / .02283 / .02663 / .02890 |
+| natural 행 비율 | .32989 / .30652 / .32132 / .29638 / .28265 | .40681 / .38606 / .40081 / .35812 / .33547 |
+
+- 분모: 예측 개입은 seed마다 원천 7 × 4,096 beat = 28,672회. natural 행 분모는 주 진폭의 뒤 위치 head 행 4,096 × 8 × (9 + 8 + … + 3) = 1,376,256, J 분모는 × 48 = 66,060,288(Codex BJ A-iii).
+- **효과 규모 (Codex BJ P3-1):** N 뒤집힘은 28,672회 중 bias 끔 0.153–0.230 %, 켬 0.080–0.174 %다. 최소 존재 기준(뒤집힘 ≥ 1)을 넘었다는 뜻이지 큰 효과가 아니다. 뒤집힌 서로 다른 beat 수: R 19–24 / 9–23, N 16–23 / 7–18, N_rel 10–16 / 9–17, Hn 8–11 / 3–12. G1과 G2가 같은 beat에서 성립해야 하는 규칙은 아니다.
+- G2는 등록 text와 code 모두 동점 허용 뒤집힘(`n_flip`)이다. F · M 두 진폭의 5,320개 예측 기록 모두 `n_flip == n_flip_notie`다(Codex BJ A-i). G4 seed 값은 원천 7개 같은 무게 평균이다(A-ii).
+
+**보고만 하는 것 (등록 §7; Codex BJ P3-2)**
+
+| dz_rel 비 (seed 범위) | bias 끔 | bias 켬 |
+|---|---:|---:|
+| N / R | 0.8543–0.9123 | 0.9374–0.9662 |
+| R / raw (raw = 모든 channel에 관찰 변화, qa19 raw) | 0.9720–0.9742 | 0.9716–0.9770 |
+| C / raw | 0.2880–0.3698 | 0.3120–0.3656 |
+| C / R (예상 확인용) | 0.2963–0.3801 | 0.3193–0.3763 |
+
+- 별개 개입의 output 변화 크기 비다. I와 J의 기여율로 읽지 않는다. C(J channel만, 2–3 % channel)도 raw의 29–37 %만큼 예측을 바꾼다.
+- N Spearman(뒤집힘률, |Δmargin|): 0.163–0.216 / 0.142–0.210(유효 관측 28,672, 제외 0). 기술 통계다.
+- N 분해의 뒤집힘 동시 발생(beat × 원천 횟수, seed 5개 합; Codex BJ P2-2): full 276 / 197, rel 231 / 182, com 179 / 143, full∩rel 180 / 112, full∩com 128 / 86, rel∩com 107 / 77, full∩rel∩com 95 / 57, full만 63 / 56, rel만 39 / 50, com만 39 / 37. N_com도 seed마다 예측을 바꾼다(끔 23–52회, 켬 15–41회). full∩rel ≥ full∩com은 두 설정 각각 4 / 5. 동시 발생 횟수일 뿐이고 최종 class가 같은지는 저장 자료로 알 수 없다.
+- Hn(Codex BJ P3-3): natural 행 수 끔 388,995–454,012, 켬 461,689–559,872. 모든 F seed에서 natural 행 중 실제 query가 바뀐 행 수 = natural 행 수, natural 변경 행이 있는 서로 다른 beat = 4,096개. 소수 beat에 몰린 것이 아니다. Hn은 natural 행에만 nc를 넣은 인공 query이고 Hn G2는 전체 beat에서 평가한 효과다. Hr은 보고 전용이다.
+- A = 1.0, lag별(1–9), robust 뒤집힘(`rev_robust / pairs`), margin SE, 퇴화 행 수 등: `readings.json`(`bump1_report`, `lags_report`, per-seed block)과 local npz.
+- M 10개: 두 진폭에서 뒤 score · query · 예측 · 쌍 margin 변화와 flip 목록이 모두 정확히 0 또는 빈 목록(구조 점검 통과).
+
+### 3. 쓸 수 있는 문장 / 쓰지 않는 문장 (등록 §9 + Codex BJ P1-1 · E)
+
+쓸 수 있다 (bias 설정마다; 두 설정 모두 같은 칸):
+- "Changing the graded readout of units with unchanged somatic spikes altered attention scores and some predictions." (R G1 · G2)
+- "The effect of graded readout changes remained observable after controlling the query norm within each head." (주 판정)
+- "The relative-score component of these changes was sufficient to alter some predictions." — 단, `N_rel`을 attention LIF 입력에 **단독으로** 주입한 조건이라고 붙인다. N_com도 예측을 바꾸고 full만 · rel만 뒤집힘이 모두 있으므로, full effect의 설명 · 필요성 · 매개율 · relative 우위로 넓히지 않는다(Codex BJ P2-2).
+- Hn: "We also observed score changes at positions where all somatic spikes within the examined head remained unchanged." (Hn도 인공 query라는 한정)
+- G3: 두 설정 "more reversals than matched-angle random rotations within I". G4: bias 끔만 "mean correct-class margin higher than the reference (matched-angle random rotation within I)" — 조건과 기준 모두 원래보다 margin을 낮췄고, seed 42는 반대, A = 1.0은 반대 방향이라는 단서를 함께. bias 켬 G4는 mixed.
+- 항상 붙이는 한정: "corresponding = the same beat, patch position and channel of the last Neocortex layer"; 같은 표본(qa19)의 사후 후속 분석.
+- 범위 문장(Codex BJ P1-1): KR "마지막 Neocortex 층의 해당 위치 · channel에서 같은 binary somatic event로는 구별되지 않는 graded 변화에 F의 attention과 예측이 민감함을 확인했다. 이는 학습된 F에서 graded readout을 통한 접근 경로가 작동한다는 근거다."
+- qa29(E30)와 함께 (Codex BJ E): KR "MIT-BIH의 두 relative position bias 설정에서 마지막 Neocortex 층의 해당 somatic spike가 유지된 channel의 graded readout을 변경하자 attention score와 일부 예측이 바뀌었고, head별 query norm을 통제한 뒤에도 이 효과가 관찰됐다. 별도로 학습한 bias-off model 비교에서는 spike-projected query 또는 spike Q/K routing 대비 뚜렷한 test macro-F1 이득이 확립되지 않았다." EN "In a post-hoc MIT-BIH analysis under both relative-position-bias settings, changing graded readouts in channels with unchanged corresponding last-layer somatic spikes altered attention scores and some predictions even after per-head query-norm control. Separate bias-free training comparisons established no clear macro-F1 advantage over spike-projected queries or spike-based Q/K routing." Methods나 인접 문장에 corresponding의 범위와 qa19 표본 재사용을 적는다. qa29는 bias 끔만, 지표는 마지막 epoch test macro-F1, F와 Qs는 readout · projection · query neuron이 함께 다르고(Qs parameter +147,456), QKs는 key source까지 다르며, SpikeWeave-inspired routing이지 SpikeWeave 재현이 아니고, no clear difference는 동등성이 아니다(Codex BJ P2-5).
+
+쓰지 않는다:
+- **"SpikeWeave처럼 somatic event로 Q/K를 만들면 이 정보를 잃는다" / "Spike-based routing discards information necessary for prediction."** 내 초안 §2에 있던 문장이다. 이번 실험은 해당 channel의 같은 step binary event에 graded 차이가 나타나지 않는다는 것까지다. 다른 channel, 다른 시점의 spike, projection, 학습된 표현으로 비슷한 정보가 전달될 가능성이 남는다(I에서도 앞 시점 · 앞 층 spike는 달라졌을 수 있다). SpikeWeave와의 차이는 architecture 설명으로만 둔다(Codex BJ P1-1).
+- "Graded queries outperform spike queries." / "Pre-reset potentials uniquely preserve useful history."(m_post = m_pre − θs라 s′ = s이면 Δm_pre = Δm_post) / "The graded query is necessary for prediction." / "Relative-score reweighting mediates the prediction changes." / 성분별 기여율 · 매개율 / "The model selectively retrieves the correct past information." / "The two readouts are equivalent." / "the whole spike train was unchanged" / "후속 attention LIF가 강하게 비가산적이다"(원인 귀속).
+
+### 4. 점검
+
+| 점검 | 결과 |
+|---|---|
+| driver: fix1 tag = HEAD, 미commit code 없음, 결과 · log 폴더 없음, 시험 2개, preflight, shard 2개(key마다 qa19 재현 대조), summarize(출처 · 20행 엄격 재읽기 · npz 전체 재검사 · qa19 재현) | 전부 통과, rc 0 |
+| 실제 20행: 개입 forward 14개 확인, spike–membrane near / far 불일치 0, whole-test macro-F1 최대 편차 4.908e−7, N norm 최대 오차 3.971e−8 (Codex BJ B) | 통과 |
+| 내 독립 재계산 `recompute_qa24.py`(등록 §4–§8 text만 보고 작성) | 판정기 per-seed 값 · 판정 · near · venn 두 교집합과 불일치 0; M 뒤 변화(모든 예측 조건, 두 진폭) 정확히 0 |
+| Codex 결과 감사 BJ | "수정 후 사용". P1 3, P2 6, P3 4. 숫자 · 등록 판정 · 예상 채점 22 / 26 확인. npz 10개 sha256 · 995개 배열 dtype / shape / 유한성, Spearman 340개 SciPy 재계산(최대 차이 2.22e−16), 가산성 RMS · 비 120개, venn · distinct beat, M 10개 전체 지정 field, fix1 `check_row` · `check_npz` · `readings` 읽기 전용 재실행이 모두 일치 |
+
+- 내 재계산의 범위(Codex BJ P2-4): Spearman과 가산성은 이미 계산된 `joint` 값을 읽었고, G4는 원천별 저장 `pair.mean`을 평균했고, venn은 N의 두 교집합만 직접 셌고, M은 `dz`와 `n_flip`만 확인했다. 이 항목들은 Codex BJ가 npz에서 다시 계산해 일치를 확인했다. 정확한 표현: "coordinator가 비교한 항목에서 불일치 0, Codex BJ가 npz 기반 결합 통계와 전체 M 변화까지 추가 검증".
+- 경계와 정밀도(Codex BJ P3-4): `near()`는 등록 구간 양쪽에 1e−12를 더 허용한다(표시 0개). G1의 `top1_ch`는 원래 유일한 1위가 개입 뒤 유일한 1위를 유지하지 못한 경우를 센다(새 동점 포함 가능). forward의 query와 Z 주입은 float32이고 logits는 float64로 바꾼 뒤 margin을 계산한다(code 주석의 "float32 margin"은 엄밀히 틀림). 동일성 gate는 `torch.equal`(원소 수치 동일성)이다.
+- 감사 범위(Codex BJ F): weight · config file sha256은 bias 끔 F · M seed 42 / 7 / 2026의 6개 checkpoint에서만 직접 다시 계산했다. GPU forward · whole-test 평가 · 원시 spike / membrane / logit 생성은 재실행하지 않았다. npz에는 전체 logits나 경쟁 class identity가 없다. 원래 실행 worktree, shard console 전체, 사람의 열람 여부는 독립 확인하지 못했다.
+
+### 5. 한계
+
+등록 §10 그대로(같은 표본, channel별 혼합의 인공성, "같은 spike"의 범위, pre / post 동치, rsub는 음성대조가 아님, qa19의 한계(인공 0.3σ 개입, K 투영 크기 미고정, float64 score 재계산, token 11 · lag ≤ 9, step 4개 같은 무게, 4,096 beat, seed는 고정 test의 학습 잡음, 서로 다른 commit의 checkpoint, MIT-BIH 하나), 표본 구조(원천 · 환자 상관, 고정 draw), 결합 저장의 기술 통계 성격, head 사이 상쇄 미측정, 정확 일치 gate, §0 규율 이탈)에 더해:
+- 위 §0의 fail-closed 검사 누락(이번 결과에는 해당 오류 없음).
+- A = 1.0의 G4 반대 방향(진폭 효과로 분리하지 않음).
+- 가산성 잔차의 원인 분리 없음.
+
+### 6. 결론
+
+- 학습된 F에서, 마지막 Neocortex 층의 같은 위치 · channel에서 soma spike가 그대로인 graded membrane 변화만으로도 attention score와 일부 예측이 바뀌었다. head 안 norm을 맞춰도 그렇다(두 bias 설정, 5 / 5 seed). graded readout을 통한 접근 경로가 작동한다는 근거다.
+- 효과는 최소 존재 기준 수준이다(N 뒤집힘 0.08–0.23 %). 정답 margin 방향(G4)은 bias 끔에서만 기준보다 높고, 그마저 seed 42 반대 · A = 1.0 반대다. 정확도 이득 · 필요성 · pre-reset 고유성 · spike routing의 정보 손실은 이 결과에서 나오지 않는다. qa29(E30)는 같은 MIT-BIH 설정에서 graded 직접 query의 정확도 우위를 확립하지 못했다.
+- contribution 함의(결정은 사용자): Codex BJ는 C1 · C5 근거 추가, 등급 유지를 권했다. 나는 등급과 주장 문장을 바꾸지 않고 C1 · C5 · C7 근거 열에 N73을 더한다.
+
+### 7. 산출물 (commit)
+
+- `NSMT/nsmt_flif_v1/classification/results/flif-v1-mitbih-x0m/{rows-shard0of2.jsonl, rows-shard1of2.jsonl, readings.json}`(등록 §11대로 Git).
+- 같은 폴더 `recompute_qa24.py`, `recompute_qa24.txt`(출력; `.out` 이름만 바꿈), `codex/{prompt_results_BJ.md, out_results_BJ.md}`.
+- local: beat · source 결합 npz 10개 `classification/log/flif-v1-mitbih-x0m/joint/`(wt-qa24fix1run; 행에 sha256), console log 같은 폴더, 실패한 첫 실행의 npz 2개와 log(wt-qa24run), driver 출력, Codex 입력 사본 `/home/yschoi/codex_audit_qa16_20261215/BJ/`.
+- commit = 이 항목을 더한 commit = tag `exp/nsmt-flif-neo-20261223-qa24`(학습 없는 평가 run의 결과). PAPER_DRAFT v0.3.54(§5 E27 완료 [N73], §6 N73, §3 C1 · C5 · C7 근거에 N73; 주장 문장 · 등급 그대로).
