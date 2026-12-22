@@ -331,8 +331,12 @@ def spread(total, n):
 
 
 def make_arrays(r):
-    """per-beat arrays consistent with a fake F row (n = 4)"""
+    """per-beat arrays consistent with a fake F row (n divisible by 4; fix1: the patterns are tiled and scaled so that the per-beat
+    SE stays SE0 and the paired SE PSE at any such n -- n = 4 gives the same values as before)"""
     n = r['n']
+    assert n % 4 == 0
+    amp = SE0 * math.sqrt(n - 1)
+    pa, pb = np.resize(PAT_A, n), np.resize(PAT_B, n)
     F = {'ti': np.arange(n, dtype=np.int64)}
     for fk in X.FKS:
         for k in Q.SRC:
@@ -349,7 +353,7 @@ def make_arrays(r):
             for x in ('nJ', 'nat'):
                 A[x] = spread(sum(p['mask'][x] for p in rr['pos'].values()), n)
             for c in X.PCOND:
-                A[f'{c}:dm'] = rr['P'][c]['dmargin'] + DELTA * (PAT_B if c in X.RI + X.RIR else PAT_A)
+                A[f'{c}:dm'] = rr['P'][c]['dmargin'] + amp * (pb if c in X.RI + X.RIR else pa)
                 f_ = np.zeros(n, dtype=np.int8)
                 f_[rr['flips'][c]] = 1
                 A[f'{c}:flip'] = f_
@@ -676,5 +680,150 @@ Rd = X.readings(rows_with([ALL] * 5))
 ok([Rd['pe0']['lags_report'][str(lag)][0]['N']['n_src'] for lag in range(1, 10)] == [7, 7, 7, 6, 5, 4, 3, 2, 1], 'sources per lag')
 ok(Rd['pe0']['lags_report']['1'][0]['mask']['noorth'] == [0, 0, 0] and Rd['pe0']['lags_report']['1'][0]['mask']['qchg']['R'] == 7 * 32, 'lag mask totals add lists / dicts')
 stops(lambda: X.readings(rows_with([ALL] * 5)[1:]), 'a missing seed')
+
+# ------------------------------------------------------------------------------------------------------------------ fix1
+# 13. the post-write path at the registered size (n = 4,096 beats -> 28,672 observations per family) makes no BLAS call. The registered
+# run died with a segfault in numpy's MKL cblas_dsyrk (np.corrcoef -> np.cov -> dot) right after writing the first npz; it did not
+# reproduce in a fresh process, so the guard bans the BLAS-backed numpy entry points instead of waiting for a crash.
+import ast  # noqa: E402
+import inspect  # noqa: E402
+import re  # noqa: E402
+import numpy.lib.function_base as NFB  # noqa: E402
+
+
+class NoBLAS:
+    """numpy's BLAS-backed entry points raise inside the block (np.cov's internal dot included)"""
+    NP = ('dot', 'vdot', 'inner', 'matmul', 'tensordot', 'einsum', 'cov', 'corrcoef')
+    LA = ('norm', 'solve', 'inv', 'lstsq', 'svd', 'eigh', 'qr', 'det', 'multi_dot')
+
+    @staticmethod
+    def ban(name):
+        def f(*a, **k):
+            raise RuntimeError(f'BLAS-backed numpy {name} called')
+        return f
+
+    def __enter__(self):
+        self.saved = [(np, x, getattr(np, x)) for x in self.NP] + [(np.linalg, x, getattr(np.linalg, x)) for x in self.LA] + [(NFB, 'dot', NFB.dot)]
+        for mod, x, _ in self.saved:
+            setattr(mod, x, self.ban(x))
+        return self
+
+    def __exit__(self, *e):
+        for mod, x, v in self.saved:
+            setattr(mod, x, v)
+
+
+def blas_raises(f):
+    try:
+        f()
+    except RuntimeError as e:
+        return 'BLAS-backed' in str(e)
+    return False
+
+
+_cov = np.cov
+rng = np.random.default_rng(23)
+a_, b_ = rng.normal(size=28672), rng.normal(size=28672)
+with NoBLAS():
+    ok(blas_raises(lambda: np.corrcoef(a_, b_)) and blas_raises(lambda: _cov(a_, b_)) and blas_raises(lambda: np.dot(a_, b_)),
+       'the guard catches np.corrcoef, the dot inside np.cov and np.dot')
+ok(np.corrcoef(a_, b_).shape == (2, 2), 'the guard is removed after the block')
+# the code of the post-write functions (docstrings, comments and decorators left out) names no BLAS entry point and no @ product
+POST = (X.npz_read, X.nested, X.joint_summary, X.spearman, X.pearson_sums, X.rank_avg, X.additivity, X.check_row, X.check_derived,
+        X.check_mask, X.check_npz, X.repro_diff, X.qa19_view)
+pat = re.compile(r'\b(dot|vdot|inner|matmul|tensordot|einsum|cov|corrcoef|linalg|multi_dot)\b|@')
+for fn in POST:
+    tree = ast.parse(inspect.getsource(fn).lstrip())
+    fd = tree.body[0]
+    fd.decorator_list = []
+    if fd.body and isinstance(fd.body[0], ast.Expr) and isinstance(getattr(fd.body[0], 'value', None), ast.Constant):
+        fd.body = fd.body[1:] or [ast.Pass()]
+    code = ast.unparse(fd)
+    ok(not pat.search(code), f'{fn.__name__}: no BLAS call in the code ({pat.search(code)})')
+# pearson_sums = np.corrcoef (computed outside the guard) and spearman = scipy at the registered size, with ties
+ok(abs(X.pearson_sums(a_, b_) - np.corrcoef(a_, b_)[0, 1]) < 1e-12, 'pearson_sums = np.corrcoef (28,672 observations)')
+ok(X.pearson_sums(a_, a_) == 1. and X.pearson_sums(a_, -a_) == -1., 'pearson_sums clipped to [-1, 1]')
+t_ = np.round(a_ * 3)                                   # many ties
+b2 = np.where(rng.random(28672) < .3, 0., b_ + a_)
+try:
+    from scipy.stats import spearmanr
+    with NoBLAS():
+        sp_ = X.spearman(t_, b2)
+    ok(abs(sp_['rho'] - spearmanr(t_, b2)[0]) < 1e-12 and sp_['n'] == 28672, f'spearman = scipy at the registered size with ties {sp_}')
+except ImportError:
+    ok(True, 'scipy missing')
+# the whole post-write path of one F key at n = 4,096 (consistent fake row and arrays): write -> re-read -> joint summary -> row and
+# npz checks, all under the guard; the re-read arrays equal the written ones (names, dtypes, values)
+NF = 4096
+RFF = make_row('F', 0, 42, n=NF)
+AFF = make_arrays(RFF)
+ok(len(AFF) == 995 and sorted({v.shape for v in AFF.values()}) == [(NF,)] and {str(v.dtype) for v in AFF.values()} == {'int8', 'int64', 'float64'},
+   'full-size fake arrays: 995 x 4,096, int8 / int64 / float64')
+ok(all(RFF['joint'][fk]['n_obs'] == 7 * NF for fk in X.FKS), 'joint summary over 28,672 observations per family')
+tmpf = tempfile.mkdtemp(prefix='x0m_fix1_')
+try:
+    pf = os.path.join(tmpf, 'F0_seed42.npz')
+    np.savez_compressed(pf, **AFF)
+    with NoBLAS():
+        back = X.npz_read(pf)
+        ok(set(back) == set(AFF) and all(back[x].dtype == AFF[x].dtype and np.array_equal(back[x], AFF[x]) for x in AFF), 'npz re-read = written')
+        ok(X.repro_diff(RFF['joint'], X.joint_summary(X.nested(back))) == [], 'joint summary from the re-read file = the row')
+        CE_ = Q.CE
+        CE_.walk_finite(RFF)
+        X.check_row(RFF, KF, NF, REG)
+        X.check_npz(RFF, back, NF)
+        ok(True, 'check_row and check_npz pass at n = 4,096 without a BLAS call')
+        r_ = copy.deepcopy(RFF)
+        r_['joint']['bump1']['spearman']['N_cen_absdm'].update(n=1)
+        stops(lambda: X.check_npz(r_, back, NF), 'full size: joint summary != recomputed still stops')
+    json.dumps(RFF)
+    ok(True, 'the full-size row serialises')
+finally:
+    shutil.rmtree(tmpf)
+
+# 14. fix1 provenance: the code runs at the correction tag, and the pre-registration tag differs from it only in the fixed files
+ok(X.REG_TAG == 'exp/nsmt-flif-neo-20261223-qa24-prereg' and X.FIX_TAG == 'exp/nsmt-flif-neo-20261223-qa24-fix1', 'tag names')
+FX = sorted(X.FIX_FILES)
+ok(len(FX) == 4 and all(x.startswith('NSMT/nsmt_flif_v1/classification/') for x in FX), 'four fixed files, repository-root paths')
+ok(X.fix_diff_bad(FX) == [] and X.fix_diff_bad(FX + ['docs/MODI_PROJECT_LOG.md', 'NSMT/docs/PAPER_DRAFT_FOR_NSMT_POP_LIF_MEM_QUERY.md']) == [],
+   'fixed files (+ the two text records) -> OK')
+ok(X.fix_diff_bad(FX + ['NSMT/nsmt_flif_v1/classification/qint_eval.py']) == ['NSMT/nsmt_flif_v1/classification/qint_eval.py'], 'another code file')
+ok(X.fix_diff_bad(FX + ['NSMT/nsmt_flif_v1/classification/results/x.json']) != [], 'a results file')
+ok(X.fix_diff_bad(FX[1:]) == [FX[0]], 'a fixed file that did not change')
+ok(X.fix_diff_bad([x.replace('NSMT/', '', 1) for x in FX]) != [], 'folder-relative paths are not the fixed files')
+
+
+def fake_git(reg='p00000001', fix='f00000001', diff='\n'.join(FX + ['docs/MODI_PROJECT_LOG.md']), status=''):
+    def g(*a):
+        if a[:2] == ('rev-parse', '--short=9'):
+            return {f'{X.REG_TAG}^{{commit}}': reg, f'{X.FIX_TAG}^{{commit}}': fix}.get(a[2])
+        if a[0] == 'diff':
+            ok(list(a[1:3]) == ['--name-only', '--no-renames'] and not any(x == '--' for x in a), f'diff without a pathspec {a}')
+            return diff
+        if a[0] == 'status':
+            return status
+        return None
+    return g
+
+
+def with_git(g, sha, f):
+    old_g, old_s = Q.git, Q.C.EVAL_SHA
+    Q.git, Q.C.EVAL_SHA = g, sha
+    try:
+        return f()
+    finally:
+        Q.git, Q.C.EVAL_SHA = old_g, old_s
+
+
+ok(with_git(fake_git(), 'f00000001', X.require_registered) == 'f00000001', 'correction tag, allowed diff -> runs (returns the fix commit)')
+stops(lambda: with_git(fake_git(), 'p00000001', X.require_registered), 'running at the pre-registration commit')
+stops(lambda: with_git(fake_git(fix=None), 'f00000001', X.require_registered), 'correction tag missing')
+stops(lambda: with_git(fake_git(reg=None), 'f00000001', X.require_registered), 'pre-registration tag missing')
+stops(lambda: with_git(fake_git(diff='\n'.join(FX + ['NSMT/nsmt_flif_v1/classification/qint_eval.py'])), 'f00000001', X.require_registered),
+      'another code file changed')
+stops(lambda: with_git(fake_git(diff='\n'.join(FX[:3])), 'f00000001', X.require_registered), 'a fixed file missing from the diff')
+stops(lambda: with_git(fake_git(diff=None), 'f00000001', X.require_registered), 'git diff fails')
+stops(lambda: with_git(fake_git(status=' M NSMT/nsmt_flif_v1/classification/qint_eval_x0m.py'), 'f00000001', X.require_registered), 'dirty code')
+stops(lambda: with_git(fake_git(status=None), 'f00000001', X.require_registered), 'git status fails')
 
 print(f'ALL PASS ({NPASS} checks)')

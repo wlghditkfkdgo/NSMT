@@ -78,7 +78,13 @@ CE, C = Q.CE, Q.C
 DEV = Q.DEV
 OUTD = os.path.join(C.RES, 'flif-v1-mitbih-x0m')
 JOINTD = os.path.join(HERE, 'log', 'flif-v1-mitbih-x0m', 'joint')      # local (per-beat arrays; sha256 kept in the rows)
-REG_TAG = 'exp/nsmt-flif-neo-20261223-qa24-prereg'                     # to be created by the coordinator at the pre-registration commit
+REG_TAG = 'exp/nsmt-flif-neo-20261223-qa24-prereg'                     # the pre-registration commit (31639178c)
+# fix1 (2026-12-23, after the registered run died with a segfault in numpy's MKL dsyrk inside np.corrcoef, before any row was written):
+# the code runs at the correction tag, and REG_TAG..FIX_TAG may differ only in the fixed files (+ the two text records).
+FIX_TAG = 'exp/nsmt-flif-neo-20261223-qa24-fix1'
+_CL = 'NSMT/nsmt_flif_v1/classification/'
+FIX_FILES = frozenset(_CL + x for x in ('qint_eval_x0m.py', 'test_qint_eval_x0m.py', 'scripts/qa24_x0m_run.sh', 'scripts/check_qa24_driver.sh'))
+FIX_DOCS = frozenset(('docs/MODI_PROJECT_LOG.md', 'NSMT/docs/PAPER_DRAFT_FOR_NSMT_POP_LIF_MEM_QUERY.md'))
 QA19_DIR = os.path.join(C.RES, 'flif-v1-mitbih-qint')
 QA19_FILES = {  # sha256 of the committed qa19 rows (tag exp/nsmt-flif-neo-20261217-qa19), checked before use
     'rows-shard0of4.jsonl': 'ccf5d3a67f52d1cc4545631db2ce82621e3e1b09353929734f80b597c945ec48',
@@ -154,19 +160,41 @@ def npz_names():
 
 # ---------------------------------------------------------------------------------------------------------- provenance
 def reg_sha():
+    """short (9) commit of the pre-registration tag, or None"""
     return Q.git('rev-parse', '--short=9', f'{REG_TAG}^{{commit}}')
 
 
+def fix_sha():
+    """short (9) commit of the correction tag (the code that runs and writes eval_sha), or None"""
+    return Q.git('rev-parse', '--short=9', f'{FIX_TAG}^{{commit}}')
+
+
+def fix_diff_bad(changed):
+    """REG_TAG..FIX_TAG paths (repository-root relative) that break the correction rule: every changed path is a fixed file or one of
+    the two text records, and every fixed file changed. Returns the offending paths (empty = OK)."""
+    ch = set(changed)
+    return sorted(ch - FIX_FILES - FIX_DOCS) + sorted(FIX_FILES - ch)
+
+
 def require_registered():
-    """the running code = the registration tag's commit, no uncommitted / untracked .py / .sh below the classification folder
-    (qint_eval.dirty_code stops if git status itself fails)"""
-    rs = reg_sha()
-    if rs is None or C.EVAL_SHA != rs:
-        stop(f'evaluation commit {C.EVAL_SHA} is not the registration tag {REG_TAG} ({rs})')
+    """the running code = the correction tag's commit (fix1), whose difference from the pre-registration tag is only the fixed files
+    (+ the two text records; git diff without a pathspec lists repository-root paths from any folder); no uncommitted / untracked .py /
+    .sh below the classification folder (qint_eval.dirty_code stops if git status itself fails). Returns the correction commit."""
+    rs, fs = reg_sha(), fix_sha()
+    if rs is None:
+        stop(f'registration tag {REG_TAG} not found')
+    if fs is None or C.EVAL_SHA != fs:
+        stop(f'evaluation commit {C.EVAL_SHA} is not the correction tag {FIX_TAG} ({fs})')
+    out = Q.git('diff', '--name-only', '--no-renames', f'{REG_TAG}^{{commit}}', f'{FIX_TAG}^{{commit}}')
+    if out is None:
+        stop('git diff between the registration and the correction tags failed')
+    bad = fix_diff_bad([x for x in out.splitlines() if x.strip()])
+    if bad:
+        stop(f'{REG_TAG}..{FIX_TAG} differs outside the fixed files or misses one: {bad[:8]}')
     bad = Q.dirty_code()
     if bad:
         stop(f'uncommitted code: {bad[:5]}')
-    return rs
+    return fs
 
 
 def env_now():
@@ -481,8 +509,18 @@ def spearman(a, b, ok=None):
     ra, rb = rank_avg(a), rank_avg(b)
     if ra.std() == 0 or rb.std() == 0:
         return out
-    out.update(rho=float(np.corrcoef(ra, rb)[0, 1]), defined=True)
+    out.update(rho=pearson_sums(ra, rb), defined=True)
     return out
+
+
+def pearson_sums(x, y):
+    """Pearson correlation from elementwise products and numpy's own (pairwise) sums, clipped to [-1, 1] like np.corrcoef; the same
+    quantity as np.corrcoef(x, y)[0, 1] up to rounding. fix1: no BLAS call -- np.corrcoef -> np.cov -> dot(X, X.T) -> MKL's threaded
+    cblas_dsyrk called a null function pointer (segfault) in the shard process after the GPU forwards (4,096 beats, 28,672
+    observations); a 64-beat smoke (448 observations) and fresh processes did not."""
+    dx, dy = x - x.mean(), y - y.mean()
+    sxy, sxx, syy = float(np.sum(dx * dy)), float(np.sum(dx * dx)), float(np.sum(dy * dy))
+    return max(-1., min(1., sxy / math.sqrt(sxx * syy)))
 
 
 def additivity(full, rel, com):
@@ -1277,12 +1315,12 @@ def load(outd=OUTD, verify=True):
     got = sorted(tuple(r['key']) for r in rows)
     if got != sorted(KEYS) or len(rows) != len(KEYS):
         stop(f'rows {got}')
-    reg = reg_sha() if verify else None
+    reg = fix_sha() if verify else None                    # fix1: the rows are written by the correction tag's code
     if verify and reg is None:
-        stop(f'registration tag {REG_TAG} not found')
+        stop(f'correction tag {FIX_TAG} not found')
     shas = {r['eval_sha'] for r in rows}
     if len(shas) != 1 or (verify and shas != {reg}):
-        stop(f'eval sha {shas} (registered {reg})')
+        stop(f'eval sha {shas} (correction tag {reg})')
     want_ti = ti_sha(subset(Q.NTEST_ALL).numpy())
     for r in rows:
         CE.walk_finite(r)

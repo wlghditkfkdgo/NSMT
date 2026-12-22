@@ -31845,3 +31845,155 @@ M · L:
   - §8 한 줄.
   - 주장 문장과 등급은 그대로.
 - 결과 tag: `exp/nsmt-flif-neo-20261223-qa28`.
+
+## 2026-12-23 02:22 KST — 정정 (qa24 / E27 fix1; 등록 실행이 첫 F key의 npz를 쓴 직후 두 shard 모두 segfault, 결과 행 0개; 값 없음)
+
+(사용자 요청 12-23 "[4. 통합 실험 우선순위]에 적힌 내용대로 진행. 최대한 빠르게 우선순위가 구분 없는 작업들을 병렬적으로 착수해줘"의 qa24 / E27. 등록 = `31639178c` = tag `exp/nsmt-flif-neo-20261223-qa24-prereg`(qa26 tag와 같은 commit). 정정 = 이 항목을 더한 commit = tag `exp/nsmt-flif-neo-20261223-qa24-fix1`(정정 snapshot, 평가 run이 아님). 정정 commit은 `31639178c` 바로 위에 만들었다. code가 `31639178c..fix1`의 diff를 정확히 고친 file 4개 + text 기록으로 제한하기 때문이다. branch는 그사이 qa29 등록(`f3b081f37`)과 qa28 결과(`70ff801a7`)로 앞서 나갔다. 이 정정 commit은 merge commit으로 branch에 합친다. 정정 범위는 Spearman 계산 방식, 출처 확인, driver의 기존 log STOP · faulthandler뿐이다. 판정 규칙, 지표 정의, 문턱, 표본은 그대로다. 원인 진단 · 수정 · 시험: qa24 stream(worktree `/dev/shm/claude_scratch_29521dc8/wt-qa24`). 자료: `/home/yschoi/codex_audit_qa16_20261215/parallel_20261223/x0m/fix1/`(`code/`, `fix1.patch`, `out/`). coordinator 재실행(정정 worktree `/dev/shm/claude_scratch_29521dc8/wt-qa24fix`, 이 commit과 같은 file): `test_qint_eval_x0m.py` 245 PASS, `test_qint_eval.py` 93 PASS, `check_qa24_driver.sh` 22 PASS, `--preflight` OK. 이 정정에 대한 Codex 감사는 하지 않았다. 결과 감사에서 함께 본다.)
+
+
+### 0. 나쁜 소식: 등록 실행이 결과 없이 죽었다
+
+- 실행 조건: `wt-qa24run`(tag에 고정), `GPUS="0 2"`. 01:48:43에 shard 2개가 시작됐다.
+- 두 shard 모두 첫 key(F, bias 끔)의 npz를 쓴 직후 죽었다.
+
+  | shard | key | npz 작성 (mtime) | segfault (dmesg) |
+  |---|---|---|---|
+  | 1 (pid 1883497) | seed 7 | 01:52:12.63 | uptime 11898666.78 |
+  | 0 (pid 1883496) | seed 42 | 01:52:51.67 | uptime 11898705.75; driver STOP 01:52:52.41 (rc 1) |
+
+  - 두 crash의 간격은 38.97 s다. npz 작성 간격 39.04 s와 같다. 그래서 crash는 npz를 쓴 뒤 같은 단계에서 났다.
+  - dmesg는 두 번 모두 `segfault at 0 ip 0000000000000000 … error 14`다. null 함수 pointer를 호출했다는 뜻이다.
+- 남은 산출물 (지우지 않았다):
+  - `log/flif-v1-mitbih-x0m/joint/F0_seed42.npz` (sha256 `50f56776…`)
+  - `F0_seed7.npz` (`99540b77…`)
+  - `driver.log`, `shard{0,1}of2.out`, 시험 · preflight 출력
+  - `results/flif-v1-mitbih-x0m/rows-shard{0,1}of2.jsonl`: 0 byte. shard 시작 때 열렸고 아무것도 쓰이지 않았다.
+- shard log에는 timm 경고 4줄만 있다. python stdout이 file로 block-buffer되어 있었고, crash 때 그 버퍼가 사라졌다.
+- **64 beat smoke는 이 단계를 잡지 못했다.** 등록 크기(관측 28,672개)에서, GPU forward를 마친 shard process 상태로 쓰기 뒤 경로를 돌려 본 적이 없었다. 내 점검 범위의 실수다.
+
+### 1. 원인 (재현; 결과 값은 출력하지 않음)
+
+내 worktree `wt-qa24`에서 재현했다. 출력은 scratch 폴더에 두었다. 모두 `python -X faulthandler -I -B`로 돌렸고, 단계 표시만 출력했다.
+
+| # | 시도 | 결과 |
+|---|---|---|
+| a | 무작위 배열(995 × 4,096, 같은 dtype)을 저장 → 다시 읽기 → `joint_summary`. 새 process에서 CPU만, 그리고 CUDA를 초기화하고 | crash 없음 |
+| b | 남은 `F0_seed7.npz`를 읽기 전용으로 다시 읽고 같은 단계 실행(새 CPU process). 출력은 member 수, 이름 일치, dtype · shape 집합, 유한성 여부뿐 | crash 없음 |
+| c | 무작위 자료. torch 병렬 CPU 연산, CPU 행렬곱 · einsum, CUDA 행렬곱 뒤에 `np.corrcoef` | crash 없음 |
+| d | shard와 같은 경로(`one_key`)를 F (bias 끔, seed 7)로 실행. 단, **등록 표본과 겹치지 않는 test beat 4,096개**(나머지 28,737개에서 고르게 고름). npz는 scratch에 썼다 | **재현됨.** faulthandler: `np.corrcoef` → `np.cov` 2747행 `dot(X, X_T.conj())` ← `spearman` ← `joint_summary`(첫 Spearman 쌍) ← `one_key` 897행(npz를 다시 읽은 직후) |
+| e | d를 gdb로 실행 | `#0 0x0` ← `mkl_blas_dsyrk` (libmkl_intel_thread.so.2) ← `__kmp_invoke_microtask` / `__kmpc_fork_call` (libiomp5) ← `mkl_blas_dsyrk` ← `cblas_dsyrk` ← numpy `cblas_matrixproduct`. process 안에 torch의 libgomp(`libgomp-a34b3233.so.1`)와 conda의 libiomp5 · MKL 2023.1(numpy)이 함께 올라와 있었다 |
+
+- **결론**: numpy의 MKL이 다중 thread `dsyrk`를 돌린다. 그 OpenMP 병렬 구간 안에서 null 함수 pointer를 불렀다.
+  - 조건은 둘이다. GPU forward를 마친 shard process 상태와 큰 입력(28,672 관측)이다. 새 process(a–c)와 64 beat smoke(관측 448개)에서는 나지 않았다.
+- **확인하지 못한 것**: 왜 그 pointer가 null인지(MKL 내부). OpenMP runtime 두 개가 함께 올라와 있다는 점은 관찰했다. 이것이 원인이라고 확정하지는 않았다.
+- **자료 문제는 아니다.** d는 겹치지 않는 beat로도 같은 곳에서 죽었다. b는 실제 file로도 문제없었다.
+- 쓰기 뒤 경로에서 numpy BLAS를 부르는 곳은 이 `np.corrcoef` 하나다(소스 검색). 그 앞의 GPU 계산(torch의 MKL / libgomp)은 정상이었다. 행 점검, npz 검사, 판정 code는 BLAS를 쓰지 않는다.
+
+### 2. 고친 것 (bug fix만; 판정 규칙 · 지표 정의 · 문턱 · 표본은 그대로)
+
+1. **`spearman`**: 평균 순위의 Pearson 상관을 계산하는 방식만 바꿨다.
+   - 전: `np.corrcoef`. 후: 새 함수 `pearson_sums`. 원소별 곱과 numpy 자체 합(pairwise)으로 계산하고, `np.corrcoef`처럼 [−1, 1]로 자른다.
+   - 정의는 같다(Spearman = 평균 순위의 Pearson). 다른 것은 반올림 끝자리뿐이다. 시험에서 28,672 관측일 때 차이는 1e−12 미만이었다.
+   - 이 Spearman 17개는 보고용이다(판정에 쓰지 않음). 값은 아무도 보지 않았다.
+2. **출처 확인 (`require_registered`, `load`)**:
+   - 실행 code는 정정 tag `…-qa24-fix1`의 commit이어야 한다.
+   - `git diff --name-only --no-renames REG_TAG FIX_TAG`(pathspec 없음, 저장소 root 기준 경로)를 확인한다. 바뀐 경로는 아래 둘뿐이어야 한다.
+     - 고친 file 4개 (네 개 모두 바뀌어야 함)
+     - text 기록 2개: `docs/MODI_PROJECT_LOG.md`, `NSMT/docs/PAPER_DRAFT_FOR_NSMT_POP_LIF_MEM_QUERY.md`
+   - 그 밖의 경로가 있거나, 고친 file이 하나라도 빠지거나, git이 실패하면 STOP이다.
+   - shard 시작과 요약(판정 단계) 양쪽에서 확인한다. 행의 `eval_sha`는 정정 commit이어야 한다.
+   - qa23 정정(de2ca8faa)의 교훈을 따랐다. 현재 폴더 기준 pathspec을 쓰지 않는다.
+3. **driver (`qa24_x0m_run.sh`)**:
+   - `TAG` = 정정 tag.
+   - `log/flif-v1-mitbih-x0m`(LOGD)가 이미 있으면 STOP한다. 이전 실행의 log에 덧쓰지 않게 하려는 것이다. 이 검사는 아무것도 쓰기 전에 한다.
+   - shard와 요약을 `-X faulthandler`로 돌린다. 다음에 crash가 나면 Python traceback이 log에 남는다.
+4. **시험 fixture**: `make_arrays`가 4의 배수인 모든 n을 받게 했다. n = 4일 때 값은 예전과 같다.
+
+### 3. 시험
+
+- `test_qint_eval_x0m.py`: **245개 PASS** (예전 198개 + 새 47개). 새로 넣은 것:
+  - BLAS 금지 guard 자체 시험. `np.corrcoef`, `np.cov` 안의 `dot`, `np.dot`을 잡는다.
+  - 쓰기 뒤 함수 13개의 소스 검사. docstring · 주석 · decorator는 빼고 검사한다. BLAS 함수 이름이나 `@` 곱이 없어야 한다.
+  - `pearson_sums` = `np.corrcoef` (28,672 관측, 차이 < 1e−12). [−1, 1]로 잘린다.
+  - `spearman` = scipy (28,672 관측, 동점 많음, guard 안에서).
+  - **전체 크기 시험** (n = 4,096 가짜 F 행, 배열 995개, int8 / int64 / float64):
+    - 저장 → 다시 읽은 값이 쓴 값과 같다.
+    - guard 안에서 `joint_summary`가 행과 같고, `walk_finite` · `check_row` · `check_npz`가 통과한다.
+    - 변형(결합 요약 불일치)은 여전히 멈춘다. 행은 JSON으로 직렬화된다.
+  - 출처 시험:
+    - `fix_diff_bad` 6가지: 허용 2가지(고친 file만, text 기록 포함), 다른 code file, results file, 고친 file 누락, 폴더 기준 경로.
+    - 가짜 git으로 `require_registered` 10가지: 정상, 등록 commit에서 실행, 정정 tag 없음, 등록 tag 없음, 다른 code file 변경, 고친 file 누락, git diff 실패, 미commit code, git status 실패, diff에 pathspec 없음.
+- **mutation 확인**:
+  - `np.corrcoef`로 되돌리면 소스 검사에서 실패한다.
+  - `getattr(np, 'corr' + 'coef')`로 숨겨도 실행 중 guard에서 실패한다.
+- qa19 `test_qint_eval.py`: 93개 PASS. `qint_eval.py`는 바뀌지 않았다(sha `aad05665…` = HEAD).
+- `check_qa24_driver.sh`: **22개 PASS** (예전 19개 + 새 3개):
+  - 이전 log 폴더가 있으면 STOP
+  - HEAD가 등록 commit이고 정정 tag가 아니면 STOP
+  - 이전 log 폴더를 건드리지 않음 (driver.log와 python 호출 모두 비어 있음)
+- `--preflight` OK. CLI 경계 STOP 4종을 확인했다. 정정 tag가 없는 내 worktree에서는 `--shard 0 --nshard 1`이 정정 tag 확인에서 멈춘다.
+- 실제 git으로 diff 호출을 확인했다(쓰기 없음). classification 폴더에서도 root 기준 경로가 나오고, 같은 tag끼리는 "고친 file 누락"으로 거절된다.
+- **검증 실행**: 1절의 d(겹치지 않는 beat 4,096개, F bias 끔 seed 7, GPU 0, 02:12–02:16)를 고친 code(`6b5083e9…`)로 다시 돌렸다.
+  - `one_key`가 212.6 s에 끝났다.
+  - 쓰기 → 다시 읽기 → `joint_summary` → `check_row` → `check_npz` → JSON까지 모두 통과했다. rc 0.
+  - 출력은 단계 표시와 RSS(3.4 GB)뿐이다. scratch npz는 지웠다.
+
+### 4. 값을 보지 않았다는 확인
+
+- 등록 표본(선택 4,096 beat)의 지표 값은 출력하지도 열람하지도 않았다.
+- 실패 run의 npz:
+  - `F0_seed7.npz` 하나를 읽기 전용으로 한 번 읽었다(1절 b).
+  - 출력은 member 수(995), 이름 집합 일치, dtype · shape 집합, 유한성 여부(True)뿐이다.
+  - 안에서 계산한 결합 요약은 출력하지 않고 버렸다.
+  - `F0_seed42.npz`는 hash만 쟀다.
+- 재현 · 검증 실행(1절 d · e, 3절)은 등록 표본과 겹치지 않는 beat를 썼다.
+  - 출력은 단계 표시, 시간, RSS, 행 key 이름, JSON 길이, gdb의 thread · library 목록뿐이다.
+  - 그 npz와 행은 scratch에만 있었고 지웠다.
+- 실패 run의 산출물은 그대로 두었다: npz 2개, log, 0 byte rows file 2개. mtime과 hash로 확인했다.
+- git 쓰기는 하지 않았다.
+
+### 5. 새 실행과 옛 산출물
+
+- **driver는 기존 출력이 있으면 STOP한다.** 시험으로 확인했다. 다음 중 하나라도 있으면 아무것도 쓰기 전에 멈춘다.
+  - `results/flif-v1-mitbih-x0m`
+  - `log/flif-v1-mitbih-x0m`
+  - `log/flif-v1-mitbih-x0m/joint`
+  - 지금 `wt-qa24run`에서 돌리면 첫 검사(results 폴더)에서 멈춘다.
+- **권고 1 (옮기지 않는 방법)**: 정정 tag에 고정한 새 worktree(예 `wt-qa24fix1`)에서 돌린다. 그러면 `wt-qa24run`의 옛 산출물은 그대로 남고 섞이지 않는다.
+- **권고 2 (같은 worktree를 쓸 때)**: `wt-qa24run/NSMT/nsmt_flif_v1/classification/` 안에서 다음처럼 옮긴다(내가 옮기지 않았다).
+  - `log/flif-v1-mitbih-x0m/` → `log/flif-v1-mitbih-x0m-failed-20261223T0148/`
+    - npz 2개, `driver.log`, shard · 시험 · preflight 출력
+  - `results/flif-v1-mitbih-x0m/` (0 byte 2개) → `log/flif-v1-mitbih-x0m-failed-20261223T0148/results_empty/`
+    - results 아래에 두면 Git 결과처럼 보이므로 log 쪽에 둔다.
+- 명령은 그대로다: `GPUS="<정한 GPU>" bash nsmt_flif_v1/classification/scripts/qa24_x0m_run.sh` (NSMT 폴더에서, 정정 tag에 고정).
+- 비용은 등록 때 추정과 같다(약 68–71 GPU분). GPU 2개면 약 35–40분이다.
+
+### 6. 바뀐 file (등록 `31639178c` 대비; 모두 `NSMT/nsmt_flif_v1/classification/` 아래)
+
+| file | 줄 | sha256 (등록 → fix1) | 바뀐 것 |
+|---|---:|---|---|
+| `qint_eval_x0m.py` | 1623 → 1661 | `99ba740d…` → `6b5083e9…` | `pearson_sums` 추가와 `spearman`에서의 사용. `FIX_TAG` · `FIX_FILES` · `FIX_DOCS`, `fix_sha`, `fix_diff_bad` 추가. `require_registered`가 정정 tag와 diff를 확인. `load`가 정정 commit을 확인 |
+| `test_qint_eval_x0m.py` | 680 → 829 | `72313eae…` → `f342c6fb…` | 13 · 14절(전체 크기 BLAS guard 시험, 출처 시험) 추가. `make_arrays`를 일반 n으로 확장 |
+| `scripts/qa24_x0m_run.sh` | 53 → 56 | `31271766…` → `10d735de…` | `TAG` = 정정 tag. 이전 log 폴더가 있으면 STOP. `-X faulthandler` |
+| `scripts/check_qa24_driver.sh` | 87 → 95 | `762d000f…` → `b3b37996…` | 가짜 git에 정정 tag 추가. 시험 3개 추가. 기대 명령에 `-X faulthandler` 반영 |
+
+- 바뀌지 않은 것: `qint_eval.py`, `causal_eval.py`, 학습 code, runner, 저장 checkpoint, qa19 행.
+- 비슷한 문제가 있을 수 있는 다른 stream: 같은 env에서 GPU forward 뒤 큰 numpy BLAS 호출(`np.corrcoef`, `np.cov`, `np.dot`, `@`)을 쓰는 code. 이번에 확인한 범위는 qa24 code뿐이다.
+- 손대지 않은 관찰: `rank_avg` 위에 `@torch.no_grad()` decorator가 하나 있다. numpy 함수라 동작에 영향이 없어서 그대로 두었다.
+
+### 7. commit · tag와 새 실행 (coordinator가 한 것)
+
+- 정정 commit의 내용(`31639178c` 대비):
+  - 위 4개 file
+  - 이 항목(`docs/MODI_PROJECT_LOG.md`)
+  - PAPER_DRAFT는 바꾸지 않았다. E27 행은 결과 때 갱신한다.
+- tag: annotated tag `exp/nsmt-flif-neo-20261223-qa24-fix1`. 정정 snapshot이고 평가 run이 아니다.
+- branch 합치기: 정정 commit을 branch tip에 merge commit으로 합친다(force 없음). 충돌은 `docs/MODI_PROJECT_LOG.md` 끝에서만 난다. tip의 내용을 그대로 두고 이 항목을 끝에 덧붙여 푼다. 그래서 branch의 log도 append-only다.
+- 새 실행:
+  - worktree는 정정 tag에 고정한 새 worktree `/dev/shm/claude_scratch_29521dc8/wt-qa24fix1run`이다(권고 1).
+  - 실패한 첫 실행의 산출물은 `wt-qa24run`에 그대로 둔다. 옮기거나 지우지 않는다.
+  - `GPUS="0 2"`는 등록과 같다. GPU 0 · 2는 qa29 학습 job 2개씩과 함께 쓴다.
+- 다른 stream의 같은 위험 점검(coordinator, 읽기만):
+  - 돌고 있는 qa26(`e18br_eval.py`, `state_iv.py`)과 등록할 qa25(`qint_eval_ett.py`)에는 numpy BLAS 호출(`np.corrcoef`, `np.cov`, `np.dot`, `np.matmul`, `np.linalg`, `np.einsum`)이 없다.
+  - 행렬곱은 둘 다 torch tensor의 `@`다(`e18br_eval.py` 805행, `qint_eval_ett.py` 684행).
+  - qa24 재현에서 torch CPU · CUDA 연산은 crash를 일으키지 않았다. 다만 같은 원인이 torch 쪽에 없다고 확정하지는 않았다.
