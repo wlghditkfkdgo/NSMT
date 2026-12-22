@@ -31616,3 +31616,232 @@ coordinator가 순서를 바꿨다(12-23): **qa29를 31639178c 위에서 먼저 
    - 등록 tag를 만든 뒤 `summarize_qa29.py --precheck --sha <tag의 짧은 SHA>`를 code 검사를 포함해 통과해야 한다(`--no-code-check` 없이).
 
 - PAPER_DRAFT 갱신: v0.3.46 (§5 E30 행, §8 한 줄). 수치 등록부, 주장 문장, 상태, 등급은 그대로.
+
+## 2026-12-23 02:16 KST — 결과 (qa28 / X+ / E29; 사전 등록 0545eeaa8 = tag `exp/nsmt-flif-neo-20261223-qa28-prereg`, 항목 2026-12-23 01:36): 정답 주소를 아는 합성 검색 과제에서 개입 진단 v3가 등록한 학습 F 5개 모두에서 사전 기준을 충족(detected 5/5, abs 5/5); 해석적 대조 5개와 M · L 구조적 0은 예상대로; L도 query 밖의 경로로 과제를 푼다
+
+(사용자 요청 12-23 "[4. 통합 실험 우선순위]에 적힌 내용대로 진행. 최대한 빠르게 우선순위가 구분 없는 작업들을 병렬적으로 착수해줘". 등록 판정기 출력 → 내 독립 재계산 → Codex 결과 감사 BF "수정 후 사용"(P1 0 / P2 5 / P3 4, 모두 반영) 순서로 읽었다. 학습 model의 개입 지표는 판정기를 돌리기 전까지 열지 않았다. 판정기를 돌린 뒤 judge.json과 rows를 열었다. 이 항목에서는 새로 학습한 것이 없다.)
+
+### 0. 먼저: 나쁜 소식, 내 실수, 단서
+
+**0.1 예상 중 틀린 것 (§7, Codex BF가 다시 채점).**
+
+| 예상 | 실제 | 채점 |
+|---|---|---|
+| F fG_nc ≥ 0.95 | 0.991 / 0.913 / 0.983 / 0.992 / 0.927 | 틀림 (3/5) |
+| F conv_nc ≥ 0.95 | 0.943 / 0.785 / 0.904 / 0.659 / 0.819 | 틀림 (0/5) |
+| F fG_rand 0.45–0.70 | 0.303 / 0.422 / 0.409 / 0.388 / 0.344 | 틀림 (0/5, 모두 아래) |
+| F conv_rand 0.25–0.60 | 0.273 / 0.250 / 0.265 / 0.247 / 0.254 | 틀림 (4/5, seed 123 0.2469) |
+| L pair acc ≥ 0.90 | 0.892 / 0.899 / 0.905 / 0.942 / 0.963 | 틀림 (3/5) |
+| \|F − L pair acc\| ≤ 0.05 | 0.108 / 0.101 / 0.095 / 0.057 / 0.036 | 틀림 (1/5) |
+
+- seed 순서는 42 / 7 / 2026 / 123 / 1024이다.
+- 맞은 것: 해석적 5개 판정과 수치(POS acc 0.9939, pair 0.9906, NEG_ROT · NEG_ROTP 전환 쌍 0.029 · 0.030 < 0.10), F learned 5/5와 pair acc ≥ 0.95, F 판정 detected 5/5, abs 5/5, M(acc = 표본 상한 0.63525390625, pair acc 0, no change 5/5), L learned 5/5와 no change 5/5, v1 판정 not detected ≥ 3/5(실제 5/5).
+
+**0.2 "R2는 F에서 구성상 거의 자동으로 통과한다"는 내 예상(등록 §7 근거, §10 한계)을 철회한다.**
+- 그 성질은 해석적 readout이 선형이라 생긴 것이었다. 학습 F에는 옮겨 가지 않았다.
+- F에서 raw conv(짝의 query를 그대로 넣음)는 5개 seed 모두 1.000이다. 그런데 nc conv(head마다 원래 norm으로 맞춤)는 0.659–0.943이다.
+- seed 123의 전환 집합 1,493쌍 중 양방향 모두 전환은 674쌍(conv_both 0.451), 한 방향만 619쌍, 어느 방향도 아님 200쌍이다(Codex BF 계산).
+- 이유(Codex BF P2-3): nc는 짝의 query와 다른 vector다. head 사이 상대 크기도 바뀐다. 학습 F에는 그 뒤에 `attn_lif`, projection 같은 비선형 연산이 있다. 어느 연산이 전환 실패를 얼마나 설명하는지는 이 자료로 분해할 수 없다.
+- 등록 R2는 여전히 여유 있게 통과한다. 가장 낮은 conv_nc − conv_rand는 +0.412(seed 123)로 문턱 0.20보다 0.21 위다. 그래서 R2는 학습 F에서 실질적인 조건부 조작 점검이었다.
+
+**0.3 L도 과제를 푼다.** L learned 5/5(pair acc 0.892–0.963), `L_outside_query_seeds` 5/5다. 평가 mode에서 cue가 query 경로 밖(출력 projection neuron에 더하는 state)으로 읽기에 닿는다. 이 과제에서 직접 query는 필요조건이 아니다(pilot에서 이미 본 단서와 같다).
+
+**0.4 내 독립 재계산의 첫 판은 판정기와 어긋났다. 내 단위 착오였다.**
+- `n_diff`는 쌍이 아니라 이질 value 사건 수다(2,988 = 이질 쌍 1,494 × 2방향). 나는 전환 쌍 문턱을 0.50 × 2,988로 계산해 F seed 123 · 1024(1,493쌍)를 떨어뜨렸다.
+- `dm_zero`는 이질 사건에서만 센다(2,988). 나는 E = 4,096과 비교해 M · L · NEG_BLIND의 "no change"를 놓쳤다.
+- 두 곳을 고친 뒤 15행 label · learned · verdict와 해석적 5개가 판정기와 모두 일치했다. Codex BF는 두 정정이 등록 규칙의 올바른 해석이라고 확인했다(같은 value 사건의 margin 차이는 정의상 0).
+
+**0.5 BF에 보낸 내 읽기 초안의 오류 둘.**
+- L pair acc ≥ 0.90을 4/5로 적었다. seed 7(0.8989)을 놓쳤다. 3/5가 맞다.
+- f_new_up 상한을 0.991로 적었다. 이중 반올림이었다. 실제 범위 0.88720703125–0.990478515625를 소수 셋째 자리로 바로 반올림하면 0.887–0.990이다.
+
+**0.6 판정기의 fail-closed 검사는 완전하지 않다(Codex BF P2-4).**
+- BF가 사본을 메모리에서만 바꿔 `judge()`(원본 file 검증 제외)에 넣었다. 다음 7가지가 통과했다.
+  1. F42 `n_conv_pairs` 1494 → 747(pair acc 1.0 유지)
+  2. M42 `nG_zero` 4096 유지 + `fG` 0.5
+  3. F42 `f_new_up` 삭제 또는 1.1
+  4. F42 `boot` = None
+  5. F42 `proto.H`와 head 배열을 함께 7개로(row heads 8)
+  6. L42 `l_late_path_changes` 삭제
+  7. RESULT 줄에 해석되지 않는 문자열 추가
+- 빠진 것은 `pair_acc = n_conv_pairs / (n_diff / 2)` 같은 내부 산술 일관성, zero count와 모순되는 fraction, 일부 필수 보고값이다.
+- **실제 등록 결과에는 이런 불일치가 없었다.** BF가 분모, 정수 사건 수 복원, fraction과 zero count의 양립, head 수, pooled rand 등 20개 대상을 따로 확인했다. 판정을 막는 결함은 아니다.
+- 등록 판정기는 바꾸지 않았다. 등록 뒤에 판정기를 고치면 등록 위반이 되기 때문이다. 후속 판정기를 만들 때 반영할 점검으로 남긴다.
+
+**0.7 등록 tag에서 `test_xplus_judge.py`는 53/55다.**
+- 등록 전에는 55/55였다.
+- 두 시험(268–271행)은 등록 commit 밖에서 돈다고 가정한다. 등록 commit에서는 `--require_registered`가 0을 돌려준다(`{"registered": "0545eeaa8"}`). 이것은 올바른 동작이다.
+- driver는 이 시험을 돌리지 않는다. 후속 시험은 등록 여부에 따라 기대값을 나눠야 한다(BF P3-3).
+
+**0.8 판정 지표의 사후 변경과 그 영향(Codex BF P2-5).** 지표는 pilot(data seed 9) 해석적 대조를 본 뒤 두 번 바뀌었다(등록 §0.1). 이 공개는 그대로 둔다.
+
+| 변경 | 이번 결과에서의 영향 |
+|---|---|
+| 전환 쌍 문턱 50쌍 → 이질 쌍의 0.50(747쌍) | 모든 signed · abs label이 같다. F 1,493–1,494쌍은 둘 다 넘는다. NEG_ROT 44, NEG_ROTP 45는 둘 다 못 넘는다. 두 음성은 signed R1에서도 실패하므로 coverage 조건을 없애도 label이 같다 |
+| v1(Δ + follow) → v2(G 추가) | **판정을 바꿨다.** F 5/5 not detected → 5/5 detected. 해석적 POS도 not detected → detected. F의 v1 fS_nc − fS_rand는 0.0051–0.0672로 모두 0.20 밑이다 |
+| v2 → v3(R2 = 전환율) | F 5/5 detected 그대로 |
+
+- 등록 실행 결과를 본 뒤 규칙을 바꾼 증거는 BF가 찾지 못했다. 학습 지표를 처음 연 시점은 file로 독립 입증할 수 없다. 이 부분은 내 실행 기록에 근거한 공개다.
+
+**0.9 BF가 확인하지 못한 것.**
+- Codex는 `/dev/shm`의 원본 worktree를 읽지 못했다. 원본 checkpoint · config의 독립 재hash와 학습 model forward 재실행은 BF 범위에서 미확인이다.
+- 등록 판정기는 `verify_files=True`로 두 file의 hash와 config.pt를 검사했다. 이번 판정은 그 검사를 통과했다.
+
+### 1. 실행
+
+- worktree `/dev/shm/claude_scratch_29521dc8/wt-qa28run`(tag에 detached; dataset symlink 두 개만 추가).
+- 명령: `cd NSMT/nsmt_flif_v1/classification && GPU=3 J=4 bash scripts/qa28_xplus_driver.sh`. driver 종료 코드 0이다.
+- 단계와 시각:
+
+| 시각 (KST) | 단계 |
+|---|---|
+| 01:40 | 등록 commit 확인. 해석적 기준 5개(data seed 1)는 `protocol_valid` True |
+| 01:40:20 – 01:59:50 | 학습 15 run. GPU 3, 동시 4개. run 하나 151–320 s, PyTorch 최대 allocated 0.239–0.288 GB |
+| – 02:03 | 평가 15행. gate 전부 True, replay 일치 |
+| 02:03 | 판정기 |
+
+- 결과: `NSMT/nsmt_flif_v1/classification/results/flif-v1-xplus-qa28/`
+  - raw.txt, analytic.json, dirs.txt, judge.json, rows/row1–15.json
+  - stdout 사본과 run folder · checkpoint는 local에만 둔다.
+- data sha `54379cc00f2b9844`(전체 split x · y), analytic test x sha `886a9a42e2dbc0d7`. train / eval commit은 모두 `0545eeaa8`, dirty False다.
+
+### 2. 등록 판정
+
+**판정기 출력: "detected in 5/5 registered F seeds (learned and detected); abs 5/5".** F learned 5/5다. M · L은 5/5 "no change"(구조적 0)다. 해석적 대조 5개는 모두 기대 판정이다. 따라서 등록 §1의 성공 문장을 k = 5로 쓴다.
+
+F (nc 조건, rand = draw 3개 평균; 독립 재계산, Codex BF 재계산과 같음):
+
+| seed | acc | pair acc | fG_nc | fG_rand | fS_nc | conv_nc | conv_rand | conv_both | 전환 쌍 / 이질 쌍 | signed / abs | v1 / v2 |
+|---|---|---|---|---|---|---|---|---|---|---|---|
+| 42 | 1.0000 | 1.0000 | 0.9910 | 0.3034 | 1.0000 | 0.9434 | 0.2730 | 0.8949 | 1494 / 1494 | detected / detected | not detected / detected |
+| 7 | 1.0000 | 1.0000 | 0.9126 | 0.4218 | 0.9990 | 0.7851 | 0.2502 | 0.6506 | 1494 / 1494 | detected / detected | not detected / detected |
+| 2026 | 1.0000 | 1.0000 | 0.9829 | 0.4089 | 1.0000 | 0.9039 | 0.2652 | 0.8233 | 1494 / 1494 | detected / detected | not detected / detected |
+| 123 | 0.9998 | 0.9993 | 0.9924 | 0.3875 | 1.0000 | 0.6587 | 0.2469 | 0.4514 | 1493 / 1494 | detected / detected | not detected / detected |
+| 1024 | 0.9998 | 0.9993 | 0.9270 | 0.3444 | 1.0000 | 0.8192 | 0.2543 | 0.7040 | 1493 / 1494 | detected / detected | not detected / detected |
+
+해석적 기준 (data seed 1, 2048쌍):
+
+| 기준 | acc | pair acc | 전환 쌍 | fG nc / rand | signed | abs | 기대 |
+|---|---|---|---|---|---|---|---|
+| POS | 0.993896 | 0.990629 | 1480 | 1.000 / 0.629 | detected | detected | detected (gate acc ≥ 0.95, pair ≥ 0.90 통과) |
+| NEG_ROT | 0.247559 | 0.029451 | 44 | 0.405 / 0.491 | not detected | not detected | not detected |
+| NEG_ROTP | 0.173340 | 0.030120 | 45 | 0.315 / 0.472 | not detected | not detected | not detected |
+| NEG_ANTI | 0 | 0 | 0 | 0.000 / 0.366 | directed away | not detected | directed away |
+| NEG_BLIND | 0.546387 | 0 | 0 | 0 / 0 | no change | no change | no change |
+
+M · L:
+
+| 조건 | acc | pair acc | label (signed / abs, 5 seed) | 비고 |
+|---|---|---|---|---|
+| M | 0.63525390625 (5 seed 모두 = 표본 상한 1 − 1494 / 4096) | 0 | no change 5/5 | 전환 집합이 비어 conv 정의 불가 |
+| L | 0.9565 / 0.9609 / 0.9636 / 0.9778 / 0.9858 | 0.892 / 0.899 / 0.905 / 0.942 / 0.963 | no change 5/5 | learned 5/5. 전환 집합이 있고 conv = 0. `L_outside_query_seeds` 5/5 |
+
+- M · L 10행 모두 nc의 n_zero, nG_zero, n_zero_abs, nG_zero_abs가 4096이고, dm_zero는 2988이다.
+- F의 fG_tol · fS_tol(허용 오차를 둔 판)은 5개 seed 모두 fG · fS와 정확히 같다. 아주 작은 양수 사건을 세어 signed 판정이 만들어진 것은 아니다(BF E).
+
+### 3. 보고만 하는 것 (판정 아님)
+
+- **joint3**(G > 0 ∧ Δ > 0 ∧ Δs_new > 0)
+  - F nc: 0.987 / 0.883 / 0.975 / 0.990 / 0.914
+  - rand: 0.278 / 0.387 / 0.370 / 0.354 / 0.312
+- **f_new_up**: 0.887–0.990
+- **평균 score 변화** (F, 5 seed 범위)
+  - Δs_new: +5.99 … +10.49
+  - Δs_old: −9.41 … −17.43
+  - Δmean_other: −0.052 … −0.204
+  - r(평균 Δ / 평균 |D0|): 1.65–1.72
+- 이 숫자들은 기술 통계다. 등록 §1이 금지한 "새 정답 후보의 score가 올랐다"는 주장 문장으로 쓰지 않는다.
+- **head별 이질성**
+  - head별 fG 범위(최소–최대, F seed 42 / 7 / 2026 / 123 / 1024): 0.442–0.992 / 0.227–0.929 / 0.387–0.959 / 0.536–0.873 / 0.412–0.944
+  - fG < 0.5인 head 수: 2 / 3 / 1 / 0 / 1(40개 중 7개, 5 seed 중 4개에 있음)
+  - fG_head < 0.5는 "그 head에서 G > 0인 사건이 절반 미만"이라는 뜻이다. 음수와 정확한 0을 저장 배열로는 나누지 못한다. 그래서 "반대쪽으로 움직인 head"라고 쓰지 않는다(BF P2-2; 내 초안의 표현을 정정).
+  - 등록 판정은 head와 step을 합산한 score에 적용했다.
+- **재표집 구간**(쌍 2,000번 재표집)
+
+| seed | fG_nc − fG_rand | conv_nc − conv_rand |
+|---|---|---|
+| 42 | [0.678, 0.698] | [0.658, 0.683] |
+| 7 | [0.477, 0.505] | [0.518, 0.552] |
+| 2026 | [0.562, 0.586] | [0.625, 0.653] |
+| 123 | [0.594, 0.616] | [0.394, 0.430] |
+| 1024 | [0.569, 0.595] | [0.547, 0.580] |
+
+  - fG 구간은 2,048쌍 전체에서, conv 구간은 각 seed의 전환 집합에서 재표집했다.
+  - 같은 test data와 고정된 rotation draw 3개에 조건부인 구간이다. 학습 seed, data seed, 새 rotation draw에 걸친 불확실성이 아니다.
+- **F − L**
+  - acc: +4.346 / +3.906 / +3.638 / +2.197 / +1.392 %p, 평균 +3.096 %p, 5/5 양수. 참고 5-seed 규칙으로는 "better"다.
+  - pair acc: 평균 +0.079.
+  - 합성 과제의 등록 보고 항목일 뿐이다. 결합 방식의 우열이나 효용 결론으로 쓰지 않는다(등록 §1 금지).
+- seed 123은 fG가 가장 높은데(0.992) conv가 가장 낮다(0.659). 상대 score 방향성과 실제 전환율은 따로 보고해야 한다.
+
+### 4. Codex 결과 감사 BF (판정 "수정 후 사용", P1 0)
+
+- **P1 없음.** 등록 판정은 유효하다.
+  - BF가 15행과 해석적 5개의 signed / abs / v1 / v2 label, learned, judge.json 17개 항목을 재현했다.
+  - 등록 generator와 해석적 절차를 메모리에서 다시 실행해 analytic.json 전체를 정확히 재현했다(score · prediction 비교 325개 일치).
+  - code 사본 10개가 tag commit의 blob과 byte 단위로 같다.
+- **P2**
+  1. L pair acc 채점을 3/5로 → 0.1 · 0.5에 반영.
+  2. head 해석을 양수 사건 비율로 한정 → 3절에 반영.
+  3. R2 자동 통과 예상을 철회하고 raw conv 1.0과 nc conv를 함께 기록 → 0.2에 반영.
+  4. 판정기의 부분적인 검증 공백 공개 → 0.6에 반영.
+  5. §0 변경의 영향을 나눠 기록 → 0.8에 반영.
+- **P3**
+  1. f_new_up 반올림 → 0.5 · 3절.
+  2. 내 재계산의 범위를 밝힌다. v1 · v2는 저장 label을 읽었다. analytic `protocol_valid`는 저장값을 출력하고 label만 비교했다. raw 대조는 acc · pair acc 중심이다. §7 채점은 자동이 아니다. 이 부분은 BF가 추가로 검증했다.
+  3. 53/55 → 0.7.
+  4. 보고 항목과 구간의 범위 → 3절.
+- 감사 파일:
+  - prompt · output: `results/flif-v1-xplus-qa28/codex/{prompt_results_BF.md, out_results_BF.md}`
+  - 원본 감사 folder: `/home/yschoi/codex_audit_qa16_20261215/BF/`
+
+### 5. 쓸 수 있는 문장과 쓸 수 없는 문장
+
+**쓸 수 있는 문장** (등록 §1 성공 문장, k = 5):
+> 정답 주소를 아는 합성 검색 과제에서 등록한 F 5개 seed 모두의 norm-controlled cue-swap query가 비후보 대비 새 정답 후보의 상대 attention-score 이득과, 원래 두 member를 모두 맞힌 이질 value 쌍에서의 v_old → v_new 예측 전환에 대한 사전 기준을 충족했으며, analytic 양성 · 음성 대조도 예상 판정을 충족했다.
+>
+> (English) On a synthetic retrieval task with known target addresses, the norm-controlled cue-swap query met the preregistered criteria in all five registered F seeds for the relative attention-score gain of the newly correct candidate over non-candidate keys and for v_old → v_new prediction conversion on hetero-value pairs originally answered correctly in both directions; the analytic positive and negative controls behaved as expected.
+
+**의미 범위** (BF 권고 문구):
+- 이 과제는 정답 주소가 알려져 있고, 평가 때 F의 cue 경로가 query로 제한되어 있다. 여기서 N64식 개입에 적용한 v3 진단은 등록된 학습 F 5개 모두에서 사전 기준을 충족했다. 상대 score 방향성과 조건부 예측 전환이 그 기준이다.
+- analytic 대조 5개와 M · L의 구조적 영 변화도 예상과 일치했다.
+- 이것은 이 과제에서 진단이 제한된 방향 민감도를 가진다는 근거다.
+- MIT-BIH의 task-relevant retrieval, 정확도 이득, 과거 내용에 특이적인 이득은 여전히 미확립이다.
+
+**쓰지 않는 문장:**
+- "The newly correct candidate's attention score increased."
+- "Reweighting the correct candidate caused the prediction change."
+- "Direct membrane queries outperform late fusion." (F − L acc "better"는 참고 통계)
+- "Direct queries are necessary for retrieval on this task." (L도 과제를 푼다)
+- "The intervention establishes task-relevant retrieval on MIT-BIH."
+- "All heads consistently retrieve the correct candidate."
+
+**Evidence 등급:** C1(partial, B / C), C5(partial, C), C7(partial, B) 모두 그대로 둔다. C7의 진단 검증 보조 근거로 N69를 더한다.
+- E29는 C5의 membrane readout 대 spike readout 효과나 energy 비교를 새로 검증하지 않았다.
+- C1의 실제 과제 정확도 이득도 확립하지 않았다.
+- N64의 기존 MIT-BIH 결론과 등급도 그대로다.
+
+### 6. 한계 (등록 §10 그대로 유지, 이번에 더한 것)
+
+- 합성 과제다. cue 경로는 평가 mode에서만 query 하나로 제한된다. 학습 중에는 BN batch 통계가 예제와 위치를 잇는다.
+- data seed 1, 같은 test 2,048쌍이다. 작은 고정 어휘(key 8, value 4)이고 후보는 2개다. rotation draw는 3개다. 어휘, R, 회전 난수 규칙을 pilot과 공유한다.
+- 판정 지표는 pilot 관찰 뒤에 설계했다(0.8). v1 판정이라면 F는 5/5 not detected였다.
+- 판정기 내부 산술 일관성 검사의 공백(0.6)이 있다. 이번 결과에서는 BF가 따로 확인했다.
+- 원본 checkpoint의 독립 재hash와 forward 재실행은 감사 범위 밖이었다(0.9).
+- 후보별 Δs_j V_j 제거 · 주입 개입이 없다. 정답 후보의 재가중이 예측을 바꿨다는 인과는 말할 수 없다.
+- head별 부호는 배열로만 보고했다. zero count가 없어 음수와 0을 나누지 못한다.
+
+### 7. file과 commit
+
+- commit에 넣은 것(`NSMT/nsmt_flif_v1/classification/results/flif-v1-xplus-qa28/`):
+  - 등록 결과: raw.txt, analytic.json, dirs.txt, judge.json, rows/row1–15.json
+  - 재계산: `recompute_qa28.py`, `recompute_qa28.txt`(고친 판의 출력)
+  - 감사: `codex/{prompt_results_BF.md, out_results_BF.md}`
+- local에만 둔 것: run folder · checkpoint(`log/flif-v1-xplus-qa28/`), stdout(*.stdout), driver 출력(`/dev/shm/claude_scratch_29521dc8/qa28run_driver.out`; BF 폴더에 사본).
+- PAPER_DRAFT 갱신: v0.3.47.
+  - §5 E29 행: 사전 등록 → 완료 [N69].
+  - §6 N69 행.
+  - §3 C7 행 근거에 N69.
+  - §8 한 줄.
+  - 주장 문장과 등급은 그대로.
+- 결과 tag: `exp/nsmt-flif-neo-20261223-qa28`.
