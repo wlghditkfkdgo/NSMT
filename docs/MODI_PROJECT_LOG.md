@@ -31997,3 +31997,403 @@ M · L:
   - 돌고 있는 qa26(`e18br_eval.py`, `state_iv.py`)과 등록할 qa25(`qint_eval_ett.py`)에는 numpy BLAS 호출(`np.corrcoef`, `np.cov`, `np.dot`, `np.matmul`, `np.linalg`, `np.einsum`)이 없다.
   - 행렬곱은 둘 다 torch tensor의 `@`다(`e18br_eval.py` 805행, `qint_eval_ett.py` 684행).
   - qa24 재현에서 torch CPU · CUDA 연산은 crash를 일으키지 않았다. 다만 같은 원인이 torch 쪽에 없다고 확정하지는 않았다.
+
+## 2026-12-23 02:24 KST — 사전 등록 (qa25 / X0 / E28; 사용자 요청 12-23 "[4. 통합 실험 우선순위]에 적힌 내용대로 진행. 최대한 빠르게 우선순위가 구분 없는 작업들을 병렬적으로 착수해줘", 통합 우선순위 1번, 학습 없음; Codex 계획 감사 BC "수정 후 승인" 반영): 저장된 ETT forecaster 24개(F · M × ETTh1 / ETTm1 × H96 / H720 × seed 3개)에서 K/V와 window 정규화 통계를 고정하고 query 크기를 통제한 과거 개입 — 뒤 patch의 membrane query가 hippocampus key 사이의 상대 score(차이 · 순서 · 1위)를 바꾸는가, 크기를 통제한 그 query를 주입하면 예측이 바뀌는가 (qa19 / N64의 ETT 확장)
+
+(등록 commit = 이 항목을 더한 commit = tag `exp/nsmt-flif-neo-20261223-qa25-prereg`(SNAPSHOT tag, 평가 전; commit은 자기 hash를 담을 수 없어 tag로 가리킨다). 작성: qa25 stream(worktree `/dev/shm/claude_scratch_29521dc8/wt-qa25`, 기준 `6dd0070fc`), coordinator 확인. 감사 항목별 처리: `/home/yschoi/codex_audit_qa16_20261215/parallel_20261223/x0/bc_fixes.md`(BC 18개 P1 6 / P2 8 / P3 4, 모두 사실 확인 · 수정, 반박 0). 점검 출력: 같은 폴더 `checks/`(commit하지 않음).
+
+coordinator 결정:
+1. 0.8절의 결정 1–7을 그대로 둔다.
+2. parity 통과 기준 변경(정확한 일치만 → 정확한 일치 또는 상대 1e−9, n은 정확히)을 받아들인다. 이 변경은 8 thread 실행의 DIFF(최대 상대 2.3e−11)를 본 뒤에 했다. 그 사실은 0.5에 공개되어 있다. `OMP_NUM_THREADS`는 따로 정하지 않는다.
+3. BC 수정 뒤 Codex 재감사는 하지 않았다. 결과 감사에서 함께 본다.
+4. 등록 위치는 현재 branch tip이다(qa24 fix1 merge `d8dd74938` 위). qa25는 기존 file을 바꾸지 않는다. 다만 그 사이 branch에 qa29의 학습 file 변경(`model.py`, `layers.py`, `config.py`, `load_model.py`, `run_mitbih4.sh`; 새 option `--neo_key_neo`, 기본 0 = 이전과 같음)이 들어왔다. qa25 평가는 그 code로 저장 checkpoint를 읽는다.
+   - 이 점 때문에 점검을 통합 code에서 다시 돌렸다. 아래 재실행이 그 확인이다.
+   - qa24 fix1 merge는 qa24 file 4개와 log만 바꾸므로 qa25가 읽는 code와 무관하다.
+5. `GPUS="3 1"`. 첫 GPU 3에서 parity · pregate · 요약을 돈다. GPU 3은 qa29 학습 job 2개, GPU 1은 qa26과 함께 쓴다. process 하나의 최대는 약 4.0 GB다.
+6. 실행 방법은 tag에 고정한 전용 worktree `/dev/shm/claude_scratch_29521dc8/wt-qa25run`이다. dataset symlink 두 개만 더한다.
+
+coordinator 재실행(통합 worktree `/dev/shm/claude_scratch_29521dc8/wt-int` = `70ff801a7` + qa25 새 file 7개, sha256은 `files_changed.md`와 같음):
+
+| 점검 | 결과 |
+|---|---|
+| c1 `test_qint_eval_ett.py` | ALL PASS 264 |
+| c2 `test_qint_eval.py` | ALL PASS 93 |
+| c3 parity | 10 / 10 정확히 일치. torch thread 56, eval sha `70ff801a7` |
+| c4 `check_qa25_cmd.sh` | 36 PASS, 0 FAIL |
+| c5 preflight | 24개 OK, 연결 해시 `7b838b47bef9…` = 감사 BC |
+| c6 smoke (F · M ETTh1 H96 seed 42, 32 window, GPU 2) | 행 점검 PASS, M 뒤 변화 정확히 0. gate만 봤다 |
+
+- qa24의 MKL segfault(02:22 항목)와 같은 위험 점검: `qint_eval_ett.py`에는 numpy BLAS 호출이 없다. 행렬곱은 torch tensor의 `@`다(684행).
+
+### 0. 먼저: 단서와 공개
+
+**0.1 계산 · 출력 · 열람 범위 (감사 BC P2-1)**
+
+| 단계 | 계산한 것 | 출력한 것 | 내가 본 것 |
+|---|---|---|---|
+| 저장 ETT causal 평가 (`forecasting/results/flif-v1-ett-causal/readings.json`, 12-13, report only) | 없음 (기존 file 읽기) | — | 12-23 00:34. F H720 12개(ETTh1 / ETTh2 / ETTm1 / ETTm2 × seed 42 / 7 / 2026)의 bump0.3 값 전부: carried, later_dz_rel, K4_ratio_dz, K4_q_norm_ratio, additivity_rel, later_dmse_pct, other_dmse_pct. 이 중 이번 대상과 겹치는 것: later_dz_rel ETTh1 0.0149 / 0.0125 / 0.0130, ETTm1 0.0195 / 0.0198 / 0.0282, later_dmse_pct ETTh1 +0.0151 / +0.0064 / −0.0071 %, ETTm1 −0.0069 / −0.0033 / +0.0298 % (seed 순) |
+| qa19 결과(MIT-BIH, 12-17 12:44 항목)와 qa21 · 규칙 (a) 결정(12-22 15:48 항목) | 없음 | — | 두 항목 본문. qa19의 nc / raw 비 0.85–0.96, nc_rel / nc 약 0.8–0.9, Q3p 결과와 철회된 해석. 규칙 (a)는 qa21 test 결과를 본 뒤 고른 것이다(0.3) |
+| smoke: F · M ETTh1 H96 seed 42 (1차 2회, BC 뒤 3회) | whole-test MSE / MAE(2,785 window), 32 window의 등록 지표 전부(행 전체) | gate, 형태, 시간, memory, 행 점검 PASS | 출력한 것만. whole-test 값은 RESULT와의 차이(≤ 5e−7)로만 봤다 |
+| parity: F ETTh1 H720 seed 42 (1차 2회, BC 뒤 6회: 기본 thread 3회, 8 thread 3회) | 1,024 window, raw 뒤 query 경로의 dz, dz_rel, dmse_pct, dmae_pct, n (family 2 × 원천 5) | MATCH / DIFF와, 정확히 같지 않을 때 저장값 대비 가장 큰 상대 편차 | 기본 thread는 매번 10 / 10 정확히 같음. 8 thread는 상대 편차 ≤ 2.3e−11. 지표 값 자체는 출력하지 않았다. 저장값은 위 readings에서 원천 평균으로 이미 봤다 |
+| 시험 · 비용 측정 | 무작위 초기화 model과 무작위 입력, 손으로 만든 행 | PASS 수, 시간, memory | 출력한 것만. 저장 weight와 data를 쓰지 않는다 |
+| 등록 실행의 pregate (본 shard 전): F · M ETTm1 H720 seed 42 | whole-test MSE / MAE, 32 window의 등록 지표 전부 | gate만 (행은 저장하지 않음) | coordinator가 보는 console에도 gate만 나온다 |
+
+- 감사 BC 원문을 읽은 것은 7절 예상을 쓴 뒤다. 감사가 계산한 값(ETTh1 H720 저장 raw 최솟값 0.01253 × qa19 낮은 비 0.848 ≈ 0.01063)을 본 뒤 예상 값은 바꾸지 않았다. 채점 규칙만 정밀하게 했다(P3-3).
+- 그 밖의 열람이 없었음을 독립적으로 증명할 방법은 없다. 위 표는 내 작업 기록(transcript)에서 다시 확인한 것이다.
+
+**0.2 smoke checkpoint 2개는 공통 지침과 다르다.** COMMON_BRIEF 5번은 학습 없는 smoke를 checkpoint 1개로 제한한다. 이번 과제 지시는 "Smoke: 1 F and 1 M checkpoint (ETTh1 H96 seed 42) on ≤ 32 windows"였다. 나는 과제 지시를 따랐다. 첫 초안은 이 차이를 적지 않았다(감사 BC P2-1).
+
+**0.3 규칙 (a)는 사후 선택이다.** F checkpoint는 규칙 (a) main table run이다. 이 규칙은 qa21 test 결과를 본 뒤 사용자가 골랐다(12-22 15:48 항목, "qa21 test 결과를 본 뒤의 사후 선택"). 이번 진단은 그 선택을 바꾸지 않는다. 결과를 쓸 때 이 점을 함께 적는다.
+
+**0.4 예상은 정보가 주어진 후속 예상이다.** 7절 예상은 0.1의 저장값과 qa19 결과를 본 뒤에 썼다. blind 예상이 아니다. 채점할 때 이렇게 표시한다.
+
+**0.5 parity의 범위.** 저장 출력과 맞춘 것은 raw 뒤 query 경로의 다섯 field(dz, dz_rel, dmse_pct, dmae_pct, n)뿐이다. 기본 thread 수(torch 56)에서는 float 값이 10 / 10 정확히 같다. tensor 전체의 bit 일치와는 다르다. CPU thread 수를 바꾸면(OMP_NUM_THREADS=8) float64 합의 순서가 달라져 10개 중 9개가 상대 2.3e−11 이하로 달라진다(12-23 측정, `checks/parity_bc_omp8.txt`). 그래서 parity는 정확한 일치 또는 문서화한 허용 오차(상대 1e−9, n은 정확히)를 통과로 보고, 어느 쪽인지와 thread 수를 출력한다. 첫 초안과 감사 BC 전에는 정확한 일치만 요구했다. nc · rand · nc_rel · nc_com · 방향 뒤집힘 · 쌍 오차에는 저장값이 없다. 이들은 손 계산 시험과 파생 관계 검사로만 확인된다.
+
+**0.6 M(기억 없음)은 비교 대상이 아니라 구조 점검이다.** M의 뒤 query는 구조상 바뀔 수 없다(token마다 0 state에서 한 step). 그래서 "F가 M보다 더 바꾼다"는 판정하지 않는다(qa19와 같음).
+
+**0.7 MIT-BIH 기준을 그대로 옮기지 않은 곳이 있다.** 예측은 연속값이라 label flip이 없다. 대신 방향 뒤집힘(4.4절)을 썼다. seed 3개 × horizon 2개라서 dataset별 6개 checkpoint로 판정한다(5절). 이 판정의 신뢰 수준은 MIT-BIH 5 seed와 같지 않다(AX §4.3 끝).
+
+**0.8 등록 전 coordinator 결정 (12-23, 감사 BC 뒤).**
+1. Q2 문턱 0.01과 0.009–0.011 표시를 유지한다.
+2. dataset별 6 / 6, 5 / 6을 유지한다. 운영 규칙이고, 독립 표본 6개의 검정이 아니다.
+3. 등록 전 ETTm1 smoke는 하지 않는다. 대신 driver가 본 shard 전에 ETTm1 H720 F · M의 소표본 gate(pregate)를 돈다. 실패하면 shard를 시작하지 않는다.
+4. Codex 계획 감사는 BC로 끝났다.
+5. 등록 tag는 `exp/nsmt-flif-neo-20261223-qa25-prereg`다. coordinator가 tag commit의 깨끗한 worktree에서 실행한다.
+6. GPU는 coordinator가 정한다(driver의 `GPUS`).
+7. M checkpoint가 있는 `wt-nsmt-ordctl`은 건드리지 않는다. 24개 file의 해시와 실제 경로를 manifest로 고정한다.
+
+### 1. 목적과 질문
+
+- 통합 우선순위 1번(AW2 §2 표 1행, AX §4.3, PW2 §6.2)이다.
+- 지금 N64(qa19)는 MIT-BIH 하나에서만 "과거 입력이 뒤 patch의 상대 attention score를 바꾸고, 크기 통제 query 주입이 예측을 바꾼다"를 보였다.
+- 이번 질문: 같은 일이 ETTh1 / ETTm1 예측(최종 recipe, 규칙 (a) checkpoint)에서도 일어나는가?
+  - 성립하면: 접근 경로 문장(8절)을 "in heartbeat classification and in forecasting (ETTh1, ETTm1)"으로 넓힐 수 있다.
+  - 실패하면: 그 문장은 MIT-BIH로 한정한다.
+
+**주 질문 (판정, dataset별)**
+- **Q1 상대 score 변화 (크기 통제):** Neocortex 입력의 과거 구간 하나를 바꾸면, 뒤 patch query가 head별 원래 크기를 지켜도(nc) 다음 셋이 함께 바뀌는가?
+  - hippocampus key 사이의 중심화 score 차이
+  - 원래 동점이 아니던 key 쌍의 순서
+  - 원래 유일하던 1위 key
+- **Q2 예측 도달 (크기 통제):** 그 nc query를 뒤 위치에만 넣었을 때 예측값이 바뀌는가? 이 변화에는 score의 상대 부분과 공통 부분이 함께 들어 있다(4.4절 분해). 그래서 Q2만으로 상대 score 변화가 예측을 바꿨다고 말하지 않는다.
+
+**보조 질문 (판정)**
+- **Q2r:** 상대 score 부분((c′ − c) V)만 attention LIF 입력에 넣어도 예측이 바뀌는가? 분리 주입의 효과다. 전체 nc 효과 중 상대 부분의 몫이나 매개효과는 정하지 못한다.
+- **Q3 오차 방향:** nc query를 넣었을 때 subset MSE가 원래 query보다 높은 checkpoint가 많은가, 낮은 checkpoint가 많은가?
+- **Q5aux:** 같은 각도의 무작위 회전보다 뒤집히는 key 쌍이 많은가?
+- **Q3p:** nc의 MSE가 같은 각도 무작위 회전 3개의 평균 MSE보다 높은가, 낮은가?
+
+### 2. branch, 기준, code
+
+- branch `exp/nsmt-flif-neo`, 기준 commit 6dd0070fc(12-22 15:48 결정 기록). 작업 worktree `/dev/shm/claude_scratch_29521dc8/wt-qa25`.
+- 새 file 7개 (기존 file은 하나도 바꾸지 않았다; 모두 `NSMT/nsmt_flif_v1/classification/` 아래):
+  - `qint_eval_ett.py`: 진단 본체. `qint_eval.py`의 함수를 바꾸지 않고 쓴다(`score_block`, `decomp`, `query_block`, `norm_control`, `rotate`, `angle_deg`, `f32`, `Hooks`(상속해 호출 수를 셈), `state_hash`, `file_sha`, `num`, `check_qblock`, `check_pair`, `pooled`, `rates`, `near`, `signs`, `ratio`, `mean_se`). 개입과 token 형성은 `causal_eval.py`(`intervene`, `tokens`, `pred_metrics`, `pick_donors`, `loads_strict`, `walk_finite`), model 적재는 `order_eval_ordctl.build`, whole-test 평가는 `cvp_eval`을 그대로 쓴다.
+  - `qa25_manifest.json`: 등록 manifest(3절). `make_qa25_manifest.py`가 만들었다. 그 sha256 `a167e28c…ebf7c`를 `qint_eval_ett.MANIFEST_SHA256`에 고정했다.
+  - `make_qa25_manifest.py`: manifest 생성기. 기존 file을 덮어쓰지 않는다. 연결 해시가 감사 BC 값과 다르면 STOP.
+  - `test_qint_eval_ett.py`: 손 계산 tensor, 수학적으로 맞는 가짜 행과 반례, 실제 `load()`, CLI, 무작위 초기화 ETTm1 구조 model, 임시 git 저장소. 9절의 PASS 수.
+  - `check_qa25_parity.py`: 저장 causal 평가 출력과의 parity(0.5).
+  - `scripts/qa25_qint_ett_run.sh`: driver(12절).
+  - `scripts/check_qa25_cmd.sh`: driver의 가짜 python · 가짜 git 명령 점검.
+- 학습 code와 기존 평가 code는 바꾸지 않는다. `test_qint_eval.py`(qa19)는 그대로 93개 PASS다.
+
+### 3. 대상 checkpoint (24개)과 등록 manifest
+
+| model | H96 | H720 | 학습 sha |
+|---|---|---|---|
+| F = pop LIF (나) `rd_pop_lif_memd` | `flif-v1-ett-hdrop0.1h96` | `flif-v1-ett-hdrop0.1` | 8b386324b (H96) / 1bc86ed99 (H720) |
+| M = 기억 없음 `rd_pop_lif_memd_nml` | `flif-v1-ett-ordctl` | `flif-v1-ett-ordctl` | dabcd397f |
+
+- 각 칸은 ETTh1 / ETTm1 × seed 42 / 7 / 2026이다.
+- **F는 규칙 (a) main table의 run이다.**
+  - qa21 판정기 `summarize_qa21.A_SRC`가 H96 → `flif-v1-ett-hdrop0.1h96`, H720 → `flif-v1-ett-hdrop0.1`이다.
+  - 두 `raw.txt`의 sha256이 qa21 등록 때 고정한 값과 같다(1c46f706… / e7d620e5…).
+  - M의 `raw.txt` sha256은 12-23에 계산해 고정했다(372c01f0…). M은 main table이 아니다. 같은 recipe로 학습한 대조이고, 여기서는 구조 점검에만 쓴다.
+- **불러오는 weight는 `model_state/checkpoint.pth`다.** `train_forecast.py`에서 이 file은 validation loss가 가장 낮았던 weight다. RESULT의 `mse` · `mae`는 이 weight로 잰 값이다. `best+model.pt`는 이름과 달리 마지막 epoch weight다. 그래서 24개 모두 규칙 (a)(patience 10, VPE 4, 최저 validation weight)의 weight다.
+- **등록 manifest `qa25_manifest.json` (감사 BC P1-3).**
+  - key마다: RESULT 줄의 sha256, run 폴더, `checkpoint.pth` · `config.pt` · data CSV의 경로, 실제 경로(symlink 해석), sha256.
+  - F 12개의 `checkpoint.pth`는 main checkout의 symlink이고 실체는 `/data/yschoi`다. M 12개의 run 폴더는 `/home/yschoi/CLS_spiking_transformer/wt-nsmt-ordctl/…`이다. M의 data 경로는 그 worktree의 `dataset` 아래이고, 실제 경로는 main checkout의 `NSMT/forecasting/dataset/ETT-small/`이다.
+  - data 해시는 `summarize_qa21.DATA_SHA`와 같다(ETTh1 f18de3ad…, ETTm1 6ce1759b…).
+  - 연결 해시(KEYS 순서로 `model dataset horizon seed weight_sha256 config_sha256` + LF, 24행)는 `7b838b47…0c05`다. **감사 BC가 독립 계산한 값과 같다.**
+  - 독립 대조: H720 12개 weight 해시는 `flif-v1-qa13-judge/flif-v1-qa13-decision.json`의 기존 고정값과 12 / 12 같다. H96 12개는 기존 고정값이 없다. 12-23 01시 무렵 계산한 값이 첫 고정이다.
+  - 대조 시점: preflight(24개, model 적재 없음), key마다 적재 전, 적재 직후(data 포함), 평가 뒤, 요약 때. 하나라도 다르면 STOP이다.
+- **config 확인 (24개 모두, `checks/config_dump.txt`):**
+  - patience 10, val_per_epoch 4, patch_size 8, head_wd 10, head_dropout 0.1, fc_head flat, ssa_pe 0, seq_len 96, neo_neuron pop_lif, readout memd, neo_res ms, time_num_layers 2.
+  - ETTh1: embed 32, head 2개(d_h 16), lr 0.0005. ETTm1: embed 64, head 8개(d_h 8), lr 0.001.
+  - neo_memoryless는 F False, M True. neo_shuffle은 모두 False.
+  - config의 `stride` 값은 9다. 이 인자는 myModel의 patch 간격에 쓰이지 않는다. model은 `stride = patch_size // 2 = 4`로 만든다(`model.py` 695행). 불러온 model에서 stride 4, token 24개를 직접 확인한다.
+- **적재 점검 (fail-closed):**
+  - RESULT 행이 key마다 정확히 하나다. recipe 행이다(`order_eval_ordctl.recipe_row`). exp, 학습 sha, run 폴더(suite 안, `_nope`, M만 `_nomem`, seed)가 맞다.
+  - whole-test MSE / MAE가 RESULT와 같다(≤ 2e−6). 행의 whole-test 값과 gate 편차가 서로 맞아야 한다(1e−15). test window 수는 ETTh1 2,785 / 2,161, ETTm1 11,425 / 10,801(H96 / H720)이다.
+  - 구조: dual-path forecaster, flat head, prefix 없음, token 24개, T_h 4, attention block 1개, IAND residual, q_direct dot score, bias 없음, kv_cat 없음, attn_bn 없음, γ = embed^−0.5.
+
+### 4. 방법
+
+**4.1 model 사실 (code 확인)**
+- 입력 x [B, 96, 7]을 window · channel마다 평균 / 표준편차로 정규화한다. 학습되는 RevIN이 아니다(`forecast_wrap.forward`).
+- **데이터 단위:** 학습 구간으로 표준화된 ETT 값이다(data_provider의 StandardScaler, `data_loader.py` 65–68행). 물리 원단위가 아니다. 이 문서의 "데이터 단위"는 이것을 뜻한다.
+- channel을 행으로 접는다(행 = window × 7 + channel).
+- token 24개: patch 8, 간격 4, 끝에 4 step 복제 pad. token t = 정규화 step [4t, 4t + 8).
+- hippocampus 입력은 같은 token의 4회 반복이다. K, V는 hippocampus 경로에서만 나온 0 / 1 spike다.
+- query: q = q_bn(memd)다. 마지막 Neocortex 층의 reset 전 soma membrane에 BN만 붙인 실수값이고, 4 step에 같은 값을 쓴다.
+- score: head h마다 s_j = γ q · k_j다. bias가 없다(pe 0). Z = Σ_j s_j v_j이고 softmax가 없다. 그 뒤 attention LIF가 온다.
+- attention 뒤의 층(projection, MLP)은 token마다 따로 계산된다. 그다음 T_h 평균, flat head Linear(24·D → H), 원래 window의 평균 / 표준편차로 되돌리기다.
+
+**4.2 표본과 원천**
+- 표본: test window 중 고르게 뽑은 1,024개 × channel 7 = 7,168행. causal_eval · cvp_eval ETT와 같은 표본이다. 행에 표본 위치 · donor · 부호 배열의 sha256(`ident`)을 남기고, 판정 때 key에서 다시 계산해 대조한다.
+- 개입(causal_eval `intervene('ett')` 그대로):
+  - 구간 k = 정규화 step [4k, 4k + 4), k = 4, 8, 12, 16, 20.
+  - 형태: A × sign × sin² window. σ = 1(정규화 단위). 주 판정 A = 0.3, 보고만 하는 것 A = 1.0이다.
+  - **부호 배열은 재사용된다** (감사 BC P2-7): `default_rng(1)`로 만든 [window, channel] 부호 하나를 모든 원천, 두 진폭, 표본 크기가 같은 모든 checkpoint가 같은 표본 순번에서 쓴다.
+  - **정규화 뒤에 더한다.** 원래 window의 통계로 정규화한 Neocortex 입력에만 더한다. 그래서 다른 token, hippocampus 입력, 되돌리기 통계는 하나도 움직이지 않는다. 전체 입력의 평균 · 표준편차를 다시 계산하면 현재 patch까지 바뀐다(AX §4.3 1번). 이 방식은 그것을 피한다.
+  - 바뀌는 token은 S = {k−1, k}다(patch 8 / 간격 4 겹침). 모든 행에서 [token, 행] 변화 mask가 S와 같아야 한다(bit 단위). r = k다.
+- 바꾸는 query: 뒤 위치 t = r+1 … 23의 query만 바꾼다. lag = t − r = 1 … 23 − k다(k = 4에서 최대 19). 원천 위치(S)와 그 앞 query는 원래 값을 쓴다.
+- 원천 선택 이유: causal_eval ETT와 같다. 그래서 parity(0.5)로 raw 경로를 맞출 수 있다. 창의 앞쪽부터 뒤쪽까지 4 token 간격으로 덮고, lag 1–19를 얻는다. 모든 k(1–21)를 쓰면 비용이 약 4.2배다.
+- 원천과 뒤 위치 쌍은 family마다 55개다(19 + 15 + 11 + 7 + 3).
+
+**4.3 뒤 위치 query 조건 (행 · 위치 · head마다; qint_eval 함수 그대로)**
+- 모든 조건 query는 먼저 float32로 둥근다. 그 값을 double로 올려 score 지표에 쓴다.
+
+| 조건 | query | 역할 |
+|---|---|---|
+| raw | q′ (개입 뒤 query) | 크기 변화 포함 (보고) |
+| **nc** | q′ · ‖q‖ / ‖q′‖ | **주 조건** (head별 원래 크기) |
+| rand0–2 | ‖q‖ (cos θ q̂ + sin θ û), û ⟂ q̂ 무작위, θ = ∠(q, q′); 고정 draw 3개 | 같은 각도 무작위 회전 (Q5aux · Q3p 기준) |
+| other | ‖q‖ d̂, d = 다른 window(같은 channel, seq_len + pred_len 이상 떨어짐)의 같은 위치 · head 원래 query | window 간 기준 (보고) |
+
+- nc_content는 뺐다. bias가 없으면 nc와 정의상 같다.
+- **raw와 nc의 순서 변화 (감사 BC P2-7):** 양의 배율은 수학적으로 score 순서를 보존한다. 그러나 float32 반올림과 동점 문턱(아래)이 크기에 따라 달라서, raw와 nc의 뒤집힘 · 1위 변화 수가 꼭 같지는 않다. 같다고 가정하지 않고 둘 다 잰다. norm 통제는 중심화 score 크기, Z, 예측 쪽에서 차이를 만든다.
+- **rand draw:** generator 하나가 (key, family, 원천, draw)마다 있다(seed = sha256(`qint_ett|key|family|k|draw`) 앞 15 hex). 뒤 위치를 차례로 돌며 순차 소비한다. 그래서 A = 0.3과 A = 1.0의 rand는 서로 다른 무작위 방향이다. 행에 원천별 seed 3개를 남기고 판정 때 대조한다.
+
+**4.4 지표**
+- **score 수준 (qint_eval.score_block; 행 묶음으로 나눠 합산):** 행 묶음 합의 count는 나누지 않은 계산과 정확히 같다. 실수 합은 반올림 허용 오차 안에서 같다(시험 2번).
+  - 정의 (qa19 그대로; 행 = T_h step × 표본 행 × head, key N = 24):
+    - 중심화 score c = s − mean_j s. 상대 변화 ‖c′ − c‖ / ‖c‖(‖c‖ > 1e−9인 행; 분모 cen_n), 중심화 행 각도.
+    - key 쌍 j < l(행당 276쌍)의 차이 d = s_j − s_l. **동점**: |d| ≤ 1e−9 (1 + max_j |s_j|). **유효 쌍(pairs)** = 원래 동점이 아닌 쌍. **새 동점**: 원래 동점이 아니고 |d′| ≤ 1e−9 (1 + max|s′|). **뒤집힘(rev)**: 유효 쌍 중 새 동점이 아니고 d · d′ < 0. **robust 뒤집힘**: 뒤집힘이면서 |d| > 1e−5 (1 + max|s|), |d′| > 1e−5 (1 + max|s′|). 뒤집힘률 = rev / pairs(합산).
+    - **1위 변화:** 원래 1위가 유일한 행(1위 − 2위 > 1e−9 (1 + max|s|); 분모 top1_n)에서, 바뀐 score로 그 key가 나머지 모두보다 1e−9 (1 + max|s′|) 넘게 크지 않으면 변화로 센다. 공동 1위가 된 경우도 변화에 들어간다.
+    - attention 출력 Z(= attention LIF 입력)의 각도와 상대 변화 ‖Z′ − Z‖ / ‖Z‖(‖Z‖ > 1e−12; 분모 zrel_n). query 각도와 크기 변화.
+  - rows · pairs · top1_n · cen_n · zrel_n은 원래 score에만 달려 있다. 같은 위치에서 모든 조건이 같아야 한다(판정기 검사).
+- **예측 수준 (pm):**
+  - **dz_rel (주 지표):** window마다 ‖y′ − y‖([H, 7] 펼침, 데이터 단위)의 평균 ÷ window 간 퍼짐 √(mean_i ‖y_i − ȳ‖²). causal_eval `pred_metrics('ett')`와 같은 식이다.
+    - 이 정규화를 고른 이유: 저장 ETT causal 수치와 같은 양이다(parity). checkpoint마다 분모가 하나라서 거의 평평한 예측의 작은 분모 문제가 없다. "예측이 window 사이에서 보통 달라지는 크기의 1 %"로 읽힌다. MIT-BIH dz_rel과 같은 구조다.
+    - 한계: 분모에 window 수준(평균)의 차이가 크게 들어간다. 그래서 window 자기 모양 대비 변화(보고 지표)를 함께 낸다.
+  - **MSE · MAE 변화:** subset에서 % 변화와 절대 변화. 판정기는 dmse_pct = 100 dmse / base MSE, dmae_pct = 100 dmae / base MAE, dz_rel = dz / spread를 상대 허용 1e−9로 검사한다. 예측 변화량과 따로 보고한다. 오차가 줄어도 늘어도 변화량은 양수다.
+  - **방향 뒤집힘 (label flip 대응):** 예측점(window · step · channel)마다 그 window · channel의 마지막 관측값 대비 부호(오를지 / 내릴지)가 바뀐 점의 수.
+    - 동점 허용: 두 간격 모두 1e−6 (1 + |x_last|)보다 커야 센다.
+    - robust: 두 간격 모두 1e−3 (1 + |x_last|)보다 커야 센다(표준화 데이터 단위의 천분의 일). **판정에는 robust를 쓴다.**
+    - 함께 낸다(감사 BC P2-6): robust 뒤집힘 수, 전체 예측점 수(원천 합 H96 3,440,640, H720 25,804,800), 비율, robust 뒤집힘이 하나라도 있는 window-원천 수(분모 5,120).
+    - 이유: 점 예측에서 추가 가정 없이 나오는 이산 결정은 "마지막 관측값보다 오르는가"다(persistence 기준). argmax 변화와 같은 역할이다.
+    - 한계: 예측점이 많아서(robust 뒤집힘 1개 = H96 약 0.000029 %, H720 약 0.0000039 %) 0이 아닌 변화면 거의 반드시 몇 개는 뒤집힌다. 최소 존재 기준이다. 실질 문턱은 dz_rel이다.
+  - 보고: 행(window × channel)별 ‖Δy‖ / ‖y − mean_H y‖의 평균(dz_row), 정규화 출력 공간의 상대 L2 변화(rel_norm = ‖Δy‖ / ‖y − μ‖; window 표준편차는 약분됨), 데이터 단위 상대 변화(rel_data = ‖Δy‖ / ‖y‖), horizon 4등분 구간별 dz / 퍼짐(dz_hq; AX §4.3 6번).
+- **분해 (Q2r; qint_eval.decomp):** nc query에서 Z′ − Z = (c′ − c) V + (s̄′ − s̄) Σ_j v_j다.
+  - nc_rel: Z0 + (c′ − c) V를 attention LIF 입력으로 넣는다(뒤 위치만).
+  - nc_com: Z0 + (s̄′ − s̄) Σ_j v_j를 같은 방식으로 넣는다.
+  - LIF가 비선형이라 두 효과가 더해진다고 가정하지 않는다.
+- **쌍 오차 (Q3p):** window와 원천마다 [제곱오차 변화(nc) − draw 3개 평균 제곱오차 변화(rand)]. 제곱오차 변화는 그 window의 (step, channel) 평균이다. 원천 값의 window 평균은 dmse(nc) − mean dmse(rand)와 같다(판정기 검사). checkpoint 값 = 원천 5개의 같은 무게 평균이다.
+- **flat head 귀속 (보고):** 4.6절.
+
+**4.5 점검 (24개 모두, smoke · pregate도 같음; 하나라도 실패하면 멈추고 판정하지 않음)**
+1. manifest: file sha256 = 고정값, 24개 key, 연결 해시 = 감사 BC 값. key마다 RESULT 줄 · run 폴더 · checkpoint · config · data의 경로 · 실제 경로 · sha256이 manifest와 같다(적재 전, 적재 직후, 평가 뒤, 요약 때).
+2. whole-test MSE / MAE = RESULT (≤ 2e−6), test window 수, 표본 1,024개, 표본 · donor · 부호 식별값.
+3. 자기 query를 주어 돌린 forward = 일반 forward (bit 단위).
+4. 변화 0(D = 0)을 고친 Neocortex 입력 경로로 넣은 forward = 일반 forward (예측, q, k, v bit 단위). model 자신의 Neocortex 입력 = 다시 만든 token (bit 단위).
+5. 자기 Z를 attention LIF 입력으로 주어 돌린 forward = 일반 forward (bit 단위).
+6. forward batch마다 호출 수: q_bn 1, attention LIF 1, Neocortex 1, query 주입(주었을 때) 1, Z 주입(주었을 때) 1, token 대체(주었을 때) D행. 아무 일도 안 하는 hook은 여기서 걸린다.
+7. 저장한 (q, k, v)로 다시 만든 Z = attention LIF 입력 (≤ 1e−4 (1 + max|Z|)).
+8. query를 주입한 모든 forward: 위치 ≤ r의 Z가 bit 단위로 같다. 뒤 위치의 Z가 주입 query로 다시 만든 Z와 같다(256행 표본, 같은 허용 오차).
+9. Z0 + 분해 두 부분 = nc forward의 attention LIF 입력 (같은 허용 오차).
+10. 개입마다 K / V와 min(S) 앞의 모든 query가 bit 단위로 같다. query 주입 forward의 K / V도 같다.
+11. [token, 행] 변화 mask = S (모든 행).
+12. float32로 둥근 뒤 nc · rand 크기 상대 오차 ≤ 1e−5, rand 각도 오차 ≤ 1e−4도.
+13. 모든 주입 forward: 위치 ≤ r의 head 입력 = 일반 forward (bit 단위). flat head 귀속: 뒤 위치 아닌 곳의 head 입력 변화 = 0, 뒤 위치 기여의 합 = 예측 변화 (≤ 1e−4 (1 + max|y|)).
+14. 모든 capture tensor, 조건 query, 분해 · 귀속 결과, gate 오차가 유한하다. JSON은 NaN / Inf를 쓰지 않는다.
+15. 평가 전후 model state(parameter, BN running 통계)가 같다.
+16. M: 모든 뒤 query가 bit 단위로 같다. 그래서 other를 뺀 모든 뒤 query · score · 예측 · 쌍 오차 · head 귀속 변화가 정확히 0이다.
+17. 행 검사: 모든 field의 type · 범위, 파생 관계(4.4절의 dz_rel · dmse_pct · dmae_pct · 쌍 오차 · family 평균, dz = 0이면 모든 변화 field 0, rev + newtie ≤ pairs ≤ 276 × 행, robust ≤ 전체 등), 조건 간 같은 count, draw seed, eval sha = 등록 tag의 commit.
+18. 요약 때: 등록 commit = HEAD = 평가 commit, 평가 code(classification 폴더, `forecasting/data_provider`, import된 repo module의 폴더)에 미commit `.py` / `.sh` 없음, shard 집합과 key 배정, 각 행의 base(spread · MSE · MAE · query norm)를 checkpoint에서 다시 계산해 대조(상대 1e−9).
+
+**4.6 flat head가 위치별 weight를 쓴다는 점 (`forecast_wrap.py` 296–307행)과 그 뜻**
+- head는 Linear(24·D → H)다. token 위치 t마다 다른 weight 블록 W_t가 있다. 평가 때 dropout은 항등이다.
+- attention 뒤 계산은 token마다 따로다. 그래서 뒤 위치 query만 바꾸면 head 입력도 뒤 위치에서만 바뀐다. 예측 변화는 수식상 정확히 Σ_{t 뒤} W_t (f′_t − f_t) × σ_window다(f = T_h 평균 spike). 실제 계산은 반올림 오차 안에서 같다(smoke 6.5e−7; gate 13번). 저장 causal 평가의 additivity_rel(원천 + 뒤 = 전체)이 표시 자리수에서 0이었던 것도 같은 이유다.
+- 뜻:
+  1. **예측 도달은 선택을 뜻하지 않는다.** 위치마다 고정된 weight가 그 위치의 spike 변화를 읽는다. attention이 "어느 과거를 읽을지 골랐다"는 해석은 이 구조에서 나오지 않는다. Q2가 보이는 것은 "크기를 통제한 query를 뒤 위치에 주입하면 예측이 바뀐다"까지다. 이 변화에는 score의 상대 부분과 공통 부분이 함께 들어 있다. 공통 부분만으로도 Q1과 Q2가 함께 성립할 수 있다(N64에서도 nc_com이 예측을 바꿨다). 상대 부분만의 주입은 Q2r이 따로 본다.
+  2. **lag별 예측 변화를 기억 감쇠로 읽을 수 없다.** 위치마다 ‖W_t‖가 다르다. 그래서 lag별 예측 변화는 기억이 남는 정도와 head weight 크기가 섞인 값이다. lag별 표는 score 수준에서만 내고, head 귀속(위치별 기여 크기)은 따로 낸다.
+  3. **위치 정보는 head에도 있다.** query에 위치 신호가 없어도 예측은 위치를 구별할 수 있다. 이 진단은 query 경로의 접근만 잰다. 위치 정보가 어디서 오는지는 말하지 않는다.
+  4. head 단계의 귀속은 정확하다(LIF가 들어간 nc_rel · nc_com은 예외). MIT-BIH와 다른 점이다.
+
+### 5. 판정 (사전 고정; F, A = 0.3, 원천 5개와 뒤 위치 합산)
+
+- **판정 단위:** dataset별로 checkpoint 6개(H96 · H720 × seed 3개). N21에서 ETTm1이 test 때 순서에 훨씬 민감했으므로(H96 +12.18 % 대 ETTh1 +1.27 %) dataset을 합치지 않는다. 칸별(3개)은 보고만 한다. 두 dataset 합산(12개)은 요약으로만 낸다.
+- **Q1 (상대 score, 크기 통제; 복합)**
+  - checkpoint 통과 조건: nc의 합산 중심화 score 상대 변화 ≥ 0.01, 뒤집힌 쌍 ≥ 1, 1위 key 변화 ≥ 1. 셋이 함께 성립해야 한다(qa19와 같음).
+  - 판정: 6 / 6 "shown", 0 / 6 "not shown", 그 밖은 "mixed". 세 조건의 통과 수를 따로 보고한다.
+  - "not shown"은 복합 기준 미충족일 뿐이다. 방향 효과가 없다는 뜻이 아니다.
+- **Q2 (예측 도달, 크기 통제)**
+  - checkpoint 통과 조건: nc 뒤 위치만 넣었을 때 원천 평균 dz_rel ≥ 0.01이고, robust 방향 뒤집힘이 원천 합으로 1개 이상.
+  - 판정: Q1과 같은 6 / 6 규칙.
+- **Q2r:** nc_rel의 원천 평균 dz_rel ≥ 0.01이고 robust 방향 뒤집힘 ≥ 1. Q2와 같은 규칙.
+- **방향 판정 공통 규칙 (Q3 · Q5aux · Q3p; 감사 BC P3-2로 통일):** checkpoint 값이 모두 정확히 0이면 "all zero". 양수가 5 / 6 이상이면 양수 이름, 음수가 5 / 6 이상이면 음수 이름. 정확히 0은 어느 쪽에도 넣지 않는다. 그 밖은 "mixed"(방향 일관성 미충족; 더 해석하지 않음).
+- **Q3 (오차 방향):** checkpoint 값 = nc 뒤 위치만 넣었을 때 subset MSE 변화 %(원천 평균). 이름: 양수 "MSE higher with the perturbed-history nc queries than with the original queries", 음수 "MSE lower with the perturbed-history nc queries than with the original queries".
+- **Q5aux:** D_rev = 뒤집힘률(nc) − 뒤집힘률(rand, draw 3개 합산). 양수 5 / 6 이상이고 평균 양수면 "more reversals than matched-angle random rotations", 음수 5 / 6 이상이고 평균 음수면 "fewer reversals than matched-angle random rotations". 정확도 효용이나 최적 접근으로 해석하지 않는다.
+- **Q3p:** checkpoint 값 = 쌍 오차(원천 5개 같은 무게 평균). 이름: 양수 "nc MSE higher than the mean of the three matched-angle random rotations", 음수 "nc MSE lower than the mean of the three matched-angle random rotations".
+- **두 dataset 요약 (12개):** Q1 · Q2 · Q2r는 "두 dataset 각각 shown"인지를 적는다. 방향 판정은 10 / 12 규칙으로 따로 적는다(보고).
+- **칸별 (3개, 보고):** 3 / 3 shown, 0 / 3 not shown, 방향은 3 / 3.
+- **near threshold:** Q1 중심화 변화, Q2 · Q2r dz_rel이 0.009 이상 0.011 이하면 표시한다(양끝 포함). 판정은 바꾸지 않는다.
+- **문턱의 뜻:**
+  - 0.01은 최소 존재 기준이다. 과제 효용이나 효과 크기 기준이 아니다.
+  - Q2의 0.01은 window 간 예측 퍼짐의 1 %다. MIT-BIH의 logit 퍼짐 1 %와 같은 구조이지만 같은 양은 아니다.
+  - 6 / 6, 5 / 6은 고정 test 표본에서 학습 seed와 horizon의 일관성을 보는 운영 규칙이다. 독립 표본 여섯 개를 이용한 유의성 검정이 아니다.
+  - 존재 기준이 약한 점(checkpoint당 score 행 315만(ETTh1)–1,262만(ETTm1), key 쌍 최대 약 8.7억–35억, 예측 개입 5,120 window-원천)은 Q5aux · Q3p와 크기 표로 보완한다.
+
+### 6. 보고만 하는 것
+
+- Q4: dz_rel(nc) / dz_rel(raw), MSE 변화(nc) / MSE 변화(raw). 분자 · 분모 · 부호 · 비를 함께 적는다. 분모가 0이면 비는 미정이다. "방향 몫"으로 읽지 않는다.
+- 방향 뒤집힘: nc · nc_rel의 robust 수, 전체 점 수, 비율, window-원천 수(4.4절).
+- other(window 간 기준)의 뒤집힘률과 1위 변화율. 각도를 맞추지 않은 기준이다.
+- nc_com 예측 변화.
+- lag별(1–19) 표: nc와 rand의 뒤집힘률, 중심화 변화. lag마다 기여하는 원천 수(lag 1–3은 5개, lag 16–19는 1개)와 유효 분모(rows, pairs, top1_n, cen_n, zrel_n)를 함께 적는다. 기억 감쇠율로 읽지 않는다.
+- head 귀속: 원천마다 뒤 위치별 기여 크기 평균(데이터 단위). 4.6절 2번 때문에 lag 곡선과 따로 읽는다.
+- dz_row, rel_norm, rel_data, horizon 4등분 dz_hq, MAE 변화.
+- A = 1.0의 nc · nc_rel 값과 쌍 오차. A = 0.3과의 차이를 진폭만의 효과로 읽지 않는다(rand 방향이 다르다; 4.3절).
+- dataset · horizon 칸별 표.
+- M 점검 결과.
+
+### 7. 사전 예상 (정보가 주어진 후속 예상; 0.1 · 0.4절)
+
+- 예상 값은 첫 초안(smoke 뒤, 결과 전) 그대로다. 감사 BC 뒤에는 채점 규칙만 정했다.
+
+| # | 항목 | ETTh1 | ETTm1 | 채점 |
+|---|---|---|---|---|
+| E1 | Q1 | shown | shown | 판정 이름이 같으면 적중 (dataset마다 1개) |
+| E2 | Q2 | shown (확신 낮음) | shown | 같음 |
+| E3 | near threshold | Q2 dz_rel 표시가 1개 checkpoint 이상 | — | ETTh1만 1개 |
+| E4 | Q2r | mixed | shown | dataset마다 |
+| E5 | Q3 | mixed | mixed | dataset마다 |
+| E6 | Q5aux | more reversals | more reversals | dataset마다 |
+| E7 | Q3p | mixed | mixed | dataset마다 |
+| E8 | Q4 dz 비 (nc / raw) | 0.80–1.00 | 0.80–1.00 | dataset마다: 6개 중 5개 이상이 [0.80, 1.00] 안(양끝 포함)이면 적중. 개수도 적는다 |
+| E9 | 크기: 중심화 변화 | ETTm1 > ETTh1 | | 같은 horizon · seed끼리 6쌍 중 5쌍 이상 |
+| E10 | 크기: 뒤집힘률 | ETTm1 > ETTh1 | | E9와 따로 채점 |
+| E11 | 크기: dz_rel | ETTm1 > ETTh1 | | E9와 따로 채점 |
+| E12 | head 귀속 | k = 4에서 위치별 기여 최대가 위치 20–23 | | F 12개 중 8개 이상. 최대가 공동이면 그중 하나라도 20–23이면 20–23으로 센다 |
+
+- 채점하지 않는 것: lag 모양(뒤집힘률이 lag 1에서 커졌다가 평평해짐, qa19와 같은 모양)은 수치 기준이 없어서 적중률에서 뺀다. 기술만 한다. M 12개의 정확한 0은 gate다(실패하면 실행이 멈춘다).
+- 채점 항목은 19개다(E1–E2, E4–E8 각 2개, E3 1개, E9–E12 각 1개).
+- 근거:
+  - qa19에서 Q1 · Q2 · Q2r 모두 5 / 5였다. 저장 ETT causal 평가의 carried 변화(0.08–0.15)도 뒤 query가 바뀐다는 쪽이다.
+  - 저장 raw 뒤 query 예측 변화는 ETTh1 H720에서 0.0125–0.0149로 문턱 0.01 가까이에 있다. qa19에서 nc / raw 비는 0.85–0.96이었다. 그래서 ETTh1 nc는 0.011–0.014 근처로 본다. H96은 저장값이 없다. nc_rel은 nc보다 작으므로(qa19 nc_rel / nc 약 0.8–0.9) ETTh1에서 문턱 아래 checkpoint가 생길 것으로 본다.
+  - 저장 raw MSE 변화는 ±0.04 % 안이고 부호가 섞여 있었다. 그래서 Q3 · Q3p는 mixed로 본다.
+  - N21에서 ETTm1이 순서에 더 민감했다.
+
+### 8. 결과에 따라 쓸 수 있는 문장 (미리 정함; dataset마다 따로; 감사 BC P1-4 · P1-5)
+
+**8.1 접근 경로 (Q1 · Q2 · Q2r)**
+
+| 결과 (그 dataset) | 쓸 수 있는 문장 | 쓰지 않는 것 |
+|---|---|---|
+| Q1 shown | "In the trained [dataset] forecasters meeting the preregistered criteria, perturbing an earlier normalized input segment in the Neocortex input changed pairwise attention-score differences and key rankings at later patches while preserving each query's per-head norm, with keys, values and the window-normalization statistics fixed." | 예측에 대한 말 |
+| Q1 · Q2 shown | 위 문장 + "Injecting these norm-controlled queries at the later positions also changed the forecasts. This forecast change contains both the relative and the common part of the score change." | "the relative re-weighting changed the forecast" |
+| 위에 더해 Q2r shown | + "Feeding only the relative-score part of this change into the attention neuron also changed the forecasts. This shows an effect of the separated injection; it does not establish the share of the full effect carried by the relative part, or a mediation." | 몫 · 매개 · 원인 |
+| Q1 shown, Q2 not shown / mixed, Q2r shown | Q1 문장 + Q2r 문장만. Q2 결과는 통과 수로 보고한다. | "the norm-controlled queries reached the forecast" |
+| Q1 shown, Q2 · Q2r 모두 not shown / mixed | Q1 문장만. attention score 수준까지만 말한다. 통과 수를 보고한다. | 예측 도달 문장 |
+| Q2 mixed (어느 경우든) | 그 dataset 전체에서 예측 도달 기준을 충족했다고 쓰지 않는다. 통과한 checkpoint 수만 적는다. | "in [dataset]" 전체 주장 |
+| Q1 not shown / mixed | "The registered composite criterion for relative-score and ranking changes was not met in [dataset]. This alone does not establish the absence of a direction effect." Q2 · Q2r가 shown이면 "Injecting norm-controlled later queries changed the forecasts" 또는 Q2r 문장을 통과 사실로만 덧붙인다. | 상대 score 변화 문장 |
+
+- 두 dataset 모두 Q1 · Q2 shown이면 MIT-BIH 문장과 합쳐 "in heartbeat classification and in forecasting (ETTh1, ETTm1)"으로 쓸 수 있다. 끝에 다음을 붙인다: "These observations do not isolate the contribution of relative reweighting to forecast accuracy or establish a task-specific benefit of selective access."
+- 한 dataset만 그렇다면 그 dataset 이름으로 한정한다.
+- 두 dataset 모두 Q1이 shown이 아니면 접근 경로 문장은 MIT-BIH로 한정한다.
+
+**8.2 오차 방향 (Q3, Q3p, Q5aux)**
+- **Q3 양수 이름:** "In at least five of six [dataset] checkpoints, the subset MSE was higher with the norm-controlled perturbed-history queries than with the original queries." (관찰; 효용이나 정답 과거 검색이 아님)
+- **Q3 음수 이름:** "In at least five of six [dataset] checkpoints, the subset MSE was lower with the norm-controlled perturbed-history queries than with the original queries."
+- **Q3 mixed / all zero:** 오차 방향 문장을 쓰지 않는다. "the registered directional consistency was not met"만 적는다.
+- **Q3p 양수 이름:** "In at least five of six [dataset] checkpoints, the mean MSE with the norm-controlled queries was higher than the mean over three matched-angle random rotations."
+- **Q3p 음수 이름:** "… was lower than the mean over three matched-angle random rotations."
+- **Q3p mixed / all zero:** 방향 일관성 미충족으로 끝낸다. 해석 문장을 쓰지 않는다.
+- **Q5aux:** 이름 그대로 쓴다("more / fewer reversals than matched-angle random rotations"). mixed면 쓰지 않는다.
+- Q5aux는 유효 쌍을 합산하고, Q3p는 원천에 같은 무게를 준다. 그래서 둘이 "같은 window에서 함께 나타났다"는 결론을 쓰지 않는다(감사 BC P2-7).
+
+**8.3 쓰지 않는 문장 (모든 경우):** "selective / optimal access", "the model retrieves the relevant history", "attention selects which past patches to use for the forecast", "improves forecasting accuracy", "carried state helps forecasting", "memory benefit", "better than late fusion / analog recurrence", "the re-weighting mediates / causes the forecast change", "a generic query-perturbation effect". MSE · MAE는 고정 subset의 개입 전후 절대 · 상대 변화로만 보고한다. 재학습 우위 판정에 쓰지 않는다.
+
+### 9. 점검 결과 (등록 전에 한 것; 감사 BC 뒤 최종 code로 다시 돌림)
+
+| 점검 | 결과 | 출력 (`checks/`) |
+|---|---|---|
+| c1 `test_qint_eval_ett.py` (손 계산 · 가짜 행과 반례 · 실제 load · CLI · 무작위 ETTm1 구조 model · 임시 git · 대역을 쓴 verify 경로와 `summarize()` · NaN 보호) | ALL PASS 264 | `test_qint_eval_ett_bc.txt` |
+| c2 `test_qint_eval.py` (qa19 code, 바꾸지 않음) | ALL PASS 93 | `test_qint_eval_bc.txt` |
+| c3 parity `check_qa25_parity.py` (F ETTh1 H720 seed 42, 1,024 window, family 2 × 원천 5; 저장 shard · 행 해시, eval sha, config 고정; 통과 = 정확한 일치 또는 상대 1e−9) | 기본 56 thread: 10 / 10 정확히 일치. 8 thread: 1 / 10 정확히, 9 / 10 상대 ≤ 2.3e−11 (허용 안) | `parity_bc.txt`, `parity_bc_omp8.txt` |
+| c4 command check `check_qa25_cmd.sh` (가짜 python · git; 순서, GPUS 거절, STOP 경로, 실행 잠금) | 36 PASS, 0 FAIL. 돌연변이 6개(pregate 삭제, `mkdir -p`, git status STOP 삭제, data_provider 제외, trap 삭제, 요약 GPU 제거) 모두 FAIL로 잡힘 | `check_qa25_cmd_bc.txt`, `cmd_mutations_bc.txt` |
+| c5 preflight (manifest, 24개 저장 행, file · data 해시와 실제 경로; model 적재 없음) | 24개 OK, 연결 해시 = 감사 BC | `preflight_bc.txt` |
+| c6 smoke (F · M ETTh1 H96 seed 42, 32 window; gate만) | 둘 다 행 점검 PASS, M 뒤 변화 정확히 0 | `smoke_bc.txt` |
+| c7 config dump (24개) | 3절 값 모두 확인 (BC 전과 같음) | `config_dump.txt` |
+| c8 비용 · memory (무작위 model, `core()` 그대로) | 10절 | `bench_mem_bc.txt`, script `bench_mem_bc.py` |
+
+**smoke gate 값 (metric 아님; BC 뒤 실행):** 표는 `checks.md`에 있다. F: whole-test 편차 1.3e−7 / 4.6e−7, 자기 query · D = 0 경로 · 자기 Z 모두 0(bit 단위), Z 재구성 3.6e−6(max|Z| 26.5), 주입 query Z 6.6e−6, 분해 7.0e−6, nc / rand 크기 4.4e−8 / 4.2e−8, rand 각도 1.6e−6도, head 귀속 6.5e−7, 최대 GPU 0.087 GB. M은 분해 · 크기 · 각도 · 귀속이 정확히 0이다.
+
+- **기본 경로 불변:** 기존 file은 하나도 바꾸지 않았다(`git diff --stat` 비어 있음, 새 file 7개만). 그래서 기존 runner 명령은 그대로다. 새 driver의 명령은 c4가 확인했다. 수치는 c3이 저장 평가 출력의 raw 경로를 재현했다(범위는 0.5).
+- **하지 않은 것:** 등록 통계 계산, ETTm1 실제 checkpoint의 gate(등록 뒤 pregate에서 처음 돈다), 실제 driver 실행(등록 tag가 없어 STOP한다).
+
+### 10. 비용 (측정; 감사 BC P2-8)
+
+- `core()`를 그대로 불러 쟀다. 무작위 초기화 model(weight · data 없음), whole-test 크기의 무작위 입력, whole-test 평가, 1,024 window의 `core()`, 행의 JSON 직렬화(`checks/bench_mem_bc.txt`). 본 표본에서 metric을 계산하지 않기 위해서다.
+
+| key (무작위 model) | `core()` 시간 | `core()` 최대 GPU (예약) | 상황 |
+|---|---|---|---|
+| F ETTm1 H720 | 104.8 s | 4.04 GB (4.40) | GPU 0 비어 있음 |
+| M ETTm1 H720 | 70.4 s | 4.04 GB (4.36) | 비어 있음 |
+| F ETTh1 H96 | 57.2 s | 2.03 GB (2.15) | 시작 때 비어 있음 |
+| F ETTh1 H720 | 247.9 s | 2.11 GB (2.22) | GPU 0을 다른 stream(약 10 GB, 46 %)과 공유, CPU 공유 |
+| F ETTm1 H96 | 133.4 s | 4.03 GB (4.37) | 같은 공유 |
+
+- whole-test 평가는 key당 2–8 s, 직렬화는 0.1 s 미만, 행 크기는 약 0.3 MB다.
+- 첫 초안의 "process당 2.5 GB 이하"는 틀렸다. 실제 경로의 최대는 ETTm1에서 약 4.0 GB(예약 4.4 GB)다. 12 GB 제한 안이다.
+- 어림(잠정): key당 1–4분. GPU 하나에 24개면 약 40–90분, GPU 4개(shard당 6개)면 약 12–25분. 여기에 시험 2–6분(CPU 공유 정도에 따라), parity 약 1분, pregate 약 1분, 요약(24개 base 재계산) 약 5–8분이 더해진다. 공유 상태에 따라 더 길어질 수 있다.
+- 산출물: 행 약 0.3 MB × 24 ≈ 7 MB와 readings.json.
+- 시험(`test_qint_eval_ett.py`)은 CPU에서 2–6분, CPU 시간 40–85분이 든다(공유 상태에 따라).
+
+### 11. 한계
+
+- **개입:** 인공 bump(정규화 단위 0.3, 4 step)다. 정규화 통계를 고정했으므로, 실제 입력 window가 바뀔 때의 변화와 다르다(실제 변화는 통계도 바꾼다). 경로를 분리하려는 의도된 선택이다.
+- **norm 통제의 범위:** q_bn 뒤 query의 head별 양의 배율만 없앤다. K가 보는 투영의 크기는 고정하지 않는다.
+- **부호와 rand의 재사용 구조:** 부호 배열은 원천 · 진폭 · checkpoint에서 같은 표본 순번에 재사용된다. rand 방향은 진폭마다 다르다. 그래서 A = 0.3 대 1.0의 차이를 진폭만의 효과로 읽지 않는다.
+- **seed와 판정 단위:** dataset당 seed 3개 × horizon 2개다. horizon이 다른 checkpoint는 다른 model이다. 6 / 6은 운영 규칙이다. MIT-BIH 5 seed와 같은 신뢰로 쓰지 않는다.
+- **표본:** test window 2,161–11,425개 중 1,024개다. 표본에서 이웃한 window는 약 2–11 step 떨어져 입력 96 step의 대부분을 공유한다. 그래서 window끼리 강하게 상관되고, 쌍 오차의 SE는 낙관적이다(기술적 참고값).
+- **방향 뒤집힘:** 최소 존재 기준이다(4.4절).
+- **flat head:** 4.6절. 예측 도달은 선택의 근거가 아니다. Q2에는 공통 부분이 들어 있다. lag별 예측 변화는 기억 감쇠와 head weight가 섞인다.
+- **오차 방향(Q3):** 실제 과거 대 교란된 과거의 비교다. 학습 분포에서 멀어진 query가 일반적으로 오차를 키울 수도 있다. 효용의 근거가 아니다.
+- **Q5aux와 Q3p의 집계 차이:** Q5aux는 유효 쌍을 합산하고 Q3p는 원천에 같은 무게를 준다.
+- **판정기 범위:** 요약 단계는 행의 base만 checkpoint에서 다시 계산한다. family 값(score · 예측 지표)은 base와의 파생 관계, draw seed, 범위, 조건 간 count로 묶인다. 전체 재계산은 하지 않는다.
+- **CPU thread 수:** 예측 지표의 float64 합은 CPU에서 계산된다. 그 합의 순서가 torch thread 수에 따라 달라진다. 그래서 등록 수치는 실행 환경에 따라 상대 1e−11 수준에서 달라질 수 있다(측정: 최대 2.3e−11). 판정을 바꿀 크기가 아니다. 문턱 근처 값은 near threshold 표시가 드러낸다. driver는 thread 설정을 바꾸지 않는다. shard의 console log에 key마다 thread 수를 남긴다.
+- **저장 model:** F H96 / H720과 M은 서로 다른 commit에서 학습됐다(8b386324b / 1bc86ed99 / dabcd397f). 같은 평가 code로 읽는다. M은 main table run이 아니다.
+- **smoke · pregate 범위:** 등록 전 gate는 F · M ETTh1 H96 seed 42에서만 실제 checkpoint로 확인했다. ETTm1(head 8개, d_h 8)의 실제 checkpoint gate는 등록 뒤 pregate에서 처음 돈다. 8 × 8 구조 자체는 무작위 model 시험이 확인했다. 비용은 무작위 model로 쟀다.
+- **checkpoint 규칙:** 규칙 (a)는 사후 선택이다(0.3).
+- **범위:** ETTh1 / ETTm1만이다(사용자 결정 12-01). ETTh2 / ETTm2, 긴 문맥(E18), AD는 범위 밖이다. late fusion · analog recurrence 대비 우위도 범위 밖이다.
+
+### 12. 명령
+
+```bash
+cd <등록 tag commit의 깨끗한 worktree>/NSMT
+GPUS="<coordinator가 정한 GPU 번호>" bash nsmt_flif_v1/classification/scripts/qa25_qint_ett_run.sh
+```
+
+- driver가 순서대로 한다 (하나라도 실패하면 STOP, 다음 단계로 가지 않음):
+  1. GPUS 검사: 0–3의 서로 다른 번호 1–4개, 공백 하나로 구분. 그 밖은 STOP(python 호출 없음).
+  2. 실행 잠금: `NSMT/scripts/queues/qa25_qint_ett.lock` 폴더를 `mkdir`로 만든다(원자적). 이미 있으면 STOP. driver가 끝나면(성공 · 실패 모두) 지운다. `kill -9`로 죽으면 남는다. 그때는 qa25 process가 없음을 확인하고 손으로 지운다.
+  3. 결과 폴더가 없어야 한다. HEAD = 등록 tag `exp/nsmt-flif-neo-20261223-qa25-prereg`의 commit. `git status`가 실패하면 STOP. classification 폴더와 `forecasting/data_provider` 아래에 미commit / untracked `.py` · `.sh`가 있으면 STOP(따옴표 이름, rename의 옛 이름 포함).
+  4. 시험 2개(`test_qint_eval_ett.py`, `test_qint_eval.py`; CPU), parity(`check_qa25_parity.py`, 첫 GPU), `--preflight`(CPU).
+  5. `--pregate`(첫 GPU): F · M ETTm1 H720 seed 42, 32 window, gate와 행 점검만, gate만 출력. 실패하면 "no shard started"로 STOP.
+  6. `CUDA_VISIBLE_DEVICES=g python -I -B qint_eval_ett.py --shard i --nshard n`(GPUS의 GPU마다 하나, key는 KEYS 순서의 i, i+n, …). 각 shard는 시작 때와 key마다 등록 commit과 미commit code를 다시 확인한다. 행은 `.part` file(배타적 생성)에 쓰고, 끝나면 최종 이름으로 배타적 link를 만든다. driver는 모든 shard를 기다린 뒤, 하나라도 실패했으면 STOP한다.
+  7. `--summarize`(첫 GPU): 등록 commit · 미commit code 확인, shard 집합 · key 배정, 행 24개 엄격 재읽기, manifest 대조, base 재계산 대조, 판정 → `readings.json`.
+- 산출물:
+  - `nsmt_flif_v1/forecasting/results/flif-v1-ett-qint/{rows-shard*.jsonl, readings.json}`: Git에 넣는다.
+  - console log `nsmt_flif_v1/forecasting/log/flif-v1-ett-qint/`: local에 둔다.
+- 환경: `/home/yschoi/.conda/envs/snn_recall/bin/python -I -B`, `LD_LIBRARY_PATH`에 env의 lib(driver가 넣음). cuDNN deterministic, benchmark 끔(causal_eval import 때 설정).
+- seed: rand draw는 4.3절, 개입 부호는 `default_rng(1)`(causal_eval), other donor는 `pick_donors(seed 2)`.
+
+### 13. commit · tag (coordinator)
+
+- 한 commit에 넣을 것: 이 항목, 새 file 7개(`qint_eval_ett.py`, `qa25_manifest.json`, `make_qa25_manifest.py`, `test_qint_eval_ett.py`, `check_qa25_parity.py`, `scripts/qa25_qint_ett_run.sh`, `scripts/check_qa25_cmd.sh`), 점검 출력 사본.
+- snapshot tag: `exp/nsmt-flif-neo-20261223-qa25-prereg`(사전 등록 snapshot이고 학습 run이 아니다). 이름을 바꾸면 `qint_eval_ett.py`의 `REG_TAG`와 driver의 `TAG`를 함께 바꿔야 한다.
+- manifest를 다시 만들면 `MANIFEST_SHA256`도 바꿔야 한다. 연결 해시가 감사 BC 값과 다르면 code가 STOP한다.
+- commit하지 말 것: worktree의 `dataset` symlink 2개(`files_changed.md`), 실행 잠금 폴더, smoke 출력 원본, console log.
+
+- PAPER_DRAFT 갱신: v0.3.48 (§5 E28 행, §8 한 줄). 수치 등록부, 주장 문장, 상태, 등급은 그대로.
