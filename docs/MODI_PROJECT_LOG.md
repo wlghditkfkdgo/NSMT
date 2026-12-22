@@ -32397,3 +32397,355 @@ GPUS="<coordinator가 정한 GPU 번호>" bash nsmt_flif_v1/classification/scrip
 - commit하지 말 것: worktree의 `dataset` symlink 2개(`files_changed.md`), 실행 잠금 폴더, smoke 출력 원본, console log.
 
 - PAPER_DRAFT 갱신: v0.3.48 (§5 E28 행, §8 한 줄). 수치 등록부, 주장 문장, 상태, 등급은 그대로.
+
+## 2026-12-23 03:08 KST — 결과 (qa26 / E26; 사용자 요청 12-23 "[4. 통합 실험 우선순위]에 적힌 내용대로 진행. 최대한 빠르게 우선순위가 구분 없는 작업들을 병렬적으로 착수해줘", 학습 없음): 고정 weight state 개입 — (A) E18 F에서 경계 reset · blank · shuffle이 MSE를 낮춤(better), donor는 query를 가장 크게 바꾸나 MSE 차이 불명확; (B) 전체 억제는 τ4 상대 손해가 큼, 학습 표본 RMS 맞춤 뒤 MIT-BIH는 작은 반대 방향 · ETT 불명확; 학습 branch 비중 ≈ 초기 구조
+
+(등록: 2026-12-23 01:46 항목, commit 31639178c = tag `exp/nsmt-flif-neo-20261223-qa26-prereg`. 결과 commit: 이 항목을 더한 commit = tag `exp/nsmt-flif-neo-20261223-qa26`. 이 run은 학습 없이 고정 weight를 평가한 것이다. 판정은 등록 판정기 `e18br_eval.py --summarize`가 냈고, 아래 판정 숫자는 그 출력 그대로다. 내 독립 재계산과 Codex 결과 감사 BG("수정 후 사용"; P1 4 / P2 6 / P3 4, 모두 반영)로 확인했다.)
+
+### 0. 먼저: 나쁜 결과, 틀린 예상, 내 실수, 공개
+- **(A) 주 예상이 반대로 틀렸다.**
+  - 나는 고정 E18 F에서 경계 reset(Rd · Rds)이 오차를 키운다고 예상했다(worse, R +0.5 … +6 %).
+  - 실제로는 오차가 줄었다. 세 조건 모두 3 / 3 seed에서 "better"다.
+    - Rd R −5.334 % (seed 42 / 7 / 2026: −6.44 / −5.62 / −3.94)
+    - Rds −4.815 % (−6.10 / −5.00 / −3.35)
+    - blank −3.887 % (−4.95 / −4.34 / −2.37)
+  - shuffle도 −1.324 % (−1.79 / −0.76 / −1.42)로 "better"다. 예상은 no clear difference였다.
+  - 저장된 재학습 비교 F − FR +2.19 %(FR 우위, qa17 E18)와 방향이 같다. 이 E18 설정에서는 재학습 비교와 고정 weight 제거 어느 쪽에서도 prefix state가 오차를 줄인다는 근거가 나오지 않았다.
+- **(B) 정보를 본 뒤 쓴 예상도 일부 틀렸다.**
+  - MIT-BIH B3(학습 표본 RMS 맞춤)를 no clear difference로 예상했다. 실제로는 bias 끔 · 켬 모두 반대 방향으로 shown이다(+0.539 / +0.687 %p). 다만 여유가 작다(4절).
+  - gain label 3개는 모두 틀렸다.
+- **(C) 학습 weight 기술은 "학습이 시간척도를 골라 쓴다"는 문장을 지지하지 않는다(5절).**
+  - τ4의 absolute window gain 비중은 같은 초기 soma weight에서도 가장 크다. 학습 뒤에도 22개 checkpoint × 3개 neuron 모두에서 가장 크다.
+  - 초기값 대비 비중의 최대 절대 변화는 MIT-BIH 0.0491, ETT 0.0527이다.
+  - branch → soma 유효 kernel은 단일 지수에 가깝다. neuron별 상대 잔차 중앙값은 MIT 2.97–3.29 %, ETT 7.47–8.36 %이고, 초기 weight에서는 3.29 % / 8.33 %다.
+- **(D) 내 초안의 오류(감사 BG가 찾음).**
+  - weight 비중 범위를 checkpoint 평균의 범위로 적고 "0.04 안"이라고 썼다. 개별 neuron 기준으로는 틀렸다(P1-1).
+  - B1 문장에서 D(slow − fast, 음수)와 "fast 쪽 초과 손해"(양수)의 부호를 섞었다. ETT의 %p 차이도 "2.7 % larger"로 잘못 표현했다(P1-3).
+  - B3을 "같은 양을 제거한 비교"로 읽을 여지를 남겼다. 맞춘 것은 학습 표본에서 개입 없이 돌린 forward의 RMS다(P1-2).
+  - B의 발화율과 query 크기를 빠뜨렸다. A의 donor · shuffle 발화율은 draw 0만 인용했다(P1-4).
+  - "better는 발화율이 약 1/6로 떨어진 상태"라고 일반화했다. shuffle은 발화율이 오히려 올랐는데도 better다(P2-1).
+  - FC의 Q 범위를 Rd만 적었다(P2-2).
+  - 탐색 비교에서 FR과 FC를 둘 다 "prefix 없이 학습"이라고 불렀다. FC는 0 prefix 59개를 처리하며 학습했다(P2-4).
+- **(E) 공개.**
+  - 판정기 실행 전에는 조건 지표를 열지 않았다. 판정기가 끝난 뒤(02:47) decision json과 row를 열었다. smoke v1 file은 이번에도 열지 않았다.
+  - 다른 stream의 일이다. 02:54에 qa29 진행을 확인하면서 grep 패턴에 "RESULT"를 넣었고, 판정기 실행 전에 qa29 stage-2 RESULT 6줄을 봤다. qa29 결과 항목에서 다시 공개한다. qa26과는 관계없다.
+- **(F) 공용 기록(qa26과 무관).** `NSMT/scripts/gpu_pool2.sh:35`는 항상 `rc=0`을 찍는다.
+  - 해당 줄은 `echo "[pool gpu$g $(date +%H:%M:%S)] DONE(rc=$?)  $job"`이다. 같은 문자열 안의 `$(date)`가 `$?`를 덮어쓴다.
+  - 확인: `false; echo "[$(date)] DONE(rc=$?)"` → rc=0, `false; echo "DONE(rc=$?)"` → rc=1. qa30 agent도 독립적으로 재현했다.
+  - 그러므로 qa17 / qa18 / qa20 / qa21 / qa22 / qa29 driver의 pool 줄 `DONE(rc=0)`은 job이 성공했다는 증거가 아니다.
+  - 지금까지 결과 항목의 RESULT n / n, SKIP 0은 driver가 따로 센 RESULT · SKIP 수로 냈다. 다만 driver마다 그 검사가 있는지 다시 확인하지는 않았다.
+  - 공유 file이라 지금은 고치지 않는다(coordinator 결정). qa26과 qa30 driver는 자체 pool을 쓰고 job별 종료 코드를 기록한다.
+
+### 1. 실행
+- 깨끗한 worktree `wt-qa26run`에서 돌렸다. tag에 고정했고 추적 file 변경은 0이다. untracked는 결과 folder와 dataset symlink 2개뿐이다.
+- 명령: `GPU=1 NPROC=3 bash nsmt_flif_v1/classification/scripts/qa26_driver.sh`.
+- 시간: 01:48:21–02:47:19(약 59 분). 등록 추정 25–35 분보다 길었다. 같은 GPU를 다른 stream과 함께 썼다.
+- 종료: driver rc 0, "pool done … failed 0".
+- row: A 9개(F / L / FC × seed 42 / 7 / 2026), B 22개(MIT-BIH F 10 = bias 끔 / 켬 × 5 seed, ETT F 12).
+  - smoke · e2e row는 없다. FAILED 진단 file도 없다.
+  - 모든 row가 gate를 통과했다(감사 BG: gate 550개).
+    - G0: 저장 지표 편차 ≤ 4.6e-7.
+    - G2: Rds = prefix 없는 원본 forward, query · forecast 각각 bitwise. 256-window subset에서 검증.
+    - G3 token, G4 K / V 불변.
+    - G6: memory off bitwise.
+    - G1, G5, G7, G_struct.
+- eval sha 31639178c. manifest 전체 sha256 b962f4c2…는 등록 값과 같다.
+- checkpoint 출처는 등록 manifest와 같다(감사 BG가 이전 기록과 대조).
+  - E18 9 / 9: qa17 weight와 같다.
+  - MIT-BIH 10 / 10: qa19 weight · config · RESULT와 같다.
+  - ETT H720 6 / 6: qa13 weight와 같다.
+  - ETT H96 6개: 이번 등록이 첫 고정이다.
+  - 등록 본문 46 · 302행은 "ETT 12개 모두 첫 기록"처럼 읽히지만, 3행의 H720 대조가 맞다(P3-4).
+- 판정 file: `forecasting/results/flif-v1-qa26/flif-v1-qa26-decision.json`.
+
+### 2. 등록 판정 — (A) E18 고정 weight, F (주 판정)
+- R은 r의 3 seed 평균(%)이다. r = MSE_c / MSE_orig − 1.
+- donor · shuffle의 r은 seed 안에서 draw 3개를 평균한다(등록 본문에 명시).
+- 단계 값 Q · S · Snc · Z · P도 seed 안에서 draw를 평균한다. 이 방식은 등록 본문에는 없고 등록 code(판정기 1261–1278행)에 고정되어 있다(P2-6). F에서 draw × seed × 단계 값의 최소는 donor 0.194, shuffle 0.062다. 어느 값도 1 % 문턱에 가깝지 않다.
+
+| 조건 | r (42 / 7 / 2026) | R | MSE 판정 | Q · S · Z · P | label |
+|---|---|---|---|---|---|
+| Rd (branch reset, soma 이어 감) | −6.442 / −5.622 / −3.937 | −5.334 | better | 모두 reached | the forecast changed and the error fell: the learned prefix state / content may interfere |
+| Rs (soma reset) | −0.477 / −0.511 / −0.540 | −0.509 | no clear difference | 모두 reached | the forecast changed without a clear error difference (access without a clear MSE effect) |
+| Rds (둘 다 = prefix 없는 계산) | −6.102 / −4.999 / −3.346 | −4.815 | better | 모두 reached | the forecast changed and the error fell: …; FR 표 줄: "in this F the boundary state may have increased the error" |
+| blank (0 token 59개 처리) | −4.950 / −4.339 / −2.373 | −3.887 | better | 모두 reached | the forecast changed and the error fell: … |
+| donor (3 draw) | +0.017 / −0.926 / +0.187 | −0.240 | no clear difference | 모두 reached | the forecast changed without a clear error difference (access without a clear MSE effect) |
+| shuffle (3 draw) | −1.791 / −0.762 / −1.420 | −1.324 | better | 모두 reached | the forecast changed and the error fell: … |
+
+- 세 개입은 서로 다르다(P2-1).
+  - Rds만 stack 전체에서 prefix 없는 원본 forward와 같다(G2, subset 검증).
+  - Rd는 soma를 이어 간다. 뒤 neuron의 입력도 바뀐다.
+  - blank는 0 token 59개를 처리한다. fresh 시작이 아니다.
+- 단계 값(seed 평균; 감사 표): Q / S / Z / P
+
+| 조건 | Q | S | Z | P |
+|---|---|---|---|---|
+| Rd | .764 | .633 | 1.150 | .162 |
+| Rs | .077 | .059 | .108 | .022 |
+| Rds | .803 | .665 | 1.197 | .174 |
+| blank | .877 | .721 | 1.317 | .182 |
+| donor | 1.469 | 1.228 | 2.598 | .220 |
+| shuffle | .578 | .455 | .909 | .070 |
+| Rd_naive (보고) | .106 | .083 | .158 | .023 |
+
+- 분모(P3-3)
+  - P의 유효 행은 9개 checkpoint 모두 19,261 / 19,495다. 제외된 234행은 ‖f‖ ≤ 1e-12인 행이다. MSE 계산에는 이 행도 들어간다.
+  - F에서 Q 제외 head와 S 제외 행은 0이다.
+  - Z 제외는 seed별로 1,376,256개 중 88,920 / 106,608 / 80,424개다.
+  - S는 `qint_eval.score_block`의 분모 기준 > 1e-9를, Z는 > 1e-12를 쓴다.
+- 보고(판정 없음)
+  - `Rd_naive`(SpikeWeave 식, u = 0, history 유지): r +0.365 / +0.601 / +0.342, R +0.436 %.
+  - Rd − Rs: −5.965 / −5.111 / −3.397(평균 −4.824).
+  - F Rds의 다른 보고 값:
+    - Snc 평균 0.734.
+    - 위치별 Q profile: 첫 위치 0.932, 마지막 위치 0.640.
+    - 4분할 MSE(seed 평균): orig 0.17742 / 0.28659 / 0.33947 / 0.36846, Rds 0.17295 / 0.26933 / 0.31798 / 0.35510.
+- 발화율과 query 크기(P1-4)
+  - 측정 범위: 최근 token 발화율은 whole test에서 Neocortex neuron 2개 각각, seed 평균으로 쟀다. donor · shuffle은 3 draw 평균이다. qnrel은 head별 query 크기의 절대 상대 변화이고 고정 subset에서 쟀으며, 방향은 나타내지 않는다.
+
+| F 조건 | 최근 발화율 neuron 1 / 2 | qnrel |
+|---|---|---|
+| orig | 6.028 / 14.432 % | — |
+| Rd | 0.965 / 2.709 % | .349 |
+| Rs | 5.827 / 14.095 % | .046 |
+| Rds | 0.802 / 2.169 % | .357 |
+| blank | 0.829 / 4.648 % | .348 |
+| donor | 5.664 / 14.072 % | .741 |
+| shuffle | 7.324 / 16.543 % | .327 |
+| Rd_naive | 6.593 / 15.394 % | .062 |
+
+  - 발화율 감소 배율(neuron 1 / 2): Rd 6.25 / 5.33배, Rds 7.52 / 6.65배, blank 7.28 / 3.11배.
+  - shuffle은 발화율이 올랐는데도 better다. 그러므로 발화율 감소를 오차 감소의 공통 원인으로 읽지 않는다. 이 개입들은 경계 state, 발화 수준, query 크기, downstream activation을 함께 바꾼다. 오차가 줄어든 기전은 식별하지 않았다.
+
+### 3. 보고만 — L · FC
+- L(late fusion): query가 `q_bn(u0)`에서만 나오고 state는 attention 뒤에 합쳐진다(감사 BG: `model.py:1658–1662`, `layers.py:258–266, 355–360`).
+  - Q · S · Z negligible은 구조적이다. Q 변화가 정확히 0.0이다. P만 reached다(예: Rd 0.159–0.186).
+  - MSE R: Rd −1.300 (−2.16 / +0.70 / −2.44), Rs −0.246, Rds −1.119 (seed 7 +0.92), blank −0.998 (seed 7 +1.32), donor +2.000 (+0.83 / +3.54 / +1.63), shuffle −1.504 (−1.17 / −1.75 / −1.60).
+  - 판정 문자열은 donor worse, shuffle better, 나머지 no clear difference다(primary False).
+  - F와 L의 조건별 차이에 대한 interaction은 시험하지 않았다.
+- FC(0 prefix 59개로 학습)
+  - MSE R: Rd +0.060, Rs +0.024, Rds +0.066, 모두 no clear difference.
+  - 세 reset 모두 Q · S · Z는 reached다. Q의 seed 범위는 Rd 0.270–0.346, Rs 0.046–0.059, Rds 0.315–0.402다.
+  - P는 Rd 0.014–0.022, Rds 0.015–0.023이다. Rs만 P negligible이다(0.002–0.004).
+  - 읽기: 입력이 0인 prefix에서도 경계 state가 생긴다. 그 query 변화는 예측 단계에서 약해질 수 있다.
+
+### 4. 등록 판정 — (B) branch 분석
+- Δ의 정의:
+  - MIT-BIH는 macro-F1 감소(%p, 양수 = 나빠짐)이고, `df1_main` = 100(F1_c − F1_base)의 음수다.
+  - ETT는 같은 checkpoint의 base 대비 MSE 증가(%)다.
+- D = Δ_a − Δ_b이고, B1–B5는 모두 "slow − fast" 또는 "τ32 − 다른 쪽"이다. ETT의 D는 두 증가율의 %p 차이이며, 두 MSE의 직접 비율이 아니다.
+
+| 비교 | MIT 끔 (5 seed) | MIT 켬 (5 seed) | ETT (12쌍) |
+|---|---|---|---|
+| B1 full32 − full4 | −12.245 (5 / 5 음수), shown: fast | −6.536 (5 / 5), shown: fast | −2.719 (12 / 12), shown: fast |
+| B2 full32 − mean(rand) | −4.936 (5 / 5), shown: random > τ32 | −2.072 (5 / 5), shown: random > τ32 | −0.904 (11 / 12 음수), ncd |
+| B3 mfull32 − mfull4 | +0.539 (4 / 5; seed 42 −0.104), shown: slow (RMS-matched) | +0.687 (5 / 5), shown: slow (RMS-matched) | +0.080 (7 / 12 양수), ncd |
+| B4 carry32 − carry4 | −6.607 (5 / 5), shown: fast carry | −1.602 (5 / 5), shown: fast carry | −1.467 (12 / 12), shown: fast carry |
+| B5 mcarry32 − mcarry4 (보고) | +0.392 ncd | +0.495 ncd (5 / 5; 반올림 0.50 아님) | +0.053 ncd |
+| gain label | direction reversed after RMS matching | direction reversed after RMS matching | shown under full suppression, unclear after RMS matching (compatible with an effect of the removed signal size; cause not identified) |
+
+- 방향 문장(판정기 문자열)
+  - B1 "larger relative loss when the fast branch (tau 4) is removed"
+  - B2 "larger relative loss for a random single-branch removal than for tau 32"
+  - B3 "larger relative loss when the slow branch is removed (RMS-matched)"
+  - B4 "larger relative loss when the fast branch carry is removed"
+- 조건별 Δ(B1 성분)
+
+| | MIT 끔 | MIT 켬 | ETT |
+|---|---|---|---|
+| Δ full4 | +13.682 %p | +7.290 %p | +3.183 % |
+| Δ full32 | +1.437 %p | +0.754 %p | +0.464 % |
+| fast 쪽 초과 손해 (= −B1) | +12.245 %p | +6.536 %p | +2.719 %p |
+
+  - 그룹 평균에서는 full4의 손해가 네 branch 중 가장 크다. 개별 checkpoint에는 예외가 있다: MIT 켬 seed 2026은 full4 6.363 < full8 7.033 %p, ETTh1 H96 seed 2026은 full4 1.219 < full8 1.883 %. 그래서 "τ4가 가장 중요했다"가 아니라 등록 문구 "larger relative loss"를 쓴다(P1-3).
+- **B3의 구성과 실제 제거량(P1-2)**
+  - 66개 neuron(22 checkpoint × 3) 모두에서 full · carry 각각 τ32의 RMS가 가장 작다. 그래서 mfull32 = full32이고 mcarry32 = carry32다(저장 조건 data 전체가 같다).
+  - 즉 B3은 τ32를 전부 제거하고 τ4는 일부만 제거하는 비교다. τ4 제거 비율은 MIT 끔 0.210–0.302, 켬 0.216–0.295, ETT 0.154–0.319다. 학습 표본의 τ4 / τ32 RMS 비는 MIT 3.31–4.76, ETT 3.13–6.49다.
+  - 맞춘 양은 학습 표본에서 개입 없이 돌린 forward의 neuron별 RMS다. test에서 실제로 제거된 정규화 비율(soma 입력 RMS 대비; checkpoint × neuron 평균)은 아래와 같다.
+
+| 집합 | 학습 목표 | test mfull4 | test mfull32 | neuron별 최대 절대 차이 | mfull4 / mfull32 − 1 범위 | mfull4 쪽이 작은 neuron |
+|---|---|---|---|---|---|---|
+| MIT 끔 | 10.523 % | 10.495 % | 10.549 % | 0.141 %p | −1.335 … +0.161 % | 13 / 15 |
+| MIT 켬 | 10.580 % | 10.552 % | 10.624 % | 0.254 %p | −2.078 … −0.150 % | 15 / 15 |
+| ETT | 10.390 % | 10.399 % | 10.376 % | 0.999 %p | −7.767 … +6.467 % | 13 / 36 |
+
+  - 차이가 가장 큰 곳은 ETTh1 H96 seed 2026의 마지막 neuron이다(목표 12.277 %, mfull4 11.861 %, mfull32 12.860 %).
+  - `removed_over_a`의 분모는 각 조건의 soma 입력이다(`state_iv.py:196–203`). 앞 neuron의 억제가 뒤 neuron의 입력을 바꾸므로, 뒤 neuron에서 두 조건의 절대 제거 RMS가 얼마나 달랐는지는 저장 row로 복원할 수 없다. 등록 108행의 "원래 soma 입력 RMS"는 구현보다 강하게 읽힌다.
+  - MIT 켬에서는 15 / 15 neuron에서 mfull4 쪽 제거 비율이 조금 작다. 이것이 B3 반전을 설명한다고 단정할 수는 없다. 다만 "완전히 같은 양을 제거했다"고 쓰지 않을 이유가 된다.
+- **B3의 여유(P2-3; 사후 민감도 설명용이며 판정을 바꾸지 않는다)**
+  - MIT 끔의 seed별 B3: −0.104 / +1.448 / +0.141 / +0.227 / +0.984.
+    - 평균 +0.539는 문턱을 0.039 %p 넘는다. 방향은 최소 조건인 4 / 5이고, 중앙값은 +0.228이다.
+    - seed 하나를 빼면: seed 7을 빼면 +0.312, seed 1024를 빼면 +0.428.
+  - MIT 켬: 평균 +0.687 (5 / 5). seed 7을 빼면 +0.485다.
+    - seed 123에서는 mfull32 −0.044, mfull4 −0.097로 둘 다 개선됐는데 D는 +0.053이다. 양의 D를 곧바로 slow branch 의존으로 옮기지 않는다.
+- 조건별 의존(보고, 같은 규칙; 66개 판정이 감사와 일치)
+  - MIT 끔: 22 / 22 relies.
+    - full4 13.68, full8 7.90, full16 3.55, full32 1.44
+    - carry4 7.61 … carry32 1.00
+    - mfull4 0.90 … mfull32 1.44
+    - rand 4.66–8.07
+    - carryall 38.23 %p
+  - MIT 켬: 18 / 22 relies. mfull4 0.07, mfull8 0.40, mcarry4 0.08, mcarry8 0.30은 ncd다. carryall은 21.34 %p다.
+  - ETT: 10 / 22 relies. full4 3.18, full8 1.55, carry4 1.89, carry8 1.19, rand0–4 1.23–1.52, carryall 3.81 %(11 / 12; ETTm1 H720 seed 2026 −0.749 %)다. 나머지는 ncd다.
+  - "better when removed"는 없다.
+- B의 발화율과 query 크기(P1-4; 마지막 Neocortex neuron의 최근 발화율, checkpoint 평균)
+
+| 집합 | 발화율 base → full4 / full32 / carryall | qnrel full4 / full32 / carryall |
+|---|---|---|
+| MIT 끔 | 18.37 → 12.92 / 17.27 / 3.47 % | .232 / .089 / .309 |
+| MIT 켬 | 11.79 → 7.27 / 10.71 / 1.45 % | .233 / .090 / .304 |
+| ETT | 9.31 → 4.01 / 7.65 / 0.137 % | .340 / .139 / .481 |
+
+  - ETT carryall에서는 첫째 · 둘째 neuron의 발화율도 약 0.005 % / 0.011 %까지 내려간다. 그러므로 carryall 손해를 memory의 독립적인 가치로 귀속하기 어렵다.
+- 고정 weight 의존과 재학습 비교
+  - carryall 손해는 크다(MIT 38.2 / 21.3 %p, ETT +3.81 %).
+  - 저장된 재학습 MIT F − M(qa16 G2 direct)은 +0.281 / −0.135 %p로, 둘 다 no clear difference다.
+  - carryall은 soma carry가 남는 개입이다. 재학습 M과 같은 state를 만드는 조작이 아니다. 의존이지 필요가 아니다.
+
+### 5. weight 기술 (보고; P1-1로 정정한 값)
+- `win_share`는 unit 평균 absolute window gain |w_k|(1 − ρ_k^N)을 정규화한 값이다(signed가 아님; 판정기 788–813행). N은 MIT 11, ETT 24다.
+- 초기 soma weight는 모든 branch 0.5다.
+
+| 집합 | τ4 | τ8 | τ16 | τ32 |
+|---|---|---|---|---|
+| MIT-BIH 초기 | .3785 | .3042 | .2009 | .1165 |
+| MIT-BIH 학습, 30개 neuron | .3294–.3841 | .3038–.3292 | .1980–.2196 | .1140–.1274 |
+| ETT 초기 | .3046 | .2926 | .2402 | .1626 |
+| ETT 학습, 36개 neuron | .2955–.3573 | .2855–.3084 | .2107–.2458 | .1342–.1676 |
+
+- 모든 checkpoint의 모든 Neocortex population neuron에서 τ4 비중이 가장 크다(내 확인). 이 순서는 같은 초기 weight에서도 나타난다.
+- 초기값 대비 최대 절대 변화는 MIT 0.0491(bias 끔 seed 7, 마지막 neuron, τ4), ETT 0.0527(ETTm1 H720 seed 2026, embedding neuron, τ4)이다. 그룹 평균 기준으로는 각각 0.0376, 0.0226 이하다.
+- weight 크기는 변했다(MIT 마지막 neuron의 branch별 평균 0.509–0.758). 음수 weight 비율은 최대 MIT 8.33 %, ETT 1.56 %다.
+- 유효 kernel h_d(n) = Σ_k w_dk ρ_k^n / τ_k의 단일 지수 적합(neuron별 범위):
+  - 상대 잔차 중앙값 MIT 2.974–3.288 %, ETT 7.465–8.362 %(초기 3.290 % / 8.334 %).
+  - p90 MIT 3.285–3.339 %, ETT 8.145–8.691 %.
+  - 적합 τ 중앙값 MIT 6.58–7.13, ETT 6.85–7.71.
+- 읽기
+  - 고정 τ 구조와 같은 초기 weight만으로 τ4가 window gain을 가장 많이 차지한다. 학습은 이 순서를 바꾸지 않았고, 비중 변화는 위 수치 범위 안이다.
+  - "크게 바꾸지 않았다"의 사전 기준은 없으므로 수치를 직접 쓴다.
+  - unit별 선택성이나 학습을 통한 시간척도 활용이 없었다는 데까지 확장할 근거는 없다.
+  - 이 kernel은 branch 입력에서 soma 입력까지의 선형 응답이다. neuron 전체의 기억 길이가 아니다.
+
+### 6. 탐색 비교 (결과를 본 뒤 추가; 등록 안 함; P2-4)
+- 계산 방법: 저장된 qa17 seed별 r(%)를 써서 seed마다 r_{F_c / X} = 100[(1 + r_c / 100)(1 + r_{F−X} / 100) − 1]을 계산했다. 감사 BG가 직접 MSE 대조로 확인했다.
+
+| 비교 | seed 42 | seed 7 | seed 2026 | 평균 |
+|---|---|---|---|---|
+| F + Rds vs FR(prefix를 건너뛰어 학습) | −2.980 | −3.098 | −2.133 | −2.737 % |
+| F + Rd vs FR | −3.332 | −3.733 | −2.731 | −3.266 % |
+| F + blank vs FC(0 prefix 59개를 처리하며 학습) | −3.296 | −5.232 | −2.956 | −3.828 % |
+
+- 읽기: prefix와 함께 학습한 F weight에서 test 때 경계 state를 없애거나 prefix를 0으로 바꾸면, 관측 MSE가 각각 대응하는 재학습 대조(FR, FC)보다 낮았다.
+- 단서
+  - 결과를 본 뒤 추가한 비교다.
+  - training seed 3개, ETTh2 H96 test set 하나다. 검정도 다중 비교 보정도 없다.
+  - F, FR, FC는 각자 원래 조건의 validation으로 checkpoint를 골랐다. F + Rds에 대한 validation 결과와 그 조건 기준의 checkpoint 선택은 없다.
+  - 이 관측은 "prefix를 써서 고른 checkpoint를 test에서 바꿨을 때"의 성능이다. reset을 forecasting 방법으로 제안하거나 일반화 이득으로 쓰면, test 결과를 이용한 사후 선택이 된다.
+  - train–test 분포 이동은 가능한 설명 중 하나로만 남긴다. 이번 실험은 그것을 측정하지 않았다.
+
+### 7. 예상 채점 (등록 §4 채점 단위 그대로; 보류 0; 감사 BG 독립 채점과 같음)
+**(가) 정보를 보기 전의 예상**
+
+| 항목 | 예상 | 실제 | 평균 | 방향 | 판정 / label |
+|---|---|---|---|---|---|
+| A Rds MSE | +0.5 … +6, 3 / 3 양수, worse, label 의존 | −4.815, 0 / 3 양수, better, label "error fell" | 틀림 | 틀림 | 틀림 / 틀림 |
+| A Rd MSE | +0.5 … +6, 3 / 3 양수, worse | −5.334, better | 틀림 | 틀림 | 틀림 |
+| A Rs MSE | \|R\| < 1, ncd | −0.509, ncd | 맞음 | — | 맞음 |
+| A blank MSE | −1 … +3, ncd | −3.887, better | 틀림 | — | 틀림 |
+| A donor MSE | −0.5 … +2, ncd, label access | −0.240, ncd, label access | 맞음 | — | 맞음 / 맞음 |
+| A shuffle MSE | −0.5 … +1.5, ncd, label access | −1.324, better, label "error fell" | 틀림 | — | 틀림 / 틀림 |
+| A donor Q 단계 | ≥ 1 %, 3 / 3, reached | 평균 1.469, reached | 맞음 | 맞음 | 맞음 |
+| A Rd − Rs (보고) | > 0, 3 / 3 | −5.97 / −5.11 / −3.40 | 틀림 | 틀림 | — |
+| B2 MIT 끔 / 켬 | < 0, ncd | −4.936 / −2.072, shown | 맞음 / 맞음 | — | 틀림 / 틀림 |
+| B4 MIT 끔 / 켬 | \|D\| < 0.5, ncd | −6.607 / −1.602, shown | 틀림 / 틀림 | — | 틀림 / 틀림 |
+| B2 ETT | \|D\| < 1, ncd | −0.904, ncd | 맞음 | — | 맞음 |
+| B4 ETT | \|D\| < 1, ncd | −1.467, shown | 틀림 | — | 틀림 |
+| carryall MIT 끔 / 켬 / ETT | ≥ 5 / ≥ 5 / ≥ +1, 전부 양수, relies | 38.23 / 21.34 / 3.81; 5 / 5, 5 / 5, 11 / 12; relies | 맞음 ×3 | 맞음 / 맞음 / 틀림 | 맞음 ×3 |
+
+- 합계: 판정 6 / 15, label 1 / 3, 단계 1 / 1, 평균 구간 9 / 17, seed 방향 3 / 7.
+- 채점 처리
+  - Rd − Rs는 "(보고)" 행이지만 표에 구간과 방향이 있다. 그래서 판정 15개에는 넣지 않고 평균 · 방향 채점에만 넣었다.
+  - carryall의 "전부 양수"는 세 칸을 따로 셌다. ETT는 11 / 12라 틀림이다.
+  - donor Q의 평균 · 방향 · 단계는 논리적으로 겹친다. 그러므로 합계를 독립 예측 적중률 하나로 합치지 않는다.
+
+**(나) 정보를 본 뒤의 예상** (v1 smoke weight 기술을 본 뒤 작성; 등록 0절 공개)
+
+| 항목 | 예상 | 실제 | 평균 | 방향 | 판정 / label |
+|---|---|---|---|---|---|
+| B1 MIT 끔 / 켬 | ≤ −0.5, 4–5 / 5 음수, shown fast | −12.245 / −6.536, 5 / 5, shown fast | 맞음 / 맞음 | 맞음 / 맞음 | 맞음 / 맞음 |
+| B3 MIT 끔 / 켬 | \|D\| < 0.5, ncd | +0.539 / +0.687, shown slow | 틀림 / 틀림 | — | 틀림 / 틀림 |
+| B1 ETT | \|D\| < 1, ncd | −2.719, shown | 틀림 | — | 틀림 |
+| B3 ETT | \|D\| < 1, ncd | +0.080, ncd | 맞음 | — | 맞음 |
+| gain label MIT 끔 / 켬 | shown …, unclear after RMS matching | direction reversed after RMS matching | — | — | 틀림 / 틀림 |
+| gain label ETT | unclear … and after RMS matching | shown under full suppression, unclear after RMS matching | — | — | 틀림 |
+
+- 합계: 판정 3 / 6, label 0 / 3, 평균 구간 3 / 6, seed 방향 2 / 2.
+
+### 8. 확인
+- 내 독립 재계산 `recompute_qa26.py`: 등록 §3만 보고 작성했고 판정기 code는 보지 않았다. 956개 비교에서 판정기와 불일치 0이다. 숫자를 처음 읽은 뒤 감사 지적 숫자도 따로 확인했다(τ4 비중 순서, 최대 비중 변화, kernel 범위, B 발화율 · qnrel).
+- Codex 결과 감사 BG("수정 후 사용"): `classification` 아래가 아니라 `forecasting/results/flif-v1-qa26/codex/`에 prompt와 출력을 둔다.
+  - 확인한 것
+    - 등록 tag와 code 사본 7 / 7 byte 일치, row 9 / 9 · 22 / 22, gate 550개 통과.
+    - 독립 계산 1,569개 값이 decision과 불일치 0(최대 차이 8.9e-16), 판정 보류 0.
+    - 문턱 · 분모 · 보류 · 0 처리가 등록과 같다. 등록 뒤 판정이 바뀐 증거는 없다.
+  - 감사 범위의 한계: 감사 환경에서 원본 checkpoint 경로 31개 중 15개만 접근할 수 있었다. 이 15개는 직접 재해시했고 45개 neuron의 `desc`를 weight에서 재현했다. 나머지 16개(E18 9개, MIT 7개; tmpfs 또는 sandbox 밖)는 manifest · RESULT · 이전 해시 기록으로만 대조했다. GPU forward는 다시 돌리지 않았다.
+  - P1 4개(weight 집계 단위, B3 matching의 의미, B1 부호 · 단위, firing · query 보고)와 P2 6 · P3 4개를 이 항목에 모두 반영했다.
+  - fail-closed 구현의 한계(P2-5; 이번 판정의 무효 사유는 아님). 각 항목은 감사가 이번 row에서 독립 대조로 불일치 없음을 확인했다.
+    - ① 판정기는 manifest digest를 decision에 기록하지만, 등록 상수 b962f4c2…와 Python 안에서 직접 비교하지는 않는다. tag · clean-code 검사와 manifest 내용 · 파일 해시 대조가 이를 뒷받침한다.
+    - ② `check_row`가 B row의 `ckpt_sha` 변경, `result = {}`, MIT 조건의 `P.f1` 누락, F1과 맞지 않는 유한한 `df1_main`을 잡지 못한다.
+    - ③ console file은 덮어쓰기 방지 대상이 아니다(`qa26_driver.sh` 32–37행의 `>`). shard와 decision은 `open(..., 'x')`로 보호된다.
+    - ④ `test_e18br_judge.py`의 합성 시험은 `verify_files=False`다. 56 PASS와 실제 summarize의 파일 재해시는 별개의 근거다.
+
+### 9. 허용 · 금지 문장
+- 허용(한국어 / English)
+  - E18 경계 reset
+    - ETTh2 H96의 고정 weight F에서 경계의 branch와 soma를 함께 reset하면, 세 seed 모두 test MSE가 감소했다(평균 4.82 %). 최근 token의 발화율도 크게 줄었으므로, 오차 감소의 기전은 식별하지 못했다.
+    - In the fixed-weight E18 model on ETTh2 H96, resetting both branch and soma states at the boundary reduced test MSE by 4.82 % on average across three seeds, alongside a substantial reduction in recent-token firing; the mechanism was not identified.
+  - prefix 접근과 효용
+    - 다른 window의 prefix로 바꾸면 뒤 query의 상대 변화가 가장 컸지만, 등록 기준에서 test MSE의 명확한 차이는 없었다.
+    - Replacing the prefix with one from another window produced the largest relative change in subsequent queries, with no clear test-MSE difference under the preregistered criterion.
+  - branch 억제와 RMS 맞춤
+    - 전체 readout 억제에서는 τ4 제거의 상대 손해가 τ32 제거보다 컸다. 학습 표본에서 제거 RMS를 맞춘 뒤에는 MIT-BIH에서 작은 반대 방향 차이가 관측되었고, ETT에서는 명확한 차이가 없었다.
+    - Full readout suppression produced a larger relative loss for τ4 than for τ32. After calibrating removal fractions to match RMS on training samples, MIT-BIH showed a small reversal in ordering, while ETT showed no clear difference.
+  - weight 기술
+    - τ4의 absolute window gain 비중은 같은 초기 soma weight에서도 가장 컸고, 학습 후 모든 checkpoint와 neuron에서 그 순서가 유지되었다.
+    - The τ4 branch had the largest absolute window-gain share under equal initial soma weights and retained this ordering across all trained checkpoints and neurons.
+- 금지
+  - "Prefix memory is harmful to forecasting."
+  - "Boundary reset improves generalization." / reset을 방법으로 제안
+  - "The donor experiment proves that prefix content is irrelevant."
+  - "The slow branch carries more information after controlling for signal size."
+  - "The model requires heterogeneous time constants." / 단일 τ의 열등성 / 장기 기억의 필수성
+  - "A single-exponential fit establishes a neuronal memory length of seven tokens."
+  - "The model did not learn to select timescales."(선택성이 없었다는 것도 보이지 않았다)
+  - "Late fusion is more robust to prefix interference."(F × L interaction은 시험하지 않았다)
+  - "Neocortex memory is harmful." / carryall 손해를 memory의 독립적 가치로 쓰기
+- contribution 등급(감사 BG 권고, 결정은 사용자의 contribution 재확립 단계): C1(담음 · 씀 B / 이득 C), C4(C), C5(C), C7(B), T0(C)를 모두 그대로 둔다.
+  - C1에는 경계 state 접근 근거와 E18 효용의 한계를 더한다.
+  - C4에는 학습된 branch 활용 기술과 이질 τ 필요성 주장의 제한을 더한다.
+  - C7에는 접근 · 오차 · 재학습을 분리한 사례를 더한다.
+  - 사용자가 보류한 contribution 재확립에서 이 결과를 함께 본다.
+
+### 10. 한계
+- 고정 weight 의존은 필요성이 아니다. reset · mask · prefix 교체는 학습 때 없던 state다(분포 이동). 발화 수준과 query 크기가 함께 바뀌었다.
+- E18은 dataset · horizon · prefix 길이 · bias 설정이 각각 하나다. seed 3개는 학습 난수의 변동이고 test set은 하나다. 1 % 단계 문턱은 운영 규칙이다.
+- R_d · R_s의 fresh 등가성은 neuron 단위다. stack 전체에서는 R_ds만 fresh와 같다.
+- donor는 donor window 자신의 최근 통계로 정규화했고, 미래 window일 수 있다(오프라인 교란 분석). blank는 인위적 입력이다. shuffle은 token 단위라 겹침 연속성도 깨진다.
+- branch 억제는 모든 Neocortex neuron에 동시에 건다.
+  - RMS 맞춤은 학습 표본에서 개입 없이 돌린 forward로 정했다. test의 실제 정규화 제거 비율은 4절 표와 같다.
+  - 뒤 neuron의 절대 제거량은 복원할 수 없다.
+  - 시간별 신호 형태, unit별 분포, 발화, 비선형 효과는 통제하지 않았다.
+  - τ32가 항상 가장 약해서 B3은 τ4 일부 제거와 τ32 전부 제거의 비교다.
+- MIT B3 끔 +0.539는 문턱 0.5를 0.039 %p 넘는다. seed 42가 반대 부호다.
+- score 지표는 고정 subset에서만 쟀다. 다중 비교 보정이 없다. energy는 재지 않았다.
+- 탐색 비교(6절)는 등록하지 않은 비교이고 validation 근거가 없다.
+- ETT H96 6개 checkpoint의 해시는 12-23에 처음 고정한 값이다.
+
+### 11. 산출물
+- commit:
+  - `NSMT/nsmt_flif_v1/forecasting/results/flif-v1-qa26/`: `flif-v1-qa26-decision.json`, `recompute_qa26.py`, `recompute_qa26.txt`, `codex/prompt_results_BG.md`, `codex/out_results_BG.md` (재계산 출력은 scratch에서 `recompute_qa26.out`이었으나 `.out`이 .gitignore 대상이라 `.txt`로 저장; 내용 같음)
+  - `NSMT/nsmt_flif_v1/forecasting/results/flif-v1-ett-qa26e18/A_shard0of1.jsonl`
+  - `NSMT/nsmt_flif_v1/forecasting/results/flif-v1-qa26br-shards/B_shard0of2.jsonl`, `B_shard1of2.jsonl`
+- local(commit하지 않음): process별 console, pool log, driver 출력(`/dev/shm/claude_scratch_29521dc8/qa26run_driver.out`), checkpoint(읽기만).
+- Codex 입력 사본: `/home/yschoi/codex_audit_qa16_20261215/BG/`.
+- 다음: qa29 · qa24 fix1 · qa25 결과를 받은 뒤, 사용자와 함께 contribution을 다시 세운다. 그때 이 결과(E18 효용 한계, branch 기술)를 함께 본다.

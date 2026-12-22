@@ -1,0 +1,60 @@
+comparisons 956, mismatches 0
+
+== A F (r per seed 42 / 7 / 2026, R, verdict, stages Q S Z P)
+F   Rd       r -6.442 -5.622 -3.937  R -5.334  better               Q:rea S:rea Z:rea P:rea  Q 0.747/0.763/0.781  P 0.185/0.160/0.140
+F   Rs       r -0.477 -0.511 -0.540  R -0.509  no clear difference  Q:rea S:rea Z:rea P:rea  Q 0.077/0.076/0.079  P 0.022/0.023/0.020
+F   Rds      r -6.102 -4.999 -3.346  R -4.815  better               Q:rea S:rea Z:rea P:rea  Q 0.786/0.802/0.820  P 0.201/0.168/0.154
+F   blank    r -4.950 -4.339 -2.373  R -3.887  better               Q:rea S:rea Z:rea P:rea  Q 0.847/0.879/0.904  P 0.200/0.182/0.164
+F   donor    r +0.017 -0.926 +0.187  R -0.240  no clear difference  Q:rea S:rea Z:rea P:rea  Q 1.474/1.458/1.475  P 0.259/0.208/0.194
+F   shuffle  r -1.791 -0.762 -1.420  R -1.324  better               Q:rea S:rea Z:rea P:rea  Q 0.562/0.569/0.604  P 0.075/0.072/0.062
+L   Rd       r -2.161 +0.703 -2.443  R -1.300  no clear difference  Q:neg S:neg Z:neg P:rea  Q 0.000/0.000/0.000  P 0.159/0.178/0.186
+L   Rs       r -0.227 -0.174 -0.336  R -0.246  no clear difference  Q:neg S:neg Z:neg P:rea  Q 0.000/0.000/0.000  P 0.023/0.023/0.024
+L   Rds      r -2.019 +0.921 -2.259  R -1.119  no clear difference  Q:neg S:neg Z:neg P:rea  Q 0.000/0.000/0.000  P 0.175/0.193/0.202
+L   blank    r -2.116 +1.316 -2.196  R -0.998  no clear difference  Q:neg S:neg Z:neg P:rea  Q 0.000/0.000/0.000  P 0.174/0.193/0.198
+L   donor    r +0.825 +3.544 +1.630  R +2.000  worse                Q:neg S:neg Z:neg P:rea  Q 0.000/0.000/0.000  P 0.248/0.277/0.288
+L   shuffle  r -1.165 -1.746 -1.602  R -1.504  better               Q:neg S:neg Z:neg P:rea  Q 0.000/0.000/0.000  P 0.073/0.077/0.079
+FC  Rd       r +0.119 -0.010 +0.072  R +0.060  no clear difference  Q:rea S:rea Z:rea P:rea  Q 0.346/0.270/0.290  P 0.022/0.014/0.020
+FC  Rs       r +0.046 +0.010 +0.017  R +0.024  no clear difference  Q:rea S:rea Z:rea P:neg  Q 0.059/0.046/0.050  P 0.004/0.002/0.004
+FC  Rds      r +0.135 -0.012 +0.076  R +0.066  no clear difference  Q:rea S:rea Z:rea P:rea  Q 0.402/0.315/0.338  P 0.023/0.015/0.020
+F Rd_naive r +0.365 +0.601 +0.342 R +0.436
+F Rd - Rs -5.965 -5.111 -3.397
+
+== A F firing (recent, per neuron; orig vs condition; seed mean) and query norm change qnrel
+orig      rec fire 6.03% / 14.43%   prefix fire n0 17.12%
+Rd        rec fire 0.96% / 2.71%   prefix fire n0 17.12%  qnrel 0.349
+Rs        rec fire 5.83% / 14.09%   prefix fire n0 17.12%  qnrel 0.046
+Rds       rec fire 0.80% / 2.17%   prefix fire n0 17.12%  qnrel 0.357
+blank     rec fire 0.83% / 4.65%   prefix fire n0 0.00%  qnrel 0.348
+donor0    rec fire 5.67% / 14.10%   prefix fire n0 17.41%  qnrel 0.718
+shuf0     rec fire 7.25% / 16.53%   prefix fire n0 15.54%  qnrel 0.335
+Rd_naive  rec fire 6.59% / 15.39%   prefix fire n0 17.12%  qnrel 0.062
+
+== B (D per key; mean; code; verdict)
+mb_off B1 -24.576 -8.118 -9.289 -10.342 -8.901  mean -12.245 neg | larger relative loss when the fast branch (tau 4) is removed
+mb_off B2 -9.305 -3.876 -3.325 -3.518 -4.654  mean -4.936 neg | larger relative loss for a random single-branch removal than for tau 32
+mb_off B3 -0.104 +1.448 +0.141 +0.227 +0.984  mean +0.539 pos | larger relative loss when the slow branch is removed (RMS-matched)
+mb_off B4 -18.066 -2.675 -5.141 -3.600 -3.553  mean -6.607 neg | larger relative loss when the fast branch carry is removed
+mb_off B5 -0.035 +0.889 +0.148 +0.168 +0.792  mean +0.392 ncd | no clear difference
+mb_off per-condition drop means: full4 +13.68, full8 +7.90, full16 +3.55, full32 +1.44, carry4 +7.61, carry8 +4.24, carry16 +2.29, carry32 +1.00, mfull4 +0.90, mfull8 +0.95, mfull16 +1.16, mfull32 +1.44, mcarry4 +0.61, mcarry8 +0.82, mcarry16 +0.92, mcarry32 +1.00, rand0 +6.76, rand1 +7.01, rand2 +8.07, rand3 +5.37, rand4 +4.66, carryall +38.23
+mb_off carryall positive count {'carryall': (5, 5)}
+mb_on  B1 -10.694 -5.201 -5.811 -4.550 -6.425  mean -6.536 neg | larger relative loss when the fast branch (tau 4) is removed
+mb_on  B2 -1.365 -1.466 -4.318 -1.549 -1.663  mean -2.072 neg | larger relative loss for a random single-branch removal than for tau 32
+mb_on  B3 +0.975 +1.494 +0.349 +0.053 +0.565  mean +0.687 pos | larger relative loss when the slow branch is removed (RMS-matched)
+mb_on  B4 -2.345 -0.907 -2.237 -1.159 -1.363  mean -1.602 neg | larger relative loss when the fast branch carry is removed
+mb_on  B5 +0.683 +0.807 +0.158 +0.321 +0.507  mean +0.495 ncd | no clear difference
+mb_on  per-condition drop means: full4 +7.29, full8 +4.92, full16 +2.95, full32 +0.75, carry4 +2.18, carry8 +2.28, carry16 +1.64, carry32 +0.58, mfull4 +0.07, mfull8 +0.40, mfull16 +0.66, mfull32 +0.75, mcarry4 +0.08, mcarry8 +0.30, mcarry16 +0.58, mcarry32 +0.58, rand0 +2.48, rand1 +3.00, rand2 +2.76, rand3 +2.99, rand4 +2.90, carryall +21.34
+mb_on  carryall positive count {'carryall': (5, 5)}
+ett    B1 -0.413 -1.349 -0.484 -1.387 -1.855 -3.176 -0.907 -3.841 -3.942 -5.517 -6.392 -3.367  mean -2.719 neg | larger relative loss when the fast branch (tau 4) is removed
+ett    B2 -0.157 -0.793 -0.106 -0.531 -0.918 -1.583 -0.616 -0.898 -1.204 +0.093 -2.868 -1.266  mean -0.904 ncd | no clear difference
+ett    B3 -0.077 +0.628 +0.901 +0.025 +0.539 +0.450 +0.003 +0.072 -0.030 -0.398 -0.494 -0.661  mean +0.080 ncd | no clear difference
+ett    B4 -0.201 -0.757 -0.073 -0.561 -1.128 -1.973 -0.375 -1.524 -1.795 -1.961 -4.502 -2.755  mean -1.467 neg | larger relative loss when the fast branch carry is removed
+ett    B5 -0.062 +0.578 +0.736 +0.040 +0.514 +0.303 -0.003 +0.087 -0.032 -0.413 -0.522 -0.592  mean +0.053 ncd | no clear difference
+ett    per-condition drop means: full4 +3.18, full8 +1.55, full16 +0.89, full32 +0.46, carry4 +1.89, carry8 +1.19, carry16 +0.76, carry32 +0.42, mfull4 +0.38, mfull8 +0.45, mfull16 +0.47, mfull32 +0.46, mcarry4 +0.37, mcarry8 +0.41, mcarry16 +0.43, mcarry32 +0.42, rand0 +1.47, rand1 +1.23, rand2 +1.34, rand3 +1.28, rand4 +1.52, carryall +3.81
+ett    carryall positive count {'carryall': (11, 12)}
+
+== learned soma weight vs init (max |w_mean - init| over neurons and branches; win_share learned vs init)
+mb_off soma_init 0.5  max |w_mean - init| 0.2575
+mb_on  soma_init 0.5  max |w_mean - init| 0.1547
+ett    soma_init 0.5  max |w_mean - init| 0.1411
+
+DONE
