@@ -1,0 +1,294 @@
+{
+ "achieved": {
+  "L0": {
+   "dead": 0.0026041666666666665,
+   "elems": 8650752,
+   "rate": 0.022789117061730587,
+   "spikes": 197143
+  },
+  "L1": {
+   "dead": 0.0,
+   "elems": 8650752,
+   "rate": 0.03401785185842803,
+   "spikes": 294280
+  },
+  "emb": {
+   "dead": 0.18229166666666666,
+   "elems": 8650752,
+   "rate": 0.014214833577473959,
+   "spikes": 122969
+  }
+ },
+ "cal_batches": 4,
+ "cal_bs": 512,
+ "cal_seed": 20261223,
+ "gains": {
+  "L0": 2.72676157951355,
+  "L1": 2.6635122299194336,
+  "emb": 3.442030668258667
+ },
+ "gains_hex": {
+  "L0": "0x1.5d06860000000p+1",
+  "L1": "0x1.54edf80000000p+1",
+  "emb": "0x1.b894760000000p+1"
+ },
+ "idx_sha256": "762e0966fe541f92a842192585441957e63cd7cbde43db9bd3484d7f5a5daa8a",
+ "init_diag": {
+  "F": {
+   "query": {
+    "batches": 4,
+    "m_norm": 10.735848903656006,
+    "q_norm": 14.55441951751709,
+    "s_abs": 0.03725665062665939,
+    "s_rms": 0.11392546445131302,
+    "s_rowstd": 0.055540040135383606
+   },
+   "sites": {
+    "L0": {
+     "dead": 0.005208333333333333,
+     "elems": 8650752,
+     "rate": 0.022789117061730587,
+     "spikes": 197143
+    },
+    "L1": {
+     "dead": 0.0,
+     "elems": 8650752,
+     "rate": 0.03401785185842803,
+     "spikes": 294280
+    },
+    "emb": {
+     "dead": 0.25260416666666663,
+     "elems": 8650752,
+     "rate": 0.014214833577473959,
+     "spikes": 122969
+    }
+   }
+  },
+  "M": {
+   "query": {
+    "batches": 4,
+    "m_norm": 1.9985832273960114,
+    "q_norm": 17.302985191345215,
+    "s_abs": 0.039677659049630165,
+    "s_rms": 0.10116574540734291,
+    "s_rowstd": 0.06202150974422693
+   },
+   "sites": {
+    "L0": {
+     "dead": 1.0,
+     "elems": 8650752,
+     "rate": 0.0,
+     "spikes": 0
+    },
+    "L1": {
+     "dead": 1.0,
+     "elems": 8650752,
+     "rate": 0.0,
+     "spikes": 0
+    },
+    "emb": {
+     "dead": 1.0,
+     "elems": 8650752,
+     "rate": 0.0,
+     "spikes": 0
+    }
+   }
+  },
+  "Mcal": {
+   "query": {
+    "batches": 4,
+    "m_norm": 7.872977256774902,
+    "q_norm": 14.767997980117798,
+    "s_abs": 0.034536716528236866,
+    "s_rms": 0.10094982758164406,
+    "s_rowstd": 0.05362424813210964
+   },
+   "sites": {
+    "L0": {
+     "dead": 0.0026041666666666665,
+     "elems": 8650752,
+     "rate": 0.022789117061730587,
+     "spikes": 197143
+    },
+    "L1": {
+     "dead": 0.0,
+     "elems": 8650752,
+     "rate": 0.03401785185842803,
+     "spikes": 294280
+    },
+    "emb": {
+     "dead": 0.18229166666666666,
+     "elems": 8650752,
+     "rate": 0.014214833577473959,
+     "spikes": 122969
+    }
+   }
+  }
+ },
+ "init_grad": {
+  "F": {
+   "ce": 1.6147546768188477,
+   "loss": 1.6147546768188477,
+   "neo": {
+    "data_block.0.ssa.q_bn.bias": 0.0029994649441178467,
+    "data_block.0.ssa.q_bn.weight": 0.007219758970933743,
+    "encoding_neo.emb_bn.bias": 0.01590382913383337,
+    "encoding_neo.emb_bn.weight": 0.028627867127084983,
+    "encoding_neo.emb_lif.neuron.soma.weight": 0.04716081812881612,
+    "encoding_neo.emb_linear.weight": 7.485521312373802,
+    "time_block.Mem.0.bn.bias": 0.0063712002808813395,
+    "time_block.Mem.0.bn.weight": 0.009212289822265518,
+    "time_block.Mem.0.lif.neuron.soma.weight": 0.01955986576673041,
+    "time_block.Mem.0.w_in.weight": 6.618643829395941,
+    "time_block.Mem.1.bn.bias": 0.0011999435691736338,
+    "time_block.Mem.1.bn.weight": 0.003758962698411694,
+    "time_block.Mem.1.lif.neuron.soma.weight": 0.002423422163778041,
+    "time_block.Mem.1.w_in.weight": 3.0883165501872583
+   },
+   "total_abs": 118.51173857500781,
+   "zero_neo": []
+  },
+  "M": {
+   "ce": 1.6141632795333862,
+   "loss": 1.6141632795333862,
+   "neo": {
+    "data_block.0.ssa.q_bn.bias": 0.003883990464458975,
+    "data_block.0.ssa.q_bn.weight": 0.007219707413189447,
+    "encoding_neo.emb_bn.bias": 0.002236882768556825,
+    "encoding_neo.emb_bn.weight": 0.011671375607839707,
+    "encoding_neo.emb_lif.neuron.soma.weight": 0.01903813845068214,
+    "encoding_neo.emb_linear.weight": 3.4006671698265123,
+    "time_block.Mem.0.bn.bias": 0.0013407688489337488,
+    "time_block.Mem.0.bn.weight": 0.0,
+    "time_block.Mem.0.lif.neuron.soma.weight": 0.013830142398774115,
+    "time_block.Mem.0.w_in.weight": 0.0,
+    "time_block.Mem.1.bn.bias": 5.212577036672883e-10,
+    "time_block.Mem.1.bn.weight": 0.0,
+    "time_block.Mem.1.lif.neuron.soma.weight": 1.082054182088843e-05,
+    "time_block.Mem.1.w_in.weight": 0.0
+   },
+   "total_abs": 104.25687260839084,
+   "zero_neo": [
+    "time_block.Mem.0.bn.weight",
+    "time_block.Mem.0.w_in.weight",
+    "time_block.Mem.1.bn.weight",
+    "time_block.Mem.1.w_in.weight"
+   ]
+  },
+  "Mcal": {
+   "ce": 1.6151280403137207,
+   "loss": 1.6151280403137207,
+   "neo": {
+    "data_block.0.ssa.q_bn.bias": 0.0033806627973405057,
+    "data_block.0.ssa.q_bn.weight": 0.008607107939020864,
+    "encoding_neo.emb_bn.bias": 0.00856300842087876,
+    "encoding_neo.emb_bn.weight": 0.022889810687594547,
+    "encoding_neo.emb_lif.neuron.soma.weight": 0.03787162059612825,
+    "encoding_neo.emb_linear.weight": 5.159384860986833,
+    "time_block.Mem.0.bn.bias": 0.0028743654017091558,
+    "time_block.Mem.0.bn.weight": 0.010063962449422093,
+    "time_block.Mem.0.lif.neuron.soma.weight": 0.01843187720712791,
+    "time_block.Mem.0.w_in.weight": 8.639916853500967,
+    "time_block.Mem.1.bn.bias": 3.668407799750639e-10,
+    "time_block.Mem.1.bn.weight": 0.005062851892809306,
+    "time_block.Mem.1.lif.neuron.soma.weight": 6.31433672015902e-07,
+    "time_block.Mem.1.w_in.weight": 4.838781212428844
+   },
+   "total_abs": 124.9013513675432,
+   "zero_neo": []
+  }
+ },
+ "iters": 40,
+ "labels": [
+  1711,
+  47,
+  129,
+  14,
+  147
+ ],
+ "log2_range": [
+  -4.0,
+  12.0
+ ],
+ "n_train": 76612,
+ "run": {
+  "cal_state_sha256": "e1d17c25eff8837632147bcf746a2fb51bcdb5f0f3c461ddecffd587397c7fb3",
+  "commit": "ed2189d07ac781f4b9d4d09af6e2b41cc0999e6d",
+  "folder": "261223+rd_pop_lif_memd_nmlcal_lr0.01_v0_wdx+seed7+model+myModel+keep_ratio+0.15+patch_size+32+time_num_layers+2+embed_dim+384+num_heads+8+alpha+0.0+mlp_ratios+1.0+epoch+30+lr+0.01+gating+attn/seed7_rec0_tau2.0_wmfull_neopop_lif-both-a0.5_xaT4_nope_xaquery_ng1_nomem_ncal_nresms_nalif_psi0.5_nromemd_wdx",
+  "init_state_sha256": "4d17aacf3947239bc4173c152b0d2e9f33e4c9296099d8ad64f6959385b51479",
+  "seed": 7
+ },
+ "search": {
+  "L0": {
+   "excess": 0,
+   "gain_below": 2.7267613410949707,
+   "spikes": 197143,
+   "spikes_at_gain_1": 3927,
+   "spikes_below": 197141,
+   "target_spikes": 197143
+  },
+  "L1": {
+   "excess": 0,
+   "gain_below": 2.6635119915008545,
+   "spikes": 294280,
+   "spikes_at_gain_1": 16695,
+   "spikes_below": 294279,
+   "target_spikes": 294280
+  },
+  "emb": {
+   "excess": 0,
+   "gain_below": 3.442030429840088,
+   "spikes": 122969,
+   "spikes_at_gain_1": 0,
+   "spikes_below": 122968,
+   "target_spikes": 122969
+  }
+ },
+ "sites": [
+  "emb",
+  "L0",
+  "L1"
+ ],
+ "target": {
+  "L0": {
+   "dead": 0.005208333333333333,
+   "elems": 8650752,
+   "rate": 0.022789117061730587,
+   "spikes": 197143
+  },
+  "L1": {
+   "dead": 0.0,
+   "elems": 8650752,
+   "rate": 0.03401785185842803,
+   "spikes": 294280
+  },
+  "emb": {
+   "dead": 0.25260416666666663,
+   "elems": 8650752,
+   "rate": 0.014214833577473959,
+   "spikes": 122969
+  }
+ },
+ "uncalibrated": {
+  "L0": {
+   "dead": 1.0,
+   "elems": 8650752,
+   "rate": 0.0,
+   "spikes": 0
+  },
+  "L1": {
+   "dead": 1.0,
+   "elems": 8650752,
+   "rate": 0.0,
+   "spikes": 0
+  },
+  "emb": {
+   "dead": 1.0,
+   "elems": 8650752,
+   "rate": 0.0,
+   "spikes": 0
+  }
+ },
+ "version": "qa27-mcal-2",
+ "x_sha256": "e4bb7918038fb83c72404c08733f44d41ecc3750a69b0379e32e1115ff4cb659"
+}

@@ -1,0 +1,45 @@
+== stored rows
+   rd_pop_lif_memd seed 42: 1 candidate rows, 1 with the registered f1
+   rd_pop_lif_memd seed 7: 1 candidate rows, 1 with the registered f1
+   rd_pop_lif_memd seed 2026: 1 candidate rows, 1 with the registered f1
+   rd_pop_lif_memd seed 123: 1 candidate rows, 1 with the registered f1
+   rd_pop_lif_memd seed 1024: 1 candidate rows, 1 with the registered f1
+   rd_pop_lif_memd_nml seed 42: 1 candidate rows, 1 with the registered f1
+   rd_pop_lif_memd_nml seed 7: 1 candidate rows, 1 with the registered f1
+   rd_pop_lif_memd_nml seed 2026: 1 candidate rows, 1 with the registered f1
+   rd_pop_lif_memd_nml seed 123: 1 candidate rows, 1 with the registered f1
+   rd_pop_lif_memd_nml seed 1024: 1 candidate rows, 1 with the registered f1
+== gates: qa27 M gate 39 fields, diff [], sha ed2189d07; qa29 F gate 39 fields, diff [], sha f3b081f37
+== comparisons (%p)
+   A1 F - Mcal: seeds +0.2357 / +0.1935 / +0.2695 / +0.0952 / +0.2863 -> mean +0.21604 (5 / 0), no clear difference, energy 1.0500x (7.850 / 7.476 uJ), bar pass, rounding stable, reading bar only
+   A2 Mcal - M: seeds +0.4376 / -0.0303 / -0.0460 / +0.4574 / -0.4947 -> mean +0.06480 (2 / 3), no clear difference, energy 0.9905x (7.476 / 7.548 uJ), bar below, rounding stable, reading not shown
+   R F - M: seeds +0.6733 / +0.1632 / +0.2235 / +0.5526 / -0.2084 -> mean +0.28084 (4 / 1), no clear difference, energy 1.0400x (7.850 / 7.548 uJ), bar pass, rounding stable, reading bar only
+   max |A1 + A2 - R| per seed: 0.00e+00
+== activation: rho F 0.0851574, Mcal 0.0334736, M 0.0028444; Mcal / F 0.3931, Mcal / M 11.768; class kept, corners ['kept']
+== final site rho (neuron_energy.csv, 5-seed mean): emb 0.02128, L0 0.03223, L1 0.04691; low sites []
+   seed 42: emb 0.01674, L0 0.02628, L1 0.03438
+   seed 7: emb 0.02424, L0 0.03877, L1 0.05870
+   seed 2026: emb 0.02085, L0 0.02471, L1 0.04509
+   seed 123: emb 0.02076, L0 0.03364, L1 0.05323
+   seed 1024: emb 0.02383, L0 0.03774, L1 0.04314
+== label 7, caveats []
+== predictions
+   HIT  P1 A1 mean in [-0.30, +0.40]
+   HIT  P2a A1 verdict no clear difference
+   MISS P2b A1 reading not shown
+   MISS P3 A1 positive seeds 2-3
+   HIT  P4 A2 mean in [-0.11916, +0.58084] (follows from P1)
+   HIT  P5 A2 verdict no clear difference
+   MISS P6 activation partial
+   MISS P7 energy M < Mcal < F
+   HIT  P8a label 7
+   MISS P8b partial caveat present
+   total 5 / 10; energy means M 7.548, Mcal 7.476, F 7.850
+== calibration (mcal_calib.json)
+   seed 42: gains {'L0': 2.848036527633667, 'L1': 2.6547951698303223, 'emb': 3.4882588386535645}
+   seed 7: gains {'L0': 2.72676157951355, 'L1': 2.6635122299194336, 'emb': 3.442030668258667}
+   seed 2026: gains {'L0': 2.6282119750976562, 'L1': 2.5162432193756104, 'emb': 3.372429132461548}
+   seed 123: gains {'L0': 2.7276432514190674, 'L1': 2.5958476066589355, 'emb': 3.4617059230804443}
+   seed 1024: gains {'L0': 2.8607676029205322, 'L1': 2.6679110527038574, 'emb': 3.5231852531433105}
+
+mismatches vs judge: 0

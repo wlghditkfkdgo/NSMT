@@ -33895,3 +33895,111 @@ BH 반영: P2-1(C2 문장) §0 · §3, P2-2(C1 세 변경 · C2 네 효과 · �
 - 같은 폴더 `recompute_qa24.py`, `recompute_qa24.txt`(출력; `.out` 이름만 바꿈), `codex/{prompt_results_BJ.md, out_results_BJ.md}`.
 - local: beat · source 결합 npz 10개 `classification/log/flif-v1-mitbih-x0m/joint/`(wt-qa24fix1run; 행에 sha256), console log 같은 폴더, 실패한 첫 실행의 npz 2개와 log(wt-qa24run), driver 출력, Codex 입력 사본 `/home/yschoi/codex_audit_qa16_20261215/BJ/`.
 - commit = 이 항목을 더한 commit = tag `exp/nsmt-flif-neo-20261223-qa24`(학습 없는 평가 run의 결과). PAPER_DRAFT v0.3.54(§5 E27 완료 [N73], §6 N73, §3 C1 · C5 · C7 근거에 N73; 주장 문장 · 등급 그대로).
+
+## 2026-12-23 03:59 KST — 결과 (qa27 / E31; 사전 등록 ed2189d07 = tag `exp/nsmt-flif-neo-20261223-qa27-prereg`, 항목 2026-12-23 03:19; 사용자 요청 12-23 "[4. 통합 실험 우선순위]에 적힌 내용대로 진행. 최대한 빠르게 우선순위가 구분 없는 작업들을 병렬적으로 착수해줘"): MIT-BIH 11 token · bias 끔 · 5 seed, 초기 Neocortex spike 수를 F에 맞춘 memoryless 대조 M_cal — test macro-F1 차이 F − M_cal +0.216 %p (5 / 5 양수, 크기 조건 미달 → no clear difference, bar only), M_cal − M +0.065 %p (not shown), 등록 label 7
+
+### 0. 먼저: 나쁜 결과, 틀린 예상, 단서와 공개
+
+**나쁜 결과**
+- **등록 label 7: 두 비교 모두 뚜렷한 차이 기준을 충족하지 못했다.** 지표는 모두 마지막 epoch의 test **macro-F1**이다. A1(F − M_cal)의 macro-F1 차이는 5개 seed 모두 양수여서 등록한 방향 조건(4 / 5 이상)을 충족했으나, 평균 +0.216 %p로 크기 조건(|평균| ≥ 0.5 %p)에 미달했다(bar only). 5개 seed는 같은 고정 test set에서의 학습 변동만 반영한다. 상태를 이어 가는 것의 macro-F1 이득은 이 대조에서도 확립되지 않는다.
+- 보고용으로 overall accuracy 차이도 적는다(판정 지표 아님; Codex BK P2-2): A1 +0.02802, A2 +0.01584, R +0.04386 %p. A2의 양수 seed는 macro-F1에서 2 / 5, overall accuracy에서 4 / 5다. 두 지표를 섞어 쓰지 않는다.
+- 발화를 보정해도 memoryless 대조의 정확도는 뚜렷하게 바뀌지 않았다(A2 = M_cal − M +0.065 %p, 2 / 3, not shown). 저장 F − M(+0.281 %p) 가운데 "발화 부족" 몫이 얼마인지 이 실험은 말하지 않는다. seed마다 A1 + A2 = R은 항등식이지 분해가 아니다.
+
+**틀린 예상** (등록 §7; 블라인드 아님; 채점 5 / 10, Codex BK 확인. P4는 등록대로 채점하되 P1에서 따라 나온 비독립 항목이고, P6 · P8b도 논리적으로 묶여 있어 "독립 예측 10개의 적중률"로 읽지 않는다)
+- P2b A1 읽기: not shown 예상 → **bar only**(평균 +0.216 ≥ 0.1, energy 1.050×).
+- P3 A1 양수 seed 수: 2–3개 예상 → **5개**.
+- P6 활성 분류: partial 예상 → **kept**(rho_neo M_cal 0.0334736 ≥ 하한 0.0283858).
+- P7 energy: M < M_cal < F 예상 → **M_cal 7.476 < M 7.548** < F 7.850 µJ(syn_energy_uJ 5-seed 평균).
+- P8b label 단서: partial 단서 예상 → 단서 없음(P6과 종속).
+- 맞음: P1(A1 평균 −0.30 ~ +0.40 안), P2a(A1 no clear difference), P4(A2 평균 구간 안; P1에서 따라 나옴), P5(A2 no clear difference), P8a(label 7).
+
+**단서와 공개**
+- qa29 F gate 행(`flif-v1-mitbih-qa29-repro/raw.txt`)은 coordinator 결정 1대로 판정 직전에 qa29 run worktree에서 qa27 run worktree로 복사했다(03:45, sha256 `fab7a4f3deeacd6dccb47449b71a5373f6f1550fd3b26f0ac62793b39882e776` = qa29 결과 commit 873ecdeca의 같은 file). 판정기는 03:45:30에 돌렸다(rc 0).
+- 판정 전에 나는 qa27 결과 행을 열지 않았다. driver 진행은 START · DONE 줄과 "RESULT 5 / 5, SKIP 0" 집계 줄만 봤다.
+- 공유 `scripts/gpu_pool2.sh`의 rc = 0 결함은 고치지 않았다(coordinator 결정 3). Codex BK가 결함을 재현했고, runner가 실제 학습 rc를 보존해 실패 · CSV 누락 · 파싱 실패를 SKIP으로 쓰고, driver가 pipeline 상태 · 작업별 START / DONE · 전체 수 · 큐 소진 · RESULT 수 · SKIP 0 · raw 줄 수 · 산출물 hash를 검사함을 확인했다. 그래서 "등록된 완료 조건과 산출물 검사를 통과했다"고 쓴다. pool이 개별 job의 exit code를 검증했다고 쓰지 않고, driver exit 0을 판정 성공의 증거로 쓰지 않는다.
+- **내 재계산의 활성 8 모서리는 실제로 두 경우만 봤다 (Codex BK P2-1).** `recompute_qa27.py`가 문턱(F / 3, 3M)을 상수로 두고 M_cal만 움직였다. 등록 §5.2와 판정기는 F · M_cal · M을 모두 움직인다. Codex BK가 세 값을 독립으로 움직여 다시 계산했다: 가장 불리한 경우 M_cal 0.0334731, F / 3 최대 0.028385967, 3M 최대 0.0085347 → 8 / 8 kept(qa16의 outward 1 + 1e−6을 넣어도 같음).
+- 시각(Codex BK P3-4): 등록 log 항목 03:19, commit `ed2189d07`의 실제 시각 03:20:35. 판정기 03:45:30 실행과 rc 0은 내 실행 기록이다(stdout에 시각 · rc가 없음).
+
+### 1. 실행
+
+- branch `exp/nsmt-flif-neo`, 등록 commit `ed2189d07`(부모 4ee48b207). 기준 `6dd0070fc`.
+- worktree: tag에 고정한 `/dev/shm/claude_scratch_29521dc8/wt-qa27run`(추적 file 변경 0, dataset symlink 2개).
+- 명령: `cd wt-qa27run/NSMT && DATA=<main checkout>/NSMT/nsmt_base/classification/ECG/data bash nsmt_flif_v1/forecasting/scripts/qa27_driver.sh 1,1,1,2,2`; 판정 `cd wt-qa27run/NSMT/nsmt_flif_v1/forecasting && LD_LIBRARY_PATH=… python -B summarize_qa27.py`.
+- 시간: data sha256 확인 03:21:01 → PRECHECK PASS 03:21:02(저장 F0 / M0 5 seed 등록 sha · 내용, manifest 149 키, weight spec 84 텐서, code 범위, qa29 tag 조상) → stage 1 gate(M seed 42, GPU 1) runner 03:21:03–03:27:40 → GATE PASS(39 필드, f1 0.912847, 산출물 · driver 기록), stage 종료 03:27:41 → stage 2 M_cal 5개(GPU 1 × 3, GPU 2 × 2) runner 03:27:42–03:45:03, 기록 포함 stage 종료와 복사 안내 03:45:04 → driver exit 0(qa29 gate 행 없음, 등록 설계) → 복사 03:45 · 판정 03:45:30.
+- 환경: python 3.10.18, torch 1.12.0+cu113, CUDA 11.3, cuDNN 8302, numpy 1.26.4, driver 535.113.01.
+- 조건: M_cal `rd_pop_lif_memd_nmlcal` = memoryless M + Neocortex 세 site(emb · L0 · L1)의 입력 전류에 고정 스칼라 gain(학습 전 한 번, 학습 data 고정 2,048개로 같은 seed · 같은 초기 weight의 F 모드 spike 수에 맞춤; buffer, 학습 안 함; parameter 1,083,264로 M과 같음). 비교 저장 행: F0 `flif-v1-mitbih-rd`(ebcf18399) · `flif-v1-mitbih-qa15t`(6de61f99b), M0 `flif-v1-mitbih-ctl`(c75bce3a9) · `qa15t`.
+
+### 2. 결과 (판정기 = 내 재계산, 불일치 0)
+
+| 비교 | seed 42 / 7 / 2026 / 123 / 1024 (%p) | 평균 | + / − | 판정 | energy × | bar | 읽기 |
+|---|---|---:|---|---|---:|---|---|
+| A1 F − M_cal (주) | +0.2357 / +0.1935 / +0.2695 / +0.0952 / +0.2863 | +0.216 | 5 / 0 | no clear difference | 1.0500 | pass | **bar only** |
+| A2 M_cal − M (부) | +0.4376 / −0.0303 / −0.0460 / +0.4574 / −0.4947 | +0.065 | 2 / 3 | no clear difference | 0.9905 | below | not shown |
+| R F − M (저장, 보고) | +0.6733 / +0.1632 / +0.2235 / +0.5526 / −0.2084 | +0.281 | 4 / 1 | no clear difference | 1.0400 | pass | bar only |
+
+- test macro-F1(마지막 epoch) M_cal: 0.917223 / 0.914783 / 0.912406 / 0.917294 / 0.907094(평균 91.376 %). F 평균 91.592 %, M 평균 91.311 %.
+- 반올림 4 모서리: 세 비교 모두 stable(Codex BK: A1 평균 0.21594–0.21614, energy 1.048657–1.051399 등). seed마다 A1 + A2 − R = 0. energy 비는 5-seed 평균 `syn_energy_uJ`의 비(mean(E_a) / mean(E_b))다.
+- 활성(학습 후 test rho_neo 5-seed 평균): F 0.0851574, M_cal 0.0334736, M 0.0028444 → **kept**(8 모서리 stable). M_cal / F 0.393, M_cal / M 11.77. **kept은 학습 종료 후 test rho_neo의 5-seed 평균에 대한 등록된 기술적 분류다.** seed별 rho_neo M_cal 0.025800 / 0.040570 / 0.030217 / 0.035876 / 0.034905 — seed 42는 kept 문턱 0.0283858보다 낮다. 등록 low-site 기준(0.0085332)에 걸리는 site가 없어 label 7에 붙는 등록 단서는 없지만, site · seed · channel의 이질성이 크다(아래).
+- site별 최종 rho(neuron_energy.csv, %; emb / L0 / L1): seed 42 1.674 / 2.628 / 3.438, 7 2.424 / 3.877 / 5.870, 2026 2.085 / 2.471 / 4.509, 123 2.076 / 3.364 / 5.323, 1024 2.383 / 3.774 / 4.314. 5-seed 평균 2.128 / 3.223 / 4.691. 저활성 site 없음.
+- 보정: gain emb 3.37–3.52, L0 2.63–2.86, L1 2.52–2.67(seed마다 다름), 초과 spike 0(5 seed × 3 site 15개 모두; 보정 전 M의 spike도 15개 모두 0), 초기 목표 emb 1.35–1.57 %, L0 2.22–2.63 %, L1 3.16–3.50 %. **초기 calibration batch 0의 진단에서 M의 네 Neocortex weight tensor에 관찰된 zero gradient가 M_cal에서는 관찰되지 않았다**(F / M / M_cal = 0 / 4 / 0, 5 seed; 네 이름은 qa16과 같음). 첫 실제 training step은 seed 42의 build 검사(u4s)에서만 봤다. 5 seed 전체의 첫 step이나 학습 전 기간으로 넓히지 않는다. 남은 차이(seed 42 초기): emb dead channel F 28.125 % 대 M_cal 15.365 %, membrane norm 10.466 대 7.821, L1 soma weight gradient 절댓값 합 F 2.28e−3 대 M_cal 6.30e−7, M_cal `Mem.1.bn.bias` 3.08e−10 (Codex BK P2-3).
+- 학습 중 궤적(mcal_train.csv 5개, 150행, 18열, epoch 0–29, epoch당 150 batch; Codex BK D). 5-seed 평균(%):
+
+  | epoch | emb rate | L0 rate | L1 rate | emb dead | L0 dead | L1 dead |
+  |---:|---:|---:|---:|---:|---:|---:|
+  | 0 | 1.473 | 2.433 | 3.397 | 12.50 | 0.05 | 0.00 |
+  | 1 | 1.541 | 1.860 | 2.283 | 5.73 | 0.00 | 0.00 |
+  | 7 | 1.864 | 2.956 | 4.014 | 42.14 | 30.52 | 15.99 |
+  | 14 | 2.102 | 3.257 | 4.552 | 47.19 | 38.80 | 16.72 |
+  | 29 | 2.129 | 3.250 | 4.684 | 47.40 | 39.90 | 16.93 |
+
+  5 seed × 30 epoch × 3 site의 450개 epoch 집계 발화율이 모두 양수다(최소 seed 2026 epoch 0 emb 약 1.351 %). L0 · L1은 모든 seed에서 epoch 1에 최소였고, 그 뒤 발화율이 오르는 동안 dead channel 비율도 함께 올랐다(마지막 epoch emb dead 45.57–49.48 %). epoch 0 → 29 끝점으로는 모든 seed · site에서 늘었다(예 seed 7 L1 3.42 → 5.82 %, seed 42 emb 1.56 → 1.70 %).
+- 초기값 대비 L2 이동(`train_dw_last`, 5-seed 평균; 보정 직후 시작값 대비 거리이며 누적 경로 · 기능 기여가 아님, F · M의 대응 값 없음): L0 `w_in` 52.24, L1 `w_in` 54.45, L1 soma 4.891, L1 `bn.bias` 0.02794, `q_bn.bias` 12.61.
+- energy(syn_energy_uJ 5-seed 평균): F 7.850, M_cal 7.476, M 7.548 µJ. gain 곱셈 12,672회 / sample과 attention matmul은 syops에 들어가지 않는다.
+- **사후 기술 분석 (예상 P7이 틀린 이유; Codex BK C):** M_cal은 M보다 0.072 µJ(약 0.954 %) 작다. seed별 M_cal − M energy −0.18 / −0.20 / −0.06 / +0.03 / +0.05 µJ, rho_hippo −0.009776 / −0.009687 / +0.000480 / +0.000578 / −0.001716(5-seed 평균 0.0976200 → 0.0935958). 허용 문장: "M_cal에서는 Neocortex firing rate가 증가했으나, 5-seed 평균 Hippocampus firing rate와 syops 추정 synaptic energy는 낮아졌다. seed 42에서는 Hippocampus 여러 site의 firing 감소와 ACop 감소가 함께 관찰됐다(7 site 모두 감소, embedding 0.171164 → 0.157614, ACop 3.58 → 3.38 M)." seed 2026 · 1024는 rho_hippo와 energy 변화의 방향이 다르다. 특정 site의 인과 기여나 실제 hardware energy 절감으로 일반화하지 않는다.
+
+### 3. 쓸 수 있는 문장 / 쓰지 않는 문장 (등록 §6 label 7 + Codex BK D · E)
+
+쓸 수 있다:
+- KR: "MIT-BIH 고정 test set(11 tokens, relative position bias off, 5 seeds)에서 학습 데이터로 세 Neocortex site의 초기 spike 수를 동일한 초기 weight의 F에 맞춘 memoryless 대조군 M_cal은 학습 후 F의 39.3 %에 해당하는 평균 Neocortex firing rate를 보였으며, macro-F1 차이 F − M_cal(+0.216 %p, 5 / 5 양수)과 M_cal − M(+0.065 %p, 2 / 5 양수)은 모두 사전 등록한 뚜렷한 차이 기준을 충족하지 못했다."
+- EN: "On the fixed MIT-BIH test set (11 tokens, relative position bias off, five seeds), a memoryless control calibrated on training data to match the state-carrying model's initial spike counts at three Neocortex sites under identical initial weights reached 39.3 % of its mean post-training Neocortex firing rate, and neither macro-F1 difference, F − M_cal (+0.216 percentage points, positive in 5/5 seeds) or M_cal − M (+0.065 percentage points, positive in 2/5 seeds), met the preregistered clear-difference criterion." 본문이나 인접 표에 기준(|mean difference| ≥ 0.5 percentage points and ≥ 4/5 seeds in the same direction, both required)을 적는다. 활성은 "met the preregistered end-of-training activity criterion"으로 쓴다.
+- 궤적: "보정 gain은 학습 중 고정됐다." / "모든 seed와 모든 epoch에서 세 site의 평균 firing rate가 양수였다." / "학습 종료 후 test rho 기준으로 kept였다."
+- 초기 gradient: 위 §2의 좁힌 문장만.
+
+쓰지 않는다:
+- "상태를 이어 가는 것이 정확도를 올린다" / "State carry improves accuracy even after firing-rate matching."
+- "기존 F − M 차이는 발화 부족 때문에 생겼다" / "The original F − M gap was caused by insufficient firing."
+- "Calibration eliminated the optimization confound." / "M_cal maintained firing-rate matching throughout training." / "학습 중에도 F와의 발화 보정이 유지됐다."
+- "F and M_cal are equivalent." / "효과 없음" / "F = M_cal".
+- "Memory provides an advantage beyond positional information." / "Calibration reduces inference energy." / "parameter 이동이 기억 기능 또는 유효한 계산의 회복을 입증했다."
+- A1 · A2를 독립 증거나 R의 원인별 기여율로 쓰기. "규칙 밖"(5 / 5는 등록 방향 조건 충족이다), "학습 잡음 범위"(잡음으로 설명된다는 뜻으로 읽힘) — 내 초안의 두 표현을 지웠다(Codex BK P2-2).
+- bias 켬에서의 보정 효과, P와의 우열, 환자 단위 독립 일반화(범위 밖). kept 문턱을 training 궤적에 적용하기.
+
+### 4. 점검
+
+| 점검 | 결과 |
+|---|---|
+| driver precheck, stage 1 GATE PASS, stage 2 RESULT 5 / 5 · SKIP 0, 판정기 fail-closed 검사(행 · gate 2개 · 실행 폴더 · mcal_calib.json · mcal_train.csv · code 범위 · TRAIN_BLOBS · qa29 tag 조상) | 통과, 판정기 rc 0 |
+| 내 독립 재계산 `recompute_qa27.py`(등록 §3 저장 f1, §5, §7 text만 보고 작성; raw 행 직접, 저장 행을 조건 · seed · pe · 등록 f1로 고름) | **자동 대조한 항목에서 불일치 0**: A1 / A2 / R의 seed 값 · 평균 · 부호 수 · 판정 · bar · 반올림 · energy 비 · 읽기, 평균 rho 3개 · 활성 분류, site rho 15개, label · 단서, gate 필드 수 · 차이, cell f1 15개. 자동 대조에 넣지 않은 것(Codex BK P3-3): 활성 corners · rounding field 자체, 보정 gain · excess · zero-gradient 수(gain은 출력만), epoch별 궤적과 이동량, checkpoint · code 범위 검사, 예상 채점(판정기 json에 없음; 내가 직접 채점). Codex BK가 경로만 연결해 다시 실행한 출력은 `.txt`와 byte 동일 |
+| Codex 결과 감사 BK | "수정 후 사용". P1 0, P2 5, P3 4 (모두 반영). 등록 tag의 Git 객체(등록문, code 15개, 저장 raw 3개, `TRAIN_BLOBS` 7개)와 qa29 commit 조상 관계 확인. raw 문자열 decimal 재계산, 저장 행 선택(qa16 내용 hash 4개 전체 일치), 활성 8 / 8 모서리, 등록 CSV sha256과 보정 표본 2,048개(index · input hash, label 분포) 재현, qa29 gate 사본 = 873ecdeca의 file (byte 동일), driver hash 기록 51개 중 복사된 산출물 39개 sha256 직접 일치, confusion matrix에서 지표 재계산(최대 오차 5.12e−7), neuron site 60행 energy 재계산 |
+
+### 5. 한계
+
+- 판정기 검사 범위 (Codex BK P3-1 · P3-2): 판정기 `outside_change()`는 `/results/`와 함께 `/qa_2026`이 들어간 경로도 제외한다(등록문에 없는 예외). 이번 실제 diff에는 그런 경로가 0개이고, `/results/`만 뺀 더 엄격한 검사에서도 등록한 49개 경로와 같다. 후속 판정기에서 없애거나 명시한다. fail-closed는 검사한 field 범위로만 쓴다: `init_diag`는 site별 spikes · elems만, 초기 gradient는 기록된 값에서 zero 목록 재계산만(이름 집합 · backward 재실행 없음), `run.commit`은 40자 형식 + short SHA prefix, 초기 state hash는 64자 형식, gate의 `mcal_*` 부재는 등록한 세 file 이름, `neuron_energy.csv`는 집계 rho · energy 대조만. Codex BK가 메모리 안에서 잘못된 입력 31건이 거부됨을, 그리고 잘못된 `init_diag.rate` · 음수 `spikes_below` · short SHA만 같은 다른 commit 등은 JSON 검사만으로 통과함을 확인했다. 이번 실제 file에는 그런 문제가 없다(5개 JSON의 전체 commit, gradient 항목 14개, 초기 진단 · 목표 · 달성 일치, energy CSV 6개의 module 수 · 유일성 별도 확인).
+- Codex BK는 checkpoint 자체를 받지 않았다. tensor 키 · shape · dtype · 유한성, gain buffer 값, `final_state_sha256`, 원래 run 폴더의 symlink 상태는 판정기의 공식 경로(통과 기록)만 확인됐고 감사가 다시 검사하지 않았다.
+
+등록 §10 그대로(발화율을 맞춰도 hidden state 분포 · 최적화는 같아지지 않음(초기 dead channel · membrane norm · score 스케일), site별 스칼라 하나, 목표는 초기 발화, L1의 구조적 약화, gain 곱셈 비용, 고정 보정 표본 2,048개, 활성 검사 양과 보정 목표가 다른 양, 5 seed · 고정 test · MIT-BIH 한 protocol · bias 끔, gate는 seed 42만, qa16 진단 재현은 test 앞 16개, 추가 arm은 후속 후보).
+
+### 6. 결론
+
+- 초기 spike 부족이라는 memoryless 대조군의 구체적 문제를 학습 data 보정으로 완화한 조건(M_cal; 초기 spike 수 일치, 초기 batch zero gradient 해소, 학습 종료 test 발화 kept)에서도, F의 macro-F1 우위는 등록 기준을 충족하지 못했다(+0.216 %p, 방향 5 / 5, 크기 미달). 보정 자체도 memoryless 대조의 macro-F1을 뚜렷하게 바꾸지 않았다(+0.065 %p).
+- qa16 / N58에 기록한 단서("memoryless 대조는 Neocortex가 거의 발화하지 않아 F − M은 상태 이어 가기만의 차이가 아니다")에 대한 새 정보다. 그러나 발화율을 맞춰도 hidden state 분포 · dead channel · 최적화 경로는 같아지지 않으므로 F − M_cal도 "상태 이어 가기만의 효과"가 아니다.
+- contribution 함의(결정은 사용자): Codex BK는 C1의 partial, B(담음 · 씀) / C(이득)를 유지하고 E31을 근거와 한계에 더하라고 권했다. 나는 등급과 주장 문장을 바꾸지 않고 C1 근거 열에 N74를 더한다.
+
+### 7. 산출물 (commit)
+
+- `NSMT/nsmt_flif_v1/classification/results/flif-v1-mitbih-qa27t/raw.txt`, `flif-v1-mitbih-qa27-repro/raw.txt`.
+- `NSMT/nsmt_flif_v1/forecasting/results/flif-v1-qa27/{flif-v1-qa27-decision.json, flif-v1-qa27-summary.md, recompute_qa27.py, recompute_qa27.txt, codex/{prompt_results_BK.md, out_results_BK.md}}`, `forecasting/results/flif-v1-qa27-stage{1,2}-record.txt`.
+- seed별 등록 산출물(등록 §5.2의 궤적 보고; Codex BK P2-5): `forecasting/results/flif-v1-qa27/mcal_runs/seed<s>/{mcal_train.csv, mcal_calib.json, mcal_run.json, neuron_energy.csv}`(M_cal 5개 실행 폴더의 `log/`에서 복사).
+- qa29 gate 행 사본은 넣지 않는다(qa29 결과 commit 873ecdeca에 같은 file).
+- local: checkpoint · TensorBoard · console(wt-qa27run), driver · 판정기 출력, Codex 입력 사본 `/home/yschoi/codex_audit_qa16_20261215/BK/`.
+- commit = 이 항목을 더한 commit = tag `exp/nsmt-flif-neo-20261223-qa27`(완료된 학습 run). PAPER_DRAFT v0.3.55(§5 E31 완료 [N74], §6 N74, §3 C1 근거에 N74; 주장 문장 · 등급 그대로).
