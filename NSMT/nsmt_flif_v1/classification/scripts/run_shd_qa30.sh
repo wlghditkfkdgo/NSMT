@@ -1,0 +1,71 @@
+#!/usr/bin/env bash
+# MODI 2026-12-23 (qa30, part 2; pre-registration draft): one SHD run of the pop LIF memd query model F or a control, speaker-9 validation
+# (train_shd_qa30.py). New runner; run_rhythm.sh (stage 9) is not used and not changed.
+# usage: COND=<F|M|S|P|L|D> [PE=0|1] [SUITE=...] [EPOCHS=50] run_shd_qa30.sh <seed> <gpu>
+#   F  pop LIF (na) memd query = MIT-BIH rd_pop_lif_memd: Neocortex pop LIF (4 non-resetting branches tau 4/8/16/32 + LIF soma, mix 0.5),
+#      last-layer pre-reset soma membrane -> BN -> attention query; hippocampus T_h = 4, spikeDE LIF everywhere, neo_grad 1
+#   M  F with --neo_memoryless (every token alone, one step)            S  F with --neo_shuffle (Neocortex order shuffled, outputs put back)
+#   P  M + --neo_qpos 1 (learned absolute position on the membrane)      L  F with --neo_late_fuse 1 (q from the current token, state late)
+#   D  Spikformer(DE): --hippo_ssa, T_h = 4, spikeDE LIF (no Neocortex; no --neo_linrec: it has no population neuron)
+#   F / M / S / P / L run with --neo_linrec 1 (exact linear recurrence of the population branches; checked: check_qa30_linrec.py).
+#   PE: 0 (default) = no relative position bias (--ssa_pe 0), the registered setting; 1 = the bias on (NOT registered: the bias arm is a
+#       follow-up candidate after Codex BD; kept for the stored smoke row F_pe1). No other position code anywhere.
+#   common: SHD 10 ms x 1 s -> 100 tokens of 700 counts (patch 1, step 1, no padding), D 128, 8 heads, 1 block, 2 Neocortex layers, mlp 1,
+#           batch 32, AdamW lr 1e-3 wd 1e-4 (BN / bias / 1-D parameters without decay), timm cosine (warmup 10 of 50 epochs), plain CE,
+#           no aux loss (--alpha 0, --keep_ratio 0), checkpoint = best validation accuracy (speaker 9), tested once.
+set -u
+S=${1:?seed}; GPU=${2:?gpu}
+[[ $S =~ ^(0|[1-9][0-9]*)$ ]] || { echo "seed: a whole number"; exit 1; }
+[[ $GPU =~ ^[0-9]$ ]] || { echo "gpu: one digit"; exit 1; }
+W="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"; R="$(cd "$W/../.." && pwd)"
+PY=${PY:-/home/yschoi/.conda/envs/snn_recall/bin/python}
+export LD_LIBRARY_PATH="$(dirname "$(dirname "$PY")")/lib${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"
+COND=${COND:?COND=F|M|S|P|L|D}
+NEOF="--model myModel --neo_neuron pop_lif --neo_where both --pop_soma_init 0.5 --hippo_T 4 --hippo_xattn --hippo_xattn_mode query --neo_grad 1.0 --neo_res ms --neuron_all lif --neo_readout memd --neo_linrec 1"
+case $COND in
+  F) CF="$NEOF" ;;
+  M) CF="$NEOF --neo_memoryless" ;;
+  S) CF="$NEOF --neo_shuffle" ;;
+  P) CF="$NEOF --neo_memoryless --neo_qpos 1" ;;
+  L) CF="$NEOF --neo_late_fuse 1" ;;
+  D) CF="--model myModel --hippo_ssa --hippo_T 4 --neuron_all lif" ;;
+  *) echo "bad cond $COND (F|M|S|P|L|D)"; exit 1 ;;
+esac
+PE=${PE:-0}
+if [ "$PE" != 0 ] && [ "$PE" != 1 ]; then echo "PE: 0 (default, no relative position bias) or 1"; exit 1; fi
+PEF=""; [ "$PE" = 0 ] && PEF="--ssa_pe 0"
+EPOCHS=${EPOCHS:-50}
+[[ $EPOCHS =~ ^[1-9][0-9]*$ ]] || { echo "EPOCHS: a positive whole number (default 50)"; exit 1; }
+if [ -n "${LR:-}" ] || [ -n "${BS:-}" ] || [ -n "${WD:-}" ]; then echo "LR / BS / WD: fixed by the registration (unset them)"; exit 1; fi
+SUITE=${SUITE:-flif-v1-shd-qa30}
+[[ $SUITE =~ ^[A-Za-z0-9][A-Za-z0-9._-]*$ ]] || { echo "SUITE: a letter or digit first, then letters, digits, . _ - only"; exit 1; }
+TG=${COND}_pe${PE}
+RES=${RES:-$W/results/$SUITE}; LOG=${LOG:-$W/log/$SUITE}
+[[ $RES == /* && $LOG == /* ]] || { echo "RES / LOG: absolute paths"; exit 1; }
+mkdir -p "$RES" "$LOG"; RES="$(cd "$RES" && pwd)"; LOG="$(cd "$LOG" && pwd)"
+SHA=$(cd "$R" && git rev-parse --short HEAD); TS=$(date +%Y%m%d)
+OUT=$LOG/SHD_${TG}_seed${S}_e${EPOCHS}_${TS}_${SHA}.stdout; t0=$(date +%s)
+(cd "$W" && CUDA_VISIBLE_DEVICES=$GPU OMP_NUM_THREADS=${THREADS:-4} $PY ./train_shd_qa30.py \
+  --data SHD --seed $S --log_dir "$LOG/SHD" --gating attn -s -nd 0 --warm_up_epoch 0 \
+  -emb 128 -nh 8 --mlp_ratios 1 --layers 1 --time_layers 2 --keep_ratio 0 --alpha 0 --tau 2.0 --no-bias \
+  --patch_size 1 --token_step 1 --scheduler cosine -bs 32 --eval_bs 32 -lr 0.001 --weight_decay 1e-4 --max_lr 0.005 --wd_exclude_1d 1 \
+  -e $EPOCHS $CF $PEF --tag $TG seed$S > "$OUT" 2>&1)
+RC=$?
+D=$(ls -td "$LOG/SHD"/*/*"+${TG}+seed${S}+model+"*/seed${S}_* 2>/dev/null | head -1)
+CSV="$D/log/final+result.csv"; SCSV="$D/log/speaker_result.csv"
+if [ $RC -ne 0 ] || [ ! -s "$CSV" ] || [ ! -s "$SCSV" ]; then echo "SKIP(rc=$RC, no result) cond=$COND pe=$PE seed=$S epochs=$EPOCHS out=$OUT" | tee -a "$RES/raw.txt"; exit 1; fi
+VALS=$($PY -I - "$CSV" "$SCSV" "$D/log/best_epoch.txt" <<'EOF'
+import csv, sys
+b = next(csv.DictReader(open(sys.argv[1]))); s = next(csv.DictReader(open(sys.argv[2])))
+be, bv = open(sys.argv[3]).read().split()
+keys = ['acc', 'macro_f1', 'n', 'total_op_M', 'AC_op_M', 'MAC_op_M', 'params_M', 'syops_firing_rate', 'syn_energy_uJ', 'neuron_lif_uJ',
+        'neuron_model_fft_uJ', 'neuron_model_direct_uJ', 'total_fft_uJ', 'total_direct_uJ', 'rho_neo', 'rho_hippo', 'n_spiking_layers']
+skeys = ['acc_unseen45', 'macro_f1_unseen45', 'n_unseen45', 'acc_seen_train', 'n_seen_train', 'acc_val_spk', 'n_val_spk']
+assert b['weights'] == 'best'
+print(' '.join(f'{k}={b[k]}' for k in keys) + ' ' + ' '.join(f'{k}={s[k]}' for k in skeys) + f' best_epoch={be} val_acc_best={bv}')
+EOF
+)
+[ -z "$VALS" ] && { echo "SKIP(result parse failed) cond=$COND pe=$PE seed=$S out=$OUT" | tee -a "$RES/raw.txt"; exit 1; }
+PAR=$(grep -a 'number of parameters' "$OUT" | grep -oE 'parameters : [0-9]+' | grep -oE '[0-9]+'); PU=$(grep -a 'number of parameters' "$OUT" | grep -oE 'used \(no weak_decoder\) [0-9]+' | grep -oE '[0-9]+$')
+EP=$(grep -ac '^epoch [0-9]* val acc' "$OUT"); t1=$(date +%s)
+echo "RESULT exp=nsmt_flif_v1_shd_qa30 dataset=SHD cond=$COND pe=$PE seed=$S epochs=$EPOCHS epochs_run=$EP $VALS params=$PAR params_used=$PU time_s=$((t1-t0)) sha=$SHA dir=$D" | tee -a "$RES/raw.txt"

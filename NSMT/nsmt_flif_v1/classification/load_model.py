@@ -136,6 +136,12 @@ def load_mymodel(args, train=True):
         # model.init_testing()
         print(f"{args.model} was successfully loaded. (epoch = {args.saved_epoch[-1]:03d})")
     
+    # MODI 2026-12-23 (qa30) -- --neo_linrec 1: exact linear recurrence of every population neuron (fail-closed); 0 = unchanged
+    if int(getattr(args, 'neo_linrec', 0) or 0):
+        from neurons import enable_linrec
+        _lr = enable_linrec(model)
+        print(f'neo_linrec on: {len(_lr)} population neurons ({", ".join(_lr)})', flush=True)
+    # MODI 2026-12-23 (qa30) -- end
     return model
 
 # def load_spikformer(args, train=True):
@@ -240,3 +246,17 @@ def _qa29_key_neo_guard(f, name):
 
 for _k in ('neoMixer', 'streamMixer'):
     LOAD_MODEL[_k] = _qa29_key_neo_guard(LOAD_MODEL[_k], _k)
+
+# MODI 2026-12-23 (qa30; BD P2-1) -- --neo_linrec 1 is defined for myModel only (load_mymodel switches the population neurons);
+# the other loaders refuse it instead of ignoring it (with the flag 0 they are called unchanged)
+def _refuse_linrec(fn):
+    def load(args, train=True):
+        if int(getattr(args, 'neo_linrec', 0) or 0):
+            raise NotImplementedError(f'--neo_linrec 1: myModel only (not {fn.__name__})')
+        return fn(args, train)
+    load.__name__, load.__doc__, load.__wrapped__ = fn.__name__, fn.__doc__, fn
+    return load
+
+
+LOAD_MODEL = {k: (v if k == 'myModel' else _refuse_linrec(v)) for k, v in LOAD_MODEL.items()}
+# MODI 2026-12-23 (qa30) -- end

@@ -293,6 +293,12 @@ def parse_arguments():
     snn_arg.add_argument('--loss_kind', choices=['cal', 'ce'], default='cal', help='CinC 2017: CAL class-weighted CE or plain CE')
     snn_arg.add_argument('--crop_tokens', type=int, default=0, help='memory pre-check: input limited to k tokens (0 = full)')
     snn_arg.add_argument('--eval_bs', type=int, default=32)
+    # MODI 2026-12-23 (qa30) -- exact linear recurrence of the pop LIF branches (neurons.PopulationFLIF.enable_linrec); default 0 = unchanged
+    snn_arg.add_argument('--neo_linrec', type=int, choices=[0, 1], default=0,
+                         help='MODI 2026-12-23 (qa30): 1 = every population neuron (alpha 1, pred, full history, soma lif) updates its branches '
+                              'as v_{t+1} = v_t + h F_t instead of re-summing the stored increments (same model, O(N) instead of O(N^2); '
+                              'equal to rounding); any other population neuron is refused; 0 = unchanged')
+    # MODI 2026-12-23 (qa30) -- end
     snn_arg.add_argument('--hippo_only', action='store_true', default=False,
                          help='MODI decision 7: no neocortex; the cross-attention key/value is the hippocampus itself')
     snn_arg.add_argument('--tau', dest='tau', type=float, default=2.0)
@@ -484,6 +490,8 @@ class Config():
             _iso += f"_ts{args.token_step}"
         if int(getattr(args, 'token_pad', 0) or 0):                        # MODI 2026-11-29 (patch x stride grid)
             _iso += "_tp"
+        if int(getattr(args, 'neo_linrec', 0) or 0):                       # MODI 2026-12-23 (qa30): linear recurrence (off: unchanged)
+            _iso += "_nlr"
         if str(getattr(args, 'data', '')).upper() == 'SLEEPEDF':           # MODI 2026-11-26 (Sleep-EDF, (나))
             _iso += f"_f{args.fold}_ctx{args.ctx_epochs}" + ("_cshuf" if getattr(args, 'ctx_shuffle', False) else "")
         if str(getattr(args, 'data', '')).upper() in ('CINC2017', 'SHD'):

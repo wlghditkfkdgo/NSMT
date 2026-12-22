@@ -622,6 +622,90 @@ class PopulationFLIF(FLIFNeuron):
 
         return spikes, v, drive
 
+    # MODI 2026-12-23 (qa30) -- exact linear recurrence of the alpha = 1 branch path (--neo_linrec 1; default off) ------------------
+    def linrec_problem(self):
+        """None if this neuron is the exact case of enable_linrec, else the reason (nothing is changed)."""
+        if type(self) is not PopulationFLIF:                          # SelectivePopulationFLIF / layers.RecurrentPopulationFLIF: no
+            return f'PopulationFLIF only, not {type(self).__name__}'
+        if 'integrate' in self.__dict__ or getattr(self, 'linrec', False):
+            return 'an instance integrator is already installed'
+        if not (self.method == 'pred' and self.memory is None and self.alpha == 1.0 and self.soma_mode == 'lif'
+                and not self.members_fire and self.has_soma):
+            return 'alpha 1, method pred, full history, soma lif (non-resetting branches) only'
+        return self._linrec_coeff_problem()
+
+    def _linrec_coeff_problem(self):
+        b = self.b
+        if b.ndim != 1 or b.numel() != self.max_length or not bool(torch.isfinite(b).all()) or not bool((b > 0).all()):
+            return 'coefficient table b: 1-D, max_length entries, finite and positive'
+        if not bool((b == b[0]).all()):
+            return 'needs b_d = b_0 for every lag'
+        if b[0].item() != torch.tensor(float(self.step), dtype=torch.float64).to(b.dtype).item():
+            return f'b_0 = {b[0].item()} differs from the step h = {self.step} (alpha 1: b_d = h)'
+        return None
+
+    def enable_linrec(self):
+        """MODI 2026-12-23 (qa30; Codex AX 2.3 A, AW2 'A. 선형 recurrence'; BD P2-1 / P2-2): with alpha = 1, method 'pred', the full
+        history (memory None) and non-resetting branches (soma 'lif': the members do not fire, so rhs adds no reset term and
+        _apply_reset is a no-op), every predictor coefficient is b_d = h, so FLIFNeuron.integrate's
+            v_{t+1} = b_0 F_t + sum_{j<t} b_{t-j} F_j  (+ v_0 with neo_init first)   equals   v_{t+1} = v_t + b_0 F_t.
+        This call makes integrate() that per-branch state update (O(T) work and saved tensors instead of re-stacking and re-summing
+        the t stored increments at every step, O(T^2)). Exact in real arithmetic; floating-point sums are taken in another order, so
+        results agree to rounding (t = 0 bitwise; check_qa30_linrec.py). The increments are NOT stored: history['F'] stays empty, and
+        the per-step coefficient tensor of the aux output is None (the aux statistics keep their values). A branch reset at a
+        boundary b in this form is u_b <- 0 (the state alone; nothing else carries the past); the predictor form needs u_b <- 0 AND
+        every stored increment F_j, j < b, zeroed (docs: qa30 check record). Instance-level switch: the class method (the default
+        path) is not touched; without this call nothing changes. Refused (NotImplementedError) for any other neuron (selection,
+        recurrence, finite memory, fractional order, firing members, a coefficient table that is not h at every lag) and for a neuron
+        that already has an instance integrator. b_0 is read from the buffer at every step (as FLIFNeuron.integrate does), so a later
+        load_state_dict cannot leave a stale value; the table is re-checked at t = 0 of every sequence."""
+        why = self.linrec_problem()
+        if why is not None:
+            raise NotImplementedError(f'linrec: {why}')
+        self.linrec = True
+        self.integrate = self._integrate_linrec                       # instance attribute: shadows the class method for this neuron
+        return self
+
+    def _integrate_linrec(self, t, u, F, x, history, oracle_p=None):
+        """v_{t+1} = v_t + b_0 F_t (enable_linrec). u = v_t already holds v_0 (neo_init first: forward starts u at v_0), so nothing
+        is added again. Returns (nxt, None, the aux statistics of FLIFNeuron.integrate without selection: the same values, shape
+        [B, D], built without the length-t coefficient tensor)."""
+        if t < 1:
+            why = self._linrec_coeff_problem()                        # the buffer may have been replaced (load_state_dict)
+            if why is not None:
+                raise RuntimeError(f'linrec: {why}')
+        nxt = u + self.b[0].item() * F                                # the same Python float FLIFNeuron.integrate multiplies F_t by
+        if t < 1:
+            return nxt, None, self._stats(like=u)
+        zeros = u.new_zeros(u.shape[:2])
+        ones = torch.ones_like(zeros)
+        return nxt, None, {'eta': zeros, 'kappa': ones, 'cap_rate': zeros, 'would_cap_rate': zeros, 'support_size': ones * t,
+                           'score_std': zeros, 'support_p': ones, 'support_rho': ones, 'support_braw': ones, 'support_c': ones}
+    # MODI 2026-12-23 (qa30) -- end ---------------------------------------------------------------------------------------------
+
+
+# MODI 2026-12-23 (qa30) -- model-level switch for the linear recurrence ---------------------------------------------------------
+def enable_linrec(model):
+    """MODI 2026-12-23 (qa30, --neo_linrec 1; BD P2-1): PopulationFLIF.enable_linrec on every population neuron of `model`, all or
+    none: every PopulationFLIF-family neuron is checked first (a subclass, alpha < 1, finite memory, firing members, an installed
+    integrator, ... -> NotImplementedError naming it, and nothing is switched), and a model without any population neuron raises
+    (the flag would do nothing). Returns the module names switched, in model order."""
+    found = [(name, m) for name, m in model.named_modules() if isinstance(m, PopulationFLIF)]
+    if not found:
+        raise NotImplementedError('linrec: the model has no population neuron (PopulationFLIF)')
+    bad = [(name, m.linrec_problem()) for name, m in found if m.linrec_problem() is not None]
+    if bad:
+        raise NotImplementedError('linrec: ' + '; '.join(f'{n}: {w}' for n, w in bad))
+    for name, m in found:
+        m.enable_linrec()
+    return [name for name, _ in found]
+
+
+def linrec_names(model):
+    """names of the population neurons running the linear recurrence (for checks)."""
+    return [name for name, m in model.named_modules() if isinstance(m, PopulationFLIF) and getattr(m, 'linrec', False)]
+# MODI 2026-12-23 (qa30) -- end ---------------------------------------------------------------------------------------------
+
 
 class SelectiveFLIF(FLIFNeuron):
     """f-LIF whose past increments enter with c(t, j) = m(t, j) b(t - j), m in {0, 1}.
