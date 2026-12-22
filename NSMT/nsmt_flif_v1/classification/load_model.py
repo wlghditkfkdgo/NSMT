@@ -28,6 +28,7 @@ def _neo_kwargs(args):
                 neo_late_fuse=int(getattr(args, 'neo_late_fuse', 0) or 0),                        # MODI 2026-12-15 (late additive fusion)
                 neo_qpos=int(getattr(args, 'neo_qpos', 0) or 0),                                  # MODI 2026-12-15 (position-only control)
                 neo_mtq=getattr(args, 'neo_mtq', 'none') or 'none',                               # MODI 2026-12-21 (multi-timescale query)
+                neo_key_neo=getattr(args, 'neo_key_neo', 0),                                      # MODI 2026-12-23 (qa29 X1, QKs; raw: model checks int 0 / 1)
                 prefix_tokens=int(getattr(args, 'prefix_tokens', 0) or 0),                        # MODI 2026-12-15 (qa17 / E18: set by
                 prefix_attn=int(getattr(args, 'prefix_attn', 0) or 0),                            # train_forecast.py from --prefix_len)
                 neo_init=getattr(args, 'neo_init', 'zero') or 'zero',                              # MODI 2026-12-11 (first-token fill)
@@ -218,3 +219,23 @@ LOAD_MODEL = {
     'streamMixer' : load_stream_mixer,                                 # MODI 2026-10-21 (popk)
     # 'Spikformer' : load_spikformer, 
 }
+
+# MODI 2026-12-23 (qa29 X1, Codex BB P2-4): --neo_key_neo (QKs) is a myModel option only. neoMixer / streamMixer do not read it, so a
+#   direct CLI call with --neo_key_neo 1 would train an unchanged model under a run folder marked _nkey: they refuse it here, and every
+#   model refuses a value other than 0 / 1 (myModel checks its own kwarg). 0 / absent (default): the same functions, unchanged.
+def _qa29_key_neo_guard(f, name):
+    def g(args, *a, **k):
+        v = getattr(args, 'neo_key_neo', 0)
+        if v is None:
+            v = 0
+        if type(v) is not int or v not in (0, 1):
+            raise ValueError(f'neo_key_neo must be the int 0 or 1, got {v!r}')
+        if v:
+            raise NotImplementedError(f'neo_key_neo: myModel only (rd_pop_lif_spk), not {name}')
+        return f(args, *a, **k)
+    g.__name__, g.__doc__ = f.__name__, f.__doc__
+    return g
+
+
+for _k in ('neoMixer', 'streamMixer'):
+    LOAD_MODEL[_k] = _qa29_key_neo_guard(LOAD_MODEL[_k], _k)

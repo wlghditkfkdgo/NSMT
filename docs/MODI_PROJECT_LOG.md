@@ -31283,3 +31283,336 @@ GPUS="<coordinator가 정함>" bash nsmt_flif_v1/classification/scripts/qa24_x0m
 - local에만: smoke 출력, console log, npz(결과 감사용으로 보존).
 
 - PAPER_DRAFT 갱신: v0.3.45 (§5 E26 · E27 행, §8 한 줄). 수치 등록부, 주장 문장, 상태, 등급은 그대로.
+
+## 2026-12-23 02:13 KST — 사전 등록 (qa29 / X1 / E30; 통합 실험 우선순위의 X1, 사용자 요청 12-23 "[4. 통합 실험 우선순위]에 적힌 내용대로 진행. 최대한 빠르게 우선순위가 구분 없는 작업들을 병렬적으로 착수해줘"; Codex 계획 감사 BB "수정 후 승인" 반영 + 통합 단계 §10 완료): Neocortex soma spike를 Q로(Qs), Q와 K로(QKs) 보내는 routing — MIT-BIH 11 token, relative position bias off, 신규 10 run + 재현 gate 1 run
+
+(등록 commit = 이 항목을 더한 commit = tag `exp/nsmt-flif-neo-20261223-qa29-prereg`(SNAPSHOT tag, 학습 전; commit은 자기 hash를 담을 수 없어 tag로 가리킨다). 검토 기준 `BASE_SHA` = `6dd0070fc`. 통합 위치 = 현재 tip `31639178c`(qa24 · qa26 · qa28의 새 file 19개만 더함, 학습 file 변경 없음; qa29의 다섯 학습 file은 두 commit에서 blob이 같다). 작성: qa29 stream(개발 worktree `/dev/shm/claude_scratch_29521dc8/wt-qa29`, 통합 worktree `/dev/shm/claude_scratch_29521dc8/wt-int`), coordinator 확인. 감사 항목별 처리: `/home/yschoi/codex_audit_qa16_20261215/parallel_20261223/qsqks/bb_fixes.md`(BB 12개 P1 4 / P2 5 / P3 3, 모두 사실 확인 · 수정, 반박 0). 통합 단계 기록: 같은 폴더 `int/README.md`.
+
+coordinator 결정:
+1. Qs는 5 seed를 새로 돌린다. K는 대체한다(더하지 않는다). bias-on, memd Q + Neo K, QKs 개입 분석은 이번에 하지 않는다.
+2. 통합 순서를 바꿨다. Codex BD P2-9의 순서(qa29 + qa27 diff → qa30 공유 file)를 바꿔, qa29를 `31639178c` 위에 먼저 단독으로 등록한다. qa27 · qa30은 이 tag 뒤에 쌓는다. qa29 driver는 이 tag에 고정한 worktree에서 돌리므로 뒤의 commit이 영향을 주지 않는다.
+3. BB 수정 뒤와 통합 뒤의 Codex 재감사는 하지 않았다(open_questions Q8). 결과 감사에서 통합 상수(`OTHER_NONTRAIN`, `TRAIN_CHANGED`, `TRAIN_BLOBS`)와 manifest를 함께 본다.
+4. 등록 slot = `0,0,2,2,3,3`. GPU 0 · 2 · 3에 job 2개씩이다. stage 1 gate는 첫 slot인 GPU 0에서 돈다. 각 GPU는 49,140 MiB이고 job 하나는 약 3.1 GB이다. 같은 GPU를 다른 stream(qa24 재실행, qa25)이 함께 쓸 수 있다.
+5. 실행 방법은 tag에 고정한 전용 worktree `/dev/shm/claude_scratch_29521dc8/wt-qa29run`이다. dataset symlink 두 개만 더한다. 명령은 §3과 같고, tmux 대신 같은 명령을 background shell로 돌린다.
+
+coordinator 재실행(wt-int, 이 commit과 같은 file 13개):
+- `check_qa29_cmd.sh` 364 PASS / 0 FAIL
+- `check_qa29_build.py`(b1 – b8, GPU 2) 33 PASS / 0 FAIL
+- `test_summarize_qa29.py` 89 PASS / 0 FAIL
+- `summarize_qa29.py --precheck --no-code-check --sha 31639178c` PASS
+- `bash -n` 두 script OK
+
+내가 다시 돌리지 않은 것은 epoch-0 parity, 재로드 점검, 통합 smoke다. stream이 돌렸고 출력은 `int/`에 있다. tag 기준 code 검사(TRAIN_BLOBS 포함)는 driver precheck가 등록 뒤에 한다.
+
+### 0. 먼저: 이탈과 단서
+
+- 첫 1-epoch smoke는 4 job을 동시에 돌려 GPU peak가 12,490 MiB였다. brief의 12 GB 상한을 넘었다. 이후 GPU 작업은 3 job 이하로만 했다(§8).
+- 통합 빌드 점검의 첫 시도에서 b8 5개가 FAIL했다. checker 자신이 `__mp_main__` 이름으로도 올라와 있었기 때문이다. 이름 대신 경로로 빼도록 고친 뒤 33 PASS다. 학습 code와는 무관하다.
+- Qs는 새 구조가 아니라 11-27 이전 기준 model(`nsmt4q_pop_lif_msn_sde`)과 option이 같다. F − Qs는 N10에서 이미 3 seed로 봤다(+0.33 %p, 2 / 3, no clear difference). C1은 그 비교를 5 seed로 다시 하는 것이다. 새로운 것은 seed 2개와 QKs다.
+- 예측은 blind가 아니다. 저장 F 5 seed 행과 N10 값을 알고 정했다. smoke 수치는 쓰지 않았다.
+- epoch-0 parity run은 epoch-0 행이 써진 뒤 session째 멈췄다. scratch suite이고 판정과 무관하다.
+
+### 1. 목적
+
+AX §2.3 D의 X1이다. Neocortex 상태가 attention에 들어가는 경로를 하나씩 바꾼다.
+
+- **C1 = F − Qs.** graded 직접 query(BN만)와 spike를 투영한 query(Linear → BN → LIF)를 비교한다.
+- **C2 = Qs − QKs.** 핵심 비교다. spike-projected Q 설정에서 Hippocampus K를 유지한 모델과 Neocortex spike로 K를 대체한 모델을 비교한다.
+  Q 투영, K 투영 수, BN, threshold, T_h, V source는 같다. K의 입력만 바뀐다.
+- **C3 = F − QKs.** 현재 F와 SpikeWeave식 Q/K routing을 비교한다. 여러 요인이 함께 바뀐다.
+  C3는 seed마다 C1 + C2와 같다. 그래서 세 번째 독립 증거로 세지 않는다.
+
+F 한 block에서 ΔZ = γ·ΔQ·Kᵀ·V 이다. QKs에서는 ΔZ = γ(ΔQ·Kᵀ + Q·ΔKᵀ + ΔQ·ΔKᵀ)·V 이다.
+QKs는 기억 효과가 한 경로에 모인다는 해석을 잃는다. 대신 정확도가 오르는지 본다.
+
+#### 결과별로 허용·금지되는 주장
+
+공통 앞문장: "MIT-BIH 11 token, relative position bias off 설정에서".
+
+| 비교 | shown (A가 분명히 높다) | reversed (B가 분명히 높다) | not shown / bar only / reverse bar only |
+|---|---|---|---|
+| C1 F − Qs | graded 직접 query가 spike-projected query보다 분명히 높다. 읽는 값, 투영, query neuron이 함께 바뀌었고 Qs가 parameter 147,456개 더 많다. | spike-projected query가 분명히 높다. graded 직접 readout의 정확도 주장은 하지 않는다. Qs는 수정 후보가 된다(bar B 함께 보고, 별도 확인). | 분명한 차이가 없다. 직접 query는 설계 특징으로 남는다. 동등성은 아니다. |
+| C2 Qs − QKs | "spike-projected Q 설정에서 Hippocampus K를 유지한 모델과 Neocortex spike로 K를 대체한 모델을 비교했다. 유지한 쪽이 분명히 높다." | 같은 문장 + "대체한 쪽이 분명히 높다." Q-only 우위 주장은 하지 않는다. QKs는 수정 후보가 된다(별도 확인). | 같은 문장 + "분명한 차이가 없다." Q-only는 분석하기 쉬운 설계 선택(진입점 하나)으로 남는다. |
+| C3 F − QKs | graded 직접 Q-only가 SpikeWeave식 spike Q/K보다 분명히 높다(독립 증거 아님). | SpikeWeave식 spike Q/K가 분명히 높다. "우리 routing이 더 나은 설계"라고 말하지 않는다. | 분명한 차이가 없다. |
+
+C2에 항상 붙이는 문장: 다음 효과는 분리되지 않는다.
+- K에 기억을 넣는 효과와 K에서 Hippocampus 내용을 빼는 효과.
+- K 입력이 step마다 다른 spike에서 T_h step 동안 같은 복사본으로 바뀌는 것.
+- k_bn 입력 분포.
+- Neocortex로 가는 gradient 경로.
+
+모든 경우에 금지하는 주장:
+- graded membrane이 필요하다는 주장, spike 일반이 낫다는 주장, K source 일반에 대한 주장.
+- SpikeWeave를 재현했다거나 SpikeWeave보다 낫다/못하다는 주장.
+- 위치 정보를 넘는 기억 효과. 이번에는 memoryless 대조가 없다.
+- relative position bias를 켠 설정과 bias 상호작용에 대한 주장.
+- MIT-BIH 밖의 dataset이나 다른 token 수에 대한 주장.
+- "no clear difference"를 동등성·비열등성·상한으로 읽는 것.
+- bar only / reverse bar only를 정확도 우위로 읽는 것. bar는 채택 가능성 지표일 뿐이다.
+- QKs에서 Q-only 개입이 어떻게 행동하는지에 대한 주장. 이번에는 개입을 측정하지 않는다.
+
+### 2. 조건과 run
+
+| 이름 | runner COND | Q | K | V | 학습 |
+|---|---|---|---|---|---|
+| F | `rd_pop_lif_memd` | q_bn(reset 전 soma membrane), graded | Hippocampus spike → k_linear → k_bn → k_lif | Hippocampus | 저장 5 seed (재현 gate 1 run) |
+| Qs | `rd_pop_lif_spk` | q_lif(q_bn(q_linear(soma spike))) | F와 같음 | Hippocampus | **신규 5 seed** |
+| QKs | `rd_pop_lif_spk_nqk` | Qs와 같음 | k_lif(k_bn(k_linear(soma spike))) | Hippocampus | **신규 5 seed** |
+| B (보고만) | `rd_pop_lif_spkd` | q_bn(soma binary spike) | F와 같음 | Hippocampus | 저장 3 seed (N50) |
+| Qs* (보고만) | `nsmt4q_pop_lif_msn_sde` | Qs와 같음 | F와 같음 | Hippocampus | 저장 3 seed (r1) |
+
+- 신규 run 10개(Qs 5 + QKs 5)와 재현 gate 1개(F seed 42), 합계 11 run이다.
+- Qs는 새 구조가 아니다. 11-27 이전 기준 모델 `nsmt4q_pop_lif_msn_sde`와 옵션이 같다.
+  N10이 이미 3 seed로 memd − spike +0.33 %p(2 / 3, 분명한 차이 없음)를 보고했다.
+  Qs도 같은 commit에서 5 seed를 새로 돌린다. 저장 r1 3 seed와의 일치 여부는 보고만 한다(§5).
+  결과가 달라도 신규 Qs를 저장 행으로 바꾸지 않는다.
+- 저장 F 행은 `flif-v1-mitbih-rd`(ebcf18399) seed 42 / 7 / 2026과 `flif-v1-mitbih-qa15t`(6de61f99b) seed 123 / 1024이다.
+  내용 hash로 고정한다(judge `STORED`).
+
+#### 2.1. T_h 축에서 Q·K를 어떻게 퍼뜨리는가
+
+- Neocortex soma spike `s`는 token마다 하나다. 모양은 [N, B, 1, D]이다.
+- Block.forward가 `s`를 T_h = 4 step 전부에 같은 값으로 복사한다. 모양은 [T_h, B, N, D]이다.
+- Qs: 복사된 `s` → q_linear → q_bn → q_lif. q_lif는 spikeDE LIF(T = T_h = 4)다.
+  입력은 4 step에서 같다. 그래도 membrane이 쌓이므로 Q spike는 step마다 다를 수 있다.
+- QKs의 K도 **같은 방식**이다. 복사된 `s` → k_linear → k_bn → k_lif(T = 4).
+  Hippocampus K와 module이 같고, T_h에 걸친 LIF 일정도 같다. 입력만 다르다.
+  Hippocampus K의 입력은 step마다 다른 spike이고, QKs의 K 입력은 4 step 동안 같은 복사본이다.
+- attention은 각 T_h step에서 N = 11 token 사이로 계산한다. 이 부분은 바뀌지 않는다.
+
+#### 2.2. K_neo는 Hippocampus K를 대체한다 (더하지 않는다)
+
+- AX §2.3 D의 표와 coordinator 결정을 따른다. QKs의 K는 "soma spike → Linear → BN → LIF"이고 V는 Hippocampus에 둔다.
+- 대체하면 Qs와 QKs의 parameter가 같다. k_linear, k_bn, k_lif를 그대로 쓰고 입력만 바꾼다.
+- 더하는 방식(k_linear2를 추가하거나 BN 전에 전류를 합치기)은 parameter와 구조가 함께 바뀐다. 그래서 이번에는 쓰지 않는다.
+- 결과: QKs의 attention 행렬은 Neocortex에서만 나온다. Hippocampus는 V와 IAND residual로만 들어간다(§1 C2 문장).
+
+#### 2.3. Parameter와 syops 차이
+
+- Parameter(빌드 점검 b2, 실측): F 1,083,264. Qs 1,230,720. QKs 1,230,720.
+  차이 +147,456은 q_linear 384 × 384(bias 없음)이다. F는 q_linear와 q_lif를 만든 뒤 지운다.
+- QKs는 새 tensor가 없다. 초기 state_dict가 Qs와 정확히 같다(b2).
+- syops에서 바뀌는 점:
+  - Qs − F: q_linear AC(soma spike 입력, T_h 4 step 복사분)와 q_lif neuron이 늘어난다.
+  - QKs − Qs: k_linear의 입력 spike rate가 Hippocampus 입력 rate에서 soma spike rate로 바뀐다. k_lif rate도 바뀐다. module 수는 같다.
+  - q_lif와 k_lif는 'hippo' 경로로 집계된다. 그래서 rho_hippo에 들어간다.
+  - attention matmul(Q·Kᵀ, ·V)은 syops에 들어가지 않는다. F, Qs, QKs에 공통인 한계다.
+  - 에너지는 연산 추정치다. 전력이나 속도가 아니다.
+- 저장 행 기준 에너지(참고): F 5 seed 평균 7.85 µJ. 저장 Qs*(r1) 3 seed 평균 8.85 µJ(F 같은 seed 대비 1.126배).
+
+### 3. 정확한 명령과 driver
+
+등록 tag에 detached로 놓인 깨끗한 worktree의 `NSMT/`에서 실행한다(예: wt-int에서 commit·tag한 뒤 그대로).
+
+```bash
+SLOTS=<slot 목록>    # 예: SLOTS=0,0,2,2,3,3,0,2,3  (coordinator가 등록 항목에 적은 값)
+tmux new-session -d -s flif_qa29 "DATA=/home/yschoi/CLS_spiking_transformer/Bio-inspired-Spiking-Memory-Transformer-for-time-series-representation-learning/NSMT/nsmt_base/classification/ECG/data bash nsmt_flif_v1/forecasting/scripts/qa29_driver.sh $SLOTS"
+```
+
+- driver: `NSMT/nsmt_flif_v1/forecasting/scripts/qa29_driver.sh`. 첫 인자가 slot 목록이다.
+  - 형식: `0,0,2,2,3,3,0,2,3,…`처럼 GPU 번호를 쉼표로 잇는다. 한 번호가 n번 나오면 그 GPU에서 job n개가 동시에 돈다. 형식이 틀리면 STOP한다.
+  - slot 목록은 coordinator가 정해 등록 항목에 적고, 그 값을 그대로 인자로 준다. 인자를 빠뜨리면 `2,2,2`로 돈다. 등록에서는 항상 명시한다.
+  - stage 1(gate 1 run)은 목록의 첫 slot에서 돈다. stage 2(10 run)는 목록 전체로 한 pool을 만든다.
+  - 메모리: job 하나가 약 3.1 GB이다(3개 동시 peak 9,251 MiB). **한 GPU에 3개까지만 권한다.** 4개는 12,490 MiB로 12 GB를 넘었다.
+    다른 stream이 같은 GPU를 쓰면 그 사용량도 더해진다.
+- driver는 `SHA=$(git rev-parse --short HEAD)`를 judge에 넘긴다. 아래의 `<sha>`는 이 짧은 SHA이다. 글자 그대로 `HEAD`를 넘기지 않는다.
+  RESULT 행의 `sha=`도 짧은 SHA라서 서로 맞아야 한다.
+- 순서와 멈춤 조건:
+  1. slot 목록 형식을 확인한다. 실행 잠금(`scripts/queues/qa29-driver.lock`, flock)이 잡혀 있으면 STOP.
+  2. MIT-BIH CSV 두 개의 SHA256이 고정값과 다르면 STOP.
+     고정값: train `211f0902…a8906`, test `39a4b250…a81e2`. qa22 등록값과 같고, 현재 파일과 일치한다.
+  3. 대상 suite의 raw.txt·log 폴더, 결과 폴더, 단계 log가 이미 있으면 STOP.
+  4. tracked code가 HEAD와 다르거나 untracked code가 있으면 STOP. git 명령이 실패해도 STOP. HEAD가 등록 tag가 아니면 STOP.
+  5. `summarize_qa29.py --precheck --sha <sha>`. code 비교(TRAIN_BLOBS 포함)가 들어간다. 실패하면 STOP.
+  6. queue 두 개를 만들고 `<queue>.registered` 사본을 남긴다.
+  7. stage 1 (1 run, 첫 slot): `COND=rd_pop_lif_memd SUITE=flif-v1-mitbih-qa29-repro bash nsmt_flif_v1/classification/scripts/run_mitbih4.sh 42`.
+     pool 출력은 새 파일 `flif-v1-qa29-stage1.log`에 쓴다. job이 START 1회, DONE(rc=0) 1회가 아니면 STOP.
+     RESULT 1 / 1, SKIP 0이 아니면 STOP. `summarize_qa29.py --gate-only --sha <sha>`가 실패하면 STOP.
+     이 단계는 행 비교와 gate run 파일 검사를 함께 한다.
+  8. stage 2 (10 run, 한 pool). seed 42 / 7 / 2026 / 123 / 1024 각각:
+     `COND=rd_pop_lif_spk_nqk SUITE=flif-v1-mitbih-qa29t bash nsmt_flif_v1/classification/scripts/run_mitbih4.sh <seed>`,
+     `COND=rd_pop_lif_spk SUITE=flif-v1-mitbih-qa29t bash nsmt_flif_v1/classification/scripts/run_mitbih4.sh <seed>`.
+     `flif-v1-qa29-stage2.log`에서 job마다 START 1회, DONE(rc=0) 1회여야 한다. 다른 DONE 줄이 있으면 안 된다.
+     RESULT 10 / 10, SKIP 0이 아니면 STOP.
+  9. 단계 전후와 판정 전에 HEAD = tag를 다시 확인한다. 모든 pipe는 `pipefail`과 PIPESTATUS로 확인한다.
+  10. judge `summarize_qa29.py --sha <sha>` → `NSMT/nsmt_flif_v1/forecasting/results/flif-v1-qa29/`.
+- queue 줄을 단독으로 돌릴 때는 끝에 GPU 인자를 붙인다. pool은 이것을 자동으로 붙인다.
+  예: `COND=rd_pop_lif_spk_nqk SUITE=flif-v1-mitbih-qa29t bash nsmt_flif_v1/classification/scripts/run_mitbih4.sh 42 2`.
+- runner가 만드는 train.py 인자(QKs seed 42, 명령 점검에서 기록):
+
+```
+train.py --model myModel --seed 42 --log_dir <...>/log/MITBIH --gating attn --attn SSA -s --test --print_epoch 1 -nd 0 -e 30
+  --warm_up_epoch 0 --num_channels 1 -bs 512 -lr 0.01 --max_lr 0.005 -emb 384 -nh 8 --mlp_ratios 1 --layers 1 --keep_ratio 0.15
+  --time_layers 2 --alpha 0 --patch_size 32 --no-bias --scheduler cosine --data UEA --data_path ECG --seq_len 187 --root_path <DATA>
+  --model myModel --neo_neuron pop_lif --neo_where both --pop_soma_init 0.5 --hippo_T 4 --hippo_xattn --hippo_xattn_mode query
+  --neo_grad 1.0 --neo_res ms --neuron_all lif --neo_key_neo 1 --ssa_pe 0 --wd_exclude_1d 1 --tag rd_pop_lif_spk_nqk_lr0.01_v0_wdx seed42
+```
+
+  Qs는 `--neo_key_neo 1`만 빠진다. 이 명령은 기존 runner의 명령과 byte 단위로 같다(점검 k0).
+
+### 4. Seed와 hyperparameter (학습 recipe)
+
+- seed: 42 / 7 / 2026 / 123 / 1024 (신규 Qs, QKs). gate는 seed 42.
+- data: MIT-BIH 5-class, `5class_mitbih_train_7_187.csv` / `5class_mitbih_test_3_187.csv`(SHA256 고정, §3).
+  test 표본 수는 n_test = 32,833으로 저장 행과 같다. VAL = 0이고 마지막 epoch의 test를 보고한다. 11 token(patch 32), seq 187.
+- 최적화(Codex BB P3-1로 확인):
+  - AdamW(`make_adamw`), lr 0.01, batch 512, 30 epoch.
+  - weight decay 1e−4. 1-D parameter는 weight decay에서 뺀다(`--wd_exclude_1d 1`).
+  - cosine schedule(`utils.py:236`, timm `create_scheduler_v2`). warm-up은 int(0.2 × 30) = **6 epoch**이고 1e−5에서 시작한다.
+    `--lr_warmup`을 주지 않아서 이 값이 쓰인다. cooldown은 3 epoch, min_lr은 0이다.
+  - `--max_lr 0.005`는 넘겨지지만 cosine 분기에서 쓰이지 않는다(`utils.py:232`).
+  - 손실: 학습은 class-weighted CE(`get_class_weights`)이고 test criterion은 가중치가 없다. `--alpha 0`이라 MSE 보조항이 없다(RESULT `aux=0`).
+- 구조: embed 384, head 8, mlp ratio 1, layer 1, time layer 2, keep ratio 0.15, hippo_T 4, neuron_all lif, neo_res ms, pop_soma_init 0.5, neo_grad 1.0.
+- bias 두 가지를 구별한다.
+  - `--no-bias`는 **spiking neuron bias**를 끈다(`config.py:115`).
+  - **relative position bias**를 끄는 것은 `--ssa_pe 0`이다(`config.py:148`, 폴더 표지 `_nope`).
+  - 이 실험의 "bias off"는 relative position bias off를 뜻한다. 두 option 모두 저장 protocol과 같다.
+- 전체 config는 `NSMT/nsmt_flif_v1/forecasting/qa29_config_manifest.json`에 고정했다(150 base key; 통합 뒤 통합 smoke로 다시 만들었고 base · delta · runspec은 같다).
+  run마다 다른 값은 seed와 neo_key_neo뿐이다. gate F는 `neo_readout = memd`만 다르다(`MANIFEST_EXC`).
+
+### 5. 판정 규칙
+
+- **주지표:** d_s = 100 × (F1_A,s − F1_B,s) %p. F1은 RESULT의 `f1`이고, 마지막 epoch weight의 test macro-F1(소수 6자리)이다.
+- **에너지:** E = mean_s(syn_energy_uJ_A) / mean_s(syn_energy_uJ_B). syn_energy_uJ는 소수 2자리 syops 시냅스 에너지 추정치다.
+- **5-seed 규칙:** 평균 d ≥ +0.5 %p이고 d > 0인 seed가 4 / 5 이상이면 better다. 평균 d ≤ −0.5 %p이고 d < 0인 seed가 4 / 5 이상이면 worse다.
+  나머지는 no clear difference다. d = 0인 seed(동률)는 어느 방향에도 세지 않는다.
+- **채택 bar(정확도 판정과 따로 보는 지표):**
+  - bar A: 평균 d ≥ +0.1 %p이고 E ≤ 1.5. A를 채택할 수 있는지 본다.
+  - bar B(역방향): 평균 d ≤ −0.1 %p이고 1 / E ≤ 1.5. B를 채택할 수 있는지 본다.
+- **읽기:** better = shown, worse = reversed. no clear difference이면서 bar A를 넘으면 bar only, bar B를 넘으면 reverse bar only. 나머지는 not shown.
+  shown / reversed만 정확도 판정이다. bar only와 reverse bar only로 정확도 우위를 주장하지 않는다.
+- **반올림 보류(Codex BB P1-2):**
+  - f1은 정확히 6자리, syn_energy_uJ는 정확히 2자리 문자열이어야 한다. 아니면 STOP이다.
+  - 값은 유리수(`Fraction`)로 정확히 계산한다. 넓히는 계수는 없다.
+  - 참값은 마지막 자리의 반 단위 안에 있다. 네 모서리를 계산한다. 모든 d를 함께 ±1e−4 %p 움직이고, 두 에너지를 반대로 ±0.005 움직인다.
+  - 어느 모서리에서든 verdict, bar A, bar B 중 하나가 바뀌면 그 비교는 **withheld**이다.
+    JSON의 status · reading, Markdown의 verdict · bar · reading 열을 모두 withheld로 적는다. label은 그리지 않는다.
+- **등록 비교:** C1, C2, C3. 모두 5 seed이고 seed끼리 짝을 짓는다. C3 = C1 + C2(seed별)이므로 독립 증거로 세지 않는다.
+- **보고만(3 seed 42 / 7 / 2026, 판정 아님):** F − B(= N50), B − Qs, F − Qs. 여기의 Qs는 신규 Qs 행이다.
+  신규 Qs가 저장 Qs*와 같으면 F − Qs는 N10 값(+0.33)과 같아진다. 3-seed 규칙(±0.5 %p, 2 / 3)으로 표시만 한다.
+- **Qs repro note(보고만):** 신규 Qs seed 42 / 7 / 2026이 저장 r1 행과 cond / time_s / sha / dir 외 38개 field에서 같은지 적는다.
+- **fail-closed 멈춤(judge가 Stop을 낸다):**
+  - 행: seed 누락·중복·예상 밖 seed, 예상 밖 조건 행, SKIP 행, sha 불일치, params 불일치, run 폴더 표지 불일치, NaN이나 숫자 아닌 값, f1 / 에너지 자릿수 위반, aux·pe·epochs_run 같은 고정값 불일치, 저장 행 내용 hash 불일치, gate 행이 저장 행과 다름.
+  - run 파일(gate 포함 11 run): 실제 폴더가 아님, config.pt가 manifest + switch + MANIFEST_EXC와 다름(값과 type), weight 파일 없음·빈 파일·link, `best_log_0.csv` epoch가 0..29가 아님 또는 마지막 행이 RESULT와 다름, `final+result.csv`가 한 행이 아님 또는 RESULT와 다름.
+  - code: 등록 밖 파일 변경, TRAIN_CHANGED 파일 내용이 TRAIN_BLOBS(검토한 내용)와 다름.
+
+### 6. 예측 (지금 고정)
+
+smoke 수치는 쓰지 않았다. 근거는 저장 행과 구조뿐이다.
+
+| 항목 | 예측 | 근거 |
+|---|---|---|
+| gate | PASS (39 field 일치, run 파일 일치) | qa16-repro가 같은 행을 재현했다. epoch-0 행도 두 번 모두 byte 단위로 같았다. |
+| Qs repro note | 3 / 3 seed 같음 | config가 같고 epoch-0이 byte 일치했다. 결정적으로 실행된 이력이 있다. |
+| C1 F − Qs | 평균 +0.30 %p (범위 0.0 – +0.6). F가 높은 seed 3 – 4 / 5. verdict no clear difference. 읽기 bar only | N10 3 seed +0.33. 신규 2 seed에서 F는 seed 123 0.918, 1024 0.910 |
+| C2 Qs − QKs | 평균 +0.15 %p (범위 −0.3 – +0.5). 방향 2 – 3 / 5. verdict no clear difference. 읽기 bar only | 가설: K에서 Hippocampus 내용을 빼면 약간 손해다. 근거가 약하다. |
+| C3 F − QKs | 평균 +0.45 %p (범위 0.0 – +0.9). verdict no clear difference. 읽기 bar only | C1 + C2. shown이 될 확률을 약 1 / 3로 본다 |
+| 에너지 | Qs / F 1.10 – 1.16배. QKs / Qs 0.93 – 1.03배 | Qs / F는 저장 Qs* / F = 1.126에서 왔다. QKs / Qs 방향은 **가설**이다(k_linear 입력이 바뀌는데, 그 rate는 아직 측정하지 않았다). rho_neo는 Neocortex 경로 neuron 전체의 가중 평균이라 soma spike rate가 아니다. |
+| label | readout: "no clear difference … (adoption bar A passed only)". routing: "… -> no clear difference (not an equivalence) (adoption bar A passed only)". topology: "no clear difference … (adoption bar A passed only)" | 위 예측에서 나온다 |
+
+채점:
+- verdict와 읽기와 label은 일치 여부로 채점한다.
+- 평균은 범위 안이면 맞음이다. seed 방향도 범위 안이면 맞음이다.
+- 보류된 비교의 verdict · 읽기 · label 예측은 "채점 불가"로 따로 센다. 평균과 seed 방향은 그대로 채점한다.
+
+### 7. 점검과 결과
+
+자세한 명령과 출력은 `checks.md`에 있다. 출력 파일은 이 폴더에 복사했다. 아래는 BB 수정 뒤 다시 돌린 결과다.
+
+| 점검 | 결과 |
+|---|---|
+| 명령 점검 `check_qa29_cmd.sh` (fake python) | 364 PASS / 0 FAIL |
+| 빌드·parity 점검 `check_qa29_build.py` (old tree = 6dd0070fc의 최상위 .py 216개) | 28 PASS / 0 FAIL |
+| 재로드 점검 `check_qa29_reload.py` (기존 smoke checkpoint, CPU) | 17 PASS / 0 FAIL |
+| epoch-0 parity 2회차 (BB 수정 뒤, 30-epoch 명령, 3 job) | F, Qs, Qs* 모두 저장 행 = 1회차와 byte 일치 |
+| 실제 파일 검증 (저장 행 11개 CSV 대조, smoke config 4개) | 19 PASS / 0 FAIL |
+| judge 시험 `test_summarize_qa29.py` | 86 PASS / 0 FAIL |
+| judge precheck (`--no-code-check --sha 6dd0070fc`) | PRECHECK PASS |
+| manifest 생성기 (`--extra` 시험, manifest는 덮어쓰지 않음) | 통과. 꺼진 값 선언은 통과, 잘못된 선언은 STOP |
+| 1-epoch smoke 4 run (첫 회, 구현 점검만) | 4 RESULT, 구현 항목 모두 PASS. 단, GPU peak가 12 GB를 넘었다(§8) |
+| code 비교 `code_same` (TRAIN_BLOBS 포함) | 등록 commit이 없어 tag로는 not run. 통합 tree에서 working tree 기준 dry run을 했다(아래) |
+
+**통합 tree(wt-int, 31639178c + qa29)에서 다시 돌린 결과** (출력: `int/`):
+
+| 점검 | 결과 |
+|---|---|
+| 1단계 기준점·허용 diff: BASE_SHA 6dd0070fc 유지, `OTHER_NONTRAIN` 19개(정확한 경로), TRAIN_BLOBS 재계산 | 다섯 blob이 이전과 같다. 6dd0070fc → 31639178c의 학습 파일 blob도 같다 |
+| 2단계 parser key | 다른 stream이 더한 parser key가 없다(config.py blob 동일). `--extra` 없음 |
+| 3단계 QKs seed 42 1-epoch smoke + manifest | RESULT가 이전 smoke와 40 field 모두 같다(time_s · sha · dir 제외). manifest base · delta · runspec이 같다(150 key). note만 "declared extra: none"이 붙었다 |
+| 명령 점검 | 364 PASS / 0 FAIL |
+| 빌드 점검 (b1 – b8) | 33 PASS / 0 FAIL. 새 b8: 학습 경로가 읽는 module 12개가 모두 기준 commit 파일이다 |
+| epoch-0 parity (F, Qs, Qs*) | 통합 = qa29 2회차 = 저장 행, byte 일치 |
+| 재로드 (통합 smoke checkpoint, CPU) | 17 PASS / 0 FAIL |
+| judge 시험 | 89 PASS / 0 FAIL (통합 시험 3개 추가) |
+| precheck (`--no-code-check --sha 31639178c`) | PRECHECK PASS |
+| code 비교 dry run (working tree, git 쓰기 없음) | 11 PASS. 의도한 commit 집합 32개 = TRAIN_CHANGED + NONTRAIN. outside_change와 blob_problems 모두 빈 목록. HEAD에서는 code_same가 STOP한다(qa29 변경이 아직 commit되지 않았다) |
+
+### 8. 비용
+
+- **실측(smoke와 epoch-0):**
+  - 1-epoch job은 115 – 118 s였다(GPU 2에 4개 동시, build·1 epoch·test 포함).
+  - 4개 동시 peak는 12,490 MiB(약 12.2 GiB)였다. **brief의 "peak ≤ 12 GB"를 넘었다.** 이후에는 3개 이하로만 돌렸다.
+  - 3개 동시 peak는 9,251 MiB였다(epoch-0 2회차, F · Qs · Qs*).
+- **30 epoch 시간은 저장 행으로 추정한다.** F 단독 656 – 1,107 s, F 4개 동시(qa15t) 2,626 – 2,903 s, Qs*(r1) 840 – 1,243 s.
+  Qs와 QKs는 384 × 384 Linear 하나가 더 있을 뿐이라 비슷하다고 본다. 3개 동시 시간은 측정하지 않았다.
+  GPU 처리량이 병목이라고 보고 약 33 – 40분으로 추정한다.
+- **slot 목록에 따른 시간(추정):** n = slot 수, k = 한 GPU의 동시 job 수.
+  - gate(stage 1)는 첫 slot에서 혼자 돈다. 약 11 – 19분이다.
+  - stage 2는 ⌈10 / n⌉ 묶음이다. 한 묶음은 k = 1이면 약 11 – 21분, k = 3이면 약 33 – 40분이다. k = 2는 측정하지 않았고, 약 22 – 30분으로 본다.
+  - 예: `2,2,2`(n 3, k 3)는 4 묶음이고, 합계 약 **2.1 – 2.7시간**이다. GPU 2 메모리는 약 9.3 GB이다.
+  - 예: `0,0,2,2,3,3`(n 6, k 2)는 2 묶음이고, 합계 약 1 – 1.3시간이다(k = 2 추정 포함).
+  - 예: `0,0,2,2,3,3,0,2,3`(n 9, k 3)는 2 묶음(9 + 1)이고, 합계 약 1 – 1.3시간이다.
+  - 같은 GPU를 쓰는 다른 stream이 있으면 더 길어진다.
+
+### 9. 한계
+
+- SpikeWeave 재현이 아니다. Q/K 위상만 빌렸다. ternary LIF, LN, signed projection(QKt)은 없다.
+- Qs는 옛 기준 모델과 같다. F − Qs는 N10에서 이미 3 seed로 봤다. 새로운 것은 5 seed와 QKs다.
+- C2는 K를 대체하는 비교다. 분리되지 않는 효과 넷이 있다(§1). 더하는 방식과 memd Q + Neo K 조건은 후속이다.
+- C1은 읽는 값(graded membrane vs binary spike), 투영(Linear 유무), query neuron(LIF 유무)이 함께 바뀐다. parameter 147,456개 차이도 있다.
+  B(spkd)가 첫 요인을 나누지만, 3 seed이고 다른 commit(6ea4f79c1)에서 학습했다. 그래서 보고만 한다.
+- C3는 C1 + C2이다. 독립 증거가 아니다.
+- memoryless 대조와 bias-on 조건이 없다. 기억이 위치 정보를 넘는지는 묻지 않는다.
+- QKs에서 Q-only 개입이 어떻게 행동하는지는 측정하지 않는다.
+- seed는 고정된 test set 위의 학습 잡음이다. 환자 분리 split이 아니다.
+  VAL = 0이라 test로 epoch를 고르지는 않지만, 다른 실험과 같은 test를 계속 쓴다.
+- syops에 attention matmul이 없다. q_lif와 k_lif는 rho_hippo에 들어간다. 에너지는 연산 추정치다.
+- 저장 F 행은 두 batch(ebcf18399, 6de61f99b)에서 나왔다. gate는 seed 42만 다시 확인한다.
+- 재로드 점검은 1-epoch smoke checkpoint로 했다. 30-epoch checkpoint 재로드는 학습 뒤에만 가능하다.
+
+### 10. 통합 뒤 등록 조건 (Codex BB P1-3, 통합 tree에서 qa29 담당이 수행)
+
+원래 계획은 qa29 + qa27 diff를 합치고 qa30의 공유 파일 변경을 얹는 것이었다.
+coordinator가 순서를 바꿨다(12-23): **qa29를 31639178c 위에서 먼저 단독 등록**하고, qa27 · qa30은 나중에 그 위에 쌓는다.
+아래 다섯 단계를 모두 통과해야 등록한다. 하나라도 실패하면 등록하지 않는다.
+
+**수행 상태(2026-12-23, wt-int):** 1 – 5단계 모두 통과했다. 단, 5단계의 tag 기준 code 검사는 tag가 없어 dry run으로 대신했다.
+실제 검사는 등록 뒤 driver의 precheck가 한다(`--no-code-check` 없이).
+- 1단계: 6dd0070fc → 31639178c 사이에 다른 stream이 더한 비학습 파일 19개를 `OTHER_NONTRAIN`에 정확한 경로로 넣었다. 그 diff는 모두 'A'이다.
+  `NONTRAIN = NONTRAIN_QA29 | OTHER_NONTRAIN`이다. 문서 두 개(`docs/MODI_PROJECT_LOG.md`, `NSMT/docs/PAPER_DRAFT…`)는 code_same의 범위(`NSMT/nsmt_flif_v1`, `NSMT/scripts`) 밖이다.
+  TRAIN_CHANGED는 그대로 5개이고, TRAIN_BLOBS를 다시 계산해도 같다.
+- 2단계: 해당 없음. 31639178c에 새 parser key가 없다.
+- 3 – 5단계: §7 통합 표.
+- 나중에 qa27 · qa30을 쌓을 때: 그 commit은 qa29 등록 tag 뒤에 온다. qa29 driver는 tag에 고정된 worktree에서 돌아야 한다. HEAD가 tag와 다르면 driver가 멈춘다.
+
+1. **기준점과 허용 diff를 고정한다.**
+   - `BASE_SHA`는 통합 전 기준 commit으로 남긴다(현재 6dd0070fc). 통합 완료 SHA로 바꾸지 않는다. 바꾸면 통합 변경 자체가 검사에서 빠진다.
+   - `TRAIN_CHANGED`에 통합된 학습 파일 전부를 넣는다(예: qa27 / qa30이 바꾼 `neurons.py`).
+   - `TRAIN_BLOBS`에 그 파일들의 `git hash-object` 값을 넣는다. 검토한 diff는 BASE_SHA에서 이 내용까지이다.
+   - `NONTRAIN`에 다른 stream의 비학습 파일을 넣는다.
+2. **추가 parser key를 명시하고, 꺼져 있는지 확인한다.** qa27 / qa30이 더한 parser key의 이름, 기본값, type을 JSON(`{key: default}`)으로 적는다.
+   qa29에서는 그 기능이 모두 꺼져 있어야 한다. 명령 점검 k0에서 qa29 명령에 그 option이 없어야 한다.
+3. **통합 code로 QKs seed 42 1-epoch smoke를 1회 돌린다.** scratch suite(`scratch-qa29-smoke-int`), GPU 하나, 다른 job과 합쳐 12 GB 이하로 한다.
+   - 그 config.pt로 manifest를 다시 만든다:
+     `python make_qa29_manifest.py --smoke <smoke run dir> --stored <r1 Qs seed 42 run dir> --extra <2단계 JSON>`.
+   - 시험의 key 수 기대값은 manifest에서 읽으므로 따로 고칠 것이 없다.
+   - `_iso` 표지 순서가 바뀌었으면 judge `base_name`, 시험 `REAL_BASE`, 빌드 b5를 함께 고친다.
+4. **기준 commit의 학습 의존 파일 전체로 parity를 다시 비교한다.**
+   - `check_qa29_build.py --base <BASE_SHA>`를 돌린다. old tree는 기준 commit의 최상위 .py 전부로 만든다.
+   - 새 tree와 다른 파일은 TRAIN_CHANGED와 정확히 같아야 한다.
+   - epoch-0 parity(F, Qs, Qs* seed 42)를 통합 code로 다시 확인한다.
+5. **모든 점검을 다시 통과시킨다.**
+   - 명령 점검, 빌드(b1 – b8), epoch-0, 재로드(3단계 smoke checkpoint), judge 시험.
+   - 등록 tag를 만든 뒤 `summarize_qa29.py --precheck --sha <tag의 짧은 SHA>`를 code 검사를 포함해 통과해야 한다(`--no-code-check` 없이).
+
+- PAPER_DRAFT 갱신: v0.3.46 (§5 E30 행, §8 한 줄). 수치 등록부, 주장 문장, 상태, 등급은 그대로.

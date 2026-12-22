@@ -247,7 +247,15 @@ class SSA_rel_scl(nn.Module):
         x_for_q = kv.flatten(0, 1) if self.q_from_kv else x_for_qkv                # MODI 2026-10-30: queries from the neocortex
         q_once = self.q_from_kv and getattr(self, 'q_once', False)                # MODI 2026-11-27: kv is the same at every T_h step
         
-        k = self.k_linear(x_for_kv)
+        # MODI 2026-12-23 (qa29 X1, model.neo_key_neo; QKs): the keys from kv (the Neocortex soma spikes, the same tensor the queries
+        #   read, already copied to every T_h step [T, B, N, C]) instead of the own tokens; same k_linear / k_bn / k_lif and T_h schedule,
+        #   the values stay on the own tokens. Absent / False (default): unchanged.
+        if getattr(self, 'k_from_kv', False):
+            if kv is None or not self.q_from_kv or self.kv_cat or kv.shape != x.shape or ms_u is not None:
+                raise NotImplementedError('k_from_kv: q_from_kv attention with kv of the own shape [T, B, N, C], no kv_cat / shortcut')
+            k = self.k_linear(kv.flatten(0, 1))
+        else:
+            k = self.k_linear(x_for_kv)
         k = self.k_lif(self.k_bn(k.transpose(-1, -2)).transpose(-1, -2).reshape(T, B, N, C).contiguous())
         k = k.reshape(T, B, N, self.num_heads, C//self.num_heads).permute(0, 1, 3, 2, 4).contiguous()
 

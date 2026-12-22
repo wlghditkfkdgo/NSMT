@@ -175,6 +175,11 @@ def parse_arguments():
                               'Neocortex layer go to K contiguous blocks of query channels; member = block k queries with branch k state '
                               '(MQ-m), soma = the soma of each unit reads its block branch only, the query stays the reset-before soma '
                               'membrane (MQ-s); none = unchanged')
+    # MODI 2026-12-23 (qa29 X1): QKs, keys from the Neocortex (pop LIF spike-readout query model rd_pop_lif_spk only; 0 = unchanged)
+    snn_arg.add_argument('--neo_key_neo', type=int, choices=[0, 1], default=0,
+                         help='MODI 2026-12-23 (qa29 X1, QKs): 1 = the attention keys also come from the Neocortex soma spikes (k_linear -> '
+                              'k_bn -> k_lif at every T_h step, replacing the hippocampus keys; values stay hippocampus); spike-readout '
+                              'query model only (Qs = rd_pop_lif_spk); 0 = unchanged')
     # MODI 2026-12-11 (user requests 12-11 item 3, ideas A and B; pop LIF memd query model only; defaults = unchanged)
     snn_arg.add_argument('--neo_init', choices=['zero', 'first'], default='zero',
                          help='MODI 2026-12-11: first = every Neocortex population neuron starts its branches at its own token-0 input current')
@@ -405,6 +410,8 @@ class Config():
             _iso += "_nqpos"
         if (getattr(args, 'neo_mtq', 'none') or 'none') != 'none':          # MODI 2026-12-21 (multi-timescale query MQ-m / MQ-s)
             _iso += {'member': '_mtqm', 'soma': '_mtqs'}[args.neo_mtq]
+        if int(getattr(args, 'neo_key_neo', 0) or 0):                      # MODI 2026-12-23 (qa29 X1, QKs: keys from the Neocortex)
+            _iso += "_nkey"
         if getattr(args, 'neo_init', 'zero') != 'zero':                     # MODI 2026-12-11 (first-token fill)
             _iso += f"_ni{args.neo_init}"
         if int(getattr(args, 'neo_from_hippo', 0) or 0):                    # MODI 2026-12-11 (idea A)

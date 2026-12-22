@@ -1361,6 +1361,37 @@ class myModel(nn.Module):
             else:
                 n.soma.enable_block_mask()
 
+        # MODI 2026-12-23 (qa29 X1): neo_key_neo 1 = QKs (SpikeWeave-inspired Q/K routing, not a SpikeWeave reproduction). On the spike-
+        #   readout query model (rd_pop_lif_spk = Qs: q = q_lif(q_bn(q_linear(s))), s = the last Neocortex layer's soma spikes copied to
+        #   every T_h step) the attention KEYS also come from s: k = k_lif(k_bn(k_linear(s))) at every T_h step (the same modules and the
+        #   same T_h schedule as the hippocampus keys, only their input changes: K is replaced, not added); the values stay hippocampus.
+        #   Only a flag on each attention block is set, after every other module: no new parameter, buffer or RNG use, so every parameter
+        #   starts as in Qs and the data order is unchanged. 0 (default): no change in construction, RNG use or any output.
+        _nk = kwargs.get('neo_key_neo', 0)                                 # Codex BB P2-4: the int 0 / 1 only (2, 1.0, True refused)
+        _nk = 0 if _nk is None else _nk
+        if type(_nk) is not int or _nk not in (0, 1):
+            raise ValueError(f'neo_key_neo must be the int 0 or 1, got {_nk!r}')
+        self.neo_key_neo = bool(_nk)
+        if self.neo_key_neo:
+            if not (neo_neuron == 'pop_lif' and neo_where == 'both' and self.neo_readout == 'spike' and self.neo_res == 'ms'
+                    and self.hippo_xattn and self.hippo_xattn_mode == 'query' and not self.neo_learn_tau
+                    and self.neo_tau_eps == 'none' and self.neo_shuffle is None and not self.neo_trep and self.token_shuffle is None
+                    and self.neo_bidir_merge == 'none' and not self.neo_bidir and not self.neo_streams and self.neo_band == 'none'
+                    and not self.neo_current and not self.neo_dh and not self.neo_query_u0 and self.aux_past == 'none'
+                    and self.encoding_neo.pos is None and self.neo_init == 'zero' and not self.neo_from_hippo and self.neo_kd_w == 0
+                    and self.attn_scale_mult == 1.0 and getattr(self, 'res_mode', 'iand') == 'iand' and not self.neo_memoryless
+                    and not self.neo_late_fuse and not self.neo_qpos and not self.prefix_tokens and self.neo_mtq == 'none'
+                    and self.neuron_all == 'lif' and self.hippo_attn and not self.hippo_only):
+                raise NotImplementedError('neo_key_neo: on the pop LIF spike-readout query model only (rd_pop_lif_spk; no other Neocortex '
+                                          'option, control, attention scale, prefix or hippocampus membrane shortcut)')
+            for blk in self.data_block:
+                s = blk.ssa
+                if not (s.q_from_kv and not s.kv_cat and s.score == 'dot' and not getattr(s, 'q_direct', False)
+                        and not getattr(s, 'q_once', False) and not getattr(s, 'q_per_step', False)
+                        and not getattr(s, 'late_fuse', False) and s.q_linear is not None and s.q_lif is not None):
+                    raise NotImplementedError('neo_key_neo: spike-projected queries from the Neocortex (q_linear + q_bn + q_lif), dot score')
+                s.k_from_kv = True
+
         if ((self.train_mode != 'training') and (self.train_mode != 'pre_training')):
             for module in self.modules():
                 if isinstance(module, nn.BatchNorm1d):
