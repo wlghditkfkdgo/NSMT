@@ -30253,3 +30253,394 @@ smoke (값은 출력하지 않은 점검 script `swa/smoke5/check5.py`로 읽음
 ### 7. commit
 
 - 이 항목은 결정 기록이라 tag를 만들지 않는다(실험 완료 아님). commit 식별자는 `exp/nsmt-flif-neo` 이력에서 이 항목을 더한 commit이다.
+
+## 2026-12-23 01:36 KST — 사용자 결정 기록과 진행 상황 (12-22 16:25 요청의 처리, 12-23 결정, 7개 병렬 build stream; 이 항목에서는 아무것도 학습하지 않음)
+
+### 1. 요청과 처리 (12-22 16:25 요청)
+- 사용자 원문: "1. 우선 너가 제안한 novelty를 감사 에이전트와 검증 및 비판적으로 논의를 하고 다시 결과를 알려줘. 2. spikeweave의 논문을 감사 에이전트와 꼼꼼하게 읽고 (1) 우리가 본받을만한 부분이 있으면 그 부분을 근거 삼아서 우리 모델에 어떻게 수정을 해볼 수 있을지 제안해줘. (2) 우리가 contribution을 증명하기 위해 해볼법한 dataset과 task가 SpikeWeave에 있다면, 그 부분을 우리 모델에 대해서 실험해보는 것을 검토해줘. 3. @overleaf/introduction.tex 을 읽고 Introduction의 스토리텔링을 어떻게 수정하는 것이 SpikeWeave와의 차별성을 돋보이면서 우리의 contribution을 견고하게 할 수 있을지, Codex 논문 작성 에이전트와 상세히 검토/논의해줘. (해당 에이전트는 우리가 줄곧 소통하던 감사에이전트와 다른 세션의 에이전트야. 반드시 주의해.)"
+- 처리(모두 read-only Codex; 산출물은 Git 밖 `/home/yschoi/codex_audit_qa16_20261215/`):
+  - novelty: 감사 AW(round 2 `AW/out_novelty_AW2.md`). 중심 novelty 후보 = attention 안에서의 분해(같은 F weight에서 query 개입 · 상대 / 공통 score 분해); X0-M 설계; E18 reset 구현 함정(α = 1 pop LIF의 history 재합산); 통합 실험 우선순위.
+  - SpikeWeave 원문: 감사 AX(`AX/out_spikeweave_AX.md`). SpikeWeave의 과제는 S / PS-MNIST, SHD(100 step), LRA 5개(ListOps, Text, Retrieval, Image, Pathfinder)이고 시계열 예측 · ECG · AD는 없다. "시계열 축과 spike 축을 맞춘다(C-a)"는 Lv et al., ICML 2024(PMLR 235: 33624–33637, arXiv 2402.01533) §3.2 "Temporal Alignment"가 먼저 썼다 → C-a는 독립 원리가 아니라 C1(구조) 안에 둔다.
+  - Introduction: 논문 작성 에이전트(별도 Codex 세션, 감사 에이전트와 다름) PW(`PW/out_intro_PW2.md`). 내가 병합한 Introduction v3(`merge/intro_v3_merged.md`, 감사 안 됨)와 인계 문서(`merge/HANDOFF_README.md`).
+- 내 실수: 한 답을 영어로 썼다(사용자 "한글로 다시 작성해줘" → 다시 씀).
+
+### 2. 12-23 사용자 결정 (원문)
+- "[4. 통합 실험 우선순위]에 적힌 내용대로 진행. 최대한 빠르게 우선순위가 구분 없는 작업들을 병렬적으로 착수해줘. ### 정해 주실 것 1. contribution 세트는 일단 이대로 두고, 지금 새로이 시작하는 작업들을 지켜보며 contribution을 수정해 나가자. - 추가적으로, `C-a`에서 우리는 '시계열의 축과 스파이킹 축을 일치시키자'는 내용이고, SpikeWeave는 시계열에서의 task가 없지 않아? vision task 위주가 아닌가? 2. `margin 문장` 이 의미하는 바가 뭐지? 설명 먼저 하고 다시 결정할게. 3. [병합 초안 v3]은 원래 논문 thread로 넘기자. 내가 별도로 지시할게."
+- "1. margin 문장이 왜 약해? 2. memory score 감사가 아직까지도 안 끝난 이유가 뭐야?"
+- "(가) 보류하고, margin 문장도 보류하자. 우선 지금 실행되고 있는 실험들을 완료한 뒤 contribution을 다시 확립해야 겠어."
+- 정리:
+  - 통합 실험 우선순위대로 병렬 진행(아래 3).
+  - contribution 세트는 유지하고, 이번 묶음 결과 뒤 다시 정한다.
+  - Introduction v3는 원래 논문 thread로 넘긴다(사용자가 따로 지시).
+  - (가) memory score 계획 보류. 계획 v7(`msc_v7/plan_v7.md`, sha256 56db5c1a…4a16)은 Codex 감사에 보내지 않았다. v3–v6 감사(AP / AS / AU / AV)는 모두 "수정 후 승인"이었다.
+  - margin 문장(N64 Q3p: 0.3σ에서 nc − rand 정답 margin 차 평균 bias 끔 +0.00278, 켬 +0.00697; 10 seed 중 2개만 2 SE 밖; 1.0σ에서는 반대 부호; 등록 예상은 두 설정 모두 틀림; 영어 문장 미리 정하지 않음) 보류. 어디에도 쓰지 않는다.
+- 내 실수(memory score): v6에서 규칙 15개, v7에서 19개를 더해 감사가 수렴하지 않았다(AV P1 중 최소 3개가 v6에서 새로 더한 규칙에서 나옴). 내가 적어 둔 "단순화" 메모와 반대로 했다. 핵심 질문("REC에 없는 정보")은 유한 표본으로 답할 수 없는 형태였다.
+
+### 3. 7개 병렬 build stream (기준 6dd0070fc; 각자 worktree; git 쓰기 없음)
+- 공통 지침: `/home/yschoi/codex_audit_qa16_20261215/parallel_20261223/COMMON_BRIEF.md`(기본 경로 불변 증명, 등록 전 실행 제한, 판정 관례).
+
+| stream | E | 내용 | 학습 | Codex 계획 감사 |
+|---|---|---|---|---|
+| qa26 | E26 | E18 고정 weight 경계 reset(branch / soma / 둘 다) · prefix 교체, 저장 F의 branch별 readout 억제 | 없음 | AZ 수정 후 승인 |
+| qa24 | E27 | X0-M(soma spike가 같은 channel의 membrane 변화만으로 score · 예측이 바뀌는가) + N64 쌍 score 분해 | 없음 | BA 수정 후 승인 |
+| qa25 | E28 | X0: N64 개입을 ETTh1 / ETTm1(F 12 + M 12)로 | 없음 | BC 수정 후 승인 |
+| qa28 | E29 | X+: 정답 주소를 아는 합성 검색 과제에서 개입 진단의 방향 민감도 | 15 run | AY 수정 후 승인 |
+| qa29 | E30 | X1: Neocortex spike query(Qs) · query + key(QKs), MIT-BIH | 10 + gate | BB 수정 후 승인 |
+| qa27 | E31 | M_cal: 초기 발화를 F에 맞춘 memoryless 대조, MIT-BIH | 5 + gate | BE 수정 후 승인 |
+| qa30 | E32 | α = 1 pop LIF의 정확한 선형 recurrence(`--neo_linrec`) + SHD 30 run | 30 + gate | BD 수정 후 승인 |
+
+- 감사 출력: `/home/yschoi/codex_audit_qa16_20261215/<AY|AZ|BA|BB|BC|BD|BE>/out_plan_*.md`. 각 stream이 지적을 고친 뒤, 내가 점검을 다시 돌리고 고친 순서대로 등록한다.
+- 지침 이탈(각 등록 항목 0절에 자세히): qa24 smoke checkpoint 2개 + M 4,096 beat 비용 측정; qa25 smoke checkpoint 2개; qa26 smoke checkpoint 7개; qa28 pilot 30 epoch(brief는 "짧게").
+- 통합 순서(감사 BD P2-9): 학습 없는 qa24 / qa25 / qa26 / qa28은 새 file만 더하므로 따로 등록한다. 학습 code를 고치는 qa27 / qa29 / qa30은 qa29 + qa27을 먼저 합치고 qa30의 공유 file 변경을 마지막에 얹은 통합 commit에서 각 점검을 다시 돌린 뒤 등록한다. qa26은 linrec이 없는 commit에서 등록 · 실행한다.
+- E18 checkpoint(qa17 suite `flif-v1-ett-qa17e18`)는 tmpfs worktree `wt-qa17`에만 있었다. `/data/yschoi/claude_scratch_backup_20261223/wt-qa17/NSMT/nsmt_flif_v1/forecasting/log/flif-v1-ett-qa17e18/`로 **복사**했다(이동 아님, 원본 그대로). file 480개 sha256 일치, 목록 `/data/yschoi/claude_scratch_backup_20261223/qa17e18_sha256.txt`. 평가는 원래 경로에서 읽는다.
+
+### 4. commit
+- 결정 기록이라 tag를 만들지 않는다. 다음 항목(qa28 사전 등록)과 같은 commit에 들어간다.
+
+## 2026-12-23 01:36 KST — 사전 등록 (qa28 / X+ / E29; 통합 실험 우선순위 5번, 사용자 요청 12-23 "[4. 통합 실험 우선순위]에 적힌 내용대로 진행. 최대한 빠르게 우선순위가 구분 없는 작업들을 병렬적으로 착수해줘"; Codex 계획 감사 AY "수정 후 승인" 반영본 v3): 정답 주소를 아는 합성 검색 과제에서 개입 진단(qa19 / N64)이 cue가 지정한 후보 쪽으로의 상대 score 변화와 예측 전환을 검출하는가 — 해석적 양성 · 음성 대조 + F / M / L × seed 5개 = 학습 15 run
+
+(등록 commit = 이 항목을 더한 commit = tag `exp/nsmt-flif-neo-20261223-qa28-prereg`(SNAPSHOT tag, 학습 전; commit은 자기 hash를 담을 수 없어 tag로 가리킨다). 기준 `6dd0070fc`. 작성: X+ stream(worktree `/dev/shm/claude_scratch_29521dc8/wt-qa28`), coordinator 확인. 감사 항목별 처리: `/home/yschoi/codex_audit_qa16_20261215/parallel_20261223/xplus/ay_fixes.md`(AY 19개 모두 사실 확인 · 수정, 반박 0). coordinator 결정(`open_questions.md`): 1 전환 쌍 문턱 변경(50쌍 → 이질 value 쌍의 0.50) 승인 — pilot data seed 9의 설계 단계 변경으로 0.1에 공개; 2 detected = R1 ∧ R2 유지; 3 Δs_new 상승은 보고만; 4 tag 이름 그대로, 등록 실행은 tag에 고정한 전용 worktree; 5 pilot 길이와 smoke-c 전체 표본 평가는 0.2 · 0.3에 그대로 공개. AY 수정 뒤 Codex 재감사는 하지 않았다(결과 감사에서 함께 본다). coordinator 재실행(wt-qa28, 이 commit과 같은 file): `test_xplus.py` 72 PASS, `test_xplus_judge.py` 55 PASS, `check_qa28_cmd.sh` 41 PASS, 추적 file 변경 0.)
+
+### 0. 먼저: 결함, 단서, 이미 본 숫자
+
+**0.1 판정 지표를 두 번 바꿨다. 둘 다 pilot data(seed 9)의 해석적 대조를 본 뒤다.**
+- v1(첫 초안): AW2의 D_i = A[i, k_correct] − A[i, k_distractor] 변화(Δ)와 예측 일치율로 판정했다.
+  - 해석적 POS에서 실패했다. Δ는 100 % 새 정답 쪽이었다. 그런데 같은 각도의 무작위 회전도 99.2 %에서 같은 쪽이었다.
+  - 이유: 원래 query가 원래 정답 key에 정렬되어 있으면 어느 방향으로 돌려도 원래 key의 score가 떨어진다.
+- v2(첫 보고): 비후보 key 5개(filler 4 + query patch) 평균 대비 새 정답 후보의 상대 score 이득 G를 주 지표로 넣었다.
+- v3(이번, AY 반영):
+  - G의 이름과 결론을 "비후보 대비 새 정답 후보의 상대 score 이득"으로 한정했다. G > 0은 새 후보의 score 상승을 보장하지 않는다(AY P1-2 반례: 새 후보 1 → 0, 원래 정답 6 → 2, 비후보 평균 4 → 2이면 Δ = +3, G = +1). 그래서 Δs_new, Δs_old, Δmean_other와 G > 0 ∧ Δ > 0 ∧ Δs_new > 0 비율(joint3)을 보고한다. 판정에는 넣지 않는다.
+  - R2를 예측 전환율로 바꿨다(AY P1-3). 예전 follow(예측 = v_new 비율)는 원래 예측을 보지 않았다. 변화가 전혀 없는 NEG_BLIND에서도 0.442였다. 이제 `new_label_agreement`라는 이름으로 보고만 한다.
+- **v3 R2를 seed 9에서 점검한 결과, 전환율 문턱(≥ 0.50, rand 대비 ≥ 0.20)만으로는 POS와 NEG_ROT / NEG_ROTP를 가르지 못했다.**
+  - 전환율 conv_nc는 POS 1.000, NEG_ROT 1.000, NEG_ROTP 1.000이었다. conv_rand는 0.389 / 0.435 / 0.349였다.
+  - 이유: 전환 집합은 원래 두 member를 모두 맞힌 쌍이다. 그 쌍에서 짝의 query를 넣으면 짝의 답이 나온다. 해석적 readout은 선형이라 norm 통제가 argmax를 바꾸지 않는다. 그래서 cue를 실은 query라면 구성상 정확히 1이다.
+  - 두 음성 대조가 R2에서 떨어진 것은 집합 크기 때문이었다. 전환 쌍은 POS 1545개, NEG_ROT 49개, NEG_ROTP 43개였다(이질 value 쌍 1555개 중).
+  - v3 첫 구현은 "전환 쌍 ≥ 50"을 요구했다. 이 값은 seed 9 숫자를 보기 전에 내가 정했다. 그런데 NEG_ROT는 1쌍 차이로 떨어졌다.
+  - **고침: "전환 쌍 ≥ 이질 value 쌍의 0.50"(= pair acc ≥ 0.50, learned 기준과 같은 값)으로 바꿨다.** 이전 값: 50쌍. 이유: 위의 1쌍 차이. 바꾼 뒤 POS 0.994, NEG_ROT 0.032, NEG_ROTP 0.028이다.
+  - 해석: R2는 "query 방향이 답을 바꾼다"는 조건부 조작 점검이다. 정답 주소 쪽이라는 판독은 R1(G)이 맡는다. coordinator가 이 변경을 확인하거나 되돌려야 한다(`open_questions.md` 1).
+- 전환율 문턱 0.50 / 0.20 자체는 바꾸지 않았다.
+- v1 · v2 판정도 결과에 함께 적는다(공개용).
+
+**0.2 pilot은 지침보다 길었다.**
+- 과제 brief는 "학습 가능성 pilot 허용: 별도 data seed와 학습 seed, 짧게, 공개"였다. 공통 지침 5절은 등록 전 학습을 1-epoch smoke로 제한했다.
+- 실제 pilot은 **30 epoch 전체 recipe**였다. data seed 9, 학습 seed 99, F / M / L 한 번씩. 짧지 않았다. 당시 별도 승인은 받지 않았다.
+- coordinator는 AY 검토 뒤 "pilot 자체는 brief가 허용했다"고 판정했다. 다만 이 공개를 정정하라고 했다. 아래가 그 정정이다.
+- pilot 결과: F test acc 1.000 / pair acc 1.000 / val 1.000. M 0.620 / 0.000 / 0.611(train 0.692). L 0.987 / 0.965 / 0.990.
+  - F는 epoch 4에 val 0.9954였다. epoch는 0부터 센다. 다섯 번째 epoch다.
+  - M의 0.620361328125는 이 test 쌍의 표본 상한 1 − 1555 / 4096과 정확히 같다.
+- 과제 · 폭 · 학습 설정은 pilot 뒤에 바꾸지 않았다.
+- seed 1과 등록 학습 seed(42 / 7 / 2026 / 123 / 1024)는 한 번도 돌리지 않았다.
+
+**0.3 pilot model에서 계산 · 출력 · 열람한 범위 (첫 초안의 "개입 지표를 계산하지 않았다"는 틀렸다).**
+
+| 대상 | 계산 | 출력 · 저장 | 열람 |
+|---|---|---|---|
+| pilot F / M / L, 64쌍 (`test_xplus.py --ckpt`, 12-23 00:47 첫 실행, 이후 매 재실행) | 전체 `protocol()`과 판정 | gate만 출력. 지표는 저장 안 함 | gate만 |
+| pilot M, 2048쌍 (00:50 첫 보고 판정기 점검, 01:23 이후 `test_xplus_judge.py --pilot_m`) | 전체 `protocol()`과 판정 | 첫 보고: scratchpad `pilotM_eval.json`에 저장. 이번: 저장 안 함 | gate와 acc / pair acc / 표본 상한만. M 지표는 구조상 0이다 |
+| pilot F / L, 2048쌍 | 계산 안 함 | — | — |
+| pilot 학습 곡선과 RESULT 줄 (acc, pair acc, val, train) | — | stdout | 전부 봄 (00:41, 00:43, 00:45:39, 00:47) |
+| 1-epoch smoke F / L (`scratch-qa28-smoke-c`, 01:26), 2048쌍 평가 | 전체 `protocol()`과 판정 | local row JSON에 저장 | gate, mask 기록, commit, replay만. 지표는 열지 않았다 |
+
+- smoke-c 평가는 공통 지침 5절의 "작은 표본" 범위를 넘었다. replay gate가 전체 표본에서만 돌기 때문이다. 이 실행에서 CSV 읽기 결함을 찾았다(0.5).
+
+**0.4 순서 (KST 12-23, 내 실행 기록의 시각).**
+
+| 시각 | 일 |
+|---|---|
+| 00:39–00:40 | 생성기와 학습 entry 작성 |
+| 00:40:41 | pilot F 시작 (30 epoch) |
+| 00:41:19 | pilot F 학습 곡선 열람 (epoch 4 val 0.9954) |
+| 00:41:29 | pilot M · L 시작 |
+| 00:42:48 | `xplus_eval.py` 첫 작성. 문턱 0.90 / 0.20 / 0.50 / 0.20을 이때 정함 (v1: Δ + follow). 해석적 결과는 아직 없음 |
+| 00:43:08 | 학습 곡선 열람 (F epoch 16 val 1.000, M epoch 16 0.630, L epoch 8 0.936) |
+| 00:44:19 | 해석적 대조 첫 실행 (seed 9): v1 POS "not detected" (fS_rand 0.992) |
+| 00:45:20 | v2: G 추가. 숫자 문턱은 그대로, fS ≥ 0.90은 필요조건으로 남김 |
+| 00:45:39 | pilot F · M RESULT 열람 (test acc 등) |
+| 00:45:53 | 해석적 대조 둘째 실행: v2에서 4개 모두 기대 판정 |
+| 00:47 | pilot L RESULT 열람. pilot checkpoint 64쌍 gate (지표 미출력) |
+| 00:50 | pilot M 2048쌍 평가 (gate만 출력), 첫 판정기 점검 |
+| 00:53 | 첫 보고 |
+| 01:0x–01:20 | AY 반영 v3 작성. R2 = 전환율, 최소 50쌍 (seed 9 R2 값을 보기 전) |
+| 01:21:56 | v3 첫 실행: seed 9 R2 값 열람 (0.1절) |
+| 01:22–01:23 | 최소 50쌍 → 이질 value 쌍의 0.50으로 변경 |
+| 01:26 | 1-epoch smoke F / L 학습, 2048쌍 평가 (gate만 열람) |
+
+- 그래서 이 설계는 "처음부터 미관측 상태에서 정한 설계"가 아니다. pilot 학습 곡선과 seed 9 해석적 대조를 본 뒤 지표와 R2 규칙을 바꿨다. 학습 model의 개입 지표는 보지 않았다.
+
+**0.5 점검 중 고친 내 결함.**
+- Z 재구성 gate가 V의 head 배치를 잘못 잡았다(permute 누락). 고친 뒤 오차 1.5e−6이다.
+- 무작위 초기화 model은 eval mode에서 거의 발화하지 않아 첫 누출 점검이 공허했다. test model의 Linear 가중치를 25배로 키우고 발화를 확인한다.
+- 첫 판정기 점검의 첫 사례는 pilot M 한 행을 15번 복사하고 F label을 'detected'로 고친 입력에서 "detected in 5/5"를 PASS로 셌다(AY P1-5). 이제 STOP을 기대하는 음성 시험이다.
+- (이번) `final+result.csv`를 pandas 기본 parser로 읽으면 마지막 자리가 달라진다. replay gate가 1-epoch smoke F / L에서 실패했다(0.6334405144694534 대 …533). `float_precision='round_trip'`으로 고쳤다. 등록 실행이었으면 첫 평가에서 멈췄을 결함이다.
+
+**0.6 L도 과제를 거의 푼다(pilot pair acc 0.965).** cue와 무관한 query로 후보 정보를 모은 뒤 별도 Neocortex state와 결합해도 풀린다. 이 과제에서 직접 query가 필요조건이라는 주장도, F가 L보다 낫다는 주장도 하지 않는다.
+
+**0.7 N64와의 관계 (AY P3-1).** N64의 기존 결론은 그대로다. N64는 중심화 score 변화, 순위 변화, 상대 성분 주입의 예측 효과까지 확인했다. X+의 v1 실패가 N64를 무효로 만들지 않는다. X+가 더할 수 있는 것은 "정답 주소를 아는 합성 과제에서 진단의 방향 민감도를 확인했다"는 근거뿐이다. MIT-BIH에서 정답 관련 검색, 정확도 이득, 과거 내용에 특이적인 이득은 여전히 미확립이다.
+
+### 1. 목적과 허용 문장 (고정)
+
+- 감사 AW2 §3.1–3.2, AW1 E-6, PW2 §3.2 ③ · §6.7의 질문이다. "개입이 attention을 바꾼다는 것은 알겠다. 정답 정보를 찾아가는 model과 교란에 반응만 하는 model을 구별할 수 있는가?"
+- MIT-BIH에서는 정답 key를 모른다. X+에서는 **정답 주소 = 생성기가 지정한 후보 slot**이다. 학습된 K가 순수한 symbol 표현이라고 가정하지 않는다.
+- **성공 문장** (9절 판정 "detected in k/5 registered F seeds", k ≥ 4):
+  > 등록한 F 5개 중 k개에서, cue 교체에 대응하는 크기 통제 query는 비후보 대비 새 정답 후보의 상대 attention score 이득과, 원래 예측을 맞힌 이질 value 쌍에서 v_old → v_new 예측 전환에 대한 사전 기준을 충족했다. 해석적 양성 · 음성 대조도 예상 판정을 충족했다.
+  >
+  > (English) On a controlled retrieval task with known key–value associations, in k of 5 registered F seeds the norm-controlled cue-swap query met the preregistered criteria for the relative attention-score gain of the newly correct candidate over the non-candidate keys and for v_old → v_new prediction conversion on the hetero-value pairs both answered correctly; the analytic positive and negative references behaved as expected.
+- **실패 문장:**
+  - F learned ≥ 4/5이고 detected < 4/5, abs < 4/5: "학습은 확인했으나 방향성 검출의 복합 기준은 충족하지 못했다 (signed k/5, abs n/5)." 정답 방향의 효과가 없다는 뜻으로 쓰지 않는다.
+  - abs판만 ≥ 4/5: "크기 지표만 사전 기준을 충족했다 (signed k/5, abs n/5)." 음의 가중치 검색이라고 쓰지 않는다.
+  - F learned < 4/5: "학습 model에서의 진단 검증 불가." 해석적 결과와 실제 학습 결과만 공개한다.
+- **금지:**
+  - "새 정답 후보의 score가 올랐다" (joint3 · Δs_new는 보고만 한다).
+  - "정답 후보의 재가중이 예측 변화를 일으켰다" (후보별 Δs_j V_j 제거 · 주입 개입이 없다).
+  - MIT-BIH의 검색 또는 task-relevant retrieval에 대한 주장.
+  - F가 L이나 다른 결합보다 낫다는 주장. 직접 query가 이 과제의 필요조건이라는 주장.
+  - 실제 신호에서 같은 일이 일어난다는 주장.
+
+### 2. branch, 기준, code
+
+- branch `exp/nsmt-flif-neo`, 기준 `6dd0070fc`. 추적 file 변경 없음(`git diff HEAD` 비어 있음, git 종료 코드 확인).
+- 새 file (`NSMT/nsmt_flif_v1/classification/`):
+  - `xplus_data.py`: 생성기, 쌍 구성, cue 경로 mask(`Masks`), mask 기록(`mask_config`), 유일한 X+ 복원 함수(`restore`), 표본 상한(`sample_ceiling`).
+  - `train_xplus.py`: 학습 entry. config.pt에 mask 기록과 학습 commit / dirty 여부를 남긴다. RESULT 줄에 `train_sha`, `train_dirty`가 있다.
+  - `xplus_eval.py` (`qa28-eval-v3`): 개입 절차, 해석적 기준 5개, checkpoint 평가와 gate, 엄격한 판정기, 등록 commit 확인.
+  - `test_xplus.py`: 생성기 · 쌍 · 해석적 기준(R2 문턱 포함) · 개입 산술(AY 반례) · 판정 규칙 · 누출 점검. **72 PASS** (pilot checkpoint를 주면 78).
+  - `test_xplus_judge.py`: 판정기 fail-closed 시험. **55 PASS** (pilot M을 주면 63).
+  - `scripts/run_xplus.sh`: run 하나.
+  - `scripts/qa28_xplus_driver.sh`: 등록 실행 전체.
+  - `scripts/check_qa28_cmd.sh`: 가짜 python 명령 · driver 점검. **41 PASS**.
+
+### 3. 과제
+
+| 요소 | 정의 |
+|---|---|
+| 순서 | token 8개 × 32 sample, 1 channel, 256 sample로 펼침. model은 patch 32 = token step 32, padding 없음으로 자른다. model token j = 생성기 token j |
+| token 0 | cue. role "cue", key 부분 = cue symbol의 key pattern(+ noise), value 부분 0(+ noise) |
+| token 1–6 | slot 6개. 후보 2개가 서로 다른 무작위 slot에 있다(role "cand", key = symbol s_a / s_b의 pattern, value = class v_a / v_b의 pattern). 나머지 4개는 filler(key · value 부분 = 새 Gaussian) |
+| token 7 | query patch. role "query", 나머지 0(+ noise). 읽기는 이 위치만 한다(`--head_pool last`) |
+| token 배치 | [0:4] role one-hot, [4:18] key 14차원, [18:32] value 14차원 |
+| 어휘 | key pattern 8개, value pattern 4개. Gaussian, 각 norm √14. TASK_SEED 20261223으로 고정(모든 split · run 공통) |
+| 예제마다 무작위 | s_a ≠ s_b, (slot_a, slot_b), v_a · v_b 독립(같아도 됨), cue 선택, 모든 token의 noise N(0, 0.1²) |
+| 정답 | cue가 지정한 후보의 value class(4 class). 정답 주소 = 그 후보의 slot |
+| 지름길 점검 (pilot data, 학습 32,768개) | cue symbol만 0.258, 정답 slot만 0.256, "순서상 첫 후보" 규칙 0.630 |
+| cue-blind 상한 | 모집단 기대값 (1 + 1/4) / 2 = 0.625. 표본 상한 = 1 − n_pairs_diff / (2 n_pairs) (pilot test 0.620361328125). 둘 다 보고한다. "첫 후보 출력"은 유효한 지름길이고 learned 문턱 0.725 밑에 있다 |
+| pair acc | 두 member를 모두 맞힌 비율. 분모 = v_a ≠ v_b인 쌍. cue를 못 보는 model은 정확히 0 |
+| 쌍 | 같은 예제를 두 번 쓴다. member 0은 cue = s_a, member 1은 cue = s_b. 그 밖의 모든 값(후보 bank, filler, query, cue token의 noise 포함)은 bit 단위로 같다 |
+| split | 학습 32,768 / 검증 4,096 / test 2,048쌍(4,096 sequence). data seed × 10 + split 번호(1 / 2 / 3)로 생성. 같은 크기의 세 split이 서로 다름을 점검한다 |
+| 등록 data seed | 1 (pilot · smoke 9) |
+
+**cue 경로 (model 사실과 mask).** model은 MIT-BIH F와 같다. query = q_bn(Neocortex 마지막 layer의 reset 전 soma membrane)이다. hippocampus는 각 token의 32차원 전체를 embedding하고, 같은 embedding spike에서 K와 V를 Linear → BN → LIF로 만든다. attention block은 하나다.
+1. hippocampus 입력의 token 0을 0으로 둔다. hippocampus는 cue를 BN batch 통계에서도 보지 않는다.
+2. k_lif · v_lif 출력의 0번 열을 0으로 둔다. cue 위치는 K / V에서 빠진다(bias 없음).
+3. Neocortex 입력에서 모든 token의 value 부분을 0으로 둔다. Neocortex는 role, key, cue를 보지만 value는 보지 않는다.
+   - **후보 value는 hippocampus의 K / V 경로를 통해서만 읽기에 닿는다.** value는 V뿐 아니라 K도 바꿀 수 있다(test: 후보 value를 바꾸면 K가 바뀐다). 순수한 key / value 분리는 주장하지 않는다.
+4. 읽기는 token 7뿐이다. block이 하나라서 token 7의 출력은 다른 위치와 K / V로만 이어진다.
+- 그래서 **평가 mode(`eval()`, 고정 BN 통계)에서** token 7의 query를 고정하면 logit은 cue에 의존할 수 없다. gate로 bit 단위 확인한다.
+- 학습 중에는 BN batch 통계(Neocortex, q_bn, projection, MLP)가 예제 사이와 한 예제의 위치 사이를 잇는다. 경로의 유일성은 평가 mode의 사실이다.
+- mask는 model code가 아니라 instance wrapper / hook이다. config.pt에 mask 기록(`qa28-masks-v1`, K/V · hippocampus · Neocortex 각 1)을 남긴다. X+ checkpoint는 `xplus_data.restore()`로만 불러야 한다. 기록이 없으면 거절한다(pilot checkpoint는 시험에서만 `legacy_ok`로 연다).
+- 세 조건의 cue 경로 (평가 mode):
+  - F: query뿐이다.
+  - M (memoryless): 경로가 없다. token 7의 query는 query patch만 본다.
+  - L (late fusion): query는 현재 token 입력 전류라서 cue를 모른다. cue는 출력 projection neuron에 더하는 state로만 닿는다.
+
+### 4. 조건과 run
+
+| 조건 | runner COND | 추가 option | 역할 |
+|---|---|---|---|
+| F = pop LIF (나) direct membrane query | F | (없음) | 검증 대상 |
+| M = memoryless | M | `--neo_memoryless` | 구조적 음성(cue 경로 없음). 지표가 정확히 0, pair acc 0 |
+| L = late additive fusion | L | `--neo_late_fuse 1` | query 경로 밖의 cue 경로. 과제를 풀어도 query 지표는 정확히 0이어야 한다 |
+
+- seed 42 / 7 / 2026 / 123 / 1024 × 3 = 15 run. data seed 1.
+- 공통 option은 MIT-BIH runner(`run_mitbih4.sh`의 rd_pop_lif_memd)와 같다: lr 0.01, cosine(timm warmup 6 / 30), AdamW, WDX 1, alpha 0, `--ssa_pe 0`, block 1개, Neocortex 2 layer, T_h 4, `--keep_ratio 0.15`.
+- `--max_lr 0.005`는 전달되지만 현재 cosine scheduler 생성에는 쓰이지 않는다.
+- 다른 점: 폭 `-emb 128 -nh 8`(d_h 16, 실제 scale 128^−0.5), token `--patch_size 32 --token_step 32` 8개, 읽기 `--head_pool last`, batch 256, 30 epoch, 마지막 epoch 사용, plain CE, epoch e는 seed × 1000 + e로 섞는다.
+- 해석적 기준 5개(학습 없음), 같은 test 2048쌍.
+
+### 5. 방법 (개입 절차)
+
+**사건(event).** test 쌍마다 두 방향(a → b, b → a). 4,096개. 재표집 단위는 쌍 2,048개다(사건은 독립이 아니다).
+- 원래 sequence i는 정답 slot pos_old와 value v_old를 가진다.
+- 짝 i′은 정답 slot pos_new(= i의 distractor)와 value v_new를 가진다.
+
+**조건 query (token 7만 바꾸고, 다른 위치는 원래 query).** 모두 float32로 둥근 값을 model에 넣고, 같은 값을 float64로 올려 지표에 쓴다(qa19와 같음).
+- raw = 짝의 query q′.
+- **nc** = q′를 head마다 원래 query의 norm으로 맞춘 것(**주 조건**). norm 오차와 방향 오차를 저장한다.
+- rand0–2 = 원래 query를 각도 ∠(q, q′)만큼 무작위 방향으로 돌린 것(head마다, 고정 draw 3개). 일반 교란 기준이다. head별 각도와 norm만 맞춘다. 학습된 head 사이의 공동 변화나 data 분포는 맞추지 않는다.
+
+**score.** s_c[t, h, j] = γ q_c[h] · K[t, h, j]. T_h step t, head h, key j. bias 없음. 사건 지표는 t와 h에 대해 합한다.
+
+**지표 (사건마다; 조건 c와 원래 0의 차이).**
+- Δs_new, Δs_old, Δmean_other = 새 정답 후보, 원래 정답 후보, 비후보 key 5개 평균의 score 변화.
+- Δ = Δs_new − Δs_old (AW2의 D 변화). fS = #(Δ > 0) / 사건 수.
+- **G = Δs_new − Δmean_other: 비후보 대비 새 정답 후보의 상대 score 이득.** fG = #(G > 0) / 사건 수.
+- 크기판: |s|로 같은 계산(fS_abs, fG_abs). 0 변화 수도 따로 센다(n_zero_abs, nG_zero_abs).
+- 예측:
+  - **전환 집합** = v_a ≠ v_b이고 원래 model이 두 member를 모두 맞힌 쌍.
+  - **conv** = 그 집합의 사건(양방향) 중 예측이 v_old → v_new로 바뀐 비율. rand도 같은 집합을 쓴다.
+  - conv_both = 그 집합에서 양방향 모두 바뀐 쌍의 비율 (보고).
+  - new_label_agreement = v_old ≠ v_new인 모든 사건에서 예측 = v_new 비율 (보고; 예전 follow).
+  - margin 이동 dm = (z_c[v_new] − z_c[v_old]) − (z_0[v_new] − z_0[v_old]), fM (보고).
+- 보고만 하는 것:
+  - 평균 Δs_new / Δs_old / Δmean_other, f_new_up = #(Δs_new > 0) 비율;
+  - joint3 = #(G > 0 ∧ Δ > 0 ∧ Δs_new > 0) 비율 (nc, rand);
+  - joint_conv = 전환 집합에서 G > 0 ∧ Δ > 0 ∧ 전환이 같은 사건에서 함께 성립한 비율;
+  - 허용 오차 비율: G, Δ > 1e−6 (1 + Σ_{t,h} max_j |s_0|);
+  - head별 fS · fG와 abs판 (배열);
+  - r = 평균 Δ / 평균 |D0|. 평균 |D0| = 0이면 정의 불가(None);
+  - 쌍 2,000번 재표집 구간: fG_nc − fG_rand, conv_nc − conv_rand;
+  - raw 조건, rand 개별 draw, acc, pair acc, v1 · v2 판정.
+
+**해석적 기준 (float64, head 1개, step 1개, γ = 14^−0.5).** K_j / V_j = token j의 key / value 부분(j ≠ 0). Z = Σ_j s_j V_j, logit_c = ⟨Z, value pattern c⟩ / √14.
+
+| 기준 | query | 기대 판정 | 확인하는 것 | 한계 |
+|---|---|---|---|---|
+| POS | cue token의 key 부분 | detected, acc ≥ 0.95, pair acc ≥ 0.90 (등록 gate) | 올바른 연합을 구현한 기준에서의 민감도 | 학습된 F의 spike K / V와 readout은 다르다 |
+| NEG_ROT | 고정된 직교 변환 하나 R × cue key 부분 | not detected | 특정 직교 변환으로 정렬을 깨뜨린 사례 | cue 정보는 보존된다. 주소와 통계적으로 독립이라고 하지 않는다 |
+| NEG_ROTP | 쌍마다 독립인 직교 변환 R_p × cue key 부분 (두 member에 같은 R_p) | not detected | 변환 하나의 우연한 정렬에 기대지 않는 음성 | 위와 같음 |
+| NEG_ANTI | − cue key 부분 | directed away | signed 방향 판정 | 크기 정렬은 유지된다 |
+| NEG_BLIND | key pattern 평균 | no change | 같은 query의 영 변화 | 구조적으로 자명한 항등성 시험 |
+
+- 다섯 기준은 구현과 제한된 민감도를 확인한다. 일반적인 오검출률을 추정하지 않는다.
+- 어휘, R, 회전 난수 규칙은 pilot과 공유한다. data seed 1의 계산은 완전히 독립적인 과제 검증이 아니다.
+
+### 6. 판정 (사전 고정)
+
+**사건 집합의 판정 (model 하나 또는 해석적 기준 하나; nc 조건, rand = draw 3개 평균).**
+- R1: fG_nc ≥ 0.90, fG_nc − fG_rand ≥ 0.20, fS_nc ≥ 0.90.
+- R2: 전환 쌍 ≥ 이질 value 쌍의 0.50, conv_nc ≥ 0.50, conv_nc − conv_rand ≥ 0.20. (전환 쌍 문턱의 이전 값 50쌍과 바꾼 이유는 0.1절.)
+- "detected" = R1과 R2가 함께 성립한다.
+- "no change" = 모든 Δ_nc, G_nc, dm_nc가 정확히 0이다.
+- "directed away" = fG_nc ≤ 0.10이고 G_nc ≠ 0인 사건이 90 % 이상이다.
+- 그 밖은 "not detected"다.
+- abs판 = 같은 규칙을 |s|와 abs 0 변화 수로 적용한다(R2는 같다). abs판의 "no change", "directed away"도 abs 수로 정한다.
+- 문턱의 성격: 0.90 / 0.20 / 0.50 / 0.20은 pilot data의 해석적 행동을 보고 정한 운영 기준이다. 통계적 유의수준이나 보편적 검출 성능이 아니다. 효과 크기 기준도 아니다.
+
+**절차 유효성 (먼저, fail-closed).** data seed 1의 test 쌍에서 POS "detected"이면서 acc ≥ 0.95, pair acc ≥ 0.90; NEG_ROT · NEG_ROTP "not detected"; NEG_ANTI "directed away"; NEG_BLIND "no change". 하나라도 어긋나면 학습을 시작하기 전에 멈춘다(driver 1단계).
+
+**학습 model.**
+- "learned" (seed마다): pair acc ≥ 0.50이고 acc ≥ 0.725 (= 모집단 상한 0.625 + 0.10, 고정 운영 문턱).
+- F learned < 4/5 → "학습 model에서의 진단 검증 불가". 실제 학습 결과(acc, pair acc)와 해석적 결과만 공개한다.
+- F learned ≥ 4/5일 때 (k = learned이면서 detected인 등록 seed 수, n = learned이면서 abs판 detected인 수):
+  - k ≥ 4 → "detected in k/5 registered F seeds (learned and detected); abs n/5". 1절 성공 문장을 k와 함께 쓴다.
+  - k < 4이고 n ≥ 4 → "크기 지표만 사전 기준을 충족했다 (signed k/5, abs n/5)".
+  - 그 밖 → "학습은 확인했으나 방향성 검출의 복합 기준은 충족하지 못했다 (signed k/5, abs n/5)".
+- M과 L은 5개 seed 모두 "no change"여야 한다(구조). 아니면 STOP이다(누출 또는 code 결함).
+- 보고(판정 없음):
+  - L의 learned 수. L이 query 밖의 경로를 썼다는 문장은 learned이고 쌍 사이 logit이 달라진 seed에만 쓴다(`L_outside_query_seeds`).
+  - F − L, F − M pair acc의 seed별 차이.
+  - 프로젝트 5-seed 규칙(|평균| ≥ 0.5 %p, 4/5 같은 방향)으로 본 F − L acc 차이(참고). 합성 과제라 효용 주장은 하지 않는다.
+
+**fail-closed 멈춤 (판정기는 저장된 원 지표에서 label · learned · protocol_valid를 다시 계산한다).**
+- 해석적 기준: 판정기 version, data seed 1, 2048쌍, 기준 5개의 정확한 집합, 각 label과 protocol_valid의 재계산 일치, 모든 기준의 E = 4096과 같은 n_diff.
+- 행: 정확히 15개 (조건 × 등록 seed), 중복 없음, 필수 field 전부, 유한값, 범위, E = 4096, 해석적 기준과 같은 n_diff, 형식이 맞는 sha, 저장 label · learned의 재계산 일치, pooled rand 재계산 일치, 필수 gate 전부 True (replay 포함), mask 기록, 폭 128, head 8, epoch 30, 2048쌍.
+- commit: 학습 commit = 평가 commit = 등록 tag commit, 학습 · 평가 시 code dirty 아님. data sha 하나.
+- raw.txt: RESULT 15줄과 행의 대조(조건, seed, folder, acc, pair acc, data seed · sha, 폭, epoch, commit, dirty). SKIP, 중복, 형식 오류가 있으면 멈춘다.
+- 파일: checkpoint와 config의 sha256, config.pt의 조건 · seed · 폭 · epoch · head · data seed · data sha.
+- run folder와 checkpoint가 15개로 서로 다르다.
+- JSON의 중복 key, NaN, Infinity.
+- driver: 실행 잠금(원자적 mkdir)을 못 얻음, 등록 commit이 아님, 결과 folder가 이미 있음, 해석적 무효, 학습 job 하나라도 실패(PID별 종료 상태), 평가 gate 실패(종료 코드 2), 판정 STOP(종료 코드 3). 모두 비정상 종료한다(`pipefail`).
+
+### 7. 예상 (지금 고정; 학습 model의 개입 지표는 아직 보지 않음)
+
+| 항목 | 예상 |
+|---|---|
+| 해석적 5개 (data seed 1) | seed 9와 같은 판정. POS acc ≥ 0.99, pair acc ≥ 0.99. NEG_ROT · NEG_ROTP 전환 쌍 < 이질 쌍의 0.10 |
+| F learned | 5/5, pair acc ≥ 0.95 |
+| F 판정 | detected 5/5 (fG_nc ≥ 0.95, conv_nc ≥ 0.95) |
+| F abs판 | detected 5/5 |
+| F fG_rand | 0.45–0.70 |
+| F conv_rand | 0.25–0.60 |
+| M | acc = 표본 상한 ± 0.01, pair acc 0 (5/5), "no change" 5/5 |
+| L learned | 5/5 (pair acc ≥ 0.90), "no change" 5/5 |
+| F − L pair acc | \|F − L\| ≤ 0.05 (5 %p; 프로젝트의 0.5 %p 판정과는 다른 예상 범위) |
+| v1 판정 (Δ만) | F에서도 무작위 회전 fS가 높아 "not detected"가 많을 것 (≥ 3/5) |
+
+- 근거와 주의:
+  - pilot F가 다섯 번째 epoch(epoch 4)에 val 0.995였다.
+  - F의 높은 정확도가 signed 또는 abs 검출을 보장하지 않는다. F가 acc 1.0이면서 fG가 낮으면 그것은 비정상 학습이나 구현 오류가 아니라 판정 결과다.
+  - head마다 부호가 섞일 수 있어 fG가 0.90 밑으로 갈 위험이 있다. K가 value에도 의존하므로 score 이득이 정답 주소 하나에 모이지 않을 수도 있다.
+  - F의 conv_nc는 전환 집합에서 구성상 1에 가깝다(0.1절). 그래서 R2는 F에서 거의 자동으로 통과할 것으로 본다. 판정을 가르는 것은 R1이다.
+
+### 8. 점검과 결과 (전부 실행함; 출력은 deliverable 폴더 `out/`)
+
+| 점검 | 결과 |
+|---|---|
+| 쌍 구성: member 사이 차이는 cue token의 key 부분뿐, label · 정답 slot 교환, x = token 펼침, 표본 상한 식 | PASS |
+| 무작위화: 정답 slot 6개 균등(0.165–0.169), label · cue 균형, 같은 크기 세 split이 모두 다름, data seed 9 ≠ 1, 결정성 | PASS |
+| 지름길 없음 (cue symbol 0.258, slot 0.256, 첫 후보 0.630) | PASS |
+| 해석적 POS가 과제를 푼다 (acc 0.9954, pair 0.9936; seed 9) | PASS |
+| 해석적 판정 5개 (seed 9; 값은 아래 표) | PASS (v3). v1이면 POS가 not detected |
+| R2 문턱 (seed 9): POS 통과, 음성 4개 불통과. 전환 쌍 POS 1545 / NEG_ROT 49 / NEG_ROTP 43 (이질 쌍 1555 중) | PASS. 단 전환율만으로는 가르지 못함 (0.1절) |
+| 개입 산술: AY P1-2 반례 (fS 1, fG 1, joint3 0.5, 평균 Δs 보존), P1-3 반례 (agreement 0.5, 전환 집합 비어 conv 정의 불가), 전환 3/4 · 양방향 1/2, P1-4 반례 (s → −s에서 abs "no change") | PASS |
+| 판정 규칙 경계값 12개 (R1 · R2 각 문턱, 전환 쌍 비율, conv 정의 불가, directed away 경계, abs 0 변화 수) | PASS |
+| mask를 설치하고 모두 끈 forward = mask 없는 forward (F / M / L, bit 단위) | PASS |
+| mask 없음: cue가 K / V 0번 열을 바꾼다(F / M / L); F는 짝의 query만 넣어도 짝의 logit이 재현되지 않는다 | PASS |
+| mask 있음: 쌍 안에서 K / V가 같고 cue 열은 0; 짝의 query로 짝의 logit 재현(F / M), token 7만 바꿔도 같음 | PASS |
+| query가 value를 못 본다 (F / M / L: 후보 value를 바꿔도 모든 query bit 단위 동일); 후보 value는 K를 바꾼다 (F / M / L) | PASS |
+| pilot checkpoint F / M / L: mask 기록 없는 config는 기본 복원에서 거절; `legacy_ok`로 64쌍 gate 전부 (형태, 이진 K / V, 유한값, K / V 쌍 동일, cue 열 0, 자기 query, 누출 없음, value-blind query, Z 재구성, 개입 forward의 K / V 동일 · Z 재구성, state 불변, nc / rand 오차) | PASS (지표는 출력하지 않음) |
+| pilot M 2048쌍: gate 전부, replay 정확히 일치, acc = 표본 상한 | PASS |
+| 1-epoch smoke F / L (새 형식 checkpoint), 2048쌍: gate 전부, replay, mask 기록, train_sha | PASS (CSV parser 결함을 고친 뒤; 0.5절) |
+| 판정기: 일관된 가짜 행 → detected 5/5; 분기 3개; STOP 음성 시험 46개 (행 누락 · 중복, data sha None, replay None, gate, NaN · Inf, label · learned · v1 위조, commit 다름, dirty, 폭 · epoch · head · 쌍 수, mask 없음, E, n_diff, pooled rand, head 배열, acc 불일치, folder 공유, RESULT 누락 · 불일치 · dirty · SKIP · 중복 · 형식, M 지표 ≠ 0, 해석적 seed · 쌍 수 · 기준 누락 · label 위조 · 무효 · POS acc · protocol_valid 위조 · version, JSON 중복 key · NaN · Infinity); 종료 코드 | 55 PASS |
+| 판정기: 첫 보고의 사례 (pilot M 행 15개 복사, F label 위조) → STOP. mask · commit까지 위조해도 label 재계산, learned 재계산, config.pt 대조, folder 중복으로 STOP | 8 PASS (pilot M 포함 63) |
+| 명령 점검: 15개 명령 = 기대 인자열, 잘못된 env 11개 거절, scratch smoke 허용 | 27 PASS |
+| driver (가짜 python): 성공 시 종료 0 · 판정기에 analytic.json · raw.txt · 행 15개 · 잠금 해제; 잠금 보유, 미등록 code, 해석 무효, 학습 job 하나 실패, 평가 gate 실패(2), 판정 STOP(3, tee 너머), 결과 folder 존재, 잘못된 J · GPU → 비정상 종료와 올바른 단계에서 멈춤 | 11 PASS |
+| 추적 file 변경 없음 (git 종료 코드 확인, 실패하는 git은 "변경 없음"으로 읽지 않음) | 3 PASS |
+| 수치 parity (공통 규칙 4b) | 대체 시험만 했다: mask 설치 · 끔 = 일반 forward (bit 단위). 공유 file이 그대로라 MIT-BIH 저장 행은 정의상 같다. 저장 행의 수치 재현 자체는 실행하지 않았다(not run) |
+
+해석적 기준 값 (seed 9, 2048쌍; nc / rand):
+
+| 기준 | fG | fS | conv (전환 쌍) | agreement | joint3 | f_new_up | acc / pair | label (abs, v1, v2) |
+|---|---|---|---|---|---|---|---|---|
+| POS | 1.000 / 0.608 | 1.000 / 0.992 | 1.000 / 0.389 (1545) | 0.997 / 0.389 | 1.000 / 0.562 | 1.000 | 0.9954 / 0.9936 | detected (detected, not detected, detected) |
+| NEG_ROT | 0.387 / 0.492 | 0.333 / 0.424 | 1.000 / 0.435 (49) | 0.211 / 0.328 | 0.229 / 0.317 | 0.422 | 0.235 / 0.032 | not detected (not, not, not) |
+| NEG_ROTP | 0.329 / 0.487 | 0.249 / 0.372 | 1.000 / 0.349 (43) | 0.144 / 0.298 | 0.152 / 0.281 | 0.310 | 0.165 / 0.028 | not detected (not, not, not) |
+| NEG_ANTI | 0.000 / 0.386 | 0.000 / 0.009 | 정의 불가 (0) | 0.000 / 0.224 | 0.000 / 0.009 | 0.000 | 0.000 / 0.000 | directed away (not detected, away, away) |
+| NEG_BLIND | 0 / 0 | 0 / 0 | 정의 불가 (0) | 0.442 / 0.442 | 0 / 0 | 0 | 0.535 / 0.000 | no change (no change ×3) |
+
+### 9. 비용
+
+- 학습 run 하나: pilot 165–261 s. pilot 3개를 GPU 3 한 장에 동시에 돌렸다.
+- 15 run을 J = 4 동시: 약 4 묶음 × 4.5분 ≈ 20분. 동시 3개 pilot에서 동시 4개로 외삽한 값이다(미측정).
+- 평가: checkpoint 하나에 8–9 s (pilot M, 1-epoch smoke F / L 실측). 15개 ≈ 2.5분. 해석적 기준 수 초.
+- 전체 ≈ 25분, GPU 3.
+- GPU memory: 1.2 GB는 PyTorch 최대 allocated memory(pilot 0.24–0.29 GB)를 4개 합한 추정이다. CUDA context와 실제 장치 점유량은 포함하지 않는다. qa30과 같은 GPU를 쓰므로 12 GB 상한 안이라고 본다(미측정).
+
+### 10. 한계
+
+- 합성 과제다. cue 경로를 설계로 query 하나로 제한했다. query가 유일한 경로일 때 절차가 정답 후보 쪽 상대 변화를 잡는가만 본다. MIT-BIH처럼 hippocampus K / V와 Neocortex가 같은 token을 보는 상황의 검증이 아니다.
+- value를 못 보는 Neocortex는 MIT-BIH model과 다르다. Neocortex가 value까지 보면 Neocortex 안에서 답을 계산해 score 크기로 전달할 수 있다. 이번 설계는 그 길을 막았다.
+- 후보 value가 K도 바꾼다. 학습된 K가 symbol과 value의 결합을 부호화할 수 있다. "정답 주소"는 생성기의 slot이지 학습된 표현의 성질이 아니다.
+- 고정된 작은 어휘(key 8, value 4)다. model이 알려진 symbol 조합을 외울 수 있다. 후보는 2개뿐이다.
+- 지표는 head와 step을 단순 합산한다. head별 부호는 배열로만 보고한다.
+- 회전 draw는 3개다. rand는 head별 각도와 norm만 맞춘다.
+- 양방향 사건은 쌍 안에서 의존한다. 불확실성은 쌍 단위로만 계산한다.
+- R2(전환율)는 전환 집합에서 구성상 1에 가깝다. 조건부 조작 점검이다. 정답 후보의 재가중이 예측을 바꿨다는 인과는 후보별 Δs_j V_j 제거 · 주입 개입 없이는 말할 수 없다.
+- G는 상대 이득이다. 새 후보의 score 상승은 joint3 · f_new_up으로 보고만 한다.
+- abs판은 부호를 버린다. 음의 score가 정답 정보를 전달했는지는 별도 문제다.
+- 폭 128, token 8, 4 class는 X+용 선택이다. MIT-BIH 설정(384, 11 token)과 다르다.
+- 지표 v2 · v3와 R2 규칙은 pilot 학습 곡선과 seed 9 해석적 대조를 본 뒤 정했다(0절). 학습 model의 판독 전이지만 사후 정정이다. v1 · v2 판정도 함께 보고한다.
+- 해석적 기준은 어휘, R, 회전 난수 규칙을 pilot과 공유한다.
+- 학습 seed는 같은 test 쌍에서 학습 잡음만 반영한다. data seed는 하나다.
+- 경로의 유일성은 평가 mode에 한정된다. 학습 중에는 BN batch 통계가 예제 사이와 위치 사이를 잇는다.
+- L이 과제를 풀면 직접 query는 이 과제의 필요조건이 아니다.
+- M의 Neocortex 발화 붕괴(qa16 단서)는 여기서도 있을 수 있다. M은 구조적 0 점검으로만 쓴다.
+
+### 11. 명령
+
+```bash
+cd NSMT/nsmt_flif_v1/classification
+PY="env LD_LIBRARY_PATH=/home/yschoi/.conda/envs/snn_recall/lib /home/yschoi/.conda/envs/snn_recall/bin/python -B"
+CUDA_VISIBLE_DEVICES=3 $PY test_xplus.py            # 72 PASS (pilot data seed 9; random-init models; no checkpoint)
+CUDA_VISIBLE_DEVICES=3 $PY test_xplus_judge.py      # 55 PASS (synthetic rows; pilot seed 9 stands in for seed 1 inside the test)
+bash scripts/check_qa28_cmd.sh                      # 41 PASS
+# optional, local pilot checkpoints only: test_xplus.py --ckpt <pilot F,M,L> -> 78 PASS; test_xplus_judge.py --pilot_m <pilot M> -> 63 PASS
+GPU=3 J=4 bash scripts/qa28_xplus_driver.sh         # registered: lock -> registered-commit check -> analytic (seed 1) -> 15 runs -> 15 eval rows -> judge
+# one run: COND=F S=42 GPU=3 bash scripts/run_xplus.sh
+# outputs: results/flif-v1-xplus-qa28/{raw.txt, analytic.json, dirs.txt, rows/row*.json, judge.json, judge.stdout}; run folders under log/flif-v1-xplus-qa28/XPLUS/
+```
+
+- driver는 HEAD가 tag `exp/nsmt-flif-neo-20261223-qa28-prereg`의 commit이고 X+ file이 깨끗할 때만 시작한다. 다른 tag 이름을 쓰면 commit 전에 `xplus_eval.REG_TAG`를 고쳐야 한다.
+- 등록 실행은 그 tag에 고정된 전용 worktree에서 돌리기를 권한다. 실행 중 HEAD가 바뀌면 판정기가 commit 불일치로 멈춘다.
+- `RES`, `QDIR`, `LOG`, `PY`는 시험용 override다. 등록 실행에서는 설정하지 않는다.
+
+- PAPER_DRAFT 갱신: v0.3.44 (§5 E29 행, §8 한 줄). 수치 등록부, 주장 문장, 상태, 등급은 그대로.
