@@ -33590,3 +33590,160 @@ BH 반영: P2-1(C2 문장) §0 · §3, P2-2(C1 세 변경 · C2 네 효과 · �
 - local(commit 안 함): run folder `classification/log/flif-v1-mitbih-qa29{-repro,t}/`(checkpoint · TensorBoard), pool · stage log(`forecasting/results/flif-v1-qa29-{pool,stage1,stage2}.log`), queue 등록 사본, driver 출력 `/dev/shm/claude_scratch_29521dc8/qa29run_driver.out`, Codex 입력 사본 `/home/yschoi/codex_audit_qa16_20261215/BH/`.
 - qa29 checkpoint는 qa27 판정기(qa29 F gate를 공동 증거로 씀)가 돈 뒤에 `/data`로 옮긴다.
 - commit = 이 항목을 더한 commit = tag `exp/nsmt-flif-neo-20261223-qa29`(완료된 학습 run). PAPER_DRAFT v0.3.52(§5 E30 완료 [N71], §6 N71, §3 C1 · C5 근거에 N71; 주장 문장 · 등급 그대로).
+
+## 2026-12-23 03:42 KST — 결과 (qa25 / X0 / E28; 사전 등록 1d00b6665 = tag `exp/nsmt-flif-neo-20261223-qa25-prereg`, 항목 2026-12-23 02:24; 사용자 요청 12-23 "[4. 통합 실험 우선순위]에 적힌 내용대로 진행. 최대한 빠르게 우선순위가 구분 없는 작업들을 병렬적으로 착수해줘", 학습 없음): 저장 ETT forecaster F 12개(규칙 (a))에서 Q1 상대 score 변화는 ETTh1 · ETTm1 모두 shown(6 / 6), 예측 도달 Q2 · Q2r은 ETTm1만 shown — ETTh1은 Q2 5 / 6, Q2r 4 / 6으로 mixed
+
+### 0. 먼저: 나쁜 결과, 틀린 예상, 단서와 공개
+
+**나쁜 결과**
+- **ETTh1에서는 예측 도달(Q2)이 등록 기준(6 / 6)을 채우지 못했다(5 / 6, mixed).** 실패한 checkpoint는 H96 seed 42다. nc dz_rel 0.008268은 문턱 0.01보다 17.3 % 낮고 near-threshold 하한 0.009에도 못 미친다(robust 방향 뒤집힘 3,174개는 있음). "거의 통과", "사실상 shown", "경계값 하나 때문에 실패"라고 쓰지 않는다. 그렇다고 mixed를 "예측 변화가 없었다"로 읽지도 않는다(Codex BI P2-2). ETTh1 H720 칸의 3 / 3을 dataset 판정으로 올리지 않는다.
+- ETTh1 Q2r(상대 score 부분만 주입)도 4 / 6으로 mixed다(H96 seed 42 0.00630, H720 seed 2026 0.00973).
+- 그래서 §8.1의 확장 조건("두 dataset 모두 Q1 · Q2 shown")이 실패했다. 예측 도달 문장은 ETTm1로 한정한다. MIT-BIH(N64)와 합친 문장은 score 수준에서만 "classification and forecasting (ETTh1, ETTm1)"이고, 예측 도달은 "MIT-BIH and ETTm1"이다.
+- Q3(원래 query 대비 오차 방향)은 두 dataset 모두 mixed다. 오차 방향 문장을 쓰지 않는다.
+
+**틀린 예상** (§7, 정보가 주어진 후속 예상; 채점 15 / 19, Codex BI 확인)
+- E2 ETTh1 Q2 shown 예상 → mixed.
+- E3 ETTh1 Q2 dz_rel near 표시 1개 이상 예상 → 0개(near 표시 4개는 모두 Q2r).
+- E7 ETTh1 Q3p mixed 예상 → "nc MSE lower than the mean of the three matched-angle random rotations"(6 / 6 음수).
+- E12 head 귀속 최대가 위치 20–23인 F 8 / 12 이상 예상 → 7 / 12(ETTh1 2, ETTm1 5; 공동 최대 없음).
+- 맞은 것: E1 2 / 2, E2 1 / 2(ETTm1), E4 2 / 2, E5 2 / 2, E6 2 / 2, E7 1 / 2(ETTm1), E8 2 / 2(ETTh1 5 / 6 — 범위 밖은 H720 seed 7의 1.0136 하나; ETTm1 6 / 6), E9 1 / 1(5 / 6), E10 1 / 1(5 / 6), E11 1 / 1(6 / 6).
+
+**단서와 공개**
+- **허용 오차의 등록문 · code 차이 (Codex BI P1-1, 공개).** 등록 code의 gate는 모두 통과했다. 등록문 §4.4는 파생 관계의 상대 허용 오차를 1e−9로 적었으나, 등록 code는 절대 허용 오차 1e−12도 더한다(|a − b| ≤ 1e−12 + 1e−9 max(|a|, |b|); 등록 tag부터 있었고 등록 뒤 바꾸지 않았다). 1,680개 예측 block(24 checkpoint × 2 family × 5 원천 × 7 조건) 중 nc_rel의 MAE 변화율 한 건(F ETTh1 H720 seed 42, A = 0.3, k = 8)에서 상대 오차가 2.35e−9였다(절대 차이 4.25e−15; base MAE 0.45633, dmae 8.26e−9). 두 산술식(100 × dmae / MAE 대 100 × (MAE′ / MAE − 1))의 반올림 차이이며, 저장 변화율은 원래 계산식(`causal_eval.pred_metrics`)으로 정확히 재현됐다. 보고용 MAE 변화율이라 Q1–Q3p, Q4, near-threshold, E1–E12 어느 것에도 쓰이지 않는다. 모든 판정과 예상 채점은 같다. 나는 이 차이를 결과 감사 전에 찾지 못했다.
+- **F checkpoint의 규칙 (a)는 사후 선택이다.** qa21 test 결과를 본 뒤 사용자가 골랐다(12-22 15:48 항목). 이 진단은 그 선택을 바꾸지 않는다(BI P2-1).
+- **예상은 정보가 주어진 후속 예상이다.** 저장 raw causal 결과(F H720의 later_dz_rel · later_dmse_pct)와 qa19 결과를 본 뒤에 썼다. blind 예상이 아니다. checkpoint 선택 시점(규칙 (a))과 예상 작성 시점의 사전 정보는 서로 다른 두 종류다.
+- 이 실험은 qa19 / N64의 ETT 확장이고 독립 재현이 아니다(같은 진단 code, 다른 dataset · model).
+- 판정기 실행 전에 나는 shard 결과를 열지 않았다. driver 진행 확인은 START · done 줄만 봤다.
+
+### 1. 실행
+
+- branch `exp/nsmt-flif-neo`, 등록 commit `1d00b6665`(02:25:33 KST, tag 같은 시각). 기준 `6dd0070fc`. 기존 file 변경 없음(새 file 7개).
+- worktree: tag에 고정한 `/dev/shm/claude_scratch_29521dc8/wt-qa25run`(추적 file 변경 0, dataset symlink 2개).
+- 명령: `cd wt-qa25run/NSMT && GPUS="3 1" bash nsmt_flif_v1/classification/scripts/qa25_qint_ett_run.sh`.
+- 시간: driver 02:25:52(HEAD = tag, 미commit .py / .sh 없음) → 시험 2개(ALL PASS 264, 93) → parity 02:29:53(F ETTh1 H720 seed 42, 1,024 window, exact 10 / 10, torch thread 56, all_match) → preflight 02:29:55(24개, 연결 hash 7b838b47… = Codex BC) → pregate 02:32:56(ETTm1 F · M 2개 PASS) → shard 2개 02:32:56 – 03:21(GPU 3 · 1) → `--summarize` → ALL DONE 03:22:06(전체 56분 14초).
+- 환경: snn_recall python 3.10.18, torch 1.12.0+cu113, cuDNN deterministic, benchmark 끔.
+- 대상: F `rd_pop_lif_memd`(H96 `flif-v1-ett-hdrop0.1h96` @8b386324b, H720 `flif-v1-ett-hdrop0.1` @1bc86ed99) · M `rd_pop_lif_memd_nml`(`flif-v1-ett-ordctl` @dabcd397f) × ETTh1 / ETTm1 × H96 / H720 × seed 42 / 7 / 2026 = 24개, `model_state/checkpoint.pth`(최저 validation weight), 등록 manifest hash 대조.
+- 표본: test window 1,024개 × channel 7, 원천 k = 4, 8, 12, 16, 20(정규화 step [4k, 4k+4)), bump A = 0.3(주) / 1.0(보고), 부호 `default_rng(1)`, rand draw 3개(seed = sha256(`qint_ett|key|family|k|draw`)).
+
+### 2. 결과 (판정기 = 내 재계산 = Codex BI 재계산, 불일치 0)
+
+**dataset 판정 (F, A = 0.3)**
+
+| | ETTh1 (6) | ETTm1 (6) | 합산 (12, 보고) |
+|---|---|---|---|
+| Q1 상대 score (cen ≥ 0.01, rev ≥ 1, top1 ≥ 1) | shown 6 / 6 (cen 6, rev 6, top1 6) | shown 6 / 6 | 각 dataset shown |
+| Q2 예측 도달 (nc dz_rel ≥ 0.01, robust flip ≥ 1) | **mixed 5 / 6** | shown 6 / 6 | 11 / 12 |
+| Q2r 상대 부분만 주입 | **mixed 4 / 6** | shown 6 / 6 | 10 / 12 |
+| Q3 오차 방향 (원래 대비) | mixed (+4 / −2, 평균 +0.00724 %) | mixed (+3 / −3, −0.00932 %) | mixed (+7 / −5) |
+| Q5aux 뒤집힘 (nc − rand) | more reversals (+5 / −1, 평균 +0.000922) | more reversals (+6 / −0, +0.001352) | more (+11 / −1) |
+| Q3p 쌍 오차 (nc − rand MSE) | **nc MSE lower** (0 / 6 양수, 평균 −1.633e−4) | mixed (+2 / −4, −1.29e−5) | lower (+2 / −10) |
+
+칸별(보고): ETTh1 H96 Q1 3 / 3, Q2 2 / 3, Q2r 2 / 3, Q5aux more, Q3p lower; ETTh1 H720 3 / 3, 3 / 3, 2 / 3, Q5aux mixed, Q3p lower; ETTm1 H96 · H720 3 / 3, 3 / 3, 3 / 3, more, mixed. Q3은 모든 칸 mixed.
+
+**checkpoint별 (F, A = 0.3; `*` = near-threshold 표시)**
+
+| dataset | H | seed | cen | rev 수 | top1 변화 | nc dz_rel | nc robust flip | nc_rel dz_rel | nc_rel flip | Q3 dmse % | D_rev | Q3p | k = 4 head 최대 위치 |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|
+| ETTh1 | 96 | 42 | .1235 | 23,342,315 | 234,042 | **.008268** | 3,174 | **.006300** | 2,271 | +0.00946 | +0.00173 | −1.81e−5 | 10 |
+| ETTh1 | 96 | 7 | .1111 | 17,016,857 | 216,490 | .011959 | 3,968 | .010069* | 3,169 | −0.01330 | +0.00018 | −2.45e−4 | 22 |
+| ETTh1 | 96 | 2026 | .1455 | 22,927,710 | 264,186 | .011368 | 3,642 | .010707* | 3,299 | +0.02798 | +0.00262 | −2.10e−4 | 22 |
+| ETTh1 | 720 | 42 | .1373 | 23,492,677 | 287,335 | .014334 | 50,213 | .012594 | 41,801 | +0.02075 | −0.00078 | −1.05e−4 | 17 |
+| ETTh1 | 720 | 7 | .0950 | 16,373,496 | 206,335 | .012702 | 39,448 | .010794* | 31,285 | +0.00938 | +0.00113 | −8.39e−5 | 17 |
+| ETTh1 | 720 | 2026 | .1150 | 18,268,503 | 198,828 | .011708 | 36,889 | **.009728*** | 28,271 | −0.01084 | +0.00065 | −3.18e−4 | 18 |
+| ETTm1 | 96 | 42 | .1460 | 98,870,156 | 808,822 | .018203 | 15,556 | .016018 | 13,078 | +0.00941 | +0.00167 | +3.93e−5 | 23 |
+| ETTm1 | 96 | 7 | .1394 | 94,832,520 | 747,660 | .019989 | 17,367 | .017162 | 13,782 | −0.03732 | +0.00057 | −6.27e−5 | 23 |
+| ETTm1 | 96 | 2026 | .1453 | 102,293,422 | 858,848 | .021303 | 17,835 | .018219 | 14,405 | −0.04451 | +0.00088 | −9.68e−5 | 23 |
+| ETTm1 | 720 | 42 | .1696 | 86,190,350 | 687,064 | .016877 | 83,199 | .014796 | 68,017 | −0.01260 | +0.00236 | −1.02e−4 | 11 |
+| ETTm1 | 720 | 7 | .1786 | 82,692,232 | 738,723 | .016890 | 74,263 | .014755 | 61,647 | +0.00384 | +0.00193 | −3.55e−5 | 20 |
+| ETTm1 | 720 | 2026 | .1523 | 99,272,185 | 883,992 | .024955 | 139,750 | .020858 | 108,516 | +0.02525 | +0.00069 | +1.81e−4 | 22 |
+
+- 예측점 수(원천 합): H96 3,440,640, H720 25,804,800. 예: ETTh1 H96 seed 42의 nc robust flip 3,174 / 3,440,640 ≈ 0.092 %, robust flip이 있는 window-원천 1,435 / 5,120.
+- near 표시: Q1 0, Q2 0, Q2r 4(그중 3개 통과, 1개 미통과).
+
+**Q4 비 (보고; 분자 / 분모 함께, ΔMSE ×10⁻⁵; Codex BI A-4)**
+
+| dataset | H | seed | dz_rel nc / raw | 비 | ΔMSE nc / raw | 비 |
+|---|---:|---:|---|---:|---|---:|
+| ETTh1 | 96 | 42 | .008268 / .009539 | .8667 | +3.5856 / +3.3673 | 1.0648 |
+| ETTh1 | 96 | 7 | .011959 / .014446 | .8279 | −5.0519 / −3.9613 | 1.2753 |
+| ETTh1 | 96 | 2026 | .011368 / .013369 | .8503 | +10.5792 / +2.6142 | 4.0469 |
+| ETTh1 | 720 | 42 | .014334 / .014941 | .9594 | +9.6147 / +6.9884 | 1.3758 |
+| ETTh1 | 720 | 7 | .012702 / .012532 | 1.0136 | +4.3720 / +2.9774 | 1.4684 |
+| ETTh1 | 720 | 2026 | .011708 / .012982 | .9019 | −4.9932 / −3.2537 | 1.5346 |
+| ETTm1 | 96 | 42 | .018203 / .020909 | .8706 | +3.0063 / +11.3223 | .2655 |
+| ETTm1 | 96 | 7 | .019989 / .022610 | .8841 | −11.6871 / −8.5726 | 1.3633 |
+| ETTm1 | 96 | 2026 | .021303 / .023882 | .8920 | −14.0701 / −11.0842 | 1.2694 |
+| ETTm1 | 720 | 42 | .016877 / .019536 | .8639 | −5.9231 / −3.2427 | 1.8266 |
+| ETTm1 | 720 | 7 | .016890 / .019785 | .8537 | +1.7614 / −1.5130 | −1.1642 |
+| ETTm1 | 720 | 2026 | .024955 / .028224 | .8842 | +11.6001 / +13.6699 | .8486 |
+
+- 분모 0 없음. ETTh1 H720 seed 7의 dz 비가 1을 넘고, ETTm1 H720 seed 7의 MSE 변화 비는 음수다. 비는 "방향 몫"이 아니다.
+
+**Q5aux · Q3p의 크기 (Codex BI P2-3 · P2-4)**
+
+| 6 checkpoint 평균 | nc 뒤집힘률 | rand 뒤집힘률 | 차이 |
+|---|---:|---:|---:|
+| ETTh1 | 3.08191 % | 2.98975 % | +0.09216 %p |
+| ETTm1 | 3.75072 % | 3.61550 % | +0.13521 %p |
+
+| ETTh1, 6 checkpoint 평균 subset MSE | 값 |
+|---|---:|
+| 원래 query | 0.42116603 |
+| nc (perturbed-history, norm 통제) | 0.42119620 |
+| 같은 각도 무작위 회전 3개 평균 | 0.42135949 |
+| nc − rand | −0.00016329 |
+
+- D_rev ≈ 0.001은 약 0.1 %p(percentage point)다. ETTh1 H720 seed 42에서는 D_rev = −0.000785로 반대였다(나머지 5개 양수, 평균 양수라 등록 기준 충족).
+- ETTh1에서 nc는 rand보다 MSE가 낮지만, 원래 query보다는 평균 MSE가 조금 높다(Q3 mixed). 그래서 Q3p를 정확도 향상, 유용한 기억, 교란에 대한 저항, selective access의 이득으로 읽을 수 없다.
+
+**보고만 하는 것 (요약)**
+- nc_com(공통 부분만 주입) dz_rel: ETTm1 6개 모두 0.01010–0.01768. 공통 부분만으로도 예측이 바뀐다.
+- lag별 nc 뒤집힘률(checkpoint 단순 평균; BI P3-3): ETTh1 lag 1 2.69 % → 최대 3.34 %(lag 6) → lag 19 2.48 %; ETTm1 2.77 % → 4.12 %(lag 10) → 3.63 %. 두 dataset 모두 오른 뒤 내린다. 예상 문장("lag 1에서 커졌다가 평평")과 같다고 요약하지 않는다(채점 안 함). lag마다 원천 구성이 다르므로 기억 감쇠로 읽지 않는다.
+- A = 1.0, dz_row · rel_norm · rel_data · dz_hq · MAE 변화, other(window 간 기준), lag별 유효 분모 전체: `readings.json`(`bump1_report`, `lags_report`, `per_ckpt`).
+- M 12개: 뒤 query · score · 예측 · 쌍 오차 · head 귀속 변화가 두 진폭 모두 정확히 0(other 제외; other는 window 간 기준이라 실제 뒤집힘이 있음). 구조 점검 통과.
+
+### 3. 쓸 수 있는 문장 / 쓰지 않는 문장 (등록 §8 + Codex BI E)
+
+쓸 수 있다:
+- Q1, 두 dataset — KR: 평가한 ETTh1과 ETTm1 forecaster에서 K/V와 window-normalization statistics를 고정하고 과거의 정규화된 Neocortex 입력 구간을 교란했을 때, 뒤 patch의 query를 head별 원래 norm으로 맞춘 조건에서도 key 사이의 attention-score 차이와 순위가 바뀌었다. EN: In the evaluated ETTh1 and ETTm1 forecasters, perturbing an earlier normalized Neocortex input segment changed pairwise attention-score differences and key rankings at later patches under per-head query-norm control, with keys, values and window-normalization statistics fixed.
+- Q2, ETTm1만 — EN: In ETTm1, injecting the norm-controlled queries at later positions met the preregistered forecast-change criterion in all six checkpoints. This intervention includes both the relative and common components of the score change.
+- Q2r, ETTm1만 — EN: In ETTm1, adding only the relative-score component of the change to the original attention-neuron input also changed the forecasts. This separated intervention does not establish a mediation effect or the relative component's share of the full effect.
+- ETTh1 미충족 — EN: In ETTh1, five of six checkpoints met the Q2 criterion and four of six met the Q2r criterion. Neither met the preregistered dataset-level consistency requirement.
+- Q5aux — EN: The norm-controlled queries produced more key-pair reversals than matched-angle random rotations, with mean reversal-rate differences of 0.092 and 0.135 percentage points in ETTh1 and ETTm1, respectively.
+- Q3p, ETTh1만 — EN: On the fixed test subsets, the mean MSE with norm-controlled perturbed-history queries was lower than the mean over three matched-angle random rotations in all six ETTh1 checkpoints, with a mean difference of −1.63×10⁻⁴. The comparison with the original queries did not meet the preregistered directional-consistency criterion. (단서: checkpoint마다 고정된 1,024 window, 원천 5개 같은 무게, 고정 draw 3개, 학습 구간 표준화 단위, window 겹침이 커서 SE는 기술적 참고값.)
+- MIT-BIH와 합친 문장 — EN: With keys and values fixed and query norms controlled, earlier-input perturbations changed relative attention scores in MIT-BIH heartbeat classification and in ETTh1 and ETTm1 forecasting. The registered prediction-change criteria were met in MIT-BIH and ETTm1. These observations do not isolate the contribution of relative reweighting to forecast accuracy or establish a task-specific benefit of selective access.
+
+쓰지 않는다: "Norm-controlled queries reached the forecasts in both ETTh1 and ETTm1." / "ETTh1 nearly satisfied the registered forecast-reach criterion." / "The model selectively retrieves relevant historical patches." / "Relative reweighting mediated the forecast change." / "The relative component accounts for approximately 80–90 % of the effect." / "More key reversals improved forecasting accuracy." / "Carried memory benefits forecasting." / "The membrane-query interface outperforms late fusion or analog recurrence." / "The lag profile establishes memory decay." / "The effect is specific to useful historical information." Q5aux와 Q3p를 "같은 window에서 함께 나타났다"로 쓰지 않는다.
+
+### 4. 점검
+
+| 점검 | 결과 |
+|---|---|
+| driver: 등록 commit = HEAD, 미commit code 없음, 시험 2개, parity, preflight, pregate, shard 2개, summarize | 전부 통과, rc 0 |
+| 판정기 §4.5 18개 점검(Codex BI B-1에서 code 경로 · 저장 gate 최댓값 확인) | 통과. 단 17번 파생 관계는 위 §0의 허용 오차 공개 |
+| 내 독립 재계산 `recompute_qa25.py`(등록 §4–§7 text만 보고 작성; 위치별 score 합 · 원천별 예측 기록에서 직접 합산) | 판정기 per_ckpt 값 · 판정 · near · 칸 / dataset / 합산 label과 불일치 0; M 뒤 변화 0 |
+| Codex 결과 감사 BI | "수정 후 사용". P1 1(허용 오차 공개), P2 6, P3 4; 숫자 · §5 판정 · 예상 채점 15 / 19 승인; 등록 tag와 code 7개 byte 동일, manifest · 연결 hash · 표본 · donor · 부호 · draw seed 재생성 일치; 겹치는 F H720 6개에서 저장 causal 평가와 60 / 60 block, 300 field 정확히 일치 |
+
+- 내 재계산의 범위(BI P2-5): Q3p는 원천별 `pair.mean`의 평균을 주 계산으로 하고 예측 기록 계산과 대조했다(작은 값에서 절대 허용 1e−6). Q4는 dz 비만 대조했고 MSE 비는 대조하지 않았다. M은 대표 변화 field만 봤다. Codex BI가 Q4 MSE 비, 모든 group의 방향 수 · 평균, lag · A = 1.0 보고값, M의 전체 지정 field를 추가로 대조했고 불일치가 없었다.
+- 판정기 범위(BI P3-2 · 등록 §11): 요약 단계는 base만 checkpoint에서 다시 계산한다. family 값은 파생 관계 · draw seed · 범위 · 조건 간 count로 묶인다. `torch.equal`은 원소 수치 동일성이다("raw byte 비교"로 쓰지 않음). shard console log는 감사에 넘기지 않아 본 shard 모든 key의 thread 수 56은 parity 줄로만 확인된다(BI P3-4).
+- near-threshold 구현은 끝점에 1e−12 여유가 있다. 가장 가까운 경계와의 거리는 약 2.06e−4라 영향 없다(BI P3-1).
+
+### 5. 한계
+
+등록 §11 그대로(인공 bump · 정규화 통계 고정, norm 통제 범위, 부호 · rand 재사용, seed 3 × horizon 2의 운영 규칙, window 상관, 방향 뒤집힘의 최소 존재 기준, flat head(예측 도달 ≠ 선택; lag 예측 변화 = 기억 + head weight), Q3의 뜻, 판정기 범위, CPU thread 수, 서로 다른 학습 commit, smoke · pregate 범위, 규칙 (a) 사후 선택, ETTh1 / ETTm1만)에 더해:
+- 위 §0의 허용 오차 차이.
+- ETTh1 Q2의 실패는 6개 중 1개다. dataset당 6개는 독립 표본 검정이 아니므로 "ETTh1에서 예측 도달이 없다"는 결론도 나오지 않는다.
+
+### 6. 결론
+
+- 과거 Neocortex 입력이 뒤 query를 통해 hippocampus key 사이의 상대 score와 순위를 바꾸는 현상(N64)은 MIT-BIH 밖의 ETTh1 · ETTm1 forecaster에서도 등록 기준을 통과했다.
+- 크기를 맞춘 그 query가 예측까지 바꾸는지는 ETTm1에서만 등록 기준을 통과했다. ETTh1은 mixed다.
+- 정확도 · 기억 효용 · selective access의 과제 효용은 이 결과에서 확립되지 않는다(BI P2-6; "무관하다"고 쓰지 않는다). flat head가 위치마다 다른 고정 weight로 변화를 읽고, ETTm1에서는 공통 부분만 넣어도 예측이 바뀐다.
+- contribution 함의(결정은 사용자): Codex BI는 N64 B 유지, C1 문장 · 등급 유지(접근 근거에 E28 추가), C4 변경 근거 없음, C5 접근 근거 보강 가능, C7 ETT 확장 근거 추가 가능을 권했다. 나는 등급과 주장 문장을 바꾸지 않고 C7 · C1 · C5 근거 열에 N72를 더한다.
+
+### 7. 산출물 (commit)
+
+- `NSMT/nsmt_flif_v1/forecasting/results/flif-v1-ett-qint/{rows-shard0of2.jsonl, rows-shard1of2.jsonl, readings.json}`(등록 §12대로 Git).
+- 같은 폴더 `recompute_qa25.py`, `recompute_qa25.txt`(출력; `.out` 이름만 바꿈), `codex/{prompt_results_BI.md, out_results_BI.md}`.
+- local: console log `forecasting/log/flif-v1-ett-qint/`(wt-qa25run), driver 출력 `/dev/shm/claude_scratch_29521dc8/qa25run_driver.out`, Codex 입력 사본 `/home/yschoi/codex_audit_qa16_20261215/BI/`.
+- commit = 이 항목을 더한 commit = tag `exp/nsmt-flif-neo-20261223-qa25`(학습 없는 평가 run의 결과). PAPER_DRAFT v0.3.53(§5 E28 완료 [N72], §6 N72, §3 C1 · C5 · C7 근거에 N72; 주장 문장 · 등급 그대로).

@@ -1,0 +1,33 @@
+M later changes all exactly 0: True
+ETTh1 {"n": 6, "Q1": "shown", "Q1n": 6, "Q2": "mixed", "Q2n": 5, "Q2r": "mixed", "Q2rn": 4, "Q3": "mixed", "Q3p": "nc MSE lower than the mean of the three matched-angle random rotations", "Q5aux": "more reversals than matched-angle random rotations"}
+ETTm1 {"n": 6, "Q1": "shown", "Q1n": 6, "Q2": "shown", "Q2n": 6, "Q2r": "shown", "Q2rn": 6, "Q3": "mixed", "Q3p": "mixed", "Q5aux": "more reversals than matched-angle random rotations"}
+both {"n": 12, "Q1": "shown", "Q1n": 12, "Q2": "mixed", "Q2n": 11, "Q2r": "mixed", "Q2rn": 10, "Q3": "mixed", "Q3p": "nc MSE lower than the mean of the three matched-angle random rotations", "Q5aux": "more reversals than matched-angle random rotations"}
+ETTh1 H96 {"n": 3, "Q1": "shown", "Q1n": 3, "Q2": "mixed", "Q2n": 2, "Q2r": "mixed", "Q2rn": 2, "Q3": "mixed", "Q3p": "nc MSE lower than the mean of the three matched-angle random rotations", "Q5aux": "more reversals than matched-angle random rotations"}
+ETTh1 H720 {"n": 3, "Q1": "shown", "Q1n": 3, "Q2": "shown", "Q2n": 3, "Q2r": "mixed", "Q2rn": 2, "Q3": "mixed", "Q3p": "nc MSE lower than the mean of the three matched-angle random rotations", "Q5aux": "mixed"}
+ETTm1 H96 {"n": 3, "Q1": "shown", "Q1n": 3, "Q2": "shown", "Q2n": 3, "Q2r": "shown", "Q2rn": 3, "Q3": "mixed", "Q3p": "mixed", "Q5aux": "more reversals than matched-angle random rotations"}
+ETTm1 H720 {"n": 3, "Q1": "shown", "Q1n": 3, "Q2": "shown", "Q2n": 3, "Q2r": "shown", "Q2rn": 3, "Q3": "mixed", "Q3p": "mixed", "Q5aux": "more reversals than matched-angle random rotations"}
+
+per checkpoint (F, A = 0.3):
+key | cen | rev | top1 | Q1 | dz_rel nc | flips | Q2 | dz_rel nc_rel | flips | Q2r | Q3 dmse % | D_rev | Q3p | Q4 nc/raw | raw dz | near | head max pos (k=4)
+ETTh1 H96 s42 | 0.1235 | 23342315 | 234042 | True | 0.00827 | 3174 | False | 0.00630 | 2271 | False | +0.00946 | +0.00173 | -1.812e-05 | 0.8667 | 0.00954 | [] | [10]
+ETTh1 H96 s2026 | 0.1455 | 22927710 | 264186 | True | 0.01137 | 3642 | True | 0.01071 | 3299 | True | +0.02798 | +0.00262 | -2.100e-04 | 0.8503 | 0.01337 | ['Q2r dz_rel'] | [22]
+ETTh1 H720 s7 | 0.0950 | 16373496 | 206335 | True | 0.01270 | 39448 | True | 0.01079 | 31285 | True | +0.00938 | +0.00113 | -8.385e-05 | 1.0136 | 0.01253 | ['Q2r dz_rel'] | [17]
+ETTm1 H96 s42 | 0.1460 | 98870156 | 808822 | True | 0.01820 | 15556 | True | 0.01602 | 13078 | True | +0.00941 | +0.00167 | +3.930e-05 | 0.8706 | 0.02091 | [] | [23]
+ETTm1 H96 s2026 | 0.1453 | 102293422 | 858848 | True | 0.02130 | 17835 | True | 0.01822 | 14405 | True | -0.04451 | +0.00088 | -9.680e-05 | 0.8920 | 0.02388 | [] | [23]
+ETTm1 H720 s7 | 0.1786 | 82692232 | 738723 | True | 0.01689 | 74263 | True | 0.01475 | 61647 | True | +0.00384 | +0.00193 | -3.552e-05 | 0.8537 | 0.01979 | [] | [20]
+ETTh1 H96 s7 | 0.1111 | 17016857 | 216490 | True | 0.01196 | 3968 | True | 0.01007 | 3169 | True | -0.01330 | +0.00018 | -2.450e-04 | 0.8279 | 0.01445 | ['Q2r dz_rel'] | [22]
+ETTh1 H720 s42 | 0.1373 | 23492677 | 287335 | True | 0.01433 | 50213 | True | 0.01259 | 41801 | True | +0.02075 | -0.00078 | -1.050e-04 | 0.9594 | 0.01494 | [] | [17]
+ETTh1 H720 s2026 | 0.1150 | 18268503 | 198828 | True | 0.01171 | 36889 | True | 0.00973 | 28271 | False | -0.01084 | +0.00065 | -3.178e-04 | 0.9019 | 0.01298 | ['Q2r dz_rel'] | [18]
+ETTm1 H96 s7 | 0.1394 | 94832520 | 747660 | True | 0.01999 | 17367 | True | 0.01716 | 13782 | True | -0.03732 | +0.00057 | -6.271e-05 | 0.8841 | 0.02261 | [] | [23]
+ETTm1 H720 s42 | 0.1696 | 86190350 | 687064 | True | 0.01688 | 83199 | True | 0.01480 | 68017 | True | -0.01260 | +0.00236 | -1.022e-04 | 0.8639 | 0.01954 | [] | [11]
+ETTm1 H720 s2026 | 0.1523 | 99272185 | 883992 | True | 0.02496 | 139750 | True | 0.02086 | 108516 | True | +0.02525 | +0.00069 | +1.805e-04 | 0.8842 | 0.02822 | [] | [22]
+
+E8 ETTh1 Q4 in [0.80, 1.00]: 5 / 6 [0.8667, 0.8503, 1.0136, 0.8279, 0.9594, 0.9019]
+E8 ETTm1 Q4 in [0.80, 1.00]: 6 / 6 [0.8706, 0.892, 0.8537, 0.8841, 0.8639, 0.8842]
+E9 cen ETTm1 > ETTh1 pairs: 5 / 6
+E10 rev_rate ETTm1 > ETTh1 pairs: 5 / 6
+E11 dz_rel ETTm1 > ETTh1 pairs: 6 / 6
+E12 head max in 20-23 (k = 4): 7 / 12
+E3 ETTh1 Q2 dz_rel near-threshold checkpoints: 0
+
+mismatches vs judge: 0
