@@ -1,0 +1,44 @@
+== accuracy (%p, exact count ratio; seeds 42 / 7 / 2026 / 123 / 1024)
+   F: acc 83.657 / 83.613 / 84.585 / 77.032 / 74.912 -> mean 80.7597; macro-F1 mean 80.2157; syn 216.254 uJ; rho_neo 0.16690; best epoch [42, 32, 38, 19, 13]; unseen45 78.120; val_spk9 74.419; val_best 71.778
+   M: acc 76.325 / 74.249 / 71.113 / 78.401 / 77.739 -> mean 75.5654; macro-F1 mean 74.9691; syn 215.580 uJ; rho_neo 0.00251; best epoch [25, 31, 15, 36, 46]; unseen45 72.565; val_spk9 62.791; val_best 67.352
+   S: acc 71.422 / 70.671 / 73.807 / 71.555 / 74.691 -> mean 72.4293; macro-F1 mean 72.0084; syn 216.617 uJ; rho_neo 0.11194; best epoch [20, 25, 39, 15, 19]; unseen45 68.554; val_spk9 65.581; val_best 66.409
+   P: acc 76.723 / 74.205 / 75.574 / 74.602 / 77.959 -> mean 75.8127; macro-F1 mean 75.4864; syn 215.550 uJ; rho_neo 0.00157; best epoch [26, 19, 14, 22, 46]; unseen45 72.804; val_spk9 68.372; val_best 70.085
+   L: acc 85.512 / 83.834 / 81.493 / 83.746 / 83.790 -> mean 83.6749; macro-F1 mean 83.1597; syn 216.490 uJ; rho_neo 0.13859; best epoch [26, 21, 19, 25, 15]; unseen45 81.207; val_spk9 79.535; val_best 77.436
+   D: acc 68.816 / 73.277 / 77.429 / 76.104 / 71.113 -> mean 73.3481; macro-F1 mean 72.9569; syn 175.864 uJ; rho_neo -; best epoch [15, 31, 49, 19, 18]; unseen45 70.685; val_spk9 63.256; val_best 68.464
+== comparisons F - C
+   F - M: +7.332 / +9.364 / +13.472 / -1.369 / -2.827 -> mean +5.1943 (3 / 2), no clear difference, energy 1.0031x, bar pass, reading not shown
+   F - S: +12.235 / +12.942 / +10.777 / +5.477 / +0.221 -> mean +8.3304 (5 / 0), better, energy 0.9983x, bar pass, reading shown
+   F - P: +6.935 / +9.408 / +9.011 / +2.429 / -3.048 -> mean +4.9470 (4 / 1), better, energy 1.0033x, bar pass, reading shown
+   F - L: -1.855 / -0.221 / +3.092 / -6.714 / -8.878 -> mean -2.9152 (1 / 4), worse, energy 0.9989x, bar below, reading reversed
+   F - D: +14.841 / +10.336 / +7.155 / +0.928 / +3.799 -> mean +7.4117 (5 / 0), better, energy 1.2297x, bar pass, reading shown
+== activity M: fail; per seed ['fail', 'fail', 'fail', 'fail', 'fail']; rho ratio to F [0.02136, 0.01108, 0.01437, 0.0106, 0.01826]
+== activity P: fail; per seed ['fail', 'fail', 'fail', 'fail', 'fail']; rho ratio to F [0.00955, 0.00789, 0.01204, 0.00902, 0.00848]
+== labels: order / position: F - S better; F - P better numbers only (P activity fail): consistent blocked; coupling: reversed; memory note: no clear difference (numeric comparison, not read as a memory contribution; M activity fail); F - D: shown
+== feature baseline: acc 54.0636 % (raw 0.540636), macro-F1 53.8409 %; F - feat mean +26.6961 (5 / 0) better
+== predictions
+   HIT  p1 F - M direction +
+   HIT  p1 F - M mean >= +5
+   MISS p1 F - M better
+   HIT  p2 F - D direction +
+   HIT  p2 F - D mean >= +5
+   HIT  p2 F - D better
+   HIT  p3 F - S direction +
+   HIT  p3 F - S mean >= +0.5
+   HIT  p3 F - S better
+   HIT  p4 F - P direction +
+   HIT  p4 mean(F - P) < mean(F - S)
+   HIT  p4 F - P better
+   MISS p5 F - L |mean| < 0.5
+   MISS p5 F - L no clear difference
+   HIT  p6 order label = consistent blocked (observed-after)
+   HIT  p7 M activity fail (observed-after)
+   HIT  p7b P activity fail (observed-after)
+   HIT  p8 F accuracy 70-85 %
+   MISS p9 speakers 4+5 accuracy < F speaker-9 validation (best)
+   HIT  p10 energy max/min(F,M,S,P,L) <= 1.05 and F/D <= 1.5 (observed-after)
+   HIT  p11 F vs feature direction + (observed-after)
+   HIT  p11 F vs feature higher (observed-after)
+   prior items 12 / 16; observed-after items 6 / 6
+   F acc mean 80.7597, F unseen45 78.1196, F val_best 71.7775; energy means F 216.254, M 215.580, S 216.617, P 215.550, L 216.490, D 175.864; max/min FMSPL 1.0049, F/D 1.2297
+
+== judge comparison: 273 values, mismatches 0

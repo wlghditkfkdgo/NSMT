@@ -34003,3 +34003,310 @@ BH 반영: P2-1(C2 문장) §0 · §3, P2-2(C1 세 변경 · C2 네 효과 · �
 - qa29 gate 행 사본은 넣지 않는다(qa29 결과 commit 873ecdeca에 같은 file).
 - local: checkpoint · TensorBoard · console(wt-qa27run), driver · 판정기 출력, Codex 입력 사본 `/home/yschoi/codex_audit_qa16_20261215/BK/`.
 - commit = 이 항목을 더한 commit = tag `exp/nsmt-flif-neo-20261223-qa27`(완료된 학습 run). PAPER_DRAFT v0.3.55(§5 E31 완료 [N74], §6 N74, §3 C1 근거에 N74; 주장 문장 · 등급 그대로).
+
+## 2026-12-23 07:23 KST — 결과 (qa30 / E32; 사전 등록 72a795f44 = tag `exp/nsmt-flif-neo-20261223-qa30-prereg`, 항목 2026-12-23 03:34; 사용자 요청 12-23 "[4. 통합 실험 우선순위]에 적힌 내용대로 진행. 최대한 빠르게 우선순위가 구분 없는 작업들을 병렬적으로 착수해줘"): SHD 외부 기전 검증 — F − S better(+8.330 %p, 5 / 0), F − D better(+7.412, 5 / 0), **F − L worse(−2.915, 1 / 4; 결합 label reversed = 등록한 late additive fusion 구성이 F보다 뚜렷하게 높음)**, F − P better지만 P 활성 fail이라 수치만(순서 · 위치 consistent label 차단), F − M no clear difference(+5.194, 3 / 2; M 활성 fail); 30 / 30 RESULT, SKIP 0, flags 없음; 내 독립 재계산 273개 값 불일치 0; Codex 결과 감사 BL "수정 후 사용"(P1 0 / P2 8 / P3 3, 모두 반영)
+
+(이 항목을 더한 commit = tag `exp/nsmt-flif-neo-20261223-qa30`. commit은 자기 hash를 담을 수 없어 tag로 가리킨다. 실행은 등록 tag에 고정한 worktree `/dev/shm/claude_scratch_29521dc8/wt-qa30run`(HEAD 72a795f44, 추적 file 변경 없음)에서 했다.)
+
+### 0. 먼저: 나쁜 결과, 틀린 예상, 내 실수
+
+**0.1 결합(coupling)은 reversed다.**
+- 등록한 late additive fusion L이 F보다 뚜렷하게 높았다.
+  - F: 마지막 Neocortex 층의 reset 전 soma membrane → `q_bn` → attention query.
+  - L: query = `q_bn(u0)`(u0 = 현재 token의 Neocortex embedding 입력 전류). Neocortex state는 `lf_bn(state)`로 따로 정규화해, output projection의 linear · BN 뒤, **projection LIF neuron 직전**에 더한다(Codex BL P2-2: 초안의 "output projection 앞에서"는 구현 위치가 부정확했다).
+- F − L = −1.86 / −0.22 / +3.09 / −6.71 / −8.88 %p(seed 42 / 7 / 2026 / 123 / 1024; 정답 수 차이 −42 / −5 / +70 / −152 / −201), 평균 −2.915 %p, F가 낮은 seed 4 / 5. 등록 판정 worse, 결합 label "reversed".
+- 평균 차이는 seed 123 · 1024에 몰려 있다(두 seed 정답 차이 합 −353건, 5 seed 합 −330건). 등록된 5-seed 판정은 그대로다.
+- 5-seed 평균 test accuracy는 L 83.67 %, F 80.76 %다.
+- 화자별로 비대칭이다(보고용, BL P2-6):
+
+| 화자 | F | L | F − L |
+|---|---|---|---|
+| 4 (900) | 71.09 % | 78.44 % | −7.36 %p |
+| 5 (940) | 84.85 % | 83.85 % | +1.00 %p |
+| 4 · 5 합 (1,840) | 78.12 % | 81.21 % | −3.087 %p (2 / 3, no clear difference) |
+
+  - macro-F1은 −2.944(1 / 4, worse)다.
+  - 전체 test의 reversed를 유지한다. 다만 처음 보는 두 화자 모두에서 L이 일관되게 높다고 넓히지 않는다.
+- **해석 범위(BL P2-2).** F와 L은 query의 출처, state의 결합 경로, BatchNorm(`lf_bn`), parameter 수(생성 390,144 / 390,400, 사용 300,544 / 300,800, +256)가 함께 다르다.
+  - 성립하는 것: 등록한 L 구성 전체가 이 recipe에서 F보다 높았다.
+  - 분리되지 않은 것: state를 더하는 위치 자체가 차이의 원인인지.
+- "직접 membrane query가 더 나은 결합 방식"이라는 문장은 쓸 수 없다.
+
+**0.2 지금까지의 F − L 기록 (내 초안의 틀린 문장 정정).**
+- 감사 BL에 보낸 읽기 초안에 "두 자료 어디에서도 직접 query가 late fusion보다 높았던 적이 없다"고 썼다. **틀렸다.**
+  - 감사를 띄운 뒤 log를 다시 찾다가 내가 qa28 · E18 기록을 발견했다.
+  - BL도 독립적으로 지적했다(P2-1). MIT-BIH qa16 bias 끔에서는 관측 평균이 F가 높았고(+0.044), 두 bias 설정 모두 F가 높은 seed가 3 / 5였다. SHD seed 2026에서도 F가 +3.09 높았다.
+- 실제 기록:
+
+| 실험 | 자료 · 지표 | F − L | 판정 · 지위 |
+|---|---|---|---|
+| qa16 / E16 | MIT-BIH macro-F1, bias 끔 / 켬 | +0.044 / −0.107 %p (F가 높은 seed 3 / 5, 3 / 5) | 둘 다 no clear difference, not shown |
+| qa17 / E18 | ETTh2 H96 상대 MSE (양수 = F의 MSE가 큼) | +1.41 % (F가 낮은 seed 1 / 3) | no clear difference |
+| qa28 / E29 | 정답 주소를 아는 합성 검색 과제 accuracy | +3.096 %p (5 / 5 양수) | 등록 보고 항목. 참고 규칙으로는 "better"지만 결합 우열 결론 금지(그 등록 §1) |
+| qa30 / E32 | SHD test accuracy | −2.915 %p (F가 높은 seed 1 / 5) | worse, reversed |
+
+- 고친 문장: "실제 과제(MIT-BIH qa16 두 bias 설정, ETTh2 E18, SHD qa30)에서 직접 membrane query가 등록 기준으로 뚜렷한 우위를 보인 설정은 없었다. MIT-BIH와 ETTh2에서는 차이가 확인되지 않았고, SHD에서는 등록한 late additive fusion의 test accuracy가 더 높았다. 합성 검색 과제(qa28)에서는 F가 높았지만, 그 등록은 이를 결합 우열 결론으로 쓰지 않기로 했다."
+
+**0.3 그 밖의 나쁜 결과.**
+- **F − M은 no clear difference다.** +7.33 / +9.36 / +13.47 / −1.37 / −2.83, 평균 +5.194, 3 / 2. bar는 pass(energy 1.003×). M 활성 fail(rho_neo / F 0.011–0.021)이라 기억 기여로 해석하지 않는 수치 비교다.
+- **F − P는 수치상 better지만 P 활성이 fail이다.** +4.947, 4 / 1, rho_neo / F 0.008–0.012. 순서 · 위치 label은 consistent로 가지 못한다. 위치 정보만으로 F의 이득이 설명되는지는 이 실험이 판정하지 못한다.
+- **F의 seed 간 편차가 크다.** test accuracy 83.66 / 83.61 / 84.58 / 77.03 / 74.91 %, 선택 epoch 42 / 32 / 38 / 19 / 13. F − L, F − M, F − P의 음수 seed는 모두 seed 123 · 1024다.
+- **작은 차이와 부분 집합 이질성(BL P2-6).**
+  - F − S의 seed 1024 차이(+0.22 %p)는 정답 5건이다.
+  - F − D seed 123은 전체 test +0.93 %p지만 화자 4 · 5 합은 −0.43 %p다.
+- **checkpoint 선택(사후 기술, BL P2-3 문장).**
+  - 조건별 5-seed 평균 train CE는 epoch 49에 0.0117–0.0324였다. 개별 run 범위는 0.007671–0.045020이다.
+  - validation accuracy는 각 run의 최고값보다 조건 평균 5.27–8.95 %p 낮았다. 개별 run 범위는 0–17.775 %p이고, D seed 2026은 epoch 49가 최고다.
+  - F의 validation 최고와 test accuracy의 seed 순위는 맞지 않았다. 예: F seed 42는 validation 최고가 68.44 %로 F 5개 중 가장 낮지만, test는 83.66 %로 두 번째다.
+  - 단일 화자에 의한 checkpoint 선택이 결과 변동에 기여했을 가능성은 있다. 그 크기는 확인하지 않았다. 최고값을 고르는 규칙이므로 최고 − 마지막 epoch 차이가 양수인 것은 규칙 자체의 영향도 받는다.
+- **비용.** 등록 추정(4 GPU × 4 slot 1.3–2.5 h; 내 읽기 2–4 h)과 달리 stage 2는 GPU 2개 × 4 slot으로 3 h 29.5 min 걸렸다. GPU 1 · 2는 qa27이 쓰고 있었다.
+
+**0.4 틀린 예상 (§8; 방향 · 범위 · label 따로 채점).**
+
+| # | 항목 | 예상 | 실제 | 채점 |
+|---|---|---|---|---|
+| p1 | F − M | + / ≥ +5 / better | +5.194 / no clear difference (3 / 2) | 방향 ✓, 범위 ✓, label ✗ |
+| p2 | F − D | + / ≥ +5 / better | +7.412, better (5 / 0) | ✓ ✓ ✓ |
+| p3 | F − S | + / ≥ +0.5 / better | +8.330, better (5 / 0) | ✓ ✓ ✓ |
+| p4 | F − P | + / mean(F − P) < mean(F − S) / better | +4.947 < +8.330, better (4 / 1) | ✓ ✓ ✓ (P 활성 판독은 p6) |
+| p5 | F − L | \|평균\| < 0.5 / no clear difference (방향 채점 안 함) | −2.915, worse | 범위 ✗, label ✗ |
+| p8 | F 절대 test accuracy | 70–85 % | 80.76 % | ✓ |
+| p9 | 화자 4 · 5 test accuracy | F의 화자 9 validation보다 낮음 | 78.12 % (7,187 / 9,200) > validation 최고 평균 71.78 % (2,968 / 4,135) | ✗ |
+| p6 | 순서 · 위치 label (관측 후) | consistent 차단 | 같음 | (✓, 사전 채점 안 함) |
+| p7 · p7b | M · P 활성 (관측 후) | fail · fail | fail · fail | (✓ ✓) |
+| p10 | energy (관측 후) | max / min(F, M, S, P, L) ≤ 1.05, F / D ≤ 1.5 | 1.0049, 1.2297 | (✓) |
+| p11 | F 대 특징 분류기 (관측 후) | + / higher | +26.696, higher (5 / 0) | (✓ ✓) |
+
+- **§8에서 사전으로 분류한 항목 12 / 16**, 관측 후 항목 6 / 6(사전 예상으로 세지 않음). BL이 같은 채점을 재현했다.
+- 내 재계산 script의 첫 판은 p11 방향을 사전 항목으로 셌다(13 / 17). §8 표에서 p11 행 전체가 관측 후라 고쳤다.
+- p9의 "F의 화자 9 validation"은 선택 epoch의 validation accuracy(827개, `val_acc_best`)다. test 안의 화자 9 43개(74.42 %, 기술 통계)와 다르다.
+- **예상은 모든 test 정보에 대해 블라인드가 아니다.** 아래 0.5의 등록 전 열람 범위를 함께 읽는다.
+
+**0.5 등록 전 열람 범위 (등록 §9를 결과에도 공개; BL P2-5).**
+1. 등록 전 SHD 1-epoch smoke에서 6조건의 공식 test 수치를 계산하고 열람했다. 예: F 33.9664 %, L 42.8445 %(committed smoke 행, 이미 공개된 수치).
+2. 10 % 활성 문턱과 p7은 round 1 smoke(M 마지막 층 silent 1.0)를 본 뒤 문서로 고정했다.
+3. 특징 baseline의 validation 성능(0.324 / 0.391)을 등록 전에 열람했다(p11 관측 후).
+4. MIT-BIH(32,833 beat) · ETTh1(2,785 창) 저장 checkpoint의 전체 test 재평가는 저장 checkpoint smoke 지침("1개 + 소표본")의 범위를 넘었다. 별도 예외 승인은 없었다. 출력은 이미 보고된 값과 같았다.
+5. 등록 기록상, 정식 50-epoch 결과와 특징 baseline의 test 값은 사전에 아무도 열람하지 않았다.
+
+### 1. 실행
+
+- 명령(NSMT 폴더, 등록 §5): `bash nsmt_flif_v1/classification/scripts/qa30_shd_driver.sh 0,0,0,0,3,3,3,3`(coordinator 결정 4의 slot).
+- 시각(KST):
+  - 03:36:55 등록 commit, 03:37:30 driver 시작. 등록 tag = 72a795f44, 자료 sha256 91b2b096…bfc9 확인. env python 3.10.18, torch 1.12.0+cu113, CUDA 11.3, cuDNN 8302, numpy 1.26.4.
+  - 03:37:31–03:39:00 stage 1 gate(F · D seed 42, 1 epoch): PASS. 두 행 각 38 field 중 time_s / sha / dir를 뺀 35 field가 committed smoke 행(sha256 a938342727f3…)과 문자열로 같다.
+  - 03:39:00–07:08:30 stage 2 등록 30 run: RESULT 30 / 30. driver 자체 pool의 START 30, DONE(rc=0) 30, GPU 0 · 3 각 15개, 동시 최대 4개(공유 `gpu_pool2.sh`는 쓰지 않음).
+  - 07:08:30–07:08:37 stage 3 특징 baseline(CPU): n_iter 225, converged 1.
+  - 07:08:38 judge rc 0.
+- driver의 HEAD · tracked file 검사(BL P3-2): stage 1 · 2는 각각 실행 전후에 검사한다. stage 3 직전에는 따로 부르지 않고 stage 2 종료 검사가 그 역할을 한다. stage 3 뒤와 judge 뒤에 검사한다. `.registered` 사본의 `(set -o noclobber; cp …)`는 기존 file 덮어쓰기를 막는 구현이 아니다. 실제 등록 queue 사본과 job 기록은 일치했다.
+- pool의 `libtinfo.so.6` 경고가 job마다 있었다. 실패 · 누락 · 중복과 연결되는 증거는 없다(BL).
+- 나는 driver가 도는 동안 RESULT 행을 열지 않았다(START / DONE 수만 셌다). 판정기 출력을 먼저 읽고 그다음 재계산했다.
+
+### 2. 결과 (판정기 출력; 주 지표 = 공식 test accuracy, 정확한 count 비 k / 2,264)
+
+**2.1 등록 비교** (seed 42 / 7 / 2026 / 123 / 1024; 차이 %p)
+
+| 비교 | seed별 (정답 수 차이) | 평균 (정확한 분수) | + / − | 판정 | energy F / C | bar | 등록 판독 |
+|---|---|---|---|---|---|---|---|
+| F − S | +12.23 / +12.94 / +10.78 / +5.48 / +0.22 (277 / 293 / 244 / 124 / 5) | +8.330 (4715/566) | 5 / 0 | better | 0.998× | pass | shown |
+| F − P | +6.93 / +9.41 / +9.01 / +2.43 / −3.05 (157 / 213 / 204 / 55 / −69) | +4.947 (1400/283) | 4 / 1 | better | 1.003× | pass | 수치만 (P 활성 fail) |
+| F − L | −1.86 / −0.22 / +3.09 / −6.71 / −8.88 (−42 / −5 / 70 / −152 / −201) | −2.915 (−825/283) | 1 / 4 | worse | 0.999× | below | reversed |
+| F − M | +7.33 / +9.36 / +13.47 / −1.37 / −2.83 (166 / 212 / 305 / −31 / −64) | +5.194 (1470/283) | 3 / 2 | no clear difference | 1.003× | pass | not shown, M 활성 fail |
+| F − D | +14.84 / +10.34 / +7.16 / +0.93 / +3.80 (336 / 234 / 162 / 21 / 86) | +7.412 (4195/566) | 5 / 0 | better | 1.230× | pass | shown |
+
+- energy bar의 반자리 보류: 다섯 비교 모두 뒤집히지 않았다(withheld 0). BL이 정확한 분수로 다시 계산한 범위는 F − D 1.2296643602–1.2296643729 등, 모두 1.5에서 멀다.
+- **F − D의 bar pass는 energy 이득이 아니다.** F의 syn energy가 D보다 약 23.0 % 높다(216.3 대 175.9 µJ). 사용 parameter도 F 300,544, D 192,256이다.
+- 등록 label: 순서 · 위치 "F − S better; F − P better 수치만 (P 활성 fail): consistent label 차단"; 결합 "reversed"; 기억 note "F − M not shown (adoption bar passed): 기억 기여로 해석하지 않는 수치 비교 (M 활성 fail)"; F − D "shown".
+
+**2.2 활성 검사** (rho_neo(C) ≥ 0.1 × rho_neo(F), seed마다 4 모서리; rho_neo = 전체 test의 Neocortex 원소 가중 평균 발화율)
+
+| seed | rho_neo F | M | M / F | P | P / F |
+|---|---|---|---|---|---|
+| 42 | 0.157658 | 0.003368 | 0.0214 | 0.001506 | 0.0096 |
+| 7 | 0.170879 | 0.001894 | 0.0111 | 0.001349 | 0.0079 |
+| 2026 | 0.166041 | 0.002386 | 0.0144 | 0.001999 | 0.0120 |
+| 123 | 0.169469 | 0.001797 | 0.0106 | 0.001528 | 0.0090 |
+| 1024 | 0.170446 | 0.003112 | 0.0183 | 0.001446 | 0.0085 |
+
+- M · P 모두 5 / 5 seed fail, 모서리 보류 없음(4 모서리 전체 범위 M/F 0.010601–0.021366, P/F 0.007892–0.012042).
+- **동반 진단(등록 §7.3 보고 항목; validation 앞 256개로 잰 diag.csv; BL P2-6).**
+  - 학습 전(epoch −1) Neocortex 세 site(emb / L0 / L1)의 silent 비율: M · P는 다섯 seed 모두 1.0 / 1.0 / 1.0이다. F는 0.84–0.91이다.
+  - 선택 epoch의 silent 비율(emb / L0 / L1): F 0.05–0.11 / 0–0.008 / 0–0.016, M 0.85–0.91 / 0.35–0.65 / 0.39–0.70, P 0.86–0.91 / 0.34–0.49 / 0.50–0.71이다. S · L은 F처럼 낮다.
+  - 선택 epoch의 query norm: F 12.05–12.83, M 9.02–11.63, P 10.04–11.08, S 13.55–14.14, L 9.46–10.01.
+  - P 위치표(`neo_qpos_table`, [100, 1, 1, 128], 선택 checkpoint): 0 초기화에서 Frobenius norm 8.90–11.10으로 변했다. token당 norm 평균은 0.79–0.99다.
+- spike가 거의 없어도 membrane과 shortcut은 정보를 나를 수 있다(등록 §14). P의 위치표는 실제로 학습됐고 query norm도 0이 아니다. 그래서 활성 fail을 근거로 "위치 정보가 전혀 쓰이지 않았다" 또는 "Neocortex 경로가 완전히 죽었다"고 결론 내리지 않는다.
+
+**2.3 칸별 5-seed 평균** (test %; 화자 9의 43개는 class 16이 없어 기술 통계)
+
+| 조건 | test acc | 화자 4 · 5 | 화자 4 | 화자 5 | 학습 화자 (381) | 화자 9 test (43) | macro-F1 | syn µJ | Neocortex 발화 | 선택 epoch |
+|---|---|---|---|---|---|---|---|---|---|---|
+| F | 80.76 | 78.12 | 71.09 | 84.85 | 94.23 | 74.42 | 80.22 | 216.3 | 0.1669 | 42 / 32 / 38 / 19 / 13 |
+| M | 75.57 | 72.57 | 64.58 | 80.21 | 91.50 | 62.79 | 74.97 | 215.6 | 0.0025 | 25 / 31 / 15 / 36 / 46 |
+| S | 72.43 | 68.55 | 61.98 | 74.85 | 91.92 | 65.58 | 72.01 | 216.6 | 0.1119 | 20 / 25 / 39 / 15 / 19 |
+| P | 75.81 | 72.80 | 62.98 | 82.21 | 91.18 | 68.37 | 75.49 | 215.6 | 0.0016 | 26 / 19 / 14 / 22 / 46 |
+| L | 83.67 | 81.21 | 78.44 | 83.85 | 96.06 | 79.53 | 83.16 | 216.5 | 0.1386 | 26 / 21 / 19 / 25 / 15 |
+| D | 73.35 | 70.68 | 61.60 | 79.38 | 87.35 | 63.26 | 72.96 | 175.9 | — | 15 / 31 / 49 / 19 / 18 |
+
+- seed별 test accuracy(정확한 count 비):
+  - F 83.657 / 83.613 / 84.585 / 77.032 / 74.912
+  - M 76.325 / 74.249 / 71.113 / 78.401 / 77.739
+  - S 71.422 / 70.671 / 73.807 / 71.555 / 74.691
+  - P 76.723 / 74.205 / 75.574 / 74.602 / 77.959
+  - L 85.512 / 83.834 / 81.493 / 83.746 / 83.790
+  - D 68.816 / 73.277 / 77.429 / 76.104 / 71.113
+- 판정기의 칸 평균은 6자리 raw 값의 평균이다. 정확한 count 평균과 아주 조금 다르다(F 80.75972 대 80.7597173; BL P3-3). 보고 정밀도에서는 같다.
+- energy는 syops 기반 `syn_energy_uJ`(0.9 pJ AC, 4.6 pJ MAC)다. syops 밖의 QKᵀ · AV 덧셈을 0.9 pJ로 더한 보조값은 F 224.3, D 181.1 µJ 등이다(`attn_ops.csv`; 추론 energy 주장 아님).
+- 화자 4가 모든 조건에서 화자 5보다 낮다(F 71.09 대 84.85).
+
+**2.4 특징 baseline** (보고만, 판정 없음)
+- 특징 704개: 총 spike 수 1, channel별 spike 수 700, 시간 요약 3(centroid, duration, 마지막 활성 bin). StandardScaler + logistic regression, C 1.0.
+- test 정답 1,224 / 2,264 = 54.06 %, macro-F1 53.84 %, 화자 4 · 5 52.01 %, 화자 9 validation 39.06 %.
+- F − baseline +29.59 / +29.55 / +30.52 / +22.97 / +20.85, 평균 +26.696(5 / 0): "higher".
+- 문장(BL P2-4): "F의 평균 test accuracy는 80.76 %였고, 총 spike 수 · channel별 spike 수와 세 가지 시간 요약을 쓰는 logistic regression은 54.06 %였다. 이 분류기는 frame sequence를 직접 입력받지 않는다. 이 비교는 보고용이다." 판정기가 만드는 "순서 정보를 쓰지 않는 단순 특징 분류기" 문장은 시간 요약 단서가 없어 단독으로 인용하지 않는다.
+
+**2.5 보고용 차이** (4 모서리; 판정에 쓰지 않음; BL이 10행 모두 4 모서리에서 유지됨을 확인)
+
+| 비교 | 화자 4 · 5 acc | macro-F1 |
+|---|---|---|
+| F − S | +9.565 (5 / 0) better | +8.207 (4 / 1) better |
+| F − P | +5.315 (4 / 1) better | +4.729 (4 / 1) better |
+| F − L | −3.087 (2 / 3) no clear difference | −2.944 (1 / 4) worse |
+| F − M | +5.554 (3 / 2) no clear difference | +5.247 (3 / 2) no clear difference |
+| F − D | +7.435 (4 / 1) better | +7.259 (5 / 0) better |
+
+### 3. 사후 기술 (등록 안 됨, 판정 없음; test 값은 새로 계산하지 않음)
+
+`results/flif-v1-shd-qa30/traj_qa30.{py,txt}`. validation = 화자 9 827개, 학습 7,329개. 선택 epoch의 diag와 P 위치표 norm은 등록 보고 항목(§2.2)이고, 아래 epoch 49 · 마지막 5 epoch · train CE 궤적은 내가 사후에 더한 기술이다(BL P2-6).
+
+| 조건 | validation 최고 | epoch 49 | epoch 45–49 평균 | 최고 → 49 하락 | train CE @49 |
+|---|---|---|---|---|---|
+| F | 71.78 | 65.66 | 64.26 | 6.12 | 0.0168 |
+| M | 67.35 | 60.65 | 59.62 | 6.70 | 0.0220 |
+| S | 66.41 | 59.71 | 59.21 | 6.70 | 0.0301 |
+| P | 70.08 | 64.81 | 63.99 | 5.27 | 0.0196 |
+| L | 77.44 | 71.78 | 70.45 | 5.66 | 0.0117 |
+| D | 68.46 | 59.52 | 58.59 | 8.95 | 0.0324 |
+
+- 모든 조건이 학습 data에 거의 맞춰진다. 이 recipe에는 augmentation · 정규화가 없다(등록 §6).
+- validation의 조건 순서(L > F > P > D > M > S)는 test 순서(L > F > P > M > D > S)와 비슷하지만 같지 않다.
+- 이 표는 판정을 바꾸지 않는다. 다른 checkpoint 규칙(예: 마지막 epoch)의 test 값은 계산하지 않았고 계산하지 않는다(등록 §6은 마지막 weight를 평가하지 않는다).
+
+### 4. 점검
+
+**4.1 판정기.** 등록 `summarize_qa30_shd.py`(tag commit): artifacts 30 run 확인(manifest.json), flags 없음, rc 0.
+
+**4.2 내 독립 재계산** `recompute_qa30.py`(`results/flif-v1-shd-qa30/recompute_qa30.{py,txt}`, `_values.json`).
+- 등록 text(§3, §4.2, §7, §8)를 보고 썼다. **공개: 쓰기 전에 판정기의 rule / cmp_acc / activity 함수(413–480행)를 field 배치 확인용으로 읽었다.** 판정기 json 비교 block은 json 구조를 본 뒤 덧붙였다.
+- raw 30행에서 k = round(acc × 2264)를 되살리고 6자리로 되돌아가는지 확인했다. 계산한 것: F − C 차이(정확한 분수), 규칙, bar(energy 반자리 보류), M · P 활성(seed마다 4 모서리), label 4개, 특징 baseline(확률 npz와 y_test에서 accuracy와 macro-F1), 보고용 10행(값과 규칙), cell 평균, 예상 채점.
+- 판정기 json과 **273개 값 불일치 0.**
+- 범위(BL P3-3): 보고용 10행의 4 모서리는 다시 하지 않았다(BL이 따로 확인). 273개에는 허용 오차 비교와 label 의미 비교가 들어 있다. `comparisons["F - P"]["reading"]`의 "shown"은 accuracy 차원의 출력이라 P 활성과 label을 함께 읽어야 한다. "판정기와 독립 구현이 모든 분기 · 산출물에서 완전히 일치한다"고 쓰지 않는다.
+
+**4.3 Codex 결과 감사 BL "수정 후 사용"** (P1 0 / P2 8 / P3 3; prompt · output `results/flif-v1-shd-qa30/codex/{prompt_results_BL.md, out_results_BL.md}`, 원본 folder `/home/yschoi/codex_audit_qa16_20261215/BL/`).
+- BL은 `/dev/shm` 접근 승인이 없어 `/data/yschoi/claude_scratch_backup_20261223/wt-qa30run/`의 07:13 백업을 썼다. 백업 hash 563개를 모두 검증했다.
+- **BL이 독립 재현한 것.**
+  - 30 run의 정답 수, F − C, energy 비, bar, 활성, label, 보고용 10행(4 모서리 포함).
+  - 30개 `test_probs.npz` 전체와 특징 baseline 확률: shape, finite, 비음수, 행 합, unit 순서, y_test 일치; confusion matrix, 20-class F1, macro-F1, 부분 집합 · 화자별 accuracy가 30 / 30 일치.
+  - 실행 무결성: 등록 tag, code 8개 · `rhythm_eval.py` · smoke · 공유 diff가 등록 commit과 같다. gate 35 / 35 field(판정기 `gate()` 읽기 전용 재호출 PASS). 선택 checkpoint 30 / 30이 최초 최고 validation epoch와 같다(실제 동점 S seed 42 epoch 20 · 21 → 20). manifest run별 hash 90 / 90, `artifact_sha256.txt` 120 / 120.
+  - 30개 config.pt 모두 `neo_mcal`, `neo_key_neo`가 integer 0, `num_layers` 1, `max_lr` 0.005, 선택 epoch와 `best_val_acc` 일치.
+  - 예상 채점 12 / 16, 6 / 6.
+- **P2 처리** (모두 반영):
+  1. "두 자료 어디에서도 직접 query가 높았던 적이 없다" → 사실과 다름. 0.2에서 정정(내가 먼저 찾은 qa28 · E18 기록과 함께).
+  2. L의 우위를 결합 위치에 귀속할 수 없다. L의 state 위치는 projection LIF neuron 직전이다 → 0.1, 5, 6.
+  3. validation 궤적은 확인되지만 선택 잡음의 기여는 확인되지 않았다 → 0.3 문장 교체, 개별 run 범위.
+  4. 특징 baseline 문장의 숫자 순서와 특징 구성(총 spike 수 누락) → 2.4.
+  5. 등록 전 열람 범위와 활성 문턱 결정 시점의 결과 공개 → 0.5, "§8에서 사전으로 분류한 항목 12 / 16".
+  6. 활성 fail의 동반 진단(epoch −1 silent 1.0, diag는 validation 앞 256개, P 위치표가 학습됨)과 불리한 부분 집합 결과(화자 4 / 5 비대칭, F − D seed 123 화자 4 · 5 −0.43, F − S seed 1024 = 5건) → 0.1, 0.3, 2.2.
+  7. **manifest와 fail-closed 범위가 등록문(§5.2, §7.5)보다 좁다.**
+     - manifest hash: run별 `checkpoint.pth` · `config.pt` · `test_probs.npz`만 있다. `best+model.pt`는 존재만 확인하고(판정기 주석 24–26행은 두 weight hash를 넣는다고 설명), run별 CSV · log와 `feature_test_probs.npz`의 hash는 없다. 특징 baseline raw.txt는 `feat_sha256`으로 저장한다.
+     - config 검사(327–332행)는 F config 164 key 중 지정한 51개만 본다. `(cfg[k] or 0) != w`는 `neo_mcal` · `neo_key_neo`에서 `None` · `False` · 빈 문자열 · `0.0`도 통과시킬 수 있다.
+     - 341–343행은 지정 17 field의 정확한 집합이 아니라 RESULT와 겹치는 field가 17개 이상인지를 본다.
+     - `speaker_result.csv`의 모든 화자 열, `diag.csv`의 정확한 열 구성을 보지 않는다. `attn_ops.csv`는 양수만 본다.
+     - 특징 baseline 확률 검사(549–553행)는 음수와 행 합을 보지 않는다.
+     - 이번 실행의 실제 값은 BL이 백업에서 따로 확인했고 정상이다. 별도 보관 hash는 run별 `artifact_sha256.txt`(이 commit)와 백업 `wt-qa30run_sha256.txt`(563 file)다.
+  8. **자료 hash와 test 순회 설명 정정.**
+     - 등록 §3은 driver, trainer, judge, 특징 baseline이 각각 자료 sha256을 확인한다고 적었다. 실제 trainer `shd_data()`에는 sha256 검사가 없다(모양 · 분할 · class 검사만). 나머지 세 곳은 확인한다. 자료 hash는 등록값과 같다.
+     - 선택한 checkpoint 하나에 대해 공식 test 성능을 한 번 평가했다. 별도로 syops 측정(`final_test` 안)과 attention 연산 측정(`attention_ops`, `final_test` 밖)에 각각 test를 한 번 더 순회했다. 즉 test forward는 모두 세 번이다. 저장 확률 재검증에는 추가 model forward를 쓰지 않았다.
+- **P3 처리**:
+  1. 판정기 label의 일부 분기 문구가 §7.3과 다르다. F − D no clear + bar pass → 판정기는 "not shown (adoption bar passed)"(등록 "bar only"). F − L no clear → "정확도 우위 미확인"만 출력. 기억 note → "reported, not interpreted alone". mixed 분기가 먼저 실행돼 S worse · P better · P 활성 fail일 때 label 문자열에 P 수치 제한이 붙지 않는다(`allowed()`는 차단). 이번 결과(F − D better + pass, F − L worse)에는 영향이 없다.
+  2. driver stage 경계 검사와 noclobber 설명 → §1.
+  3. 273개 비교의 범위 → 4.2.
+
+### 5. 쓸 수 있는 문장과 쓰지 않는 문장
+
+**쓸 수 있는 문장** (BL 제안을 거의 그대로; 등록 §1 허용 표 안)
+
+> (KR) SHD에서 처음 1초를 10 ms bin 100개로 나누고 relative position bias를 끈 상태로 다섯 seed를 평가했다. 각 run의 checkpoint는 학습 자료에서 제외한 화자 9의 validation accuracy로 선택했다. 정상 순서로 학습한 F의 평균 test accuracy는 80.76 %로, Neocortex 입력 순서를 섞어 재학습한 대조 S보다 8.33 %p, frame 순서에 불변인 Spikformer(DE)보다 7.41 %p 높았다. 두 비교 모두 다섯 seed에서 F가 높았다.
+>
+> 등록한 late additive fusion 모델 L의 평균 test accuracy는 83.67 %로 F보다 2.92 %p 높았으며, 다섯 seed 중 네 개에서 L이 높았다. L은 현재 token의 입력 전류를 query의 원천으로 쓰고, 별도 BatchNorm을 거친 Neocortex state를 output projection의 LIF neuron 직전에 더한다. 두 모델은 query의 원천과 결합 경로, BatchNorm, parameter 수가 함께 달라서 결합 위치 자체의 효과는 분리되지 않았다.
+>
+> memoryless 대조 M과 학습 절대 위치를 더한 memoryless 대조 P는 모두 등록한 Neocortex 활성 검사를 통과하지 못했다. 따라서 이 비교에서 기억 기여나 위치 정보에 관한 결론을 내리지 않았다. F와 S의 재학습 비교만으로 학습된 F가 평가 때 순서 정보를 쓰는지도 확정할 수 없다.
+
+> (EN) On SHD, we evaluated five seeds using 100 bins of 10 ms over the first second, with relative position bias disabled. For each run, we selected the checkpoint with the highest validation accuracy on speaker 9, held out from training. F achieved a mean test accuracy of 80.76 %, exceeding the retrained Neocortex-order shuffle control S by 8.33 percentage points and the frame-order-invariant Spikformer(DE) by 7.41 percentage points. F scored higher in all five seeds in both comparisons.
+>
+> The preregistered late additive fusion model L achieved 83.67 % mean test accuracy, exceeding F by 2.92 percentage points and scoring higher in four of five seeds. L derives its queries from the current token's input current and adds the separately batch-normalized Neocortex state immediately before the output projection's LIF neuron. The comparison jointly changes the query source, fusion pathway, batch normalization, and parameter count, so it does not isolate the effect of fusion location.
+>
+> Both the memoryless control M and its learned absolute-position variant P failed the preregistered Neocortex activity check. We therefore restrict these comparisons to numerical results and draw no mechanistic conclusions about memory or positional information from them. The retraining comparison between F and S also leaves open whether the trained F relies on temporal order at evaluation time.
+
+- 특징 baseline 문장은 2.4의 것만 쓴다.
+- F − L 화자별 비대칭(화자 4 −7.36, 화자 5 +1.00)을 함께 적을 수 있다.
+
+**쓰지 않는 문장**
+- "학습된 F가 순서 정보를 사용함을 입증했다"(S는 재학습 대조), "시간 기억이 SHD를 푼다", "정확한 과거 정보를 검색한다".
+- "직접 membrane query가 더 나은 결합 방식이다", "late fusion이 더 나은 결합 위치다"(위치 효과 분리 안 됨), "L의 이득은 state를 늦게 더한 덕분이다".
+- "실제 과제와 합성 과제 모두에서 직접 query가 late fusion보다 높았던 적이 없다"(qa28에서 F가 높았다).
+- "F − S와 L > F를 합치면 carried state의 효용이 입증된다"(SHD에 L의 memoryless · shuffle 대조가 없다).
+- 순서 · 위치 "consistent", "위치 정보가 쓰이지 않았다", "M · P의 Neocortex 경로가 죽었다".
+- F − M, F − D를 기억 효용으로 읽기. F − D의 bar pass를 energy 이득으로 쓰기.
+- "SpikeWeave보다 낫다", SW 96.43 %와의 비교, "SHD에서 경쟁력 있음", 9단계 옛 SHD 수치를 기준으로 쓰기.
+- 5 seed 규칙을 유의성 · 동등성 검정으로, no clear difference를 "차이 없음"으로 쓰기.
+- 처음 보는 두 화자 모두에서 L이 일관되게 높다고 넓히기.
+- 단일 화자 선택 잡음이 seed 차이를 "설명한다"고 쓰기(크기는 확인하지 않았다).
+- relative position bias와의 상호작용, syops 비로 전체 추론 energy 우위.
+
+### 6. contribution에 주는 함의 (근거만; 결정은 사용자의 contribution 재확립 단계)
+
+- **C5 / C-c("reset 전 membrane state를 직접 query로", 기억을 query로).** 실제 과제의 등록 비교(MIT-BIH qa16 두 설정, ETTh2 E18, SHD qa30) 어디에서도 직접 query가 late fusion보다 뚜렷하게 높지 않았다. SHD에서는 이 recipe에서 F의 관측 정확도가 등록한 L 구성보다 낮았다. 합성 과제 qa28에서는 F가 높았지만 결합 우열 결론으로 쓰지 않기로 등록했다.
+  - 남길 수 있는 것: 직접 membrane query를 구현했다는 설계 사실과 이 비교 결과(긍정 · 부정 모두).
+  - 이 실험이 정하지 않는 것: 핵심 contribution의 유지 · 격하. 그 결정은 사용자의 contribution 재확립에서 한다.
+- **C1 / C-a(token 시간축 spiking memory, 시간축과 spiking 축 일치).** F − S better와 F − D better는 "정상 순서로 학습한 모델이 Neocortex 순서를 섞어 재학습한 대조와 frame 순서 불변 기준보다 높았다"까지만 말한다. 위치 정보만으로 설명되는지는 P 활성 fail로 판정하지 못했다. 기억 이득(F − M)은 not shown이고 M 활성 fail이다.
+- **C4(다중 시간척도 population neuron).** 이 실험은 τ별 기여를 따로 시험하지 않았다. 근거로 더하지 않는다.
+- L도 state를 나르는 모델이다. 하지만 SHD에는 L의 memoryless · shuffle 대조가 없어서, "carried state를 output 쪽에 더하면 효용이 있다"는 결론도 내지 않는다(L − S, L − M은 등록 비교가 아니고 계산하지 않았다).
+
+### 7. 한계
+
+- validation이 화자 한 명(9)이다. 선택 잡음의 기여 크기는 확인하지 않았다(§0.3, §3).
+- zero padding과 끝 무음: 길이 · 총 발화량 · 끝 무음 길이가 단서가 될 수 있다. 특징 baseline은 그 일부만 대신한다.
+- M과 D는 frame 순서에 불변이다. F − M과 F − D는 순서 사용과 state를 함께 잰다.
+- M · P 활성 fail: 두 비교는 수치만 남는다. spike 없이도 membrane과 shortcut이 정보를 나를 수 있다.
+- P의 위치표는 Neocortex membrane에만 더한다. 전체 모델 수준의 위치 대조가 아니다.
+- S는 학습 때 sample마다 새 순열, 평가 때 고정 순열 하나다. 재학습 대조이므로 test 때 F가 순서를 쓴다는 것을 보이지 않는다.
+- L은 F와 query 출처, 결합 경로, `lf_bn`, parameter 수(+256)가 함께 다르다. F − L은 "이 late fusion 구성 대 직접 query 구성"의 비교다.
+- 5 seed는 고정 test에서의 학습 잡음이다. 유의성 검정이 아니다.
+- energy는 syops 추정이다. attention 연산은 보조 수치로만 있다.
+- 선형 recurrence(`--neo_linrec 1`)는 실수 연산에서 정확하지만 float32 rounding이 원래 loop와 다르다. 이 실험의 F 계열은 모두 같은 형태로 학습했다.
+- 1 s 이후 spike 버림(train 275개, test 22개 sample).
+- relative position bias 끔 한 설정이다. bias arm은 이 등록에 없다.
+- 판정기의 manifest · fail-closed 범위가 등록문보다 좁다(§4.3 P2-7). trainer는 자료 sha256을 확인하지 않는다(P2-8).
+- 같은 recipe가 조건별로 최적이라는 보장이 없다. 9단계 옛 SHD 수치, SpikeWeave(96.43 %)와 직접 비교할 수 없다(protocol 다름).
+- 예상은 블라인드가 아니다(§0.5).
+
+### 8. 결론
+
+- SHD(bias 끔, 5 seed)에서 정상 순서로 학습한 F는 Neocortex 순서 shuffle 재학습 대조(+8.33 %p)와 frame 순서 불변 Spikformer(DE)(+7.41 %p)보다 5 / 5 seed에서 높았다. 이것이 이 실험의 긍정 결과이고, 허용된 범위는 "재학습 대조와 순서 불변 기준보다 높았다"까지다.
+- 같은 설정에서 등록한 late additive fusion 구성 L이 F보다 뚜렷하게 높았다(−2.92 %p, 1 / 4; reversed). 실제 과제에서 직접 membrane query가 late fusion보다 뚜렷하게 높았던 등록 비교는 여전히 없다. 결합 위치 자체의 효과는 분리되지 않았다.
+- memoryless 대조 M · P는 Neocortex 활성 검사를 통과하지 못해 기억 · 위치 결론에 쓰지 않는다.
+- 주장 문장과 등급은 바꾸지 않았다. C1 · C5 근거에 N75를 더한다. contribution의 유지 · 격하는 사용자가 qa24–qa30 결과를 함께 보고 정한다.
+
+### 9. 산출물과 식별자
+
+- commit:
+  - `classification/results/flif-v1-shd-qa30/{raw.txt, summary.md, decision.json, manifest.json, jobs-s2.txt}`
+  - `classification/results/flif-v1-shd-qa30-gate/{raw.txt, jobs-s1.txt}`, `classification/results/flif-v1-shd-qa30-feat/raw.txt`
+  - `classification/results/flif-v1-shd-qa30/{recompute_qa30.py, recompute_qa30.txt, recompute_qa30_values.json, traj_qa30.py, traj_qa30.txt}`
+  - `classification/results/flif-v1-shd-qa30/runs/<cond>_seed<s>/`(30개; run마다 logargs.txt, best_log_0.csv, diag.csv, speaker_result.csv, final+result.csv, attn_ops.csv, best_epoch.txt, neuron_energy.csv, confusion_matrix.csv, artifact_sha256.txt)
+  - `classification/results/flif-v1-shd-qa30/codex/{prompt_results_BL.md, out_results_BL.md}`
+- local(commit 안 함): checkpoint(`model_state/`), TensorBoard event, `test_probs.npz`, `feature_test_probs.npz`, pool log(`pool-s*.log`, `flif-v1-shd-qa30-pool.log`), driver stdout.
+  - 사본: `/data/yschoi/claude_scratch_backup_20261223/wt-qa30run/`(563 file, `wt-qa30run_sha256.txt` 대조 통과), driver stdout 사본 `driver_outputs/qa30run_driver.out`.
+- 원본 감사 folder: `/home/yschoi/codex_audit_qa16_20261215/BL/`.
+- PAPER_DRAFT v0.3.56: §5 E32 행 완료 [N75], §6 N75, §3 C1 · C5 근거에 N75. 주장 문장과 등급은 그대로(결정은 사용자의 contribution 재확립 단계).
+- tag `exp/nsmt-flif-neo-20261223-qa30`(이 commit).
