@@ -30183,3 +30183,73 @@ smoke (값은 출력하지 않은 점검 script `swa/smoke5/check5.py`로 읽음
   - "실제 하드웨어 energy를 97.8 % 절감했다."
   - "모든 artifact와 재평가 process를 독립 검증했다."
   - "판정 전 열람이 어떤 선택에도 영향을 주지 않았다." (사후 표본 선택과 서술의 영향은 확인 못 함)
+
+## 2026-12-22 15:48 KST — 사용자 결정: checkpoint 규칙 (a) 채택(qa21 test 결과를 본 뒤의 사후 선택) · memory score 계획 v6를 Codex 감사 AV에 보냄
+
+### 0. 사용자 답 (원문)
+
+- 내 질문(qa21 결과 보고 끝): "규칙 (a) / (b) / (c) 중 무엇으로 할지, 그리고 memory score를 A / B / C 중 어느 쪽으로 진행할지 정해 주시겠어요?"
+- 사용자 답: "1. (a) 2. A"
+  - 1 = checkpoint 규칙 (a).
+  - 2 = memory score 계획 v6를 감사 AV에 보냄(A). B(v6 동결 → 판정기 code · test · code 감사 → SMAP 1 seed 비용 smoke)와 C(중단)는 고르지 않았다.
+
+### 1. 규칙 (a)의 뜻 (이 기록부터 main table 규칙)
+
+| 과제 | 규칙 (a) | 원래 NSMT와 다른 점 |
+|---|---|---|
+| ETT | patience 10, epoch당 validation 4회(VPE 4), validation loss가 가장 낮았던 weight로 test. 저장 main-table 행(`mse` · `mae` · `syn_energy_uJ`) | patience(NSMT ETTh1 3 · ETTh2 2 · ETTm1 3 · ETTm2 2), validation 횟수(NSMT 1회), 평가 weight(NSMT는 학습이 멈춘 weight) |
+| AD | NSMT AD script의 dataset별 값(상한 SMD / MSL / PSM 100 · SMAP 50, patience 3, epoch당 validation 1회)으로 학습하고, validation loss가 가장 낮았던 weight로 test. 저장 N26 행 = qa21 AD 24행의 최저 weight field(재현 24 / 24, 항목 2026-12-22 15:34) | 평가 weight만 다르다(NSMT는 학습이 멈춘 weight; 12-21 추적) |
+
+- 두 과제 모두 학습 loop의 다른 차이(우리 runner · recipe)는 남는다.
+- 규칙 (b) 결과(N68)는 지우지 않는다. checkpoint 규칙 민감도 분석으로 함께 보고한다.
+
+### 2. 사후 선택이라는 점
+
+- 이 선택은 qa21 test 결과를 본 뒤에 했다. 그 결과는 규칙 (b)에서 SpikF line fail, 규칙 (a)에서 pass였다.
+- 그래서 보고와 원고에는 "두 checkpoint 규칙을 모두 test set에서 평가한 뒤 (a)를 골랐다"를 적는다. 규칙 (b)의 main table(N68)도 함께 낸다.
+- qa21 사전 등록은 어느 규칙도 채택하지 않았다(사용자 결정으로 남김). 그래서 이 결정은 등록 판정을 바꾸지 않는다. C1 · C3의 등록 label(no clear difference)은 그대로다.
+
+### 3. 이 결정과 함께 적어 둘 나쁜 점과 한계
+
+- **SpikF line pass는 공개 인쇄값에 기댄다.**
+  - 규칙 (a)의 16칸 평균 margin(SpikF − ours)은 MSE +0.00183, MAE +0.00149다(N68).
+  - 공개값의 소수 셋째 자리 인쇄 오차 ±0.0005를 두면 MAE margin의 하한이 +0.000990이 되어 line 0.001에 못 미친다. MSE 하한은 +0.00133이다.
+  - 이것은 Codex 결과 감사 AL의 참고 분석이고 등록 판정이 아니다(항목 2026-12-22 15:34 1절).
+  - 그래서 "SpikF보다 MSE와 MAE 모두 확실히 낮다"고 쓰지 않는다. 등록 line은 공개 인쇄값으로 계산한 pass로만 쓴다.
+- **규칙 (a)에서는 ETT 16칸 C1(F8 vs D8)이 없다.**
+  - D8(Spikformer(DE))의 규칙 (a) 행은 H720 4칸에만 있다(Codex AL P2-2).
+  - 규칙 (a)로 16칸 C1을 내려면 D8 남은 12칸 × seed 3 = 36 run이 필요하다. 제안만 하고 돌리지 않았다(사용자 결정).
+  - 그때까지 "규칙 (a)에서 Spikformer(DE)와 차이가 없다"는 16칸 전체 문장은 쓰지 않는다.
+- **AD (a)는 최저 weight다.**
+  - 등록된 옆 읽기(최저 weight = N26)는 AUC-PR −0.04 %p no clear difference, PA-F1 −1.45 %p **worse**(4 / 8)다(N68; summary.md 117 · 121행).
+  - T2 4 dataset 평균 PA-F1 / AUC-PR은 pop LIF (나) 82.23 / 21.05, Spikformer(DE) 83.68 / 21.09다(summary.md 93 · 95행). PA-F1은 두 model 모두 균일 무작위 점수(88.53 %)보다 낮다.
+- **규칙 (a)는 원래 NSMT 절차가 아니다.** ETT는 patience · validation 횟수 · 평가 weight가 다르고, AD는 평가 weight가 다르다. "원래 NSMT protocol을 따랐다"고 쓰지 않는다.
+
+### 4. memory score (사용자 답 2 = A)
+
+- 계획 v6(`/dev/shm/claude_scratch_29521dc8/msc/plan_v6.md`, 1297행, sha256 d9202e500d33dee3e6dba00e9eee94dd1b147e91f02751820386e668b9becc76)를 고치지 않고 감사 AV에 보냈다.
+- v6는 §0 범위와 §17 결정 1에서 규칙 (b)의 마지막 weight(`last+model.pt`)를 기본으로 두었다. 사용자가 규칙 (a)를 골랐으므로, 내 해석으로 memory score도 최저 weight(`best+model.pt`, `log/final+result.csv` = N26 행)로 바꾼다. v7에서 반영한다.
+  - AV에는 이 전제로 바뀌어야 할 곳을 함께 보라고 했다.
+  - 특히 validation set이 weight 선택(최저 validation loss)에 이미 쓰였는데 v6의 보정 집합 𝒞도 validation 기반이라는 점을 보게 했다.
+- 감사 AV
+  - 시작 15:46. 폴더 `/home/yschoi/codex_audit_qa16_20261215/AV/`(`prompt_plan_AV.md`, 출력 `out_plan_AV.md`, `codex_AV.log`).
+  - 입력 `in/`: plan v6 · v5, AU 출력, `au_checks` · `as_checks` · `ap_checks`, code 사본(4c72bdf0a), 문헌 노트, 저장 AD 행(12-02 24행, qa21 24행), qa21 사전 등록 · 결과 항목.
+  - 중점: v6 §16b 끝의 새 유도 · 규칙 15개, AU 18개 대응, NT를 보고로 내린 선택(§17 결정 7), 다음 단계(동결해도 되는가).
+- 아직 아무것도 돌리지 않았다. memory score는 계획만 있다.
+
+### 5. 바꾼 파일
+
+- `NSMT/docs/PAPER_DRAFT_FOR_NSMT_POP_LIF_MEM_QUERY.md` v0.3.43
+  - C6에 checkpoint 규칙 결정 줄을 더했다(사후 선택, 쓰면 안 되는 문장 3개).
+  - §5 E23 행에 결정을 붙였다.
+  - §8 행과 버전 줄.
+  - 수치 등록부(§6)는 바꾸지 않았다(새 결과 없음). 주장 문장, 상태, 등급도 그대로다.
+
+### 6. 확인과 한계
+
+- 확인: 규칙 (a)의 정의와 숫자는 qa21 사전 등록 항목(2026-12-21 17:38)의 표, qa21 결과 항목(2026-12-22 15:34), 판정기 v2 `summary.md`, Codex AL 출력에서 옮겼다. 새로 계산한 값은 없다(MSE 하한 +0.00133 = +0.00183 − 0.0005만 내가 뺐다).
+- 한계: 규칙 선택은 test를 본 뒤의 결정이다. 규칙 (c)(patience 10 + 마지막 weight 등)는 평가하지 않았다(not run).
+
+### 7. commit
+
+- 이 항목은 결정 기록이라 tag를 만들지 않는다(실험 완료 아님). commit 식별자는 `exp/nsmt-flif-neo` 이력에서 이 항목을 더한 commit이다.
