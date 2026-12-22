@@ -33461,3 +33461,132 @@ F seed 42의 실제 python 명령(runner가 만든 것; command check로 확인)
 - 1 s 이후 spike 버림(train 275개, test 22개 sample).
 - 9단계 SHD 결과와 직접 비교할 수 없다. SW와는 protocol이 다르다(§1).
 - 같은 recipe가 조건별로 최적이라는 보장은 없다.
+
+## 2026-12-23 03:37 KST — 결과 (qa29 / X1 / E30; 사전 등록 f3b081f37 = tag `exp/nsmt-flif-neo-20261223-qa29-prereg`, 항목 2026-12-23 02:13; 사용자 요청 12-23 "[4. 통합 실험 우선순위]에 적힌 내용대로 진행. 최대한 빠르게 우선순위가 구분 없는 작업들을 병렬적으로 착수해줘"): MIT-BIH 11 token, bias 끔, 5 seed — graded 직접 query(F)와 spike-projected query(Qs), SpikeWeave-inspired spike Q/K routing(QKs) 사이에 등록 기준의 분명한 차이 없음(C1 bar only, C2 reverse bar only, C3 not shown); F의 추정 synaptic energy는 Qs의 0.891배, QKs의 0.885배
+
+### 0. 먼저: 나쁜 결과, 틀린 예상, 내 실수, 공개
+
+**나쁜 결과**
+- 우리 F는 SpikeWeave-inspired spike Q/K routing(QKs)보다 평균이 높지 않았다. F − QKs = −0.042 %p(3 / 2 seed), not shown.
+- graded 직접 query의 정확도 우위는 5 seed에서도 보이지 않는다. F − Qs = +0.252 %p(3 / 2), no clear difference(bar only). N10(3 seed, +0.33)과 같은 결론이다.
+- 핵심 비교 C2에서 관측된 5-seed 평균 test macro-F1은 QKs가 Qs보다 0.2943 %p 높았고, 5개 중 4개 seed에서 같은 방향이었다. 평균 차이가 등록 기준 0.5 %p에 못 미쳐 verdict는 no clear difference이고, QKs 쪽 adoption bar만 통과했다(reverse bar only). **이것은 정확도 주장이 아니다.** QKs가 더 나은 routing이라는 결론, Hippocampus 내용을 빼서 성능이 올랐다는 인과 해석은 하지 않는다(Codex BH P2-1).
+
+**틀린 예상** (§6 채점; Codex BH가 전부 확인)
+- C2 방향: 가설("K에서 Hippocampus 내용을 빼면 약간 손해", 평균 +0.15, Qs가 높은 seed 2–3 / 5)은 관측 평균과 반대였다. 실제 Qs − QKs > 0인 seed는 1 / 5다. 평균 −0.2943은 범위 [−0.3, +0.5]의 하한보다 0.0057 높아 평균 범위만 맞았다.
+- C3: 평균 +0.45(0.0 – +0.9) 예상, 실제 −0.042로 범위 밖.
+- 읽기 1 / 3(C1만), label 1 / 3(readout만; C2는 bar B, C3는 bar 문구가 없어 틀림).
+- 합계: gate 1 / 1, Qs repro 1 / 1, verdict 3 / 3, 읽기 1 / 3, 평균 2 / 3, seed 방향 1 / 2(C3는 등록 예측 없음, 분모에서 뺌), energy 2 / 2(Qs / F 1.1228 ∈ 1.10–1.16, QKs / Qs 1.0066 ∈ 0.93–1.03), label 1 / 3.
+- 예측은 blind가 아니었다. 등록 전에 저장 F 5 seed 행과 N10 값을 알고 있었다.
+
+**내 실수: 판정기 실행 전 RESULT 열람 (Codex BH P2-5의 공개 문구 그대로)**
+> 2026-12-23 02:54 KST에 coordinator가 진행 확인용 grep에 RESULT를 포함하여, 최종 판정기 실행 전에 Qs와 QKs의 seed 2026, 42, 7에 해당하는 6개 RESULT 행의 전체 field를 열람했다. 예측과 판정 규칙은 02:13 등록 항목에 작성되어 02:14:38 commit f3b081f37에 고정되었다. 열람 뒤 등록 규칙, 예측, seed, 실행 조건 및 결과 포함 기준을 변경하지 않았으며 예정된 10개 stage 2 run을 모두 포함했다. 등록 전에도 저장 F와 N10 결과를 알고 있었으므로 예측은 non-blind였다.
+- 내 scratch 기록(`qa29coord/disclosures.md`)에는 예상 절을 "§7"로 잘못 적었다. 맞는 절은 §6이다(BH P2-5).
+- Codex BH 판단: 등록문에 판정기 전 열람을 무효 조건으로 둔 규칙이 없고, 열람 전에 예측 · 규칙이 commit되었고 모든 결과가 포함되었으므로 판정 유효성과 예측 채점은 유지한다. 다만 "결과를 끝까지 가린 실험"이라고 쓰지 않는다. 이후 진행 확인은 START / DONE 수만 센다.
+
+**내 재계산 script의 범위 (BH P3-3).** 첫 판 `recompute_qa29.py`는 판정 JSON의 key만 출력했고 수치를 자동 대조하지 않았다(summary와 눈으로 대조). BH 지적 뒤 자동 대조 블록을 더해 다시 돌렸다: 6개 비교의 seed별 d, 정확한 평균(Fraction), 정확한 energy 비, 부호 수, verdict, bar 둘, 반올림, 등록 읽기, cells의 F · Qs · QKs f1 · energy → **불일치 0**. commit하는 판은 이 수정판이다.
+
+**공유 pool.** `gpu_pool2.sh`의 `DONE(rc=0)`은 늘 0이다(qa26 결과 §0(F)). 이번 성공 판정은 driver의 START / DONE 횟수(stage 1 1 / 1, stage 2 10 / 10), raw의 RESULT 수와 SKIP 0, 판정기 검사다. "모든 job의 실제 exit code를 pool에서 검증했다"고 쓰지 않는다(BH P3-1). runner는 학습 직후 `RC=$?`를 보존해 실패 · CSV 누락 · 파싱 실패 때 SKIP을 쓴다.
+
+### 1. 실행
+
+- branch `exp/nsmt-flif-neo`, 등록 commit `f3b081f37`(2026-12-23 02:14:38 KST). 기준 `BASE_SHA` = `6dd0070fc`, 통합 위치 `31639178c`.
+- worktree: tag에 고정한 `/dev/shm/claude_scratch_29521dc8/wt-qa29run`(추적 file 변경 0, dataset symlink 2개).
+- 명령: `cd wt-qa29run/NSMT && DATA=<MIT-BIH> bash nsmt_flif_v1/forecasting/scripts/qa29_driver.sh 0,0,2,2,3,3`.
+- 시간: driver 02:15:19 시작, PRECHECK PASS(저장 조건 3개 적재 · 등록 seed · sha · 내용, config manifest 150 base key, code at f3b081f37 = 6dd0070fc + 등록 변경), stage 1 gate 02:15:20 – 02:26:20(GPU 0), stage 2 02:26:22 – 03:20:45(10 job), judge 03:20:46, ALL DONE 03:20:47.
+- 환경: `/home/yschoi/.conda/envs/snn_recall/bin/python`, torch 1.12.0+cu113, RTX A6000. GPU 0 · 2 · 3에 job 2개씩(같은 GPU를 qa24 · qa25 · qa26 평가가 함께 씀).
+- data: MIT-BIH(`nsmt_base/classification/ECG/data`, train / test CSV sha256은 driver가 확인), 11 token(patch 32 / stride 16), VAL = 0, 30 epoch, 마지막 epoch weight로 test 32,833 beat.
+- seed 42 / 7 / 2026 / 123 / 1024. hyperparameter는 등록 manifest(`qa29_config_manifest.json`, 150 base key) 그대로: emb 384, head 8, Neocortex 층 2, lr 0.01, cosine, relative position bias 끔.
+- 조건: F `rd_pop_lif_memd`(저장 행: `flif-v1-mitbih-rd` 42 / 7 / 2026 @ebcf18399, `flif-v1-mitbih-qa15t` 123 / 1024 @6de61f99b), Qs `rd_pop_lif_spk`(신규 5), QKs `rd_pop_lif_spk_nqk`(`--neo_key_neo 1`, 신규 5), 보고용 B `rd_pop_lif_spkd`(`flif-v1-mitbih-rdo` @6ea4f79c1), Qs*(`flif-v1-mitbih-r1` @546d16ba5).
+
+### 2. 결과 (판정기 출력 = 내 재계산 = Codex BH 재계산)
+
+d = 100 (f1_A − f1_B) %p, f1 = 마지막 epoch test macro-F1. energy = A / B의 5-seed 평균 `syn_energy_uJ`의 비. seed 순서 42 / 7 / 2026 / 123 / 1024.
+
+| 비교 A − B | seed별 d (%p) | 평균 | + / − | verdict | energy A / B | bar A | bar B | 읽기 |
+|---|---|---:|---|---|---:|---|---|---|
+| C1 F − Qs | +0.4734 / +0.7405 / −0.2297 / +0.6194 / −0.3436 | +0.2520 | 3 / 2 | no clear difference | 0.8906 | pass | below | bar only |
+| C2 Qs − QKs | −0.1012 / −0.5763 / +0.1590 / −0.4299 / −0.5232 | −0.2943 | 1 / 4 | no clear difference | 0.9935 | below | pass | reverse bar only |
+| C3 F − QKs | +0.3722 / +0.1642 / −0.0707 / +0.1895 / −0.8668 | −0.0423 | 3 / 2 | no clear difference | 0.8848 | below | below | not shown |
+
+보고만(3 seed 42 / 7 / 2026, ±0.5 %p · 2 / 3):
+
+| 비교 | seed별 d (%p) | 평균 | verdict | energy | 읽기 |
+|---|---|---:|---|---:|---|
+| F − B (= N50의 역방향; N50 원문은 B − F −0.08, 0.990×) | +0.4414 / −0.2167 / +0.0269 | +0.0839 | no clear difference | 1.0103 | not shown |
+| B − Qs | +0.0320 / +0.9572 / −0.2566 | +0.2442 | no clear difference | 0.8788 | bar only |
+| F − Qs (3 seed) | +0.4734 / +0.7405 / −0.2297 | +0.3281 | no clear difference | 0.8878 | bar only (= N10 +0.33) |
+
+| model | macro-F1 % (seed별) | 평균 | energy µJ | rho_neo | rho_hippo | params |
+|---|---|---:|---:|---:|---:|---:|
+| F | 91.96 / 91.67 / 91.51 / 91.82 / 91.00 | 91.592 | 7.850 | 0.0852 | 0.1039 | 1,083,264 |
+| Qs | 91.48 / 90.93 / 91.74 / 91.21 / 91.34 | 91.340 | 8.814 | 0.0752 | 0.1257 | 1,230,720 |
+| QKs | 91.59 / 91.51 / 91.58 / 91.64 / 91.86 | 91.634 | 8.872 | 0.0892 | 0.1287 | 1,230,720 |
+| B (저장, 3) | 91.52 / 91.89 / 91.48 | 91.629 | 7.780 | 0.0940 | 0.1002 | 1,083,264 |
+| Qs* (저장 r1, 3) | 91.48 / 90.93 / 91.74 | 91.385 | 8.853 | 0.0785 | 0.1271 | 1,230,720 |
+
+- 반올림 보류: 6개 비교 × 4 모서리 = 24에서 판정 변경 0. withheld 없음.
+- gate: F seed 42 재학습 행 = 저장 행(42 field 중 time_s · sha · dir 제외 39 field 일치). Qs repro note: 신규 Qs seed 42 / 7 / 2026 = 저장 Qs*(38 field, cond 추가 제외) 3 / 3.
+- **Qs의 5 seed 중 3개는 저장 Qs*와 완전히 같다.** 그래서 C1에서 N10에 더해진 새 증거는 seed 123 · 1024 두 개다(BH P2-3).
+- energy 비의 정확한 값: F / Qs 0.89063, F / QKs 0.88481(세 자리 0.885, 두 자리 0.88), Qs / QKs 0.99346.
+
+registered label(판정기 출력 그대로):
+- readout (C1): "no clear difference between the graded direct membrane query and the spike-projected query -> the graded direct query stays a design feature, not an accuracy advantage (not an equivalence) (adoption bar A passed only; no accuracy claim); the value read out, the projection and the query neuron change together; Qs / QKs have 147,456 more parameters (q_linear 384 x 384) than F; no claim that graded membranes are necessary or that spikes are better in general [F - Qs +0.25 %p, energy x0.891]"
+- routing (C2): "… -> no clear difference (not an equivalence) (reverse adoption bar B passed only; no accuracy claim); not separated: adding memory to the keys vs removing the Hippocampus content from them, the key input changing from per-step spikes to one copy repeated over the T_h steps, the key-BN input distribution and the gradient path into the Neocortex; no claim for graded queries, for spikes in general or for a key source in general [Qs - QKs -0.29 %p, energy x0.993]"
+- topology (C3): "no clear difference between the graded direct Q-only routing and the SpikeWeave-inspired spike Q/K routing; readout, projection, query neuron and key source differ together; … C3 = C1 + C2 seed by seed (not independent evidence); not a SpikeWeave reproduction [F - QKs -0.04 %p, energy x0.885]"
+
+### 3. 쓸 수 있는 문장 / 쓰지 않는 문장 (등록 §1 + Codex BH F)
+
+쓸 수 있다:
+- KR: MIT-BIH 11-token, relative position bias off 설정에서 graded direct pre-reset membrane query는 spike-projected query 및 SpikeWeave-inspired spike Q/K routing과의 5-seed 비교에서 등록 기준상 test macro-F1의 분명한 차이를 보이지 않았으며, 두 모델보다 parameter 수와 attention matmul을 제외한 syops 기반 추정 에너지가 작았다.
+- EN: On MIT-BIH with 11 tokens and relative position bias disabled, the graded direct pre-reset membrane query showed no clear difference in test macro-F1 under the preregistered five-seed criterion against either the spike-projected query or the SpikeWeave-inspired spike Q/K routing, with fewer parameters and lower syops-based estimated energy excluding attention matrix multiplications.
+- C2 단독: "With spike-projected queries and Hippocampus values, replacing Hippocampus keys with keys derived from Neocortex spikes yielded no clear difference in test macro-F1 under the preregistered criterion." + 분리되지 않는 효과 넷(위 routing label).
+- 붙여야 하는 단서:
+  - C1에서는 readout 값, `q_linear` 유무, `q_lif` 유무가 함께 바뀐다. Qs는 parameter 147,456개(384 × 384, bias 없음)가 더 많다.
+  - Q-only의 진입점 하나는 **F와 Qs가 공유하는 구조**다. F에만 있는 장점처럼 쓰지 않는다. 분석 용이성은 구조에서 나온 설계 근거이고 이 실험이 잰 효과가 아니다(BH P2-2).
+  - energy: `syn_energy_uJ` 5-seed 산술평균끼리의 비; syops 기반 연산 에너지 추정; attention의 QKᵀ, AV 두 matmul 제외; 실제 hardware energy · power · latency가 아님; `total_fft_uJ` · `total_direct_uJ`(neuron-intrinsic 포함)와 다른 양. syops의 LIF hook은 LIF 입력 원소 수를 AC 항에 더하므로 "neuron 관련 연산을 전혀 세지 않는다"고 쓰지 않는다. 별도로 모델링한 neuron dynamics 비용이 들어 있지 않다고 쓴다(BH P2-4).
+  - `rho_neo`는 Neocortex 경로 전체 neuron-step의 가중 평균이다(마지막 soma spike rate가 아님). `q_lif` · `k_lif`는 `rho_hippo`에 들어간다.
+  - 5 seed는 고정 test set(32,833 beat)의 학습 잡음이다. 환자 분리 split이 아니다. VAL = 0이고 마지막 epoch weight를 쓴다(cosine schedule; test로 epoch를 고르는 경로는 없음, 등록 tag `train.py` 확인). F 행은 두 batch(ebcf18399, 6de61f99b)에서 왔고 gate는 seed 42만 다시 확인했다.
+
+쓰지 않는다:
+- "The graded membrane query matches spike-based routing in accuracy." (동등성)
+- "Neocortex-derived keys improve classification accuracy." / "QKs is the better routing."
+- "Q-only routing is superior to SpikeWeave." / SpikeWeave 재현 · 우열.
+- "The graded membrane is necessary for effective memory." (필요성)
+- "Our model reduces hardware energy by 11 % without sacrificing accuracy." (실측 · 무손실)
+- 기억이 위치를 넘는다는 주장, bias 상호작용, 다른 dataset · token 수.
+
+### 4. 점검
+
+| 점검 | 결과 |
+|---|---|
+| driver PRECHECK(tag 기준 code 검사 포함) | PASS |
+| gate (stage 1) | PASS, RESULT 1 / 1, SKIP 0 |
+| stage 2 | RESULT 10 / 10, SKIP 0, START / DONE 10 / 10 |
+| 판정기 run folder 검사 11개(config.pt = manifest, weight 존재 · 비지 않음 · link 아님 · sha256, best_log epoch 0..29, final+result 한 행 = RESULT) | PASS |
+| 내 독립 재계산(`recompute_qa29.py`, 등록 §5 규칙만 보고 작성; 수정판은 판정 JSON 자동 대조) | 불일치 0, C3 = C1 + C2 seed별 정확히 성립 |
+| Codex 결과 감사 BH | "수정 후 사용". P1 0, P2 5, P3 4. 6개 비교 · 24 모서리 · gate 39 field · repro 38 × 3 · 등록 tag와 code 7개 · 저장 raw 4개 · TRAIN_BLOBS 5개 · manifest(base 150, delta 2, runspec 5) 일치; 등록 tag 판정기를 메모리에서 다시 돌려 decision JSON(직접 볼 수 없는 weights_sha256 제외) 일치, summary byte 일치; 잘못된 입력 28종 모두 STOP |
+
+BH 반영: P2-1(C2 문장) §0 · §3, P2-2(C1 세 변경 · C2 네 효과 · 공유 구조) §3, P2-3(seed 독립성 · test) §2 · §3, P2-4(energy · rho 정의) §3, P2-5(공개 문구 · 절 번호 · 시각) §0 · §1, P3-1(pool rc) §0, P3-3(재계산 범위) §0, P3-4(N50 방향 · energy 자리수) §2. P3-2(판정기 fail-closed 범위: `csv_rows`가 header보다 긴 행의 초과 열을 무시, CSV 전 열 정합성 · 30-epoch weight 재로드 재현은 검사하지 않음, `code_same`은 지정 code 경로만)는 한계(§5)에 적는다.
+
+### 5. 한계
+
+- SpikeWeave 재현이 아니다. Q/K 위상만 빌렸다(ternary LIF, LN, signed projection 없음).
+- C1 · C2 · C3의 요인이 분리되지 않는다(§3). C3는 C1 + C2라 독립 증거가 아니다.
+- memoryless 대조 · bias-on 조건이 없다. 기억이 위치를 넘는지는 묻지 않았다. QKs에서 Q-only 개입 행동은 재지 않았다.
+- 판정기 fail-closed의 경계(BH P3-2): 위 §4 끝 문단. 이번 결과에 그 결함이 작동한 증거는 없다.
+- qa30이 `config.py`에 `neo_linrec` key를 더했다(`72a795f44`). qa29 판정기는 전체 config를 manifest와 비교하므로 그 뒤 tree에서 다시 돌리면 멈출 수 있다. 이번 판정은 tag 고정 worktree에서 했다.
+- syops 외부 package의 hash는 고정하지 않았다(BH P2-4).
+
+### 6. 결론
+
+- MIT-BIH 11 token, bias 끔에서 Neocortex 상태를 attention에 넣는 세 방식(graded 직접 Q-only, spike-projected Q-only, spike Q/K) 사이의 test macro-F1 차이는 등록 기준으로 분명하지 않다.
+- F가 둘보다 나은 점으로 남는 것은 parameter 147,456개 적음과 추정 synaptic energy 0.89배(attention matmul 제외)다. 정확도 우위는 없다.
+- contribution 함의(결정은 사용자): C5(pre-reset membrane query)의 "정확도 우위 미확립"이 5 seed로 다시 확인되었다. SpikeWeave식 routing 대비 차별점은 구조(직접 membrane 진입, 분석 경로)와 추정 비용이지 정확도가 아니다. Codex BH는 C1 · C5 등급 유지를 권했다(C5는 MIT-BIH 최종 설정의 사전 등록 판정이 아직 없어 B 근거 부족). 나도 그대로 둔다.
+
+### 7. 산출물 (commit)
+
+- `NSMT/nsmt_flif_v1/classification/results/flif-v1-mitbih-qa29-repro/raw.txt`(gate 1행), `…/flif-v1-mitbih-qa29t/raw.txt`(10행).
+- `NSMT/nsmt_flif_v1/forecasting/results/flif-v1-qa29/`: `flif-v1-qa29-decision.json`, `flif-v1-qa29-summary.md`(판정기 출력), `recompute_qa29.py`(수정판), `recompute_qa29.txt`(출력; `.out`은 gitignore라 이름만 바꿈), `codex/{prompt_results_BH.md, out_results_BH.md}`.
+- local(commit 안 함): run folder `classification/log/flif-v1-mitbih-qa29{-repro,t}/`(checkpoint · TensorBoard), pool · stage log(`forecasting/results/flif-v1-qa29-{pool,stage1,stage2}.log`), queue 등록 사본, driver 출력 `/dev/shm/claude_scratch_29521dc8/qa29run_driver.out`, Codex 입력 사본 `/home/yschoi/codex_audit_qa16_20261215/BH/`.
+- qa29 checkpoint는 qa27 판정기(qa29 F gate를 공동 증거로 씀)가 돈 뒤에 `/data`로 옮긴다.
+- commit = 이 항목을 더한 commit = tag `exp/nsmt-flif-neo-20261223-qa29`(완료된 학습 run). PAPER_DRAFT v0.3.52(§5 E30 완료 [N71], §6 N71, §3 C1 · C5 근거에 N71; 주장 문장 · 등급 그대로).
