@@ -29998,3 +29998,188 @@ smoke (값은 출력하지 않은 점검 script `swa/smoke5/check5.py`로 읽음
 - 명령: 사전 등록 10절, 정정 항목 06:55
   - PART A pool 06:07:33 시작, 06:53:13 끝
   - PART B pool 06:56:23 시작(사전 검사 06:56:22), 07:12:39 판정기까지 끝
+
+## 2026-12-22 15:34 KST — 결과 (qa21 / E23; 사전 등록 d717b462c = tag `exp/nsmt-flif-neo-20261221-qa21-prereg`, 항목 2026-12-21 17:38; 판정기 v2 정정 4f5a644cb, 항목 18:06): 규칙 (b) main table — ETT 16칸(새 12칸 72 run + qa20 4칸) · AD 4 dataset(24 run, 마지막 / 최저 weight); C1 · C3 모두 no clear difference, 규칙 (b)에서 SpikF 대비 16칸 평균 line fail, 규칙은 채택하지 않음(사용자 결정)
+
+### 0. 먼저: 나쁜 소식과 내 실수
+
+- **규칙 (b)에서는 ETT 16칸 평균으로 SpikF보다 낫다고 말할 수 없다.**
+  - SpikF − 우리 margin(정확값): MSE +0.0000676, MAE −0.0000119. 등록한 11-24 'line'(둘 다 ≥ 0.001)은 **fail**이다.
+  - 두 지표가 모두 나빠졌다는 뜻은 아니다. MSE 평균은 아주 조금 낮고 MAE 평균은 아주 조금 높으며, 둘 다 공개값의 인쇄 정밀도(소수 셋째 자리)보다 작은 차이다.
+  - 규칙 (a)에서는 +0.00183 / +0.00149로 pass였다. 이것도 공개 인쇄값 기준이다. (Codex AL의 참고 분석: 공개값에 ±0.0005 인쇄 오차를 두면 (b)의 margin 상한은 +0.000568 / +0.000489라 fail은 유지되고, (a)의 MAE margin 하한은 +0.000990이다.)
+  - 그래서 "모든 행에 대해 line + energy 규칙"도 규칙 (b)에서는 fail이다. energy 규칙(모든 칸에서 SpikF보다 낮음)은 pass다.
+  - 9행 중 1위 칸: 규칙 (b) MSE 4 / 16, MAE 8 / 16(규칙 (a) MSE 7 / 16, MAE 12 / 16).
+- **사전 예상 P2가 틀렸다.** 규칙 (b)에서도 SpikF line이 pass라고 예상했다.
+- **사전 예상 P1 · P6은 일부 틀렸다.**
+  - P1: 16칸 평균은 ±0.003 안(0.3699 대 0.3682)이었지만 ETTh1은 (b)가 더 높았다(Avg 0.4400 대 0.4373). 예상은 "ETTh 계열이 낮아짐"이었다.
+  - P6: pop LIF (나)의 마지막 − 최저 PA-F1 평균은 −1.00475 %p였다. 예상 범위 ±1 %p를 0.00475 %p 벗어났다.
+    - 이 값은 SMAP seed 2026 한 쌍에 몰려 있다(79.8701 → 68.6079 %, −11.2622 %p; 12쌍 합 −12.0570 %p).
+- **AD의 PA-F1만으로는 탐지기 순위를 매기기 어렵다.**
+  - 저장된 균등 무작위 점수 기준값의 4 dataset 평균 PA-F1(88.53 %)이 우리 네 행(두 model × 마지막 / 최저 weight, 81.22–83.68 %)보다 모두 높다.
+  - dataset별로는 다르다. SMD에서는 네 행 모두 무작위보다 높다(83.50–86.17 대 79.81).
+  - AUC-PR의 4 dataset 평균은 네 행 모두 무작위보다 높다(20.98–21.09 대 13.81). 그러나 **SMAP에서는 네 행 모두 무작위보다 낮다**(11.72–11.88 대 12.79).
+- **C2 보고(규칙 선택 자료)에서 ETTm1은 (b)가 worse다.** R +1.139 %, 12쌍 중 9쌍 높음. ETTm2도 11 / 12쌍 높다(R +0.801 %, no clear difference).
+- **내 실수 (판정 전 열람):** 12-22 05:2x(qa22 결과 작업 중) qa21 pool log 끝을 띄워 AD test 행 2개를 qa21 판정 전에 봤다.
+  - 행: MSL pop LIF (나) seed 42, PSM pop LIF (나) seed 7. aucpr 등이 보였다.
+  - qa22 결과 항목(05:53) 0절에 이미 적었고, 여기서 다시 공개한다.
+  - 그 뒤 판정 규칙, 판정기, 비교 대상은 바꾸지 않았다(판정기 v2는 12-21 18:06에 commit 4f5a644cb로 고정). 열람 때 등록 job은 모두 이미 시작돼 있었고, 판정은 두 행을 포함한 등록 행 전체를 썼다.
+  - **그러나 P2-3 재평가 표본으로 고른 MSL pop LIF (나) seed 42는 내가 미리 본 두 행 중 하나다.** 정정 항목은 model별 최소 run 수와 "최저 ≠ 마지막"만 정했고 dataset · seed는 고정하지 않았다. 그래서 열람이 재평가 표본 선택에 영향을 주었을 가능성은 배제할 수 없다(Codex AL 5.2). 실제 영향을 주었다는 증거도 없다. 재평가는 csv 열이 같은지만 보는 점검이라 판정 값에는 쓰이지 않는다.
+  - 교훈: RESULT 줄이 있는 pool log는 띄우지 않고 `grep -c`로 START · DONE만 센다.
+
+### 1. 판정 (등록; 판정기 v2 = commit 4f5a644cb, sha d717b462c. 등록 판정기 v1과 판정이 모두 같다)
+
+| 비교 | 값 | label | 채택 기준 |
+|---|---|---|---|
+| C1 F8(pop LIF (나)) vs D8(Spikformer(DE)), ETT 규칙 (b), 48쌍 | R +0.215 %, F8이 낮은 쌍 22 / 높은 쌍 26(필요 32) | **no clear difference** | below(margin D8 − F8 MSE −0.00061, MAE −0.00066; energy 0.998배) |
+| C3 AD pop LIF (나) − Spikformer(DE), 규칙 (b), AUC-PR (주) | 평균 d −0.009 %p, + 7 / − 5(필요 8) | **no clear difference** | below(energy 1.030배) |
+| C3 같은 비교, PA-F1 | 평균 d −0.953 %p, + 4 / − 8 | **no clear difference**(낮은 쪽이지만 평균 하락 폭이 1 %p 미만) | below |
+
+- 옆에 둔 최저 weight 판정(= N26): AUC-PR −0.038 %p no clear difference, PA-F1 −1.446 %p **worse**(4 / 8).
+- 4 모서리 반올림 보류나 붕괴 검사로 판정을 보류한 비교는 없다(판정기 출력의 label이 모두 판정값).
+- dataset별 · horizon별 C1(보고): 8개 부분 모두 no clear difference다. ETTh1 −0.322 %, ETTh2 +0.582 %, ETTm1 +0.371 %, ETTm2 +0.228 %, H96 +0.373 %, H192 +0.537 %, H336 −0.380 %(9 / 3), H720 +0.328 %.
+
+### 2. T1 · T2 (등록 표; 전체는 `forecasting/results/flif-v1-qa21/summary.md`)
+
+**T1 (ETT, 입력 96, pop LIF (나), 규칙 (b) = 마지막 weight, seed 42 / 7 / 2026 평균)**
+
+| 항목 | 규칙 (b) | 규칙 (a) |
+|---|---|---|
+| 16칸 평균 MSE / MAE | 0.3699 / 0.3819 | 0.3682 / 0.3804 |
+| SpikF 16칸 0.3700 / 0.3819 대비 margin(SpikF − 우리) | +0.00007 / −0.00001 → line fail | +0.00183 / +0.00149 → pass |
+| SpikF보다 낮은 칸 MSE / MAE | 6 / 8 | 10 / 12 |
+| 다른 7행의 line | 모두 pass(SpikeRNN +0.00613 / +0.00261 등) | 모두 pass |
+| 9행 중 1위 칸 MSE / MAE | 4 / 16, 8 / 16 | 7 / 16, 12 / 16 |
+| energy 규칙(모든 칸 SpikF 미만) | pass; 16칸 평균 20.18 µJ = SpikF의 0.0222배 | pass(20.13 µJ) |
+
+- 새로 학습한 칸은 12개다. ETTh2 / ETTm2 × H96 / H720 4칸은 qa20(규칙 (b), 같은 recipe)의 seed 42 / 7 / 2026 행이다.
+- 공개 행은 저자들이 자기 protocol로 학습한 값이다(소수 세 자리).
+- energy는 syops synaptic 추정이다(실제 device energy가 아님).
+- SpikF energy는 우리가 보관한 syops 추정이다. 학습된 SpikF checkpoint는 H720 4칸뿐이다. 나머지 12칸(H96 · 192 · 336)은 H720 checkpoint의 출력층 shape만 바꾼 추정이다.
+
+**T2 (AD, PA-F1 / AUC-PR %, 4 dataset 평균; NSMT epoch 상한, patience 3)**
+
+| 행 | weight | PA-F1 | AUC-PR | energy (µJ) |
+|---|---|---|---|---|
+| pop LIF (나) | 마지막(규칙 (b)) | 81.22 | 20.98 | 53.04 |
+| pop LIF (나) | 최저 validation(= 저장 행) | 82.23 | 21.05 | 52.98 |
+| Spikformer(DE) | 마지막 | 82.18 | 20.99 | 51.52 |
+| Spikformer(DE) | 최저 | 83.68 | 21.09 | 51.39 |
+| 균등 무작위 점수(저장 기준값; 판정기는 5회로 표기, 횟수는 참고 json에서 확인 못 함) | – | 88.53 | 13.81 | – |
+
+- DNN 5행(원 논문의 공개값, 참고 json에서 가져옴)과 NSMT Table 9(내부 참고용, 평균 83.66)는 summary에 있다.
+
+### 3. 보고 (판정 아님)
+
+- **C2 F8 규칙 (b) − 규칙 (a)** (48쌍): R +0.494 %, (b)가 낮은 쌍 19 / 높은 쌍 29 → no clear difference, below.
+  - 부분: ETTh1 +0.595 %(6 / 6), ETTh2 −0.559 %(9 / 3; 채택 기준식은 pass: margin +0.00191 / +0.00196, energy 1.004배), ETTm1 +1.139 %(3 / 9, **worse**), ETTm2 +0.801 %(1 / 11).
+  - horizon별은 모두 no clear difference다(+0.207 … +0.787 %).
+  - 규칙 (a)와 (b)는 patience · validation 횟수 · 종료 시점 · 평가 weight · 실행 batch가 함께 다르다. C2는 이것들을 분리하지 않는다.
+- **C4 마지막 − 최저 weight** (12쌍)
+  - pop LIF (나): AUC-PR −0.070 %p(5 / 7), PA-F1 −1.005 %p(6 / 6). 둘 다 no clear difference다.
+  - Spikformer(DE): AUC-PR −0.098 %p(2 / 10, no clear difference), PA-F1 −1.497 %p(3 / 9, **worse**). SMAP −5.16 %p가 크다.
+  - pop LIF (나)의 PA-F1 변화는 SMAP seed 2026 한 쌍(−11.26 %p)에 몰려 있다(0절).
+- 학습 epoch(F8): 16칸별 seed 평균은 규칙 (b) 3.7–11.7, (a) 12.7–21.0이다. 48 run 전체 평균은 (b) 6.73, (a) 16.21이다(Codex AL P2-1로 정정: 초안은 칸별 범위를 "dataset마다"라고 썼다).
+  - dataset별 (b) 평균: ETTh1 10.42, ETTh2 5.08, ETTm1 6.25, ETTm2 5.17(내 재계산).
+  - epoch 감소를 wall-clock 시간이나 GPU energy의 같은 비율 감소로 읽지 않는다.
+- AD는 마지막 weight와 최저 weight가 같은 run에서 나온다(SMD 71.3, MSL 23.7, SMAP 10.7, PSM 68.7 epoch; pop LIF (나)).
+
+### 4. 점검
+
+| 점검 | 결과 |
+|---|---|
+| driver | stage 1(gate 2) 17:41:08, stage 2(AD 24 + ETT 72) 17:51:53 시작, ALL DONE 2026-12-22 09:26:25. 등록 job 98개가 각각 START 1번, DONE(rc=0) 1번 |
+| gate | G1 ETTh2 H96 seed 42: 저장 행과 39 field 같음. G2 ETTh1 H96 seed 42: 34 field 같음. 둘 다 PASS |
+| AD 재현 | 24 / 24 행의 최저 weight field가 저장 N26 행과 같음(PASS) |
+| 판정기 v2 | test 68 PASS / 0 FAIL(12-22 15:0x에 다시 돌림). 출력: 행 · artifact · pool · data hash · 공개 행 hash 점검 PASS |
+| 감사 자료의 runner (Codex AL 5.2) | 감사에 넘긴 runner 사본은 branch 끝(qa22 변경 포함)에서 복사했다. 실제 run은 `wt-qa21`(d717b462c)의 runner로 돌았다. qa22 변경은 기본값에서 명령을 바꾸지 않는다: qa22 명령 점검 k0에서 qa15–qa21 queue의 기존 조건 명령 365줄이 4f5a644cb runner(= d717b462c runner)와 python 인자 · stdout 이름까지 같았다(qa22 사전 등록 항목 00:17) |
+| 독립 확인의 범위 (Codex AL P2-7) | 감사자는 RESULT 구성 · 고정값 · gate · AD 재현 · 저장 / 참고 파일 hash · 시작 때 ETT hash · pool 사건을 다시 확인했다. 실제 run folder의 csv · logargs · checkpoint와 AD dataset은 감사 자료에 없어 확인하지 못했다. ETT 데이터는 driver(`nsmt_flif_v1/forecasting/dataset`)와 판정기(`forecasting/dataset`)의 경로가 다르다. 둘 다 같은 실제 폴더로 풀리고 네 파일 hash가 등록값과 같음을 내가 확인했다(15:2x) |
+| 판정기 v2의 남은 검사 공백 (Codex AL P2-7; 실제 자료에서 위반은 없음) | 저장 gate folder가 없으면 inode 비교를 건너뜀; AD last csv의 `weights` 열 위치를 검사하지 않음; logargs parser가 음수 값과 구분자를 헷갈릴 수 있음; checkpoint는 비지 않은 ZIP인지만 봄; ETT의 일부 부가 field(`rho_hippo`, `kappa`, `n_spiking_layers`) 형식 검사가 약함; 빈 줄을 건너뜀. 다음 판정기에서 고친다 |
+| v1 대 v2 | 판정 label · 채택 기준 · 순위 · 보류가 모두 같다. 다른 것: 표제 문구, 추가 점검 줄, 무작위 PA-F1 행별 비교, 표시 수치 6개(7곳; Codex AL P2-6으로 정정: 초안은 "넷째 자리 3곳"이라고 썼다). 셋째 자리 3개(SpikeRNN ETTh1 Avg MSE, PatchTST ETTh1 Avg MAE, iSpikformer ETTm2 Avg MAE), 넷째 자리 3개(ETTh1 H96 (a) MAE, ETTm1 H336 (b) MSE, iSpikformer 16칸 MAE)다. 모두 정확한 값이 반올림 경계(…5)에 있다. v1은 binary float로, v2는 Decimal `ROUND_HALF_EVEN`으로 표시한다(예: 0.39275 → v1 0.3927, v2 0.3928). 내 재계산 출력도 float 표시라 iSpikformer MAE가 0.3927이다 |
+| 내 재계산 `recompute_qa21.py` (별도 parser, 정확한 유리수, 사전 등록 5절의 규칙만 씀) | 판정기 v2와 같음: C1(R, 쌍 수, label, margin, energy, bar, 부분 8개), T1 규칙 (b) 16칸 평균 · SpikF / SpikeRNN / iSpikformer / PatchTST margin · line · 칸 수 · energy 규칙, C3 · C4 전체, T2 평균. 다루지 않은 것: C2(규칙 (a) 행 선택), 반올림 보류, 붕괴 검사, 행 · artifact 점검 |
+| P2-3 재평가 `reeval_ad_qa21.py` (새 process, run과 같은 argv, 학습 없음; commit 4f5a644cb의 worktree, 학습 code는 d717b462c와 같음) | MSL seed 42(24 run 모두 최저 epoch ≠ 마지막 epoch이다. MSL은 test가 짧을 것이라는 내 짐작으로 골랐고 확인하지 않았다). argv는 runner를 가짜 python으로 돌려 포착했다(`--log_dir`만 바꿈). 비교 열 수는 csv 기준이다(마지막 csv는 `weights` 포함 31열; RESULT에 붙는 field는 `lastw` + `last_*` 30개). 비교 code는 `zip`이라 두 csv의 행 수 · 행 길이를 따로 검사하지 않는다(다음에 고침). Spikformer(DE): 마지막 31 / 31열, 최저 31 / 31열 같음. pop LIF (나): 마지막 31 / 31열, 최저 43 / 43열(test 때 Neocortex 변형 3개 포함) 같음. 네 process 모두 rc 0(15:06–15:19, GPU 0–3) |
+| Codex 결과 감사 AL | **"정정 후 사용"**, P1 없음. 감사자의 독립 재계산이 C1 · C3 판정, 채택 기준, C2 · C4, T1 · T2, 사전 예상 채점과 일치했다. 반올림 · 붕괴 보류도 없다. P2 9개와 P3를 반영했다(9절) |
+
+### 5. 사전 예상 채점
+
+| 예상 | 내용 | 결과 | 채점 |
+|---|---|---|---|
+| P1 | T1 16칸 평균 MSE가 (a) 0.3682의 ±0.003 안; ETTh 계열 낮아짐, ETTm 계열 높아짐 | 0.3699(안); ETTh2 낮음, ETTm1 · ETTm2 높음, ETTh1은 높음 | 일부 틀림(ETTh1 방향) |
+| P2 | SpikF line이 (b)에서도 pass | fail(+0.00007 / −0.00001) | 틀림 |
+| P3 | C1 no clear difference, R > 0, below | +0.215 %, below | 맞음 |
+| P4 | C2 no clear difference; ETTh2는 (b)가 낮고 ETTm2는 높음 | 그대로(ETTh2 −0.559 %, ETTm2 +0.801 %) | 맞음 |
+| P5 | AD 재현 24 / 24 | 24 / 24 | 맞음 |
+| P6 | pop LIF (나) 마지막 − 최저 PA-F1 ±1 %p 안, AUC-PR ±0.5 %p 안 | PA-F1 −1.00475 %p(밖), AUC-PR −0.070 %p(안) | 일부 틀림 |
+| P7 | C3 AUC-PR no clear difference, PA-F1 평균 d < 0 | −0.009 %p no clear difference, −0.953 %p | 맞음 |
+
+### 6. 한계
+
+- dataset마다 test split이 하나다. seed는 고정된 test set 위의 학습 잡음이다.
+- 규칙 (b)는 원래 NSMT의 dataset별 patience와 "학습이 멈춘 weight로 test"를 따른다. 그러나 학습 loop는 우리 것이다(AD 종료 · scheduler 입력, 집계, train_mode, 동점, min_lr이 다름; 12-21 18:06 항목).
+- 공개 행은 저자들의 protocol과 소수 세 자리 값이다. PA-F1은 TimesNet Table 15 / One Fits All Table 27에서 왔다.
+- C1은 등록된 두 구조(F8: Neocortex와 그 cross-attention query, D8: hippo SSA)를 비교한다. 구성 요소 하나의 효과가 아니다.
+- AD validation window는 training window와 겹치고, threshold는 train과 test 점수를 쓴다.
+- energy는 syops 추정이다.
+- 재평가(P2-3)는 MSL seed 42 두 run만 다시 test했다.
+- 비맹검이고 자료를 다시 썼다. qa20 4칸의 결과를 이미 알고 있었고, ETT test split과 seed는 이전 실험과 겹친다. AD는 smoke 값과 판정 전 열람(0절)이 있었다.
+- AD 최저 weight 결과는 저장 N26 행과 같아야 하는 재현 조건이다. 독립적인 새 측정이 아니다.
+- AD 마지막 weight에서는 test 때 Neocortex 변형을 돌리지 않았다. 마지막 weight의 Neocortex 의존에 관한 결론은 없다.
+- AD는 겹치는 window를 이어 붙여 평가하고, SMD와 나머지 dataset은 window step이 다르다. `n_points`를 독립 관측 수로 읽을 수 없다.
+- "no clear difference"는 등록 문턱을 넘지 못했다는 뜻이다. 동등성, 비열등성, 효과 부재를 보이지 않는다.
+- 이번 test 결과를 본 뒤 규칙 (a) / (b)를 고르면 그 선택은 사후 선택이다. 이후 보고에 선택 과정을 함께 적어야 한다.
+
+### 7. 다음 (등록 아님)
+
+- **사용자 결정: checkpoint 규칙 (a) / (b) / (c).** 이 batch는 규칙을 채택하지 않는다.
+  - (b)는 NSMT의 dataset별 patience와 "학습이 멈춘 weight로 test"를 적용한다. 학습 loop의 다른 차이(동점, scheduler 입력, L1 계산, validation mode, AD 종료 기준 등)는 남는다. ETT 칸별 평균 epoch은 (a)의 약 0.3–0.6배다. 등록한 SpikF line은 (b)에서 fail이다.
+  - C2 전체는 no clear difference다(R +0.494 %). ETTm1의 worse는 등록한 부분 보고이고, 규칙 전체가 열세라는 판정은 아니다. C2는 patience · validation 횟수 · 종료 시점 · 평가 weight를 분리하지 않는다.
+  - (a)는 SpikF line이 pass(공개 인쇄값 기준)다. 그러나 원래 NSMT와 다른 종료 · 평가 규칙이다.
+  - (c)(예: patience 10 + 마지막 weight)는 이번 batch에서 평가하지 않았다.
+  - 어느 것을 고르든 이번 test 결과를 본 뒤의 선택이다. 고른 규칙을 독립적으로 다시 확인하는 것은 별도 문제다.
+- 규칙 (b)의 ETT 16칸 C1과 AD C3에서 pop LIF (나)의 정확도 우위는 확인되지 않았다. AD 최저 weight 비교에서도 주 지표 AUC-PR의 우위는 없다. 규칙 (a)의 ETT 16칸 전체 F8 / D8 비교는 이 자료에 없다(규칙 (a)의 D8 비교는 일부 칸만 있음).
+- AD의 PA-F1은 참고 지표로 두고, 등록한 주 지표 AUC-PR을 유지한다.
+
+### 8. 파일 · 명령
+
+- 결과(Git):
+  - `NSMT/nsmt_flif_v1/forecasting/results/flif-v1-ett-qa21orig/raw.txt`(72행), `flif-v1-ett-qa21-repro/raw.txt`(gate 2행)
+  - `NSMT/nsmt_flif_v1/anomaly_detection/results/flif-v1-ad-qa21orig/raw.txt`(24행)
+  - `NSMT/nsmt_flif_v1/forecasting/results/flif-v1-qa21/{summary.md, decision.json}`(판정기 v2), `registered_v1/{summary.md, decision.json}`(등록 판정기 v1, driver가 만든 것)
+  - `.../flif-v1-qa21/{recompute_qa21.py, recompute_qa21.txt, reeval/{run_msl42.sh, argv_msl42_*.txt, reeval_summary.txt}, codex/{prompt,out}_results_AL.md}`(재평가 process의 stdout `.out` 4개는 gitignore 대상이라 local에만 두고, REEVAL 줄만 `reeval_summary.txt`에 옮겼다)
+- commit · tag: 이 항목의 commit = annotated tag `exp/nsmt-flif-neo-20261222-qa21`(완료한 run의 결과 tag, snapshot 아님; 사전 등록이 결과 tag 이름을 정하지 않아 commit 날짜를 씀). 사전 등록 tag `exp/nsmt-flif-neo-20261221-qa21-prereg`(d717b462c)는 snapshot이다. 판정기 v2 정정은 4f5a644cb(tag 없음)다.
+- local에만: run 폴더(checkpoint, event, csv), pool · driver log, 재평가 scratch 폴더
+- 명령
+  - 판정기 v2(`wt-swa/NSMT`에서): `python -I -B nsmt_flif_v1/forecasting/summarize_qa21.py --sha d717b462c --root /dev/shm/claude_scratch_29521dc8/wt-qa21/NSMT/nsmt_flif_v1 --out <wt-swa>/NSMT/nsmt_flif_v1/forecasting/results/flif-v1-qa21`
+  - 재평가: runner를 가짜 python으로 돌려 argv를 포착한 뒤 `CUDA_VISIBLE_DEVICES=<g> python -I -B reeval_ad_qa21.py <run dir> <last|best> <out> <argv file>`(`wt-reeval/NSMT/nsmt_flif_v1/classification`에서)
+  - 재계산: `python -I -B recompute_qa21.py <wt-qa21/NSMT/nsmt_flif_v1> <repo>`
+
+### 9. Codex 결과 감사 AL 반영
+
+| 지적 | 내용 | 반영 |
+|---|---|---|
+| P2-1 | ETT epoch 범위는 dataset별이 아니라 16칸별 | 3절 정정, 48 run 평균과 dataset별 평균 추가(내 재계산으로 확인) |
+| P2-2 | 규칙 (a)의 ETT 16칸 C1은 이 자료에 없음 | 7절 문장 범위 한정 |
+| P2-3 | (b)의 NSMT 일치 범위, C2 ETTm1 worse의 지위, 규칙 선택의 사후성, (c) 미평가 | 7절 · 6절 |
+| P2-4 | 무작위 비교는 4 dataset 평균에서만 성립(SMD PA-F1 반대, SMAP AUC-PR 무작위보다 낮음) | 0절 · 7절 |
+| P2-5 | SpikF margin 정확값, 인쇄 정밀도, SpikF energy 12칸 shape-only | 0절 · 2절 |
+| P2-6 | v1 / v2 표시 차이는 6개 수치 7곳 | 4절 |
+| P2-7 | 독립 확인 범위와 판정기 검사 공백 | 4절 두 줄 추가; ETT 데이터 경로는 내가 같은 실제 폴더임을 확인 |
+| P2-8 | 재평가의 증거 범위, MSL 선택 이유 미확인, zip 비교 | 4절 |
+| P2-9 | 한계 7개와 SMAP seed 2026 집중 | 6절 · 0절 · 3절 |
+| P3 | (a) 7 / 16 · 12 / 16 표기, 0.00475 %p, "하락 폭 1 %p 미만", 31열 대 30 field, 무작위 횟수, DNN 출처, 자리표시 | 반영 |
+
+- 쓸 수 있는 문장 (감사 권고)
+  - "규칙 (b)의 ETT 16칸에서 pop LIF (나)의 평균 MSE / MAE는 0.369932 / 0.381887이었다. SpikF 공개 인쇄값 대비 margin은 +0.000068 / −0.000012로, 두 metric 모두 0.001 이상을 요구하는 등록 line을 충족하지 못했다. 다른 공개 7행은 line을 충족했다."
+  - "Synaptic energy 추정치는 16칸 모두 SpikF 추정치보다 낮았다. 16칸 평균은 20.18 µJ로 SpikF의 0.0222배였다. SpikF의 12칸은 H720 checkpoint를 이용한 shape-only 추정이다."
+  - "규칙 (b)의 F8 / D8 구조 비교에서 C1은 R +0.215 %, 22 / 48쌍에서 F8 MSE가 낮았으며 no clear difference였다. AD의 주 지표 AUC-PR도 평균 차이 −0.009 %p로 no clear difference였다. 두 비교 모두 채택 기준을 충족하지 못했다."
+  - "판정 전 AD test 두 행을 열람했다. 기록상 판정 규칙과 판정기 정정은 이 열람 전에 고정됐으며 등록된 전체 행을 사용했다. 이 실험은 완전 맹검이 아니다."
+- 쓰면 안 되는 문장 (감사 권고)
+  - "규칙 (b)에서 SpikF보다 정확도가 높다." / "낮아졌다." (line fail; MSE와 MAE의 방향이 다르고 공개값 정밀도 한계)
+  - "SpikF와 동등한 정확도를 입증했다." (equivalence 검정 없음)
+  - "규칙 (a)와 (b) 모두 ETT 16칸에서 Spikformer(DE) 대비 차이가 없다." ((a)의 전체 비교 없음)
+  - "규칙 (b)가 원래 NSMT 학습 절차를 그대로 재현한다."
+  - "마지막 weight를 써서 ETTm1이 나빠졌다." (C2는 여러 조건이 함께 바뀜)
+  - "모든 AD dataset에서 PA-F1이 무작위보다 낮다." / "AUC-PR이 무작위보다 높다." (SMD, SMAP 반례)
+  - "Neocortex의 효과가 없음을 확인했다."
+  - "실제 하드웨어 energy를 97.8 % 절감했다."
+  - "모든 artifact와 재평가 process를 독립 검증했다."
+  - "판정 전 열람이 어떤 선택에도 영향을 주지 않았다." (사후 표본 선택과 서술의 영향은 확인 못 함)

@@ -1,0 +1,27 @@
+C1 F8 vs D8 (rule b, 48 pairs): R +0.2146 %, lower 22 / higher 26 (need 32) -> no clear difference; margin D8 - F8 MSE -0.000611 MAE -0.000659; energy x 0.9984 -> bar below
+   ETTh1: R -0.322 %, lower 5 / higher 7 -> no clear difference
+   ETTh2: R +0.582 %, lower 6 / higher 6 -> no clear difference
+   ETTm1: R +0.371 %, lower 5 / higher 7 -> no clear difference
+   ETTm2: R +0.228 %, lower 6 / higher 6 -> no clear difference
+   H96: R +0.373 %, lower 5 / higher 7 -> no clear difference
+   H192: R +0.537 %, lower 4 / higher 8 -> no clear difference
+   H336: R -0.380 %, lower 9 / higher 3 -> no clear difference
+   H720: R +0.328 %, lower 4 / higher 8 -> no clear difference
+T1 rule (b) 16-cell mean MSE 0.369932 MAE 0.381887; mean energy 20.1849 uJ
+   SpikF: 16-cell 0.3700 / 0.3819, margin row - ours +0.00007 / -0.00001, line fail, cells ours lower (strict) 6 / 8
+   SpikeRNN: 16-cell 0.3761 / 0.3845, margin row - ours +0.00613 / +0.00261, line pass, cells ours lower (strict) 11 / 11
+   iSpikformer: 16-cell 0.3875 / 0.3927, margin row - ours +0.01757 / +0.01086, line pass, cells ours lower (strict) 14 / 16
+   PatchTST: 16-cell 0.3809 / 0.3969, margin row - ours +0.01094 / +0.01499, line pass, cells ours lower (strict) 10 / 16
+   energy rule (ours below SpikF in every cell): True; 16-cell energy ours / SpikF = 0.0222
+C3 pop LIF - SF(DE) rule (b) aucpr: mean d -0.009 %p, + 7 / - 5 (need 8) -> no clear difference; energy x 1.0296; bar below; SMD -0.23 MSL +0.08 SMAP -0.00 PSM +0.12
+   same, best weights aucpr: mean d -0.038 %p, + 6 / - 6 (need 8) -> no clear difference; energy x 1.0310; bar below; SMD -0.14 MSL +0.02 SMAP +0.01 PSM -0.04
+C3 pop LIF - SF(DE) rule (b) pa_f1: mean d -0.953 %p, + 4 / - 8 (need 8) -> no clear difference; energy x 1.0296; bar below; SMD -2.05 MSL -0.14 SMAP -2.08 PSM +0.45
+   same, best weights pa_f1: mean d -1.446 %p, + 4 / - 8 (need 8) -> worse; energy x 1.0310; bar below; SMD -1.87 MSL -0.44 SMAP -3.43 PSM -0.04
+C4 rd_pop_lif_memd last - best aucpr: mean d -0.070 %p, + 5 / - 7 (need 8) -> no clear difference; energy x 1.0012; bar below; SMD -0.07 MSL -0.02 SMAP -0.16 PSM -0.03
+C4 rd_pop_lif_memd last - best pa_f1: mean d -1.005 %p, + 6 / - 6 (need 8) -> no clear difference; energy x 1.0012; bar below; SMD -0.80 MSL +0.43 SMAP -3.81 PSM +0.16
+C4 spkall_lif last - best aucpr: mean d -0.098 %p, + 2 / - 10 (need 8) -> no clear difference; energy x 1.0026; bar below; SMD +0.01 MSL -0.07 SMAP -0.15 PSM -0.19
+C4 spkall_lif last - best pa_f1: mean d -1.497 %p, + 3 / - 9 (need 8) -> worse; energy x 1.0026; bar below; SMD -0.62 MSL +0.13 SMAP -5.16 PSM -0.33
+T2 rd_pop_lif_memd last_: PA-F1 mean 81.22, AUC-PR mean 20.98
+T2 rd_pop_lif_memd best_: PA-F1 mean 82.23, AUC-PR mean 21.05
+T2 spkall_lif last_: PA-F1 mean 82.18, AUC-PR mean 20.99
+T2 spkall_lif best_: PA-F1 mean 83.68, AUC-PR mean 21.09
