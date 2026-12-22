@@ -1,4 +1,9 @@
 #!/usr/bin/env bash
+# MODI 2026-12-23 (qa27 M_cal; pre-registration draft parallel_20261223/mcal): rd_pop_lif_memd also takes the last suffix _nmlcal
+#   (--neo_memoryless --neo_mcal 1: the memoryless control with a fixed Neocortex input gain per spiking site, set once before training
+#   from training batches only so that the initial firing matches the state-carrying model's; classification/mcal.py);
+#   rd_pop_lif_memd only (checked before python). The stdout name and the run folder carry COND (folder _nomem_ncal). Every other
+#   condition: unchanged (check_qa27_cmd.sh).
 # MODI 2026-12-23 (qa29 X1, SpikeWeave-inspired Q/K routing; to be pre-registered in docs/MODI_PROJECT_LOG.md): rd_pop_lif_spk (= Qs, the
 #   spike-projected query: the options of nsmt4q_pop_lif_msn_sde) also takes the last suffix _nqk (--neo_key_neo 1: QKs, the attention
 #   keys also from the Neocortex soma spikes, values hippocampus); rd_pop_lif_spk only (checked before python). The stdout name and the
@@ -213,6 +218,7 @@ case $COND in
       *_ltau) RB=${RB%_ltau}; CX="--neo_learn_tau 1" ;; *_nqu) RB=${RB%_nqu}; CX="--neo_query_u0 1" ;;
       *_lfnml) RB=${RB%_lfnml}; CX="--neo_late_fuse 1 --neo_memoryless" ;; *_lf) RB=${RB%_lf}; CX="--neo_late_fuse 1" ;;   # MODI 2026-12-15
       *_npos) RB=${RB%_npos}; CX="--neo_memoryless --neo_qpos 1" ;;   # MODI 2026-12-15
+      *_nmlcal) RB=${RB%_nmlcal}; CX="--neo_memoryless --neo_mcal 1" ;;   # MODI 2026-12-23 (qa27 M_cal)
       *_mtqm) RB=${RB%_mtqm}; CX="--neo_mtq member" ;; *_mtqs) RB=${RB%_mtqs}; CX="--neo_mtq soma" ;;   # MODI 2026-12-21 (qa22)
       *_nqk) RB=${RB%_nqk}; CX="--neo_key_neo 1" ;;   # MODI 2026-12-23 (qa29 X1)
       *_fill) RB=${RB%_fill}; CX="--neo_init first" ;; *_hq) RB=${RB%_hq}; CX="--neo_from_hippo 1" ;; *_kd) RB=${RB%_kd}; CX="--neo_kd_w ${KDW:-}" ;; esac   # MODI 2026-12-11   # MODI 2026-11-30 (bidirectional / learnable tau)   # MODI 2026-11-30
@@ -233,6 +239,7 @@ case $COND in
     if [ "$CX" = "--neo_query_u0 1" ] && { [ "$RN" != pop_lif ] || [ "$RR" != memd ] || [ "$RX" != "--neo_readout memd" ]; }; then echo "bad cond $COND: _nqu for rd_pop_lif_memd only"; exit 1; fi   # MODI 2026-12-10
     if [[ $CX == "--neo_late_fuse 1"* || $CX == *"--neo_qpos 1" ]] && { [ "$RN" != pop_lif ] || [ "$RR" != memd ] || [ "$RX" != "--neo_readout memd" ]; }; then echo "bad cond $COND: _lf / _lfnml / _npos for rd_pop_lif_memd only"; exit 1; fi   # MODI 2026-12-15
     if [[ $CX == "--neo_mtq "* ]] && { [ "$RN" != pop_lif ] || [ "$RR" != memd ] || [ "$RX" != "--neo_readout memd" ]; }; then echo "bad cond $COND: _mtqm / _mtqs for rd_pop_lif_memd only"; exit 1; fi   # MODI 2026-12-21 (qa22)
+    if [[ $CX == *"--neo_mcal 1" ]] && { [ "$RN" != pop_lif ] || [ "$RR" != memd ] || [ "$RX" != "--neo_readout memd" ]; }; then echo "bad cond $COND: _nmlcal for rd_pop_lif_memd only"; exit 1; fi   # MODI 2026-12-23 (qa27 M_cal)
     if [ "$CX" = "--neo_key_neo 1" ] && { [ "$RN" != pop_lif ] || [ "$RR" != spk ] || [ -n "$RX" ]; }; then echo "bad cond $COND: _nqk for rd_pop_lif_spk only"; exit 1; fi   # MODI 2026-12-23 (qa29 X1)
     if [[ $CX == "--neo_init first" || $CX == "--neo_from_hippo 1" || $CX == --neo_kd_w* ]] && { [ "$RN" != pop_lif ] || [ "$RR" != memd ] || [ "$RX" != "--neo_readout memd" ]; }; then echo "bad cond $COND: _fill / _hq / _kd for rd_pop_lif_memd only"; exit 1; fi   # MODI 2026-12-11
     if [[ $CX == --neo_kd_w* ]]; then [[ ${KDW:-} =~ ^([0-9]+(\.[0-9]+)?|\.[0-9]+)$ ]] && awk -v v="$KDW" 'BEGIN{exit !(v+0>0)}' || { echo "_kd needs KDW, a plain decimal > 0"; exit 1; }; fi   # MODI 2026-12-11

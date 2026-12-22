@@ -28,6 +28,7 @@ def _neo_kwargs(args):
                 neo_late_fuse=int(getattr(args, 'neo_late_fuse', 0) or 0),                        # MODI 2026-12-15 (late additive fusion)
                 neo_qpos=int(getattr(args, 'neo_qpos', 0) or 0),                                  # MODI 2026-12-15 (position-only control)
                 neo_mtq=getattr(args, 'neo_mtq', 'none') or 'none',                               # MODI 2026-12-21 (multi-timescale query)
+                neo_mcal=int(getattr(args, 'neo_mcal', 0) or 0),                                  # MODI 2026-12-23 (qa27 M_cal)
                 neo_key_neo=getattr(args, 'neo_key_neo', 0),                                      # MODI 2026-12-23 (qa29 X1, QKs; raw: model checks int 0 / 1)
                 prefix_tokens=int(getattr(args, 'prefix_tokens', 0) or 0),                        # MODI 2026-12-15 (qa17 / E18: set by
                 prefix_attn=int(getattr(args, 'prefix_attn', 0) or 0),                            # train_forecast.py from --prefix_len)

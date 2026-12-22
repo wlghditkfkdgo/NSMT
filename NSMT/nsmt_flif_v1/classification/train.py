@@ -258,6 +258,16 @@ def train(args:Config):
     test_criterion = nn.CrossEntropyLoss().to(args.device)
     if int(getattr(args, 'val_per_epoch', 1)) != 1:                    # MODI 2026-11-20: ETT (train_forecast.py) only
         raise NotImplementedError('--val_per_epoch: train_forecast.py only')
+    # MODI 2026-12-23 (qa27 M_cal): --neo_mcal 1 sets the fixed Neocortex input gains from training batches only (mcal.calibrate: the
+    # model state, RNG states and modes are put back apart from the gains; log/mcal_calib.json) before the optimizer exists, and logs
+    # per-epoch statistics of the training forwards (log/mcal_train.csv, hooks only); after the weights are saved, log/mcal_run.json
+    # (hashes). 0 (default): nothing runs.
+    _mcal_probe = None
+    if int(getattr(args, 'neo_mcal', 0) or 0):
+        import mcal as _mcal
+        _mcal.calibrate(model, train_loader.dataset, criterion, args.alpha, args.save_log_path, args=args)
+        _mcal_probe = _mcal.TrainProbe(model)
+    # MODI 2026-12-23 (qa27 M_cal) end
     optimizer1 = make_adamw(model, args.lr, args.weight_decay, bool(int(getattr(args, 'wd_exclude_1d', 0))),   # MODI 2026-11-20
                             tau_lr=float(getattr(args, 'tau_lr', 0.) or 0.),
                             dh_lr=float(getattr(args, 'dh_lr', 0.) or 0.),                                   # MODI 2026-12-02
@@ -276,6 +286,8 @@ def train(args:Config):
         set_random_seed(args.seed)
         
         train_result = train_one_epoch(model, train_loader, criterion, optimizer1, args.alpha, args.device) 
+        if _mcal_probe is not None:                                    # MODI 2026-12-23 (qa27 M_cal): this epoch's training forwards
+            _mcal_probe.end_epoch(epoch, args.save_log_path)
         val_result = val_one_epoch(model, val_loader, test_criterion, args.num_classes, args.alpha, args.device) 
         
         if args.scheduler == 'reduce':
@@ -295,10 +307,14 @@ def train(args:Config):
                 print("Early stopping")
                 break
         
+    if _mcal_probe is not None:                                        # MODI 2026-12-23 (qa27 M_cal): hooks off before saving / testing
+        _mcal_probe.close()
     best_model = model.state_dict() # inference mode
     
     torch.save(best_model, args.save_model_state_path + f"/best+model.pt")
     print(f"Model saved to `{args.save_model_state_path}`")
+    if _mcal_probe is not None:                                        # MODI 2026-12-23 (qa27 M_cal): hashes of this run (mcal_run.json)
+        _mcal.finish(model, args.save_log_path, args.save_model_state_path + "/best+model.pt")
 
                 
     # final arguments save

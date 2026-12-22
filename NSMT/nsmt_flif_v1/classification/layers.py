@@ -553,6 +553,16 @@ class NeoNeuron(nn.Module):
         self.layout = layout
 
     def forward(self, x):
+        # MODI 2026-12-23 (qa27 M_cal): a fixed input gain of this neuron (0-dim buffer `cal_gain`, registered only by
+        # myModel(neo_mcal=1) on the Neocortex neurons and set once before training by mcal.calibrate; never trained). It scales the
+        # input current of every path below (spikes and the reset-before membrane readout). A training-mode forward before
+        # mcal.calibrate has run on this model stops (another entry point would train it with gains 1). No buffer (default): unchanged.
+        _g = self._buffers.get('cal_gain')
+        if _g is not None:
+            if self.training and not getattr(self, '_mcal_ready', False):
+                raise RuntimeError('neo_mcal: training-mode forward before mcal.calibrate (train.py) set the gains')
+            x = x * _g
+        # MODI 2026-12-23 (qa27 M_cal) end
         if getattr(self, '_capture', False):                          # MODI 2026-10-24: forward_charge through __call__ (hooks fire)
             s, self._charge = self._spikes_and_charge(x)
             return s

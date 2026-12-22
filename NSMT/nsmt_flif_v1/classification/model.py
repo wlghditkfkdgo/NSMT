@@ -1392,10 +1392,43 @@ class myModel(nn.Module):
                     raise NotImplementedError('neo_key_neo: spike-projected queries from the Neocortex (q_linear + q_bn + q_lif), dot score')
                 s.k_from_kv = True
 
+        # MODI 2026-12-23 (qa27 M_cal; pre-registration draft parallel_20261223/mcal): neo_mcal 1 = the memoryless control M with a
+        #   fixed input gain per Neocortex spiking site (0-dim float32 buffer `cal_gain` on the embedding neuron and on each time_block
+        #   layer neuron, start 1.0; layers.NeoNeuron multiplies its input current by it). mcal.calibrate (called by train.py before the
+        #   optimizer is built) sets the gains once from training batches only, so that M's initial per-site firing matches the
+        #   state-carrying model's initial firing under the same weights; they are never trained and never re-estimated. Buffers only
+        #   (no parameter, no RNG); the pop LIF memd query model with --neo_memoryless only, no other Neocortex option or control.
+        #   0 (default): nothing is registered, no change.
+        self.neo_mcal = bool(int(kwargs.get('neo_mcal', 0) or 0))
+        if self.neo_mcal:
+            if not (neo_neuron == 'pop_lif' and neo_where == 'both' and self.neo_readout == 'memd' and self.neo_res == 'ms'
+                    and self.hippo_xattn and self.hippo_xattn_mode == 'query' and not self.neo_learn_tau
+                    and self.neo_tau_eps == 'none' and self.neo_shuffle is None and not self.neo_trep and self.token_shuffle is None
+                    and self.neo_bidir_merge == 'none' and not self.neo_bidir and not self.neo_streams and self.neo_band == 'none'
+                    and not self.neo_current and not self.neo_dh and not self.neo_query_u0 and self.aux_past == 'none'
+                    and self.encoding_neo.pos is None and self.neo_init == 'zero' and not self.neo_from_hippo and self.neo_kd_w == 0
+                    and self.attn_scale_mult == 1.0 and getattr(self, 'res_mode', 'iand') == 'iand' and self.neo_memoryless
+                    and not self.neo_late_fuse and not self.neo_qpos and self.neo_mtq == 'none' and not self.prefix_tokens
+                    and not getattr(self, 'neo_key_neo', False)):                 # qa29 option (absent in older code)
+                raise NotImplementedError('neo_mcal: the pop LIF memd query model with --neo_memoryless only (no other Neocortex option, '
+                                          'control, attention scale, prefix or hippocampus membrane shortcut)')
+            for _nm, _site in self.mcal_sites():
+                _n = getattr(_site, 'neuron', None)
+                if not (type(_site).__name__ == 'NeoNeuron' and type(_n).__name__ == 'PopulationFLIF' and _n.has_soma
+                        and 'cal_gain' not in _site._buffers):
+                    raise NotImplementedError(f'neo_mcal: site {_nm} must be a NeoNeuron around a population LIF with its soma')
+                _site.register_buffer('cal_gain', torch.ones((), dtype=torch.float32, device=_n.tau.device))
+        # MODI 2026-12-23 (qa27 M_cal) end
+
         if ((self.train_mode != 'training') and (self.train_mode != 'pre_training')):
             for module in self.modules():
                 if isinstance(module, nn.BatchNorm1d):
                     module.eval()
+
+    # MODI 2026-12-23 (qa27 M_cal): the Neocortex spiking sites in input order (embedding neuron, then the time_block layers)
+    def mcal_sites(self):
+        return [('emb', self.encoding_neo.emb_lif)] + [(f'L{i}', lay.lif) for i, lay in enumerate(self.time_block.Mem)]
+    # MODI 2026-12-23 (qa27 M_cal) end
 
     def _pool(self, x):
         """x [T, B, N, D] -> [T, B, D]: token mean (default), the H2 attention pooling, or the last token (MODI 2026-11-26)."""

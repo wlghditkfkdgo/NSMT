@@ -32749,3 +32749,359 @@ GPUS="<coordinator가 정한 GPU 번호>" bash nsmt_flif_v1/classification/scrip
 - local(commit하지 않음): process별 console, pool log, driver 출력(`/dev/shm/claude_scratch_29521dc8/qa26run_driver.out`), checkpoint(읽기만).
 - Codex 입력 사본: `/home/yschoi/codex_audit_qa16_20261215/BG/`.
 - 다음: qa29 · qa24 fix1 · qa25 결과를 받은 뒤, 사용자와 함께 contribution을 다시 세운다. 그때 이 결과(E18 효용 한계, branch 기술)를 함께 본다.
+
+## 2026-12-23 03:19 KST — 사전 등록 (qa27 / E31; 사용자 요청 12-23 "[4. 통합 실험 우선순위]에 적힌 내용대로 진행. 최대한 빠르게 우선순위가 구분 없는 작업들을 병렬적으로 착수해줘"; Codex 계획 감사 BE "수정 후 승인" 반영): M_cal — 학습 data만으로 Neocortex 세 site(emb · L0 · L1)의 초기 spike 수를 같은 seed · 같은 초기 weight의 F에 맞춘 memoryless 대조(고정 scalar 입력 gain, buffer), MIT-BIH 11 token, bias 끔, seed 5개; A1 = F − M_cal (주), A2 = M_cal − M (부), seed마다 A1 + A2 = R(저장 F − M +0.281 %p, bar only); 활성 검사와 qa27 M 재현 gate + qa29 F gate(공동 증거)
+
+(등록 commit = 이 항목을 더한 commit = tag `exp/nsmt-flif-neo-20261223-qa27-prereg`. SNAPSHOT tag이며, 학습 전 상태다. commit은 자기 hash를 담을 수 없어 tag로 가리킨다.
+- 작성: qa27 stream. 기준 `6dd0070fc`의 `wt-qa27`에서 만들고, tip `1d00b6665` 위의 `wt-int`에 통합했다. coordinator가 확인했다.
+- 감사: Codex 계획 감사 BE "수정 후 승인". 항목별 처리는 `/home/yschoi/codex_audit_qa16_20261215/parallel_20261223/mcal/be_fixes.md`에 있다. 점검 출력은 같은 폴더의 `checks.md`와 `int/`에 있다(commit하지 않음).
+- 부모 commit: `4ee48b207`(qa26 결과)이고, 통합에 쓴 `1d00b6665`가 아니다. 두 commit의 차이는 `NSMT/nsmt_flif_v1/forecasting/results/` 아래 새 file과 `docs/` 두 file뿐이다. qa27 판정기의 code 범위 검사는 `git diff 6dd0070fc <등록 commit> -- NSMT/nsmt_flif_v1 NSMT/scripts`에서 `/results/` 경로를 제외한다. 그래서 `TRAIN_BLOBS` · `OTHER_NONTRAIN`은 그대로 맞는다. 판정기의 `INT_SHA = '1d00b6665'`는 주석과 시험(test C)에서만 쓰인다.
+
+**coordinator 결정** (12-23, agent에 보낸 그대로)
+1. qa29 F gate를 공동 증거로 받는다. 판정 직전에 coordinator가 qa29 run worktree의 `classification/results/flif-v1-mitbih-qa29-repro/raw.txt`를 qa27 run worktree의 같은 위치로 복사하고, sha256을 결과 항목에 적는다.
+2. `BASE_SHA`는 `6dd0070fc`로 둔다. 다른 stream이 더한 file은 정확한 경로 목록(`OTHER_NONTRAIN`, glob 없음)으로 받는다.
+3. `scripts/gpu_pool2.sh`의 rc = 0 결함은 지금 고치지 않는다. 기록은 2026-12-23 03:08 qa26 결과 항목 §0 (F)에 있다. qa27 driver는 성공을 RESULT 수와 SKIP 0으로 판정한다.
+4. 판정 전에는 checkpoint를 `/data`로 옮기지 않는다.
+5. 해시 축약 오기의 정정은 이 항목에 넣는다(아래).
+6. 감사 수정 뒤 Codex 재감사는 하지 않는다. 결과 감사에서 함께 본다.
+7. 실행: tag에 고정한 깨끗한 worktree `/dev/shm/claude_scratch_29521dc8/wt-qa27run`, slot `1,1,1,2,2`(GPU 1에 3개, GPU 2에 2개). stage 1 gate 뒤 stage 2의 M_cal 5개가 한 번에 돈다.
+
+**coordinator 재실행**
+- 실행 위치: `wt-res` = `4ee48b207` + 15개 file. 15개 file의 `git hash-object`는 모두 §13 표와 같다. 추적 diff는 6개 file, +75 / −0이다.
+
+| 점검 | 결과 |
+|---|---|
+| `check_qa27_cmd.sh` | 2223 PASS / 0 FAIL. 새 접미사 중 현재 runner가 받는 것은 `rd_pop_lif_spk_nqk`, `rd_pop_lif_memd_nmlcal`뿐이다. |
+| `check_qa27_build.py --orig <git archive 6dd0070fc> --base 6dd0070fc` (GPU 2) | 48 PASS / 0 FAIL (ALL PASS, rc 0). b0: 기준 tree 21,011개 file. b1 F0 / M0 / U0: 84 tensor. b3, b4 5, b2, u1–u12. 보정 gain은 seed 42에서 emb 3.48826, L0 2.84804, L1 2.65480이고 excess는 0이다(§2.4와 같음). |
+| `test_summarize_qa27.py --smoke <통합 smoke>` | 106 PASS / 0 FAIL |
+| `check_qa27_reload.py --run <통합 smoke> --stored-m0 <저장 M0 seed 42>` (GPU 1) | 12 PASS (ALL PASS) |
+| `summarize_qa27.py --precheck --no-code-check --sha 4ee48b207` | PRECHECK PASS ("NOT valid for registration" 표시). code 검사를 포함한 precheck는 tag 뒤 run worktree에서 driver가 스스로 돌린다. |
+
+- 다시 돌리지 않은 것(agent 결과만 있음):
+  - driver sandbox: 15 PASS.
+  - 통합 tree의 qa29 `check_qa29_cmd.sh`: 364 PASS.
+  - qa29 `check_qa29_build.py`: 28 PASS / 5 FAIL. b1 F, 곧 qa29 F 기본 경로 parity는 PASS다. FAIL 5건은 qa29 검사기가 "qa29만 더한 tree"를 전제하고 b7에 새 config key `neo_mcal`이 있어서 생겼다(§8.2). qa29 등록 판정은 `f3b081f37`에서 돌기 때문에 영향이 없다.
+
+**정정 (해시 축약 오기; agent §12 문장 그대로)**
+- 2026-12-14 02:29 qa13tok0 사전 등록 항목(이 file 24534행)에서 `5class_mitbih_train_7_187.csv` sha256 축약 `211f0902…a8906`은 오기다.
+- 실제 값은 `211f0902ea83543081575b26f22df9e1815257e3b464760311062ec867358906`이고, 끝은 `…58906`이다.
+- 같은 축약 오기가 2026-12-23 02:13 qa29 사전 등록 항목 §3(31423행, "고정값: train `211f0902…a8906`")에도 있다.
+- 두 곳의 test file `39a4b250…a81e2`는 맞다.
+- 기존 줄은 고치지 않는다(append-only).
+- qa29 · qa27 driver code는 전체 해시를 바르게 가지고 있으므로 실행 검사에는 영향이 없다(`qa29_driver.sh:59`, `qa27_driver.sh:36`).
+
+**공개**
+- qa27 agent는 qa29 run worktree의 gate `raw.txt`가 있는지만 확인했고 값은 읽지 않았다.
+- 1-epoch smoke 3회의 test 수치는 어떤 결정에도 쓰지 않았다.
+- 예상(§7)은 맹검이 아니다. 저장 F0 / M0 행, seed 42 보정 진단, smoke를 본 뒤 썼다.)
+
+### 0. 용어 (한 번만 정의)
+
+| 코드 | 뜻 |
+|---|---|
+| F | pop LIF (나), `rd_pop_lif_memd`. Neocortex가 token마다 상태를 이어 간다. 마지막 층 soma의 reset 전 membrane이 attention query가 된다 (memd, membrane shortcut `--neo_res ms`). |
+| M | memoryless 대조군, `rd_pop_lif_memd_nml`. token마다 Neocortex를 0에서 한 step만 돌린다. |
+| M_cal | 이번 새 조건, `rd_pop_lif_memd_nmlcal` = M + 사이트별 고정 입력 gain. |
+| 사이트 | Neocortex spiking 뉴런 3곳: `emb` (`encoding_neo.emb_lif`), `L0` (`time_block.Mem[0].lif`), `L1` (`time_block.Mem[1].lif`). |
+| A1 | F − M_cal (주 비교). A2 = M_cal − M (부 비교). R = F − M (저장값, 보고만). |
+| 읽기 | shown = 5-seed 규칙 better, reversed = worse, bar only = 차이 불명확 + 채택 기준 통과, not shown = 그 밖, withheld = 반올림 경계에서 판정이 뒤집힘. qa16 판정기 `reading()`과 같다. |
+
+**seed마다 A1 + A2 = R이다.** 두 비교는 독립 증거가 아니다. R을 원인별로 나누는 기여율로도 읽지 않는다 (판정기가 seed마다 이 항등식을 확인한다).
+
+### 1. 목적과 배경
+
+- N58: M의 Neocortex 발화율은 약 0.28 %, F는 약 8.5 %다 (저장 행 rho_neo 5-seed 평균 0.0028444 vs 0.0851574).
+- qa16 진단 step에서 M은 `time_block.Mem.{0,1}.{w_in,bn}.weight` 4개 텐서의 gradient가 0이었다.
+- 구조적 이유가 있다. memoryless에서는 token마다 0에서 한 step만 돈다. 첫 reset 전 soma membrane은 0.1171875·I다 (Σ_k w_k/τ_k = 0.5·(1/4+1/8+1/16+1/32) = 15/64, soma τ_s = 2로 나눔). 문턱 1을 넘으려면 I ≥ 8.53이 필요하다.
+- 실측 (seed 42, 초기 가중치, 고정 학습 배치 4×512, BN train mode): M은 세 사이트 모두 spike가 정확히 0개다. F는 emb 1.554 %, L0 2.521 %, L1 3.333 %다.
+- 그래서 저장된 F − M = +0.281 %p (bar only)에는 상태를 이어 가는 차이와 M의 초기 무발화가 함께 들어 있다. 이 실험은 그중 **초기 spike 수만** 같은 가중치의 F에 맞춘 대조군을 만든다.
+- 맞추는 것은 초기 spike 수뿐이다. 그 밖은 같아지지 않는다. 초기 emb dead 채널은 F 28.1 %, M_cal 15.4 %다. query 직전 membrane norm은 10.47과 7.82다. gain은 surrogate gradient와 최적화 경로도 바꾼다. 따라서 F − M_cal도 "상태 이어 가기만의 효과"가 아니다.
+
+### 2. 설계와 선택 이유
+
+#### 2.1 무엇을 바꾸나
+
+- 각 사이트의 NeoNeuron 입력 전류에 고정 스칼라 gain g를 곱한다 (0-dim float32 buffer `cal_gain`).
+- g는 학습 전에 한 번만 정한다. 학습되지 않고, 다시 추정하지도 않는다. state_dict에 저장된다.
+- M의 다른 것은 그대로다. 파라미터 수도 같다 (1,083,264). 원래 M 경로(`_nml`)의 동일성은 검사한 범위에서만 주장한다 (8절: b1·b3는 bitwise, b2는 6자리 로그, 게이트는 39개 출력 필드).
+
+#### 2.2 보정 절차 (`classification/mcal.py`, version `qa27-mcal-2`)
+
+0. 설정 검사 (`check_setup`, 감사 P2-7): neo_mcal 1 + memoryless, `neo_grad` 1.0, time layer 2개, branch τ 4 / 8 / 16 / 32, soma τ_s 2 · 문턱 1 · 혼합 가중치 초기값 0.5, linear recurrence 없음, `neo_key_neo` / `neo_linrec` (qa29 / qa30 옵션) 꺼짐. 다르면 실행을 멈춘다 (runner가 SKIP 줄을 쓴다).
+1. 보정 샘플: 학습 csv(76,612행)에서 고정 순열(numpy `default_rng(20261223)`)의 앞 2,048개 = 4 배치 × 512. 학습 seed와 무관하다. 검증·테스트 데이터는 쓰지 않는다. 라벨 분포 [1711, 47, 129, 14, 147]. 인덱스와 입력의 sha256을 json에 기록하고 판정기가 등록값과 대조한다.
+2. 목표: **같은 seed의 같은 초기 가중치**로 상태를 이어 가는 모드(F 모드)를 돌렸을 때의 사이트별 spike 수. 같은 모델 객체에서 memoryless 스위치만 끄고 잰다. 원소 수는 두 모드가 같다 (사이트당 8,650,752 = 2,048 × 11 × 384).
+3. 탐색: emb → L0 → L1 순서로 한 사이트씩 (윗 사이트 gain은 고정, 아랫 사이트는 1). log2 g ∈ [−4, 12]에서 bisection 40회. spike 수 ≥ 목표인 float32 g를 고른다.
+4. 확인 (감사 P2-4): bisection 뒤 `nextafter(float32(g), −∞)`를 **직접 평가**한다. 그 값의 spike는 목표보다 적어야 한다. 초과 spike 수(spikes − 목표)를 기록한다. 단조성은 이 인접 bracket 밖에서는 가정하지 않는다.
+5. 중단 규칙 (통일): 목표 0 spike / gain 1에서 이미 목표 도달 (g > 1이 될 수 없음) / 범위 하한에서 도달 / 상한에서 미달 / 인접 bracket 미확인 / g가 유한하지 않거나 ≤ 1. 하나라도 해당하면 실행을 멈춘다. 그래서 판정기의 `g > 1` 요구와 탐색 규칙이 같다.
+6. BN은 train mode(배치 통계)로 돌린다. 끝나면 state_dict·running stats·RNG(torch CPU/CUDA, numpy, random)·train/eval 모드를 되돌리고 확인한다. gradient는 None으로 되돌린다.
+7. 기록: `log/mcal_calib.json` (strict JSON, NaN/Infinity 없음): gain과 float.hex, 목표·보정 전·보정 후 spike 수, 탐색 기록(target_spikes, spikes, excess, gain_below, spikes_below, spikes_at_gain_1), 초기 진단, 실행 정체(학습 seed, 실행 폴더, 코드 commit, gain 전·후 state hash). 학습 중 `log/mcal_train.csv` (18열: epoch별 사이트 발화율·dead 비율, query·score 통계, 배치 수, 다섯 텐서의 시작값 대비 L2 이동량). 학습 끝 `log/mcal_run.json` (json·csv·weight 파일 sha256과 최종 state hash). stdout에 `MCAL ...` 줄.
+8. 보호 (감사 P2-7): gain이 있는 모델은 `calibrate` 전에 training-mode forward를 하면 멈춘다. 다른 진입점이 gain 1로 조용히 학습하지 못한다. eval forward는 된다.
+
+#### 2.3 선택 이유 (coordinator 결정 1–4로 고정)
+
+| 선택 | 이유 | 대안과 그 문제 |
+|---|---|---|
+| 입력 gain (문턱 대신) | 한 step에서 문턱을 θ/g로 바꾸는 것과 spike 조건이 수학적으로 대응한다. gain을 쓰면 θ = 1이 그대로다. query로 가는 마지막 층 membrane 크기도 F에 가까워진다 (m_norm F 10.47, M 2.00, M_cal 7.82). | 문턱 θ/g: spike는 같지만 membrane이 0.117·I 그대로 작다. surrogate 도함수는 입력 gain이 gφ′(gh − θ), 문턱 방식이 φ′(h − θ/g)다. 두 방식의 학습 동역학은 다르다 (어느 쪽이 F에 더 가깝다고 주장하지 않는다). |
+| 사이트별 스칼라 1개 | 자유도를 최소로 둔다 (3개 수). | 채널별 gain: 2,048 샘플로 384×3개를 추정해야 하고, F 정보를 더 많이 옮겨 온다. |
+| 초기 발화 목표 (같은 seed·같은 초기 가중치의 F) | 같은 출발점을 만든다. 다른 모델의 학습 결과를 쓰지 않는다. | 학습된 F의 발화(8.5 %) 목표: 테스트로 평가된 저장 F 체크포인트의 정보를 쓰게 된다. |
+| 고정 (재추정 없음) | 학습 전 한 번으로 끝난다. 옵티마이저와 BN에 움직이는 목표가 없다. | 학습 중 재추정: 학습 개입이 된다. 대신 학습 중 발화와 파라미터 이동은 기록한다. |
+| buffer (학습 안 함) | 파라미터 수가 M과 같다. | 학습되는 gain: 파라미터가 늘고, 보정의 뜻이 흐려진다. |
+| 학습 데이터만, 고정 부분집합 2,048개 | 결정적이다 (u1: 두 번 돌려 json 바이트 동일). | 학습 loader에서 매번 뽑기: 학습 RNG를 소모하거나 seed마다 샘플이 달라진다. |
+
+#### 2.4 초기 진단 (seed 42, 고정 보정 배치 4개, BN train mode; `mcal_calib_seed42_check.json`)
+
+| 모델 | emb 발화 % | L0 % | L1 % | dead 채널 emb / L0 / L1 | query 직전 membrane L2 norm | query L2 norm | score rms | mean abs score | 행별 score std |
+|---|---|---|---|---|---|---|---|---|---|
+| F | 1.554 | 2.521 | 3.333 | 28.1 % / 0.26 % / 0 % | 10.47 | 14.71 | 0.1173 | 0.0377 | 0.0546 |
+| M | 0 | 0 | 0 | 100 % / 100 % / 100 % | 2.00 | 17.29 | 0.0954 | 0.0374 | 0.0593 |
+| M_cal | 1.554 | 2.521 | 3.333 | 15.4 % / 0 % / 0 % | 7.82 | 14.81 | 0.1046 | 0.0345 | 0.0526 |
+
+- seed 42 gain: emb 3.48826, L0 2.84804, L1 2.65480 (float.hex `0x1.be7f44p+1`, `0x1.6c8c76p+1`, `0x1.53d054p+1`). 초과 spike 0 / 0 / 0. 직전 float32에서 목표 − 1. gain 1에서 L0 4,263, L1 15,785 spike (emb 0). gain은 seed마다 다르다.
+- 초기 gradient (보정 배치 0, 학습 loss): F와 M_cal은 gradient가 0인 Neocortex 텐서가 없다. M은 qa16과 같은 4개가 0이다. 첫 실제 학습 step(epoch 0, 배치 0)에서도 같다 (u4s).
+- 스모크 학습 중 epoch 0 평균 (150 학습 배치, 가중치가 바뀌는 중): emb 1.45 %, L0 1.94 %, L1 2.28 %. **위 표(고정 초기 4배치)와 다른 표본이다.** 같은 표본의 시간 변화로 읽지 않는다 (감사 P2-1).
+- 스모크의 test 수치는 어떤 문턱·설정 결정에도 쓰지 않았다.
+
+### 3. 조건과 실행
+
+| 단계 | suite | 조건 | seed | 실행 수 |
+|---|---|---|---|---|
+| precheck | — | 저장 F0 / M0 행 로드(qa16 등록 sha·내용 해시), manifest, weight spec, 코드 범위 (태그 = HEAD) | — | 0 |
+| stage 1 게이트 | `flif-v1-mitbih-qa27-repro` | `rd_pop_lif_memd_nml` (새 코드, 기본 경로) | 42 | 1 |
+| stage 2 | `flif-v1-mitbih-qa27t` | `rd_pop_lif_memd_nmlcal` | 42 / 7 / 2026 / 123 / 1024 | 5 |
+| 공동 증거 (qa29) | `flif-v1-mitbih-qa29-repro` | `rd_pop_lif_memd` (F 기본 경로, qa29 stage 1, qa29 태그 commit `f3b081f37`에서) | 42 | 0 (qa29가 돈다) |
+| 판정 | `forecasting/results/flif-v1-qa27/` | — | — | 0 |
+
+비교에 쓰는 저장 행 (새로 학습하지 않음; qa16 판정기와 같은 행·같은 내용 해시). **서로 다른 commit에서 학습된 행이다** (감사 P2-6):
+
+| 조건 | seed | suite | 학습 commit |
+|---|---|---|---|
+| F0 | 42 / 7 / 2026 | `flif-v1-mitbih-rd` | ebcf18399 |
+| F0 | 123 / 1024 | `flif-v1-mitbih-qa15t` | 6de61f99b |
+| M0 | 42 / 7 / 2026 | `flif-v1-mitbih-ctl` | c75bce3a9 |
+| M0 | 123 / 1024 | `flif-v1-mitbih-qa15t` | 6de61f99b |
+
+- 저장값: F0 f1 0.919580 / 0.916718 / 0.915101 / 0.918246 / 0.909957 (평균 91.592 %), M0 0.912847 / 0.915086 / 0.912866 / 0.912720 / 0.912041 (평균 91.311 %). R = +0.28084 %p (양수 4/5, bar only).
+- 게이트 1 (qa27 stage 1): 새 코드로 돌린 M seed 42 행이 저장 M0 seed 42 행과 time_s / sha / dir 외 39개 필드에서 문자열로 같아야 한다. 산출물도 검사한다 (5절). 다르면 stage 2를 돌리지 않는다.
+- 게이트 2 (qa29 F 게이트, 공동 증거): qa29 stage 1 (F seed 42) 행이 저장 F0 seed 42 행과 같은 방식으로 같아야 한다. **없거나 다르면 A1 / A2 판정을 하지 않는다** (판정기 STOP). qa27 판정기는 이 게이트의 행만 본다. 산출물 검사는 qa29 판정기가 한다.
+  - qa29는 qa27보다 먼저 등록되었다 (태그 `exp/nsmt-flif-neo-20261223-qa29-prereg` = `f3b081f37`). 그래서 감사가 전제한 "같은 통합 commit"은 성립하지 않는다. 대신: 게이트 행의 sha는 그 태그 commit의 약어(7자 이상)여야 하고, 그 commit은 qa27 등록 commit의 조상이어야 한다 (판정기 `qa29_before`; precheck와 공식 판정에서 확인).
+  - `f3b081f37`과 새 기준 tip `1d00b6665` 사이에 학습 파일(`config.py`, `layers.py`, `load_model.py`, `model.py`, `train.py`, `neurons.py`, `run_mitbih4.sh`)의 차이는 없다 (`git diff` 빈 출력). qa27 변경 위의 F 기본 경로는 build b1 / b3 / b2가 기준 `6dd0070fc`와 비교한다. 통합 코드에서 qa29 build 검사의 b1 F(qa29 기본 경로 parity)도 다시 통과했다 (8절).
+  - qa29 실행 폴더의 `raw.txt`를 qa27 등록 작업 트리의 `classification/results/flif-v1-mitbih-qa29-repro/`에 복사해 둔다 (results 아래라 드라이버의 깨끗함 검사와 코드 범위 검사에 걸리지 않는다). coordinator가 복사한 파일의 sha256을 로그에 남긴다.
+- 두 게이트는 seed 42의 재현만 보인다. 다른 네 seed와 다른 commit의 저장 행 전체 재현은 보장하지 않는다 (한계 9).
+
+### 4. 명령, 드라이버, 하이퍼파라미터
+
+- 드라이버: `NSMT/nsmt_flif_v1/forecasting/scripts/qa27_driver.sh`. 등록 태그의 깨끗한 detached worktree의 `NSMT/`에서 돈다. 인자 1개 = slot마다 GPU 번호 하나, 쉼표로 구분 (생략하면 `1,1,1`). slot 수와 GPU는 coordinator가 정한다 (coordinator 결정 7). 작업 6개(게이트 1 + M_cal 5)이므로 slot은 최대 5개까지 의미가 있다.
+
+```
+# <RUN_WT> = 태그 exp/nsmt-flif-neo-20261223-qa27-prereg의 깨끗한 detached worktree; <GPUS> 예: 1,1,1 (GPU 1에 3 slot) 또는 1,1,3
+cd <RUN_WT>/NSMT
+tmux new-session -d -s flif_qa27 "DATA=/home/yschoi/CLS_spiking_transformer/Bio-inspired-Spiking-Memory-Transformer-for-time-series-representation-learning/NSMT/nsmt_base/classification/ECG/data bash nsmt_flif_v1/forecasting/scripts/qa27_driver.sh <GPUS>"
+```
+
+- 드라이버는 stage 2 뒤에 `classification/results/flif-v1-mitbih-qa29-repro/raw.txt`가 없으면 판정하지 않고 exit 0으로 끝난다 (복사 위치를 출력). coordinator가 qa29 run worktree의 같은 파일을 그 위치로 복사하고 sha256을 로그에 적은 뒤, 같은 worktree에서 판정기를 직접 돈다:
+
+```
+cp /dev/shm/claude_scratch_29521dc8/wt-qa29run/NSMT/nsmt_flif_v1/classification/results/flif-v1-mitbih-qa29-repro/raw.txt \
+   <RUN_WT>/NSMT/nsmt_flif_v1/classification/results/flif-v1-mitbih-qa29-repro/raw.txt   # 폴더가 없으면 mkdir -p
+sha256sum <RUN_WT>/NSMT/nsmt_flif_v1/classification/results/flif-v1-mitbih-qa29-repro/raw.txt
+cd <RUN_WT>/NSMT/nsmt_flif_v1/forecasting && LD_LIBRARY_PATH=/home/yschoi/.conda/envs/snn_recall/lib /home/yschoi/.conda/envs/snn_recall/bin/python -B summarize_qa27.py
+```
+
+- 태그: `exp/nsmt-flif-neo-20261223-qa27-prereg` (드라이버·판정기 기본값).
+- 드라이버 순서 (감사 P1-4): (1) `scripts/queues/qa27-driver.lock`에 배타적 `flock` — 출력 검사보다 먼저. (2) 두 MIT-BIH csv의 sha256 = 등록값 (train `211f0902ea83543081575b26f22df9e1815257e3b464760311062ec867358906`, test `39a4b250246133bf8d8c19d020912c52cb3daf44babbaed34dbd69c0654a81e2`). (3) 출력 폴더·기록 파일 없음. (4) 추적 코드 깨끗함, 미추적 코드 없음, HEAD = 태그; git 명령 실패는 STOP. (5) precheck (pipeline 종료 코드 모두 확인). (6) stage마다: 큐 + `.registered` 복사본, pool·tee pipeline의 `PIPESTATUS` 세 값 확인, 등록 작업마다 정확히 한 START 줄과 한 DONE 줄 (명령 문자열 전체 일치), 전체 START·DONE 수, 큐 비움, RESULT 수·SKIP 0·raw 줄 수 (성공 판정은 이것으로 한다: `scripts/gpu_pool2.sh`의 `DONE(rc=N)`은 echo 안의 `$(date)`가 먼저 돌아 N이 늘 0이다. 종료 코드가 아니다; sandbox 시험 T3), 실행 직후 실행 폴더 파일 sha256 기록 (`results/flif-v1-qa27-stage{1,2}-record.txt`, 새 파일만). (7) stage 1 뒤 `--gate-only` (행 + 산출물 + 기록). (8) qa29 F 게이트 행(복사본)이 있으면 판정, 없으면 판정하지 않고 복사 위치를 알리고 끝낸다.
+- 큐 줄 (드라이버가 쓰는 그대로, 6줄):
+
+```
+COND=rd_pop_lif_memd_nml SUITE=flif-v1-mitbih-qa27-repro bash nsmt_flif_v1/classification/scripts/run_mitbih4.sh 42
+COND=rd_pop_lif_memd_nmlcal SUITE=flif-v1-mitbih-qa27t bash nsmt_flif_v1/classification/scripts/run_mitbih4.sh 42
+COND=rd_pop_lif_memd_nmlcal SUITE=flif-v1-mitbih-qa27t bash nsmt_flif_v1/classification/scripts/run_mitbih4.sh 7
+COND=rd_pop_lif_memd_nmlcal SUITE=flif-v1-mitbih-qa27t bash nsmt_flif_v1/classification/scripts/run_mitbih4.sh 2026
+COND=rd_pop_lif_memd_nmlcal SUITE=flif-v1-mitbih-qa27t bash nsmt_flif_v1/classification/scripts/run_mitbih4.sh 123
+COND=rd_pop_lif_memd_nmlcal SUITE=flif-v1-mitbih-qa27t bash nsmt_flif_v1/classification/scripts/run_mitbih4.sh 1024
+```
+
+  (1차 초안의 `{42,7,2026,123,1024}` 표기는 bash에서 한 명령의 인자 다섯 개가 된다. runner는 두 번째 인자를 GPU 번호로 읽는다. 드라이버는 처음부터 다섯 줄을 썼다. 감사 P3-3.)
+- runner가 만드는 train.py 명령 (M_cal seed 42; M과의 차이는 `--neo_mcal 1`과 tag뿐, 검사 k1):
+
+```
+./train.py --model myModel --seed 42 --log_dir <LOG>/MITBIH --gating attn --attn SSA -s --test --print_epoch 1 -nd 0 -e 30 --warm_up_epoch 0 --num_channels 1 -bs 512 -lr 0.01 --max_lr 0.005 -emb 384 -nh 8 --mlp_ratios 1 --layers 1 --keep_ratio 0.15 --time_layers 2 --alpha 0 --patch_size 32 --no-bias --scheduler cosine --data UEA --data_path ECG --seq_len 187 --root_path <DATA> --model myModel --neo_neuron pop_lif --neo_where both --pop_soma_init 0.5 --hippo_T 4 --hippo_xattn --hippo_xattn_mode query --neo_grad 1.0 --neo_res ms --neuron_all lif --neo_readout memd --neo_memoryless --neo_mcal 1 --ssa_pe 0 --wd_exclude_1d 1 --tag rd_pop_lif_memd_nmlcal_lr0.01_v0_wdx seed42
+```
+
+- 학습률 스케줄 (감사 P2-1 정정): `--scheduler cosine`은 `utils.get_scheduler` → timm `create_scheduler_v2`(cosine, 30 epoch, **warm-up 6 epoch** = int(0.2 × 30), warmup_lr 1e-5, min_lr 0, cooldown 3)다. `--warm_up_epoch 0`은 다른 옵션(사전학습 단계)이다. `--max_lr 0.005`는 이 경로에서 쓰이지 않는다. 1-epoch 스모크는 warm-up 0 epoch다. 1차 초안의 "warmup 0, max_lr 0.005"는 틀렸다. 명령은 저장 프로토콜 그대로 둔다.
+- 나머지 하이퍼파라미터: 저장 프로토콜 그대로 (11 token = patch 32 / stride 16, batch 512, lr 0.01, AdamW wd 제외 1d, emb 384, head 8, time layer 2, T_h 4, 상대 위치 bias 끔, VAL = 0, 마지막 epoch 테스트 macro-F1).
+- 보정 상수 (seed와 무관, 판정기가 json과 대조): version `qa27-mcal-2`, cal_seed 20261223, 4 배치 × 512, log2 [−4, 12], 40회, idx_sha256 `762e0966fe541f92a842192585441957e63cd7cbde43db9bd3484d7f5a5daa8a`, x_sha256 `e4bb7918038fb83c72404c08733f44d41ecc3750a69b0379e32e1115ff4cb659`.
+
+### 5. 판정 규칙 (판정기 `forecasting/summarize_qa27.py`)
+
+#### 5.1 비교 규칙
+
+- 5-seed 규칙: |평균| ≥ 0.5 %p 이고 5개 중 4개 이상 같은 부호 = better / worse. 그 밖 = no clear difference.
+- 채택 기준(bar): 평균 ≥ +0.1 %p 이고 syops 에너지 비 ≤ 1.5×.
+- 반올림 보류: F1과 에너지를 마지막 자릿수 절반씩 독립으로 움직인 4 모서리에서 판정이나 bar가 바뀌면 withheld.
+- 비교: A1 = F − M_cal (주), A2 = M_cal − M (부), R = F − M (저장, 보고만). seed마다 A1 + A2 = R (판정기 확인).
+
+#### 5.2 활성 검사 (기술적 분류, 결과를 보고 문턱을 바꾸지 않는다; coordinator 결정 5, 감사 P2-2)
+
+- 학습 후 test rho_neo(6자리 출력)의 5-seed 평균으로 분류한다. 문턱은 저장 행으로 지금 고정한다: kept 하한 = rho(F)/3 = 0.0283858, 저활성 상한 = 3·rho(M) = 0.0085332.
+  - **kept**: rho(M_cal) ≥ 0.0283858.
+  - **low_at_end** ("종료 시점의 저활성"): rho(M_cal) ≤ 0.0085332. 언제·왜 낮아졌는지는 주장하지 않는다.
+  - **partial**: 그 사이.
+- 반올림 보류: rho(F), rho(M_cal), rho(M)를 출력 단위 절반씩 움직인 8 모서리에서 분류가 바뀌면 활성 분류를 보류한다.
+- 사이트별·seed별 보고: 최종 `neuron_energy.csv`의 세 사이트 rho와 `mcal_train.csv` 궤적(epoch별 발화율, dead 비율, 파라미터 이동량)을 seed마다 표로 낸다. 5-seed 평균 최종 발화가 0.0085332 이하인 사이트는 라벨 단서에 이름을 적는다 (전체 평균이 죽은 사이트를 숨길 수 있다: 예 emb 0 %, L0 0 %, L1 9 %면 평균 3 %로 kept).
+- 참고 (감사 P2-2 재계산): seed 42 초기 보정 3사이트 평균은 2.46914 %로 이미 kept 하한보다 낮다. 측정 데이터(학습 배치 vs test)와 BN 모드가 달라 직접 비교는 아니다. partial은 충분히 가능한 결과다.
+
+#### 5.3 등록 라벨 (`label()`, 위에서부터 첫 해당; 감사 P1-1 표 그대로)
+
+| 라벨 | 조건 | 허용 문구 |
+|---|---|---|
+| 1 | A1·A2 읽기 중 하나가 withheld, 또는 활성 분류가 반올림 경계이고 그 모서리에 low_at_end가 있음 | 반올림 경계로 종합 판정 보류 |
+| 2 | 활성 low_at_end | 학습 종료 후 대조군 발화율이 낮아 활성 보정의 해석을 제한한다 |
+| 3 | A1 shown | 초기 발화 수를 보정한 M_cal보다 F의 macro-F1이 뚜렷하게 높았다 |
+| 4 | A1 reversed | F보다 M_cal의 macro-F1이 뚜렷하게 높았다 |
+| 5 | A2 shown | M_cal이 M보다 뚜렷하게 높았다. A1은 기준 미충족이다 |
+| 6 | A2 reversed | M_cal이 M보다 뚜렷하게 낮았다. A1은 기준 미충족이다 |
+| 7 | 그 밖 | 두 비교 모두 뚜렷한 차이 기준을 충족하지 못했다 |
+
+- 3–7에 붙는 단서: 활성 분류 보류(kept / partial 경계), partial, 종료 시점 저활성 사이트 이름.
+- 라벨 6은 저장 R 때문에 드물다 (A2 ≤ −0.5이면 A1 평균 ≥ +0.78이다). 특정 seed 패턴에서만 나온다 (테스트 L6).
+
+#### 5.4 fail-closed 중단 (감사 P1-2 / P1-3)
+
+- 행: raw의 모든 줄이 RESULT, 등록 조건·필드 집합·고정값, 등록 seed 각 1회, NaN 없음, 등록 sha, 파라미터 1,083,264, 등록 실행 폴더 이름 그대로.
+- 게이트: 두 게이트 행 (위 3절; qa27 게이트는 qa27 등록 sha, qa29 게이트는 qa29 태그 commit의 약어, 그 commit은 qa27 등록 commit의 조상). 게이트 산출물: `neo_mcal` 0, gain buffer 없음, `mcal_*` 파일 없음.
+- 실행 폴더 (게이트 + 새 5개): suite log 폴더 아래 실제 폴더 (경로에 link 없음, 파일도 link 아님). config.pt = manifest (base + 스위치; 게이트는 neo_mcal 0; seed·날짜·경로·파라미터 수). best+model.pt = 등록 키·shape·dtype 집합 (`qa27_weight_spec.json`, 저장 M0 seed 42 체크포인트에서; M_cal은 여기에 float32 0-dim gain 3개 정확히), 모든 실수 텐서 유한. final+result.csv = raw 행. `confusion_matrix.csv`에서 n_test·정확도·클래스별/macro F1·precision·sensitivity 재계산. `neuron_energy.csv`에서 rho_neo / rho_hippo / 뉴런 에너지 재계산, total − 뉴런 = syn 에너지. best_log_0.csv epoch 0..29. 드라이버 기록의 파일 sha256과 일치.
+- M_cal 추가: `mcal_calib.json` strict (중복 키·NaN 거부), 등록 상수·데이터 해시, 실행 정체(seed·폴더·commit), 사이트당 원소 8,650,752와 rate = spikes / elements, 목표 = 탐색 기록 = 초기 진단, 보정 후 = 탐색 결과, `gain_below` = nextafter, excess = spikes − 목표, gain > 1 float32, weight buffer = json gain (float32 0-dim), 초기 gradient 0 목록 재계산. `mcal_train.csv` 18열, epoch 0..29 순서, epoch당 150 배치, 유한값·범위. `mcal_run.json`의 해시 = 실제 파일·최종 state.
+- 코드: 등록 commit이 `BASE_SHA`와 `TRAIN_CHANGED` / `NONTRAIN` 밖에서 다르면 STOP. `TRAIN_CHANGED`의 blob이 `TRAIN_BLOBS`와 다르거나 없으면 STOP (통합 뒤 추가; 13절). git 실패도 STOP. 공식 출력은 태그 = HEAD일 때만. 검사를 생략하는 옵션(`--sha`, `--no-artifacts`, `--no-code-check`)은 `forecasting/results` 밖 임시 폴더로만 쓴다.
+
+### 6. 결과별 허용 주장과 금지 주장 (감사 P1-1, P3-2)
+
+**모든 결과에서 금지:**
+- "상태를 이어 가는 것이 정확도를 올린다."
+- "기존 F − M 차이는 발화 부족 때문에 생겼다."
+- A1과 A2를 독립 증거나 R의 원인별 분해(기여율)로 읽기.
+- 위치 정보를 넘는 기억, "유용한 과거 내용을 저장한다"는 식별. 위치 전용 대조군 P와의 우열 (이번에 새로 주장하지 않는다).
+- "hidden state 분포·최적화가 같아졌다". not shown을 동등성으로 읽기.
+- MIT-BIH 11 token, 상대 위치 bias 끔, 기존 고정 test 밖으로의 일반화.
+
+| 라벨 | 허용 (라벨 문구 + 수치) | 덧붙여 금지 |
+|---|---|---|
+| 1 | 수치만 보고. | 어떤 방향 주장도. |
+| 2 | "학습 종료 후 대조군 발화율이 낮아 활성 보정의 해석을 제한한다" + 사이트별 최종 발화. | A1 / A2에서 상태 효과에 대한 어떤 주장도. "고정 gain은 활성을 유지하지 못한다"는 일반화. |
+| 3 | "초기 발화 수를 보정한 M_cal보다 F의 macro-F1이 뚜렷하게 높았다 (평균 X %p, n/5 seed)" + 활성 분류·단서. | 차이의 원인이 상태 이어 가기라는 단정. |
+| 4 | "F보다 M_cal의 macro-F1이 뚜렷하게 높았다 (평균 X %p, n/5)". | 다른 설정으로 일반화. |
+| 5 | "M_cal이 M보다 뚜렷하게 높았다. A1은 기준 미충족이다" + 수치. | "M의 성능 저하는 활성 붕괴 때문", "M은 대조군으로 부적절했다"는 원인 확정. |
+| 6 | "M_cal이 M보다 뚜렷하게 낮았다. A1은 기준 미충족이다". | 보정이 해롭다는 일반화. |
+| 7 | "두 비교 모두 뚜렷한 차이 기준을 충족하지 못했다" + 수치. | "효과 없음", "F = M_cal". |
+
+범위 (감사 P3-2): 결론은 MIT-BIH, 11 token, 상대 위치 bias 끔, 기존 고정 test에 한정한다. 이 test 세트는 앞선 설정 선택에도 쓰였다. 환자 단위 독립 일반화는 검증하지 않았다. bias 켬 조건(저장 F − M −0.135 %p, not shown)은 이번 6회 계획에서 제외한다. off 결과만으로 bias와 보정의 상호작용을 판단할 수 없다.
+
+### 7. 예측 (지금 고정; 블라인드 아님; 감사 P3-1 반영)
+
+블라인드가 아닌 이유: 저장 F0 / M0 행 전부, seed 42 보정 진단, 1-epoch 스모크 2회(rho_neo 0.0241; F1은 1 epoch라 의미 없음, 결정에 쓰지 않음)를 본 뒤 썼다.
+채점: 항목마다 맞음 / 틀림 / 채점 불가(반올림 보류). 판정과 읽기, 라벨과 단서는 따로 채점한다.
+
+| # | 항목 | 예측 | 채점 규칙 |
+|---|---|---|---|
+| P1 | A1 평균 | −0.30 ~ +0.40 %p (중심 +0.05) | 판정기 `mean_d`가 구간 안 |
+| P2a | A1 판정 | no clear difference | 판정기 `verdict` |
+| P2b | A1 읽기 | not shown | 판정기 `readings.A1` (bar only면 틀림) |
+| P3 | A1 양수 seed 수 | 2–3개 | d > 0인 seed 수. 6자리 F1 차가 정확히 0인 seed는 양수도 음수도 아니다 (양수 개수로만 센다) |
+| P4 | A2 평균 | P1에서 따라 나온다: 중심 +0.23084, 구간 −0.11916 ~ +0.58084 %p (A2 = R − A1) | 독립 예측이 아니다. 채점은 하되 P1과 함께 적는다 |
+| P5 | A2 판정 | no clear difference | 판정기 `verdict` |
+| P6 | 활성 분류 | partial: 0.0085332 < rho(M_cal) 5-seed 평균 < 0.0283858 | 판정기 문턱 그대로. 활성 분류 보류면 채점 불가 |
+| P7 | M_cal 에너지 | M 평균 < M_cal 평균 < F 평균 (syn_energy_uJ 5-seed 평균, M 7.548 / F 7.85) | 출력 2자리 값의 평균 |
+| P8a | 등록 라벨 | 7 | 판정기 `label.code` |
+| P8b | 라벨 단서 | partial 단서 있음 | 판정기 `label.caveats` |
+
+### 8. 검사와 결과 (자세한 출력은 `checks.md`)
+
+#### 8.1 통합 전 (`wt-qa27`, 기준 `6dd0070fc`, 2차 코드; 기록으로 둔다)
+
+| 검사 | 결과 |
+|---|---|
+| `check_qa27_build.py` (b0 기준 트리 21,011개 파일, b1, b3, b2, u1–u12) | 41 PASS / 0 FAIL |
+| `check_qa27_cmd.sh` (k0 합집합 접미사 포함, k1, k2, kn) | 2200 PASS / 0 FAIL |
+| `check_qa27_reload.py` (r1–r4, 별도 프로세스 재구성) | 12 PASS / 0 FAIL |
+| `test_summarize_qa27.py` (L 논리, A 산출물, C 코드 범위·qa29 태그 계보, O 출력 규칙) | 96 PASS / 0 FAIL |
+| `summarize_qa27.py --precheck --no-code-check --sha 6dd0070fc` | PRECHECK PASS (등록 무효 표시) |
+| 드라이버 sandbox 시험 (`drvtest/run_drvtest.sh`: 실제 드라이버·실제 pool, 가짜 runner·판정기·git) | 15 PASS / 0 FAIL (lock, PIPESTATUS, 작업 실패, DONE 누락, git 실패, 태그, 데이터 해시, precheck·게이트 실패) |
+| 1-epoch 스모크 2차 (`scratch-qa27-smoke-20261223`, GPU 1) | RESULT 1줄 42 필드, 1차 스모크와 time_s / dir 외 모든 필드 동일 |
+
+#### 8.2 통합 회차 (`wt-int` = `1d00b6665` + qa27, 최종 파일; 13절 blob)
+
+| 검사 | 결과 |
+|---|---|
+| `check_qa27_build.py --orig <6dd0070fc 전체 트리> --base 6dd0070fc` | 48 PASS / 0 FAIL (b0 4, b1 3, b3 3, **b4 5 (새)**, b2 2, u1–u12 31; u9 · u11에 `--neo_key_neo 1` 거부 포함) |
+| `check_qa27_cmd.sh` | 2223 PASS / 0 FAIL (qa29 `_nqk` 큐 줄 포함; 현재 runner가 받는 새 접미사는 `_nmlcal`, qa29 `rd_pop_lif_spk_nqk`뿐) |
+| `check_qa27_reload.py` (통합 스모크, 저장 M0 seed 42) | 12 PASS / 0 FAIL |
+| `test_summarize_qa27.py` (통합 스모크) | 106 PASS / 0 FAIL (C에 `TRAIN_BLOBS` · `OTHER_NONTRAIN` · `qa29_before` 검사 추가) |
+| `summarize_qa27.py --precheck --no-code-check --sha 1d00b6665` | PRECHECK PASS (manifest 149키; 등록 무효 표시). 코드 검사 포함 precheck는 태그가 없어 STOP (예상) |
+| 드라이버 sandbox | 15 PASS / 0 FAIL |
+| 1-epoch 스모크 (`scratch-qa27-int-smoke-20261223`, GPU 2) | RESULT 42 필드, 통합 전 스모크와 sha · dir · time_s 외 같음 |
+| qa29 `check_qa29_cmd.sh` | 364 PASS / 0 FAIL |
+| qa29 `check_qa29_build.py` | 28 PASS / 5 FAIL. **b1 F (qa29 F 기본 경로 parity) PASS.** FAIL 5건은 qa29 검사기의 트리 전제(qa29만 더한 트리)와 b7의 새 config 키 `neo_mcal` 때문이다. qa29 등록 판정(`f3b081f37`)에는 영향 없음 (`open_questions.md` E3) |
+
+bitwise 주장의 범위 (감사 P2-5): b1·b3·u3·u4·u4s는 나열한 텐서·RNG 상태·training flag만, seed 42, 테스트 앞 16개 / 보정 배치 / 첫 실제 학습 배치에서 bitwise다. b2는 6자리 로그 행 비교다. 게이트는 30 epoch 뒤 39개 출력 필드 문자열 비교다. 그 밖(다른 seed, 30 epoch 전 과정의 텐서)은 주장하지 않는다.
+
+### 9. 비용 (스모크 기준 추정; 감사 P3-3 정정)
+
+- 스모크: 1 epoch, 단일 작업, 약 33 s (보정·최종 테스트 포함), 단독 실행 GPU 1 전체 메모리 최대 3,059 MiB (1차). **이 값은 동시 3개 작업의 메모리 상한을 보장하지 않는다.**
+- 작업 시간 합: 게이트 약 8분 + M_cal 5회 × 15–22분 = **83–118 작업-분**.
+- 벽시계: GPU 한 장에 3 slot이면 게이트 + 2 wave로 약 40–55분 (작업 시간 합과 다른 단위).
+- 진단 hook은 학습 배치마다 GPU→CPU 동기화(`float()`)를 한다. 그 비용도 추정 오차에 들어간다.
+- 저장 M은 단독에 가까울 때 429–503 s, GPU당 4개일 때 1,158–1,307 s였다. qa26과 GPU를 나눠 쓰면 더 길어진다.
+
+### 10. 한계
+
+1. 발화율을 맞춰도 hidden state 분포나 최적화가 같아지지 않는다. 초기 dead 채널 비율(emb 15 % vs F 28 %), membrane norm(7.8 vs 10.5), score 스케일이 남는다. gain은 surrogate gradient와 최적화 경로도 바꾼다.
+2. 사이트별 스칼라 하나다. 채널별 패턴은 맞추지 않는다.
+3. 목표는 초기 발화다. 학습 중 발화는 따로 움직인다. 활성 검사와 `mcal_train.csv`로만 본다.
+4. L1의 구조적 약화 (M과 M_cal 공통; 감사 P2-3): memoryless L1의 reset 전 membrane은 채널별 입력에 스칼라를 곱한 형태다. 뒤의 `q_bn`(query BN)이 양의 채널 스케일과 일정한 이동을 대부분 상쇄한다. L1 spike 자체는 memd query에 직접 쓰이지 않는다. 초기 보정 배치 gradient 절댓값 합은 L1 soma weight M 1.66e−5 / M_cal 6.30e−7, `Mem.1.bn.bias` M 5.61e−10 / M_cal 3.08e−10이다 (`q_bn.bias`는 다른 텐서다). 초기 gradient 한 번으로 30 epoch 동안 파라미터가 거의 안 움직인다고 확정하지 않는다. 대신 `mcal_train.csv`에 `Mem.0.w_in`, `Mem.1.w_in`, L1 soma weight, `Mem.1.bn.bias`, `q_bn.bias`의 시작값 대비 이동량을 epoch마다 기록한다 (스모크 1 epoch: 35.4, 37.8, 2.62, 7.45e−3, 4.59). AdamW·BN의 epsilon과 eval running statistics도 결과에 영향을 줄 수 있다. M과 F에는 이 기록이 없다 (coordinator 결정 6: 재실행하지 않음).
+5. 연산 비용 (감사 P2-8): 구현은 gain 곱셈을 실제로 한다. sample당 3 × 11 × 384 = 12,672회다. syops는 바뀐 발화가 뒤 연산량에 주는 영향은 반영하지만 gain 곱셈 자체는 세지 않는다. 기존 syops 채택 기준은 그대로 쓰고 이 수를 같이 적는다. 추론에서 gain을 문턱으로 접는 것은 구현 가능성일 뿐이다. 실제 folding 구현과 float32 경계·query·logits 검증 전에는 추가 비용이 0이라고 말하지 않는다.
+6. 보정 샘플은 고정 2,048개(학습의 2.7 %)다. 다른 부분집합이면 gain이 조금 다를 수 있다 (재현성은 u1, 민감도는 재지 않음; coordinator 결정 4).
+7. 활성 검사는 rho_neo(테스트 세트, eval mode, 뉴런 가중 평균)를 쓴다. 보정 목표(학습 배치, BN train mode, 사이트별)와 같은 양이 아니다. 문턱 1/3과 3배는 임의로 정했다. 결과를 본 뒤 바꾸지 않는다.
+8. 5 seed는 고정 테스트 세트 위의 학습 잡음만 본다. MIT-BIH 한 프로토콜, bias 끔만 본다. test는 앞선 설정 선택에도 쓰였고, 환자 단위 독립 일반화는 검증하지 않았다.
+9. 게이트는 seed 42만 재현한다. M 기본 경로는 qa27 게이트, F 기본 경로는 qa29 게이트(공동 증거)와 b1·b3·b2로 본다. 저장 행은 세 commit(ebcf18399, c75bce3a9, 6de61f99b)에서 나왔다.
+10. qa16 진단 step 재현은 테스트 파일 앞 16개를 쓴다. 검사에만 쓰고 보정·결정에는 쓰지 않는다 (coordinator 결정 9).
+11. 추가 arm(bias 켬 M_cal, 채널별 gain, 문턱 방식, P에 같은 보정)은 후속 후보로만 적는다 (coordinator 결정 10).
+
+### 11. 통합 (12-23 수행; 통합 worktree `/dev/shm/claude_scratch_29521dc8/wt-int`, HEAD = `1d00b6665` = exp/nsmt-flif-neo tip, git 쓰기 없음)
+
+0. 기준: `BASE_SHA` = `6dd0070fc` 유지 (coordinator 결정 2). `INT_SHA` = `1d00b6665`. `6dd0070fc..1d00b6665`(범위 `NSMT/nsmt_flif_v1`, `NSMT/scripts`)는 추가 57개(`/results/` 밖 34개, `classification/results/flif-v1-xplus-qa28/` 23개)와 qa29가 바꾼 학습 파일 5개다. 바뀐 학습 파일의 tip 내용은 qa29 판정기의 `TRAIN_BLOBS`와 같다.
+1. 병합: 내 추적 변경 6개를 3-way로 얹었다. `layers.py`는 자동, `config.py` · `load_model.py` · `run_mitbih4.sh`는 같은 위치 충돌이라 둘 다 남겼다 (qa27 줄, 그다음 qa29 줄). `model.py`는 손으로 합쳤다: qa29 블록 전체 → 빈 줄 → qa27 블록 전체. `mcal_sites`는 `_pool` 앞에 둔다. `train.py`는 tip이 base와 같아 그대로 얹었다. 확인: 병합 뒤 `git diff HEAD`가 6개 파일 75줄 추가, 삭제 0이다 (내 6dd0070fc 기준 diff와 같은 줄 수). 파일마다 tip 줄은 하나도 빠지지 않았고 내 추가 줄이 모두 들어갔다. 새 파일 9개는 그대로 복사했다 (tip의 새 파일과 경로가 겹치지 않음).
+2. 판정기의 코드 범위 (`summarize_qa27.py`):
+   - `TRAIN_CHANGED` 7개 (`layers.py`, `model.py`, `config.py`, `load_model.py`, `train.py`, `mcal.py`, `scripts/run_mitbih4.sh`). `TRAIN_BLOBS`로 내용을 고정한다 (아래 13절, `git hash-object`). 등록 commit에서 blob이 다르거나 없으면 STOP.
+   - `NONTRAIN` = qa27의 비학습 파일 8개 + `OTHER_NONTRAIN` (tip이 더한 `/results/` 밖 34개 정확한 경로, glob 없음; qa24 (fix1 포함) · qa25 · qa26 · qa28 · qa29 파일). `/results/` 아래 텍스트 결과는 전과 같이 통과한다.
+   - qa29 게이트: 행 sha = qa29 태그 commit(`f3b081f37`)의 약어, 그 commit은 등록 commit의 조상 (결정 1).
+3. manifest: 통합 코드의 scratch 스모크(`scratch-qa27-int-smoke-20261223`, seed 42, 1 epoch, GPU 2)로 다시 만들었다. base 148 → 149키. 차이는 새 키 `neo_key_neo: 0` 하나다 (qa29 옵션의 기본값). 바뀐 값은 없다. 독립 대조: qa29 manifest와 공통 148키 중 다른 것은 `neo_readout`(qa29 base `spike`, qa27 `memd`) 하나다. weight spec은 그대로 둔다 (저장 M0에서 만든 것; build u3w가 통합 코드와 대조).
+4. 검사: 8절 "통합 회차" 표.
+5. 등록 (coordinator): 13절의 파일을 commit에 넣고 태그 `exp/nsmt-flif-neo-20261223-qa27-prereg`를 단다. 그 태그의 깨끗한 worktree에서 코드 검사를 생략하지 않은 precheck가 통과해야 드라이버를 시작한다 (드라이버가 스스로 돈다). 태그 commit 위에 다른 스트림 파일이 더 들어가면 `OTHER_NONTRAIN` · `TRAIN_BLOBS`를 다시 맞춰야 한다 (판정기가 STOP으로 알린다).
+6. qa29 게이트 행: qa29 run worktree(`/dev/shm/claude_scratch_29521dc8/wt-qa29run`)의 `classification/results/flif-v1-mitbih-qa29-repro/raw.txt`가 있음을 확인했다 (값은 읽지 않았다). 판정 직전에 coordinator가 qa27 run worktree의 같은 위치로 복사하고 sha256을 로그에 남긴다.
+
+### 12. 등록 로그 항목에 넣을 정정 문장 (coordinator 결정 5)
+
+- 정정 (해시 축약 오기): 2026-12-14 02:29 qa13tok0 사전 등록 항목(`docs/MODI_PROJECT_LOG.md` 24534행)의 `5class_mitbih_train_7_187.csv` sha256 축약 `211f0902…a8906`은 오기다. 실제 값은 `211f0902ea83543081575b26f22df9e1815257e3b464760311062ec867358906`(끝 `…58906`)이다. 같은 축약 오기가 2026-12-23 02:13 qa29 사전 등록 항목 §3(31423행, "고정값: train `211f0902…a8906`")에도 있다. 두 곳의 test 파일 `39a4b250…a81e2`는 맞다. 기존 줄은 고치지 않는다 (append-only). qa29 · qa27 드라이버 코드는 전체 해시를 바르게 갖고 있어 실행 검사에는 영향이 없다 (`qa29_driver.sh:59`, `qa27_driver.sh:36`).
+- 기록 (coordinator 결정 3): 공용 `scripts/gpu_pool2.sh`의 `DONE(rc=$?)`는 같은 echo 안의 `$(date)`가 먼저 실행되어 늘 0을 찍는다 (coordinator 확인: `false; echo "$(date) rc=$?"` → rc=0). 지금은 고치지 않는다 (등록된 실행들이 태그 고정 worktree에서 쓰고 있다). qa27 드라이버는 성공을 RESULT 수 · SKIP 0으로 판정한다.
+
+### 13. commit에 넣을 파일과 blob (`git hash-object`, 통합 worktree 최종 내용)
+
+| # | 파일 (저장소 루트 기준) | git 상태 | blob (`git hash-object`) | 줄 수 | 판정기 분류 |
+|---|---|---|---|---|---|
+| 1 | `NSMT/nsmt_flif_v1/classification/config.py` | 수정 | `ae0a8f1ca48dee9a8a22fb4775cc17a185722d32` | 567 | `TRAIN_CHANGED` + `TRAIN_BLOBS` |
+| 2 | `NSMT/nsmt_flif_v1/classification/layers.py` | 수정 | `2b2a86b5c14b26ea3e418fe93c9af642bdd4a154` | 1010 | `TRAIN_CHANGED` + `TRAIN_BLOBS` |
+| 3 | `NSMT/nsmt_flif_v1/classification/load_model.py` | 수정 | `af2d307bcd23c8055049b5317bef21ee51e69e28` | 242 | `TRAIN_CHANGED` + `TRAIN_BLOBS` |
+| 4 | `NSMT/nsmt_flif_v1/classification/model.py` | 수정 | `0e44ff6a0fb8699117f070150510d1deabe9833b` | 1885 | `TRAIN_CHANGED` + `TRAIN_BLOBS` |
+| 5 | `NSMT/nsmt_flif_v1/classification/scripts/run_mitbih4.sh` | 수정 | `025a379d6885bb1d231cebcd4620b5495f493556` | 341 | `TRAIN_CHANGED` + `TRAIN_BLOBS` |
+| 6 | `NSMT/nsmt_flif_v1/classification/train.py` | 수정 | `55f0db3bc5318f9ebb83305d2b21a89395b688ea` | 344 | `TRAIN_CHANGED` + `TRAIN_BLOBS` |
+| 7 | `NSMT/nsmt_flif_v1/classification/mcal.py` | 새 파일 | `921dbe673aa22517e9c57b18681f1ed27e21d340` | 472 | `TRAIN_CHANGED` + `TRAIN_BLOBS` |
+| 8 | `NSMT/nsmt_flif_v1/classification/check_qa27_build.py` | 새 파일 | `3ba062a5c578a4b45b1fb4c07d44a24285557e80` | 675 | `NONTRAIN_QA27` |
+| 9 | `NSMT/nsmt_flif_v1/classification/check_qa27_reload.py` | 새 파일 | `752bb4633d704d1c00636f6f6069e3af79ccd3dd` | 165 | `NONTRAIN_QA27` |
+| 10 | `NSMT/nsmt_flif_v1/forecasting/summarize_qa27.py` | 새 파일 | `025c151b5d09ab2fa6c092f94b7274a68d8b2ee0` | 951 | `NONTRAIN_QA27` |
+| 11 | `NSMT/nsmt_flif_v1/forecasting/test_summarize_qa27.py` | 새 파일 | `a98aee7c861ef90b22095f7606162503c6800025` | 619 | `NONTRAIN_QA27` |
+| 12 | `NSMT/nsmt_flif_v1/forecasting/scripts/qa27_driver.sh` | 새 파일 | `f15835c7a89b5624ec542f3023fa8a8d193484df` | 148 | `NONTRAIN_QA27` |
+| 13 | `NSMT/nsmt_flif_v1/forecasting/scripts/check_qa27_cmd.sh` | 새 파일 | `f53874287f05d41039e9306cccb38ca5af14f9e4` | 248 | `NONTRAIN_QA27` |
+| 14 | `NSMT/nsmt_flif_v1/forecasting/qa27_config_manifest.json` | 새 파일 | `b1a90f004eb4e1f38b8ca88e2f40f6740dd2f282` | 170 | `NONTRAIN_QA27` |
+| 15 | `NSMT/nsmt_flif_v1/forecasting/qa27_weight_spec.json` | 새 파일 | `a896128c4df3b002f5d733e0dc19e9a8214c2a16` | 588 | `NONTRAIN_QA27` |
+
+- 이 15개 밖의 변경은 없다. 통합 worktree의 나머지 미추적 파일(qa29 스모크 log · results, dataset symlink, 기존 `classification/__pycache__`)은 넣지 않는다.
+- 위 표의 학습 파일 7개 blob = 판정기 `TRAIN_BLOBS`. 판정기 · 테스트 · 드라이버 등의 blob은 판정기가 고정하지 않는다 (판정기가 자기 blob을 담을 수 없다). 대신 태그가 고정한다.
