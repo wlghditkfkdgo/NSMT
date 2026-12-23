@@ -30,6 +30,7 @@ def _neo_kwargs(args):
                 neo_mtq=getattr(args, 'neo_mtq', 'none') or 'none',                               # MODI 2026-12-21 (multi-timescale query)
                 neo_mcal=int(getattr(args, 'neo_mcal', 0) or 0),                                  # MODI 2026-12-23 (qa27 M_cal)
                 neo_key_neo=getattr(args, 'neo_key_neo', 0),                                      # MODI 2026-12-23 (qa29 X1, QKs; raw: model checks int 0 / 1)
+                neo_qform=getattr(args, 'neo_qform', 'none') or 'none',                           # MODI 2026-12-23 (qa31 Q0 / Q1 / Q2)
                 prefix_tokens=int(getattr(args, 'prefix_tokens', 0) or 0),                        # MODI 2026-12-15 (qa17 / E18: set by
                 prefix_attn=int(getattr(args, 'prefix_attn', 0) or 0),                            # train_forecast.py from --prefix_len)
                 neo_init=getattr(args, 'neo_init', 'zero') or 'zero',                              # MODI 2026-12-11 (first-token fill)
@@ -260,3 +261,19 @@ def _refuse_linrec(fn):
 
 LOAD_MODEL = {k: (v if k == 'myModel' else _refuse_linrec(v)) for k, v in LOAD_MODEL.items()}
 # MODI 2026-12-23 (qa30) -- end
+
+
+# MODI 2026-12-23 (qa31 / E33) -- --neo_qform (Q0 / Q1 / Q2 query readout) is a myModel option only (the model builds and checks
+# it); every other loader refuses a value other than 'none' instead of ignoring it. 'none' / absent (default): called unchanged.
+def _refuse_qform(fn):
+    def load(args, train=True):
+        v = getattr(args, 'neo_qform', 'none') or 'none'
+        if v != 'none':
+            raise NotImplementedError(f'--neo_qform {v}: myModel only (not {fn.__name__})')
+        return fn(args, train)
+    load.__name__, load.__doc__, load.__wrapped__ = fn.__name__, fn.__doc__, fn
+    return load
+
+
+LOAD_MODEL = {k: (v if k == 'myModel' else _refuse_qform(v)) for k, v in LOAD_MODEL.items()}
+# MODI 2026-12-23 (qa31) -- end

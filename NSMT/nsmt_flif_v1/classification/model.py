@@ -514,6 +514,8 @@ class NeoLayer(nn.Module):
                 self.lif._want_mem_mode = 'analog'
             elif mem == 'members':                           # MODI 2026-12-21 (MQ-m, --neo_mtq member): unit d's branch k(d) state
                 self.lif._want_mem_mode = 'members_blk'
+            elif mem == 'pre_members':                       # MODI 2026-12-23 (qa31, --neo_qform branch_*): [soma membrane before
+                self.lif._want_mem_mode = 'pre_members'      # reset ; the K branch states, branch-major] (1 + K) D wide
             s = self.lif(u)
             return u, s, self.lif._mem_out
         return u, self.lif(u)
@@ -624,6 +626,8 @@ class TemporalBlock(nn.Module):
             for i in range(self.num_layers):
                 if readout in ('mem', 'memd', 'memr') and i == self.num_layers - 1:   # MODI 2026-11-27: the last layer's soma membrane before reset
                     mq = 'members' if (readout == 'memd' and getattr(self, '_mtq', 'none') == 'member') else True   # MODI 2026-12-21 (MQ-m)
+                    if readout == 'memd' and getattr(self, '_qform_branch', False):   # MODI 2026-12-23 (qa31): [soma pre ; K branches]
+                        mq = 'pre_members'
                     u, x, m = self.Mem[i].forward_ms(x, u, mem=('post' if readout == 'memr' else mq))   # MODI 2026-12-13: memr = after reset
                     if getattr(self, '_keep_spk', False):        # MODI 2026-12-11 (idea B, neo_kd_w > 0): the last layer's spikes
                         self._last_spk = x                       # (unused by the memd query) feed myModel.neo_kd_dec
@@ -1420,6 +1424,59 @@ class myModel(nn.Module):
                 _site.register_buffer('cal_gain', torch.ones((), dtype=torch.float32, device=_n.tau.device))
         # MODI 2026-12-23 (qa27 M_cal) end
 
+        # MODI 2026-12-23 (qa31 / E33; user request 12-23 "dendrite 제안의 1단계(Q0 / Q1 / Q2, MIT-BIH + SHD, 각 5 seed, 30 run)를 사전
+        #   등록 / (가) + query에 spike 넣지 않음 마지막 LIF layer의 4개의 dendrite membrane potential을 Linear+BN 통과시킨 것으로 함"):
+        #   neo_qform = the query of every hippocampus attention block of the pop LIF memd query model F (the soma stays at the three
+        #   Neocortex sites; only the query readout changes):
+        #     'soma_proj'        Q0  q = BN(W0 m)   m = the last Neocortex layer's reset-before soma membrane [D], W0 = Linear(D, D)
+        #     'branch_proj'      Q1  q = BN(W1 r)   r = the last layer's K = 4 branch states u(t+1, k) (non-resetting, holding token
+        #                            t), flattened branch-major [K D] (index k D + d; tau 4, 8, 16, 32), W1 = Linear(K D, D)
+        #     'branch_proj_lif'  Q2  I = W1 r;  q = LIF_q(BN(I)) over the T_h steps (spikes; a fresh copy of the block's k_lif = the
+        #                            same neuron kind and settings)
+        #   The Linear and q_bn (the existing BatchNorm1d(D), affine 1 / 0) run once per token on one copy; Q0 / Q1 copy the graded
+        #   query to the T_h steps, Q2's LIF integrates the same current over them. No bias (--no-bias). The new Linear (and Q2's LIF)
+        #   are built here, after every other module, with the CPU RNG forked and _init_weights (trunc_normal std 0.02, the rule of
+        #   every Linear): every other parameter starts as in F. The Neocortex output passed on after the attention blocks
+        #   (reconstruction decoder, unused at --alpha 0) stays the soma membrane. Pop LIF memd query model only, no other Neocortex
+        #   option or control. 'none' (default): no change in construction, RNG use or any output.
+        self.neo_qform = kwargs.get('neo_qform', 'none') or 'none'
+        if self.neo_qform not in ('none', 'soma_proj', 'branch_proj', 'branch_proj_lif'):
+            raise ValueError(f"neo_qform must be 'none', 'soma_proj', 'branch_proj' or 'branch_proj_lif', got {self.neo_qform!r}")
+        if self.neo_qform != 'none':
+            if not (neo_neuron == 'pop_lif' and neo_where == 'both' and self.neo_readout == 'memd' and self.neo_res == 'ms'
+                    and self.hippo_xattn and self.hippo_xattn_mode == 'query' and not self.neo_learn_tau
+                    and self.neo_tau_eps == 'none' and self.neo_shuffle is None and not self.neo_trep and self.token_shuffle is None
+                    and self.neo_bidir_merge == 'none' and not self.neo_bidir and not self.neo_streams and self.neo_band == 'none'
+                    and not self.neo_current and not self.neo_dh and not self.neo_query_u0 and self.aux_past == 'none'
+                    and self.encoding_neo.pos is None and self.neo_init == 'zero' and not self.neo_from_hippo and self.neo_kd_w == 0
+                    and self.attn_scale_mult == 1.0 and getattr(self, 'res_mode', 'iand') == 'iand' and not self.neo_memoryless
+                    and not self.neo_late_fuse and not self.neo_qpos and self.neo_mtq == 'none' and not self.prefix_tokens
+                    and not getattr(self, 'neo_key_neo', False) and not self.neo_mcal and self.hippo_attn and not self.hippo_only):
+                raise NotImplementedError('neo_qform: on the pop LIF memd query model only (no other Neocortex option, control, attention '
+                                          'scale, prefix or hippocampus membrane shortcut)')
+            _n = getattr(getattr(self.time_block.Mem[-1], 'lif', None), 'neuron', None)
+            if not (type(_n).__name__ == 'PopulationFLIF' and _n.has_soma and not _n.members_fire and _n.soma.reset_mode == 'subtract'):
+                raise NotImplementedError('neo_qform: the last Neocortex layer must be a population LIF with its subtractive soma')
+            _K = int(_n.num_members)
+            import copy as _copy
+            with torch.random.fork_rng(devices=[]):                    # built last, CPU RNG forked: every other parameter starts as in F
+                for blk in self.data_block:
+                    s = blk.ssa
+                    if not (s.q_from_kv and getattr(s, 'q_direct', False) and s.q_linear is None and s.q_lif is None and s.score == 'dot'
+                            and not s.kv_cat and not getattr(s, 'late_fuse', False) and not getattr(s, 'k_from_kv', False)
+                            and not getattr(s, 'q_per_step', False)):
+                        raise NotImplementedError('neo_qform: direct-query (memd) dot-score attention with q_linear / q_lif removed')
+                    _lin = nn.Linear(embed_dim if self.neo_qform == 'soma_proj' else _K * embed_dim, embed_dim, bias=False)
+                    self._init_weights(_lin)
+                    s.q_linear = _lin
+                    if self.neo_qform == 'branch_proj_lif':
+                        s.q_lif = _copy.deepcopy(s.k_lif)
+                    s.q_form = self.neo_qform
+            self.neo_qform_K = _K
+            if self.neo_qform != 'soma_proj':
+                self.time_block._qform_branch = True               # TemporalBlock: [soma pre (D) ; K branch states (K D)]
+        # MODI 2026-12-23 (qa31) end
+
         if ((self.train_mode != 'training') and (self.train_mode != 'pre_training')):
             for module in self.modules():
                 if isinstance(module, nn.BatchNorm1d):
@@ -1573,6 +1630,9 @@ class myModel(nn.Module):
         if getattr(self, 'neo_late_fuse', False):           # MODI 2026-12-15: [u0; state] to the attention blocks, the state alone onward
             x_hippo = self.hippo_blocks(x_hippo, x_neo)
             x_neo = x_neo[..., x_neo.shape[-1] // 2:]
+        elif getattr(self, 'neo_qform', 'none') in ('branch_proj', 'branch_proj_lif'):   # MODI 2026-12-23 (qa31): [soma pre ; K branches]
+            x_hippo = self.hippo_blocks(x_hippo, x_neo)                                  # to the attention blocks, the soma membrane onward
+            x_neo = x_neo[..., :x_neo.shape[-1] // (1 + self.neo_qform_K)]
         else:
             x_hippo = self.hippo_blocks(x_hippo, x_neo)
 

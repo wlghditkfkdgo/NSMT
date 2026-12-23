@@ -470,6 +470,11 @@ class LIFNeuron(nn.Module):
                 if self.members_fire:                                    # (non-resetting branches that already hold I_t; graph attached)
                     raise ValueError("analog 'members': the branches of a soma neuron (members_fire False)")
                 live.append(nxt)
+            elif analog == 'pre_members':                             # MODI 2026-12-23 (qa31, --neo_qform branch_*): [soma membrane
+                if self.members_fire or self.soma.reset_mode != 'subtract':   # before its reset (D) ; the K branch states u(t+1, k)
+                    raise ValueError("analog 'pre_members': the branches of a soma neuron with the subtractive soma reset")
+                live.append(torch.cat([soma + self.soma.threshold * out.detach(),   # flattened branch-major: index k D + d (K D)]
+                                       nxt.permute(0, 2, 1).reshape(nxt.shape[0], -1)], dim=-1))   # = [B, (1 + K) D], graph attached
             elif analog:
                 live.append(drive if analog == 'drive' else soma)
             if return_aux:

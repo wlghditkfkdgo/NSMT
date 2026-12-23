@@ -186,6 +186,12 @@ def parse_arguments():
                          help='MODI 2026-12-23 (qa29 X1, QKs): 1 = the attention keys also come from the Neocortex soma spikes (k_linear -> '
                               'k_bn -> k_lif at every T_h step, replacing the hippocampus keys; values stay hippocampus); spike-readout '
                               'query model only (Qs = rd_pop_lif_spk); 0 = unchanged')
+    # MODI 2026-12-23 (qa31 / E33, dendrite proposal stage 1; pop LIF memd query model only; 'none' = unchanged)
+    snn_arg.add_argument('--neo_qform', choices=['none', 'soma_proj', 'branch_proj', 'branch_proj_lif'], default='none',
+                         help='MODI 2026-12-23 (qa31): the query of every hippocampus attention block on the pop LIF memd query model: '
+                              'soma_proj (Q0) = BN(Linear(D, D)(last-layer reset-before soma membrane)); branch_proj (Q1) = BN(Linear(4D, D)'
+                              '(the last layer\'s 4 branch states, flattened branch-major)); branch_proj_lif (Q2) = Q1 + a query LIF over the '
+                              'T_h steps (spikes); graded Q0 / Q1 copied to the T_h steps; none = unchanged (BN of the soma membrane)')
     # MODI 2026-12-11 (user requests 12-11 item 3, ideas A and B; pop LIF memd query model only; defaults = unchanged)
     snn_arg.add_argument('--neo_init', choices=['zero', 'first'], default='zero',
                          help='MODI 2026-12-11: first = every Neocortex population neuron starts its branches at its own token-0 input current')
@@ -426,6 +432,8 @@ class Config():
             _iso += "_ncal"
         if int(getattr(args, 'neo_key_neo', 0) or 0):                      # MODI 2026-12-23 (qa29 X1, QKs: keys from the Neocortex)
             _iso += "_nkey"
+        if (getattr(args, 'neo_qform', 'none') or 'none') != 'none':        # MODI 2026-12-23 (qa31 Q0 / Q1 / Q2 query readout)
+            _iso += {'soma_proj': '_nqf0', 'branch_proj': '_nqf1', 'branch_proj_lif': '_nqf2'}[args.neo_qform]
         if getattr(args, 'neo_init', 'zero') != 'zero':                     # MODI 2026-12-11 (first-token fill)
             _iso += f"_ni{args.neo_init}"
         if int(getattr(args, 'neo_from_hippo', 0) or 0):                    # MODI 2026-12-11 (idea A)

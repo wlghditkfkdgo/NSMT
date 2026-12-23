@@ -79,10 +79,12 @@ def shd_data():
                 spk_test=ste, sub=sub, sizes=got, counts=np.bincount(ytr[tr], minlength=20), ytr=ytr, yte=yte)
 
 
-CONDS = ('F', 'M', 'S', 'P', 'L', 'D')
+CONDS = ('F', 'M', 'S', 'P', 'L', 'D', 'Q0', 'Q1', 'Q2')                # MODI 2026-12-23 (qa31): + Q0 / Q1 / Q2 (--neo_qform)
+QFORM = {'Q0': 'soma_proj', 'Q1': 'branch_proj', 'Q2': 'branch_proj_lif'}   # the query readout; every other condition 'none'
 # registered switches per condition (BD P2-5): memoryless, shuffle, qpos, late fusion
 SWITCH = {'F': (False, False, False, False), 'M': (True, False, False, False), 'S': (False, True, False, False),
-          'P': (True, False, True, False), 'L': (False, False, False, True), 'D': (False, False, False, False)}
+          'P': (True, False, True, False), 'L': (False, False, False, True), 'D': (False, False, False, False),
+          'Q0': (False, False, False, False), 'Q1': (False, False, False, False), 'Q2': (False, False, False, False)}
 
 
 def check_model(args, model, cond, built=True):
@@ -112,6 +114,10 @@ def check_model(args, model, cond, built=True):
            bool(getattr(model, 'neo_late_fuse', False)))
     if got != SWITCH[cond]:
         stop(f'{cond}: memoryless / shuffle / qpos / late fusion = {got} (want {SWITCH[cond]})')
+    qf = QFORM.get(cond, 'none')                                      # MODI 2026-12-23 (qa31): the query readout of the condition
+    if (getattr(model, 'neo_qform', 'none') or 'none') != qf or any((getattr(a, 'q_form', 'none') or 'none') != qf
+                                                                   for blk in model.data_block for a in [getattr(blk, 'ssa', None)] if a is not None):
+        stop(f'{cond}: query readout (neo_qform / q_form) is not {qf}')
     ssas = [blk.ssa for blk in model.data_block]
     if len(ssas) != 1 or any(bool(a.pe) != bool(int(args.ssa_pe)) or a.score != 'dot' or a.kv_cat for a in ssas):
         stop('one block; its attention: relative bias = --ssa_pe, dot score, no kv_cat')
@@ -124,8 +130,19 @@ def check_model(args, model, cond, built=True):
             stop('D: hippo_ssa, no cross-attention, no population neuron, no --neo_linrec, 8 spikeDE LIF')
     else:
         if model.hippo_ssa or not (model.hippo_xattn and model.hippo_xattn_mode == 'query' and model.neo_readout == 'memd'
-                                   and model.neo_res == 'ms' and model.neo_grad == 1.0 and len(pops) == 3 and len(hips) == 7):
-            stop('F family: hippo_xattn query, memd readout, neo_res ms, neo_grad 1, three population neurons, 7 spikeDE LIF')
+                                   and model.neo_res == 'ms' and model.neo_grad == 1.0 and len(pops) == 3
+                                   and len(hips) == (8 if cond == 'Q2' else 7)):   # qa31: Q2 adds the query LIF
+            stop('F family: hippo_xattn query, memd readout, neo_res ms, neo_grad 1, three population neurons, 7 spikeDE LIF (Q2: 8)')
+        if qf != 'none':                                              # MODI 2026-12-23 (qa31): W0 / W1 shape, no bias, the query LIF
+            D = int(args.embed_dim)
+            for a in ssas:
+                lin, ql = a.q_linear, a.q_lif
+                if not (isinstance(lin, nn.Linear) and lin.bias is None and lin.out_features == D
+                        and lin.in_features == (D if qf == 'soma_proj' else 4 * D)):
+                    stop(f'{cond}: query Linear {lin} (want Linear({D if qf == "soma_proj" else 4 * D}, {D}), no bias)')
+                if (ql is None) != (qf != 'branch_proj_lif') or (ql is not None and (type(ql) is not type(a.k_lif)
+                                                                                     or type(ql.neuron) is not LIFNeuron)):
+                    stop(f'{cond}: query LIF {type(ql).__name__} (want a copy of k_lif for Q2 only)')
         if not all(a.q_direct and bool(getattr(a, 'late_fuse', False)) == (cond == 'L') for a in ssas):
             stop('F family: direct membrane query; late fusion exactly for L')
         if not all(p.alpha == 1.0 and p.memory is None and p.has_soma and tuple(p.tau.tolist()) == (4., 8., 16., 32.) and p.step == 1.0
@@ -320,7 +337,7 @@ def main():
     tag = cfg.tag if isinstance(cfg.tag, (list, tuple)) else [cfg.tag]
     cond = str(tag[0]).split('_pe')[0] if tag else ''
     if cond not in CONDS or str(tag[0]) != f'{cond}_pe{int(args.ssa_pe)}':
-        stop(f'--tag {tag}: want <F|M|S|P|L|D>_pe<ssa_pe> first')
+        stop(f'--tag {tag}: want <F|M|S|P|L|D|Q0|Q1|Q2>_pe<ssa_pe> first')
     args.cond = cond
     model = LOAD_MODEL[args.model](args, True).to(args.device)
     functional.reset_net(model)

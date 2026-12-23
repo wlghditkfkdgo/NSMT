@@ -1,12 +1,15 @@
 #!/usr/bin/env bash
 # MODI 2026-12-23 (qa30, part 2; pre-registration draft): one SHD run of the pop LIF memd query model F or a control, speaker-9 validation
 # (train_shd_qa30.py). New runner; run_rhythm.sh (stage 9) is not used and not changed.
-# usage: COND=<F|M|S|P|L|D> [PE=0|1] [SUITE=...] [EPOCHS=50] run_shd_qa30.sh <seed> <gpu>
+# usage: COND=<F|M|S|P|L|D|Q0|Q1|Q2> [PE=0|1] [SUITE=...] [EPOCHS=50] run_shd_qa30.sh <seed> <gpu>
 #   F  pop LIF (na) memd query = MIT-BIH rd_pop_lif_memd: Neocortex pop LIF (4 non-resetting branches tau 4/8/16/32 + LIF soma, mix 0.5),
 #      last-layer pre-reset soma membrane -> BN -> attention query; hippocampus T_h = 4, spikeDE LIF everywhere, neo_grad 1
 #   M  F with --neo_memoryless (every token alone, one step)            S  F with --neo_shuffle (Neocortex order shuffled, outputs put back)
 #   P  M + --neo_qpos 1 (learned absolute position on the membrane)      L  F with --neo_late_fuse 1 (q from the current token, state late)
 #   D  Spikformer(DE): --hippo_ssa, T_h = 4, spikeDE LIF (no Neocortex; no --neo_linrec: it has no population neuron)
+#   MODI 2026-12-23 (qa31 / E33, dendrite proposal stage 1): Q0 / Q1 / Q2 = F with --neo_qform soma_proj / branch_proj /
+#      branch_proj_lif (query = BN(Linear(D, D)(soma membrane)) / BN(Linear(4D, D)(the last layer's 4 branch states)) / Q1 + a query
+#      LIF over the T_h steps); every other condition unchanged. Q0 / Q1 / Q2 need SUITE (not flif-v1-shd-qa30*), RES / LOG not there.
 #   F / M / S / P / L run with --neo_linrec 1 (exact linear recurrence of the population branches; checked: check_qa30_linrec.py).
 #   PE: 0 (default) = no relative position bias (--ssa_pe 0), the registered setting; 1 = the bias on (NOT registered: the bias arm is a
 #       follow-up candidate after Codex BD; kept for the stored smoke row F_pe1). No other position code anywhere.
@@ -20,7 +23,7 @@ S=${1:?seed}; GPU=${2:?gpu}
 W="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"; R="$(cd "$W/../.." && pwd)"
 PY=${PY:-/home/yschoi/.conda/envs/snn_recall/bin/python}
 export LD_LIBRARY_PATH="$(dirname "$(dirname "$PY")")/lib${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"
-COND=${COND:?COND=F|M|S|P|L|D}
+COND=${COND:?COND=F|M|S|P|L|D|Q0|Q1|Q2}
 NEOF="--model myModel --neo_neuron pop_lif --neo_where both --pop_soma_init 0.5 --hippo_T 4 --hippo_xattn --hippo_xattn_mode query --neo_grad 1.0 --neo_res ms --neuron_all lif --neo_readout memd --neo_linrec 1"
 case $COND in
   F) CF="$NEOF" ;;
@@ -29,7 +32,10 @@ case $COND in
   P) CF="$NEOF --neo_memoryless --neo_qpos 1" ;;
   L) CF="$NEOF --neo_late_fuse 1" ;;
   D) CF="--model myModel --hippo_ssa --hippo_T 4 --neuron_all lif" ;;
-  *) echo "bad cond $COND (F|M|S|P|L|D)"; exit 1 ;;
+  Q0) CF="$NEOF --neo_qform soma_proj" ;;   # MODI 2026-12-23 (qa31)
+  Q1) CF="$NEOF --neo_qform branch_proj" ;;
+  Q2) CF="$NEOF --neo_qform branch_proj_lif" ;;
+  *) echo "bad cond $COND (F|M|S|P|L|D|Q0|Q1|Q2)"; exit 1 ;;
 esac
 PE=${PE:-0}
 if [ "$PE" != 0 ] && [ "$PE" != 1 ]; then echo "PE: 0 (default, no relative position bias) or 1"; exit 1; fi
@@ -37,6 +43,10 @@ PEF=""; [ "$PE" = 0 ] && PEF="--ssa_pe 0"
 EPOCHS=${EPOCHS:-50}
 [[ $EPOCHS =~ ^[1-9][0-9]*$ ]] || { echo "EPOCHS: a positive whole number (default 50)"; exit 1; }
 if [ -n "${LR:-}" ] || [ -n "${BS:-}" ] || [ -n "${WD:-}" ]; then echo "LR / BS / WD: fixed by the registration (unset them)"; exit 1; fi
+case $COND in   # MODI 2026-12-24 (qa31, Codex BN P3-5): Q0 / Q1 / Q2 need their own SUITE and no RES / LOG in the stored qa30 folders
+  Q0|Q1|Q2) case ${SUITE:-} in ''|flif-v1-shd-qa30|flif-v1-shd-qa30-smoke) echo "SUITE: Q0 / Q1 / Q2 need their own suite (not flif-v1-shd-qa30*)"; exit 1 ;; esac
+            for v in "${RES:-}" "${LOG:-}"; do case ${v%/} in */flif-v1-shd-qa30|*/flif-v1-shd-qa30-smoke) echo "RES / LOG: not the stored qa30 folders for Q0 / Q1 / Q2"; exit 1 ;; esac; done ;;
+esac
 SUITE=${SUITE:-flif-v1-shd-qa30}
 [[ $SUITE =~ ^[A-Za-z0-9][A-Za-z0-9._-]*$ ]] || { echo "SUITE: a letter or digit first, then letters, digits, . _ - only"; exit 1; }
 TG=${COND}_pe${PE}

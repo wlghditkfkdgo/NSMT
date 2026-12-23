@@ -1,4 +1,9 @@
 #!/usr/bin/env bash
+# MODI 2026-12-23 (qa31 / E33, dendrite proposal stage 1; to be pre-registered in docs/MODI_PROJECT_LOG.md): rd_pop_lif_memd also takes
+#   the last suffixes _q0 (--neo_qform soma_proj: Q0, q = BN(Linear(D, D)(reset-before soma membrane))), _q1 (--neo_qform branch_proj:
+#   Q1, q = BN(Linear(4D, D)(the last layer's 4 branch states))) and _q2 (--neo_qform branch_proj_lif: Q2 = Q1 + a query LIF over the
+#   T_h steps); rd_pop_lif_memd only (checked before python). The stdout name and the run folder carry COND (folder _nqf0 / _nqf1 /
+#   _nqf2). Every other condition: unchanged (check_qa31_cmd.sh).
 # MODI 2026-12-23 (qa27 M_cal; pre-registration draft parallel_20261223/mcal): rd_pop_lif_memd also takes the last suffix _nmlcal
 #   (--neo_memoryless --neo_mcal 1: the memoryless control with a fixed Neocortex input gain per spiking site, set once before training
 #   from training batches only so that the initial firing matches the state-carrying model's; classification/mcal.py);
@@ -221,6 +226,7 @@ case $COND in
       *_nmlcal) RB=${RB%_nmlcal}; CX="--neo_memoryless --neo_mcal 1" ;;   # MODI 2026-12-23 (qa27 M_cal)
       *_mtqm) RB=${RB%_mtqm}; CX="--neo_mtq member" ;; *_mtqs) RB=${RB%_mtqs}; CX="--neo_mtq soma" ;;   # MODI 2026-12-21 (qa22)
       *_nqk) RB=${RB%_nqk}; CX="--neo_key_neo 1" ;;   # MODI 2026-12-23 (qa29 X1)
+      *_q0) RB=${RB%_q0}; CX="--neo_qform soma_proj" ;; *_q1) RB=${RB%_q1}; CX="--neo_qform branch_proj" ;; *_q2) RB=${RB%_q2}; CX="--neo_qform branch_proj_lif" ;;   # MODI 2026-12-23 (qa31)
       *_fill) RB=${RB%_fill}; CX="--neo_init first" ;; *_hq) RB=${RB%_hq}; CX="--neo_from_hippo 1" ;; *_kd) RB=${RB%_kd}; CX="--neo_kd_w ${KDW:-}" ;; esac   # MODI 2026-12-11   # MODI 2026-11-30 (bidirectional / learnable tau)   # MODI 2026-11-30
     [[ $RB == *_acc ]] && { RB=${RB%_acc}; RX="--aux_past rand"; AUX=0.1; }   # base (rd_pop_lif_spk = nsmt4q_pop_lif_msn_sde) with that
     RR=${RB##*_}; RN=${RB%_*}                                         # Neocortex neuron and readout; _acc = accumulation aux, 0.9 CE + 0.1 MSE
@@ -241,6 +247,7 @@ case $COND in
     if [[ $CX == "--neo_mtq "* ]] && { [ "$RN" != pop_lif ] || [ "$RR" != memd ] || [ "$RX" != "--neo_readout memd" ]; }; then echo "bad cond $COND: _mtqm / _mtqs for rd_pop_lif_memd only"; exit 1; fi   # MODI 2026-12-21 (qa22)
     if [[ $CX == *"--neo_mcal 1" ]] && { [ "$RN" != pop_lif ] || [ "$RR" != memd ] || [ "$RX" != "--neo_readout memd" ]; }; then echo "bad cond $COND: _nmlcal for rd_pop_lif_memd only"; exit 1; fi   # MODI 2026-12-23 (qa27 M_cal)
     if [ "$CX" = "--neo_key_neo 1" ] && { [ "$RN" != pop_lif ] || [ "$RR" != spk ] || [ -n "$RX" ]; }; then echo "bad cond $COND: _nqk for rd_pop_lif_spk only"; exit 1; fi   # MODI 2026-12-23 (qa29 X1)
+    if [[ $CX == "--neo_qform "* ]] && { [ "$RN" != pop_lif ] || [ "$RR" != memd ] || [ "$RX" != "--neo_readout memd" ]; }; then echo "bad cond $COND: _q0 / _q1 / _q2 for rd_pop_lif_memd only"; exit 1; fi   # MODI 2026-12-23 (qa31)
     if [[ $CX == "--neo_init first" || $CX == "--neo_from_hippo 1" || $CX == --neo_kd_w* ]] && { [ "$RN" != pop_lif ] || [ "$RR" != memd ] || [ "$RX" != "--neo_readout memd" ]; }; then echo "bad cond $COND: _fill / _hq / _kd for rd_pop_lif_memd only"; exit 1; fi   # MODI 2026-12-11
     if [[ $CX == --neo_kd_w* ]]; then [[ ${KDW:-} =~ ^([0-9]+(\.[0-9]+)?|\.[0-9]+)$ ]] && awk -v v="$KDW" 'BEGIN{exit !(v+0>0)}' || { echo "_kd needs KDW, a plain decimal > 0"; exit 1; }; fi   # MODI 2026-12-11
     CF="--model myModel $NF --hippo_T 4 --hippo_xattn --hippo_xattn_mode query --neo_grad 1.0 --neo_res ms --neuron_all lif${RX:+ $RX}${CX:+ $CX}" ;;

@@ -267,7 +267,18 @@ class SSA_rel_scl(nn.Module):
         if lf and (kv is None or kv.shape[-1] != 2 * C or not getattr(self, 'q_direct', False) or getattr(self, 'q_per_step', False)
                    or ms_u is not None or self.kv_cat or self.score != 'dot'):
             raise NotImplementedError('late_fuse: q_direct queries (one stream), kv = [u0; state] of width 2C, no membrane shortcut / kv_cat')
-        if getattr(self, 'q_direct', False) and getattr(self, 'q_per_step', False):   # MODI 2026-12-11 (idea A, neo_from_hippo): one
+        qf = getattr(self, 'q_form', 'none')            # MODI 2026-12-23 (qa31 / E33, model.neo_qform): Q0 / Q1 / Q2 query readout
+        if qf != 'none':
+            w = C if qf == 'soma_proj' else self.q_linear.in_features + C   # kv = soma membrane [C] (Q0) or [soma pre ; K branches]
+            if (kv is None or kv.shape[-1] != w or not getattr(self, 'q_direct', False) or lf or ms_u is not None or self.kv_cat
+                    or self.score != 'dot' or getattr(self, 'q_per_step', False) or getattr(self, 'k_from_kv', False)
+                    or self.q_linear.in_features != (C if qf == 'soma_proj' else w - C)):
+                raise NotImplementedError(f'q_form {qf}: direct-query dot-score attention, kv of width {w}')
+            src = kv[0] if qf == 'soma_proj' else kv[0][..., C:]          # [B, N, C] / [B, N, K C] (the same at every T_h step)
+            z = self.q_bn(self.q_linear(src).transpose(-1, -2)).transpose(-1, -2)   # Linear and BN once per token, one copy
+            z = z.unsqueeze(0).expand(T, -1, -1, -1)
+            q = self.q_lif(z.contiguous()) if qf == 'branch_proj_lif' else z.reshape(T, B, N, C)   # Q2: LIF over the T_h steps
+        elif getattr(self, 'q_direct', False) and getattr(self, 'q_per_step', False):   # MODI 2026-12-11 (idea A, neo_from_hippo): one
             q = self.q_bn(kv.flatten(0, 1).transpose(-1, -2)).transpose(-1, -2).reshape(T, B, N, C)   # membrane per hippocampus step
         elif lf:                                                                   # MODI 2026-12-15: the query = q_bn(u0) (the current
             q = self.q_bn(kv[0][..., :C].contiguous().transpose(-1, -2)).transpose(-1, -2)   # token's input current, as the control U)
@@ -582,6 +593,10 @@ class NeoNeuron(nn.Module):
                 W = D // K                                               # block k = units [k W, (k + 1) W) -> branch k; slices +
                 self._mem_out = torch.cat([m[:, :, k * W:(k + 1) * W, k] for k in range(K)], dim=-1).reshape(T, B, N1, D)   # cat:
                 # deterministic backward (gather's CUDA backward is scatter_add, refused under torch.use_deterministic_algorithms)
+                return s.reshape(T, B, N1, D)
+            if mode == 'pre_members':                                    # MODI 2026-12-23 (qa31, --neo_qform branch_*): [the soma
+                s, aux = self.neuron(x.reshape(T, B * N1, D), analog='pre_members')   # membrane before reset ; the K branch states,
+                self._mem_out = aux['analog'].reshape(T, B, N1, aux['analog'].shape[-1])   # branch-major] [T, B, N, (1 + K) D]
                 return s.reshape(T, B, N1, D)
             s, aux = self.neuron(x.reshape(T, B * N1, D), analog=mode)
             self._mem_out = aux['analog'].reshape(T, B, N1, D)
