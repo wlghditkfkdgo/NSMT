@@ -1,0 +1,32 @@
+new rows 10 conds ['Km', 'Kms'] sha ['396486b8c']
+F rows sha ['72a795f44']
+MAC_op_M values in the 10 new runs: ['47.0886'] (registered 47.0886)
+F: acc 42:0.836572 7:0.836131 2026:0.845848 123:0.770318 1024:0.749117  correct 1894 1893 1915 1744 1696  mean acc 80.7597 %  syn 216.491779 216.376628 216.486943 216.132842 215.779739  best_epoch 42 32 38 19 13
+Km: acc 42:0.814488 7:0.859541 2026:0.783127 123:0.814929 1024:0.832597  correct 1844 1946 1773 1845 1885  mean acc 82.0936 %  syn 221.631982 221.884424 221.541461 221.594760 221.813319  best_epoch 25 30 15 12 25
+Kms: acc 42:0.821113 7:0.853357 2026:0.785777 123:0.842314 1024:0.874117  correct 1859 1932 1779 1907 1979  mean acc 83.5336 %  syn 221.909085 221.684537 221.469919 221.665640 221.714906  best_epoch 29 29 14 42 37
+H1 F - Km: per-seed correct diff [50, -53, 142, -101, -189] (seeds ['42', '7', '2026', '123', '1024']); mean -1.3339 %p (exact -755/566); + 2 / - 3; verdict no clear difference; bar A fail (accuracy), bar B pass; reading reverse bar only; syn energy mean 216.253586 / 221.693189 uJ, ratio F/Km 0.975463 (corners 0.975463, 0.975463)
+H2 Km - Kms: per-seed correct diff [-15, 14, -6, -62, -94] (seeds ['42', '7', '2026', '123', '1024']); mean -1.4399 %p (exact -815/566); + 1 / - 4; verdict worse; bar A fail (accuracy), bar B pass; reading reversed; syn energy mean 221.693189 / 221.688817 uJ, ratio Km/Kms 1.000020 (corners 1.000020, 1.000020)
+H3 F - Kms: per-seed correct diff [35, -39, 136, -163, -283] (seeds ['42', '7', '2026', '123', '1024']); mean -2.7739 %p (exact -785/283); + 2 / - 3; verdict no clear difference; bar A fail (accuracy), bar B pass; reading reverse bar only; syn energy mean 216.253586 / 221.688817 uJ, ratio F/Kms 0.975483 (corners 0.975483, 0.975483)
+cost label (my recompute): supported; F/Km ratio 0.975463, corners [0.975463, 0.975463]
+Kms seed 42: diag rows 51, epoch key ['epoch'], best 29, fr:data_block.0.ssa.k_lif.neuron = 0.113854
+  neuron_energy k_lif: data_block.0.ssa.k_lif.neuron,lif,hippo,4,12800.0,0.09846088746411219,0.09845910300671214,1.0,6.141160941254417e-07,6.141160941254417e-07,6.141160941254417e-07
+Kms seed 7: diag rows 51, epoch key ['epoch'], best 29, fr:data_block.0.ssa.k_lif.neuron = 0.0987328
+  neuron_energy k_lif: data_block.0.ssa.k_lif.neuron,lif,hippo,4,12800.0,0.09607730717204063,0.0960623326547829,1.0,6.128834970848056e-07,6.128834970848056e-07,6.128834970848056e-07
+Kms seed 2026: diag rows 51, epoch key ['epoch'], best 14, fr:data_block.0.ssa.k_lif.neuron = 0.122859
+  neuron_energy k_lif: data_block.0.ssa.k_lif.neuron,lif,hippo,4,12800.0,0.10495835806371466,0.10495212895209802,1.0,6.174760661219081e-07,6.174760661219081e-07,6.174760661219081e-07
+Kms seed 123: diag rows 51, epoch key ['epoch'], best 42, fr:data_block.0.ssa.k_lif.neuron = 0.110295
+  neuron_energy k_lif: data_block.0.ssa.k_lif.neuron,lif,hippo,4,12800.0,0.10075951889631184,0.10075142014194542,1.0,6.153047624116606e-07,6.153047624116606e-07,6.153047624116606e-07
+Kms seed 1024: diag rows 51, epoch key ['epoch'], best 37, fr:data_block.0.ssa.k_lif.neuron = 0.107375
+  neuron_energy k_lif: data_block.0.ssa.k_lif.neuron,lif,hippo,4,12800.0,0.10436609706272085,0.10436511975498826,1.0,6.171697961130743e-07,6.171697961130743e-07,6.171697961130743e-07
+report Km - Q0: mean -0.5919 %p, + 3 / - 2, energy ratio 0.990645
+report Km - Q1: mean -0.5919 %p, + 2 / - 3, energy ratio 0.900524
+report Km - Q2: mean -1.7314 %p, + 1 / - 4, energy ratio 0.899827
+report Km - L: mean -1.5813 %p, + 1 / - 4, energy ratio 1.024032
+report Km - D: mean +8.7456 %p, + 5 / - 0, energy ratio 1.260595
+report Km - S: mean +9.6643 %p, + 5 / - 0, energy ratio 1.023434
+report Kms - Q0: mean +0.8481 %p, + 4 / - 1, energy ratio 0.990625
+report Kms - Q1: mean +0.8481 %p, + 3 / - 2, energy ratio 0.900506
+report Kms - Q2: mean -0.2915 %p, + 2 / - 3, energy ratio 0.899809
+report Kms - L: mean -0.1413 %p, + 3 / - 2, energy ratio 1.024012
+report Kms - D: mean +10.1855 %p, + 5 / - 0, energy ratio 1.260570
+report Kms - S: mean +11.1042 %p, + 5 / - 0, energy ratio 1.023414

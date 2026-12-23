@@ -35355,3 +35355,179 @@ F = pop LIF (나) memd query 모델이다.
 ### 3. 점검
 - 첫 시도에서 본 값: gate RESULT 줄(위 두 값), 자원 · PRECHECK 줄. K_m / K_ms 지표는 아무것도 없다(시작 전).
 - Codex 감사: not run(인프라 실패의 재실행; 결과 감사 BT에서 이 항목도 함께 본다).
+
+## 2026-12-24 07:12 KST — 결과 (qa32 / E34; 사전 등록 396486b8c = tag `exp/nsmt-flif-neo-20261224-qa32-prereg`, 항목 2026-12-24 05:37; 첫 실행 STOP · 재실행 사유 항목 05:42 = 061a479f3; 사용자 요청 12-24 04:1x 3번 "지난번에 제안한 key = membrane 실험 … => 진행"): contribution ① 비용 label **supported**(등록 규칙대로)이지만 정확도 보전의 근거로는 약함 — F가 세 조건 중 평균이 가장 낮음(F 80.76 < K_m 82.09 < K_ms 83.53 %; H1 F − K_m −1.334 %p, F가 낮은 seed 3 / 5, no clear difference, K_m이 반대 bar B 통과; F / K_m syops 0.9755×, 5 / 5 seed에서 F가 쌈, 차이는 대부분 구조); **H2 reversed**(K_ms − K_m +1.440 %p, 4 / 5; 정답 수 순차이의 95.7 %가 seed 123 · 1024); H3 F − K_ms −2.774 %p(2 / 3) no clear difference; 10 / 10 RESULT, flags 없음; 내 재계산 · 대조 145개 값 일치; Codex 결과 감사 BT "수정 후 사용"(P1 0 / P2 6 / P3 4, 모두 반영)
+
+### 요약 (coordinator)
+- **무엇:** SHD에서 F(pop LIF (나) memd query; key · value = hippocampus spike)의 attention key를, query가 읽는 마지막 Neocortex soma의 reset 전 membrane에서 만든 두 대조와 비교했다. K_m은 graded key(k_bn(k_linear(m)), token마다 한 번, T_h에 복사), K_ms는 같은 방식으로 만든 전류를 key LIF에 통과시킨 spike key다. 10 run + gate 1 run.
+- **판정(공식 판독):** H1 F − K_m −1.334 %p(F가 높은 seed 2 / 낮은 seed 3) no clear difference, reverse bar only. H2 K_m − K_ms −1.440(1 / 4) worse → **reversed**(K_ms가 높음). H3 F − K_ms −2.774(2 / 3) no clear difference, reverse bar only.
+- **contribution ① 비용 label: supported.** 등록 syops 비용 모델 안에서 F가 싸다는 방향은 견고하다(5 / 5 seed, MAC 분류만으로도 방향이 정해짐). 그러나 절감 폭은 2.45 %이고, 관측 평균 accuracy는 K_m이 1.33 %p 높으며 K_m이 반대 채택 기준 B를 통과했다. F의 key 배치를 정확도 보전이나 학습된 효율의 근거로 읽을 수 없다.
+- **점검:** 내 독립 재계산 · 대조 145개 값 일치, test 확률 파일로 다시 센 정답 수 10 run 일치, K_ms key 활성 pass(test 발화 9.61–10.50 %). Codex BT가 별도 parser로 같은 값을 재현했다.
+- **예상:** 7 / 8 맞음(P3 틀림: H2를 no clear difference로 예상).
+
+### 0. 먼저: 나쁜 결과, 틀린 예상, 내 실수
+- **F는 세 조건 중 평균 정확도가 가장 낮다.** F 80.76 %, K_m 82.09 %, K_ms 83.53 %. H1에서 F가 낮은 seed가 3 / 5다. K_m은 반대 채택 기준 B(평균 ≥ 0.1 %p 높고 energy ≤ 1.5×)를 통과했다. 판정이 no clear difference인 것은 4 / 5 seed 조건이 채워지지 않았기 때문이다. 세 비교 모두 평균 크기는 0.5 %p 문턱을 넘는다.
+- **비용 label "supported"의 범위 (BT P2-4 반영).** 비용 방향과 정확도 해석을 나눠 적는다.
+  - 비용 방향: 등록 syops 모델 안에서 견고하다. F 216.2535862 µJ, K_m 221.6931892 µJ, 차이 5.4396 µJ(2.4537 %), 5 / 5 seed에서 F가 싸다. K_m은 MAC만으로 216.60756 µJ로 F 전체보다 0.354 µJ 크다. 즉 방향은 구조(membrane key projection이 MAC)로 정해진다.
+  - 정확도 해석: "등록 5-seed 규칙에서 뚜렷한 손해가 확인되지 않았다"까지다. 관측 평균은 K_m이 높다. 정확도 보전 · 학습된 효율의 근거가 아니다.
+- **H2 reversed, 그리고 효과가 두 seed에 몰려 있다 (BT P2-5).** K_ms − K_m +1.440 %p(K_ms가 높은 seed 4 / 5; parameter 수 · seed별 초기값 같음, 따로 학습, energy 비 1.00002). seed별 K_m − K_ms 정답 수 −15 / +14 / −6 / −62 / −94, 합계 −163개 중 seed 123 · 1024가 −156개(95.7 %)다. 나머지 세 seed의 합은 −7개다. 보고 전용 미학습 화자 4 / 5 accuracy에서는 K_m − K_ms −1.261 %p, 2 / 3이다(전체 test의 1 / 4와 승패가 다름). 예상 P3(no clear difference)는 틀렸다.
+- **H3의 평균 차이도 두 seed에서 대부분 나오지만, 원인을 F의 낮은 성능으로 확정하지 않는다 (BT P2-6).** F − K_ms 정답 수 합: seed 123 · 1024 −446개(평균 기여 −3.940 %p), seed 42 · 7 · 2026 +132개(+1.166 %p), 전체 −314개(−2.774 %p). seed 1024는 F가 74.91 %로 낮은 동시에 K_ms가 87.41 %로 가장 높은 seed다. F의 이른 선택 epoch(19 / 13)과 낮은 test accuracy의 인과는 확인하지 않았다. H3 = H1 + H2라 독립 근거가 아니다.
+- **첫 실행 STOP (내 실수, 05:42 항목).** 05:40 첫 실행은 gate run이 끝난 뒤 driver가 untracked `.pyc`를 발견해 멈췄다. BQ 수정 뒤 driver를 stage 경계를 넘어 끝까지 돌려 보지 않았다. **정정 (BT P2-2):** 05:42 항목의 "지표 열람 없음"은 본실험 K_m · K_ms 지표에 한정된다. STOP 뒤 첫 gate RESULT(acc 0.339664, syn 213.540386 µJ 등)는 출력 · 열람했다. 또 등록 요약의 "실행은 python -I -B"는 학습 호출에 해당하지 않는다. 학습 runner는 두 시도 모두 `$PY ./train_shd_qa30.py`(`-I -B` 없음)였다. `-I -B`는 precheck · gate judge · 최종 judge에만 쓰였고, runner의 CSV 파싱은 `$PY -I -`다. 재실행에 더한 `PYTHONDONTWRITEBYTECODE=1`은 bytecode 쓰기만 막고 `-I`의 환경 · import 격리를 주지 않는다. 학습 code에는 이 변수를 읽는 분기가 없고, 첫 gate와 재실행 gate는 `dir`을 뺀 37개 field가 모두 같았다(BT 확인).
+- **내 재계산 순서 공개 (BT P2-1).** 재계산 논리는 본실험 결과 전에 썼지만, 실제 결과 계산은 judge summary를 본 뒤 실행했다. transcript 기준(KST):
+
+| 시각 | 작업 |
+|---|---|
+| 05:46:02 | 등록 §4–5 열람 |
+| 05:46:09 | 저장 raw 형식 열람 |
+| 05:46:44 | 독립 recompute script 작성 |
+| 05:47:03–11 | 저장 행을 재명명한 시험 자료로 검사, 정답 수 복원 허용 오차를 1/2000 → 2264/(2·10⁶)로 수정 |
+| 06:55:18 | 공식 judge 완료 |
+| 06:55:36 | `summary.md` 열람 |
+| 06:55:50 | 실제 raw로 recompute 첫 실행(K_ms diag.csv 경로를 `<run>/diag.csv`로 잘못 잡아 다섯 seed "missing") |
+| 06:56:09 | 경로 두 줄을 `<run>/log/`로 수정, 재실행(논리 변경 없음) |
+| 06:57:01 | decision.json 구조와 H1 · verdicts · cost · activity · 일부 보고 행 · cell · attention 비의 실제 값 출력 |
+| 06:57:28 | `compare_qa32.py` 작성 |
+| 06:57:43 | 145개 대조 완료 |
+
+  - `compare_qa32.py` 머리말의 "field names only"는 사실과 달라 BT 뒤 고쳤다(머리말 주석만). test_probs.npz 정답 수 확인은 별도 명령이었고, 처음에는 key 이름을 잘못 짐작해 IndexError가 났다(`compare_qa32.txt` 첫 줄에 적음).
+- **예상 시각 정정 (BT P3-1).** 내 05:37 이후 기록과 memory의 "첫 smoke 명령 04:28:19"는 틀렸다. 04:28:19는 가짜 python으로 runner argv를 기록한 명령이다. 첫 smoke 학습 시도는 04:30:55(실행 위치 오류), 실제 smoke는 04:31:26이다. 예상 원문은 04:25:54에 썼으므로 smoke 전 작성이라는 결론은 그대로다. 다만 qa30 / qa31에서 F의 seed 123 / 1024가 낮다는 것을 알고 썼다(P1 근거 문장).
+
+### 1. 실행
+- 첫 실행: 05:40:36 `wt-qa32run`, gate 1 run(GPU 2) rc 0, 05:41:58 STOP(untracked `__pycache__/*.pyc`). 본실험 run 0개. 산출물은 `wt-qa32run`에 그대로 두었고 판정에 쓰지 않았다.
+- 재실행: 같은 tag(396486b8c)의 새 깨끗한 worktree `/dev/shm/claude_scratch_29521dc8/wt-qa32run2`, tmux `flif_qa32b`, `PYTHONDONTWRITEBYTECODE=1 bash nsmt_flif_v1/classification/scripts/qa32_driver.sh 0,1,2,3,0,1,2,3,0,1`, 05:43:37 시작.
+  - R10 자원 확인 통과, PRECHECK PASS(저장 행 45, code check True).
+  - stage 1 gate 05:43:42–05:44:58(GPU 0): F seed 42 1 epoch, 38 field 중 time_s · sha · dir를 뺀 35 field가 commit된 smoke 행과 같음(12개 hash file 확인). gate 범위는 F seed 42의 1-epoch 재현이다.
+  - stage 2 05:45:00–06:55:16: 10 job(K_m GPU 0 · 2, K_ms GPU 1 · 3), RESULT 10 / 10, 다른 줄 0. pool log START 11, DONE(rc=0) 11, 중복 · 누락 0.
+  - weight 목록 44 file, judge rc 0, weight 재확인 PASS, 06:55:18 "ALL DONE (official reading: results/flif-v1-shd-qa32/{decision.json, summary.md, manifest.json})".
+- 실행 worktree 추적 file 깨끗함(추적 안 된 것은 dataset symlink와 queue `.registered` 사본뿐). HEAD = 396486b8c.
+- 환경: python 3.10.18, torch 1.12.0+cu113, CUDA 11.3, cudnn 8302, numpy 1.26.4, driver 535.113.01, syops 0.0.5(source 7 file 합성 sha256 665909e4fdf0…), SHD npz sha256 91b2b096f0da…. GPU 0–3.
+- **test 사용 (BT P2-3, 등록 §6 문구 정정).** 등록문의 "본실험의 성능 · syops · attention 측정도 같은 test 순회를 쓴다"는 실제 code와 다르다. 선택한 checkpoint 하나로 공식 test accuracy를 한 번 산출하고(`predict()`, 발화 · 확률도 이때 기록), syops(`get_model_complexity_info()`)와 attention 곱(`attention_ops()`)은 같은 test set을 각각 따로 다시 순회한다. 즉 test를 세 번 forward한다. test 성능으로 checkpoint를 다시 고른 증거는 없다. 등록 전 1-epoch smoke와 구현 점검(b10 재추론)도 공식 test를 썼다(등록 §10 공개). 그 weight는 본실험 학습에 쓰지 않았다.
+
+### 2. 결과 (판정기 출력)
+SHD(10 ms bin 100개 = 처음 1 s, 상대 위치 bias 끔, 화자 9 validation의 처음 최고 epoch weight로 공식 test 2,264개, seed 42 / 7 / 2026 / 123 / 1024)
+
+| 비교 | seed별 (%p) | 평균 | + / − | 판정 | energy A / B | bar A | bar B | 판독 |
+|---|---|---|---|---|---|---|---|---|
+| H1 F − K_m | +2.21 / −2.34 / +6.27 / −4.46 / −8.35 | −1.334 | 2 / 3 | no clear difference | 0.9755× | below | pass | reverse bar only |
+| H2 K_m − K_ms | −0.66 / +0.62 / −0.27 / −2.74 / −4.15 | −1.440 | 1 / 4 | worse | 1.0000× | below | pass | reversed |
+| H3 F − K_ms | +1.55 / −1.72 / +6.01 / −7.20 / −12.50 | −2.774 | 2 / 3 | no clear difference | 0.9755× | below | pass | reverse bar only |
+
+- 정확한 평균: H1 −755/566, H2 −815/566, H3 −785/283 %p. 정답 수 차이 H1 [+50, −53, +142, −101, −189], H2 [−15, +14, −6, −62, −94], H3 [+35, −39, +136, −163, −283](seed별 H3 = H1 + H2).
+- energy corner(±0.0000005 µJ): H1 0.9754633690–0.9754633779, H2 1.0000197159–1.0000197249, H3 0.9754826055–0.9754826144. 모든 bar 판정이 두 corner에서 유지된다.
+- **contribution ① 비용 label: supported.** MAC 10 run 모두 47.0886 M(등록값). judge 문장: "SHD, 100 tokens, relative position bias off: F (keys from the hippocampus spikes) is cheaper than K_m (graded keys from the same Neocortex membrane the query reads) in estimated synaptic energy without a clear accuracy loss (H1 F - K_m -1.334 %p (F higher in 2, lower in 3 of 5 seeds), verdict no clear difference, reading reverse bar only; K_m passed the reverse adoption bar B (K_m mean accuracy >= 0.1 %p higher at <= 1.5x energy); not an equivalence, non-inferiority or significance claim; one design comparison on one task, a single fixed test set)".
+- **H2 key label:** "passing the membrane key current through the key LIF (K_ms) is clearly better than the graded key (K_m); same parameter count and initial values, trained separately".
+- **H3 reference label:** no clear difference between F and K_ms(동등성 아님; reverse bar B만 통과, 정확도 주장 없음). judge 문장에는 "같은 parameter 수 · 초기값, 따로 학습"이 빠져 있다(BT P2-6; 아래 §5 문장에 넣음).
+- **K_ms key 활성: pass.** diag(시험 epoch, validation 앞 256개) 11.39 / 9.873 / 12.29 / 11.03 / 10.74 %; test ρ(neuron_energy.csv) 9.846 / 9.608 / 10.50 / 10.08 / 10.44 %. 처음 diag(epoch −1)는 다섯 seed 모두 0이다(시험 epoch 검사와 무관; BT 4.5).
+
+| 조건 | seed별 acc % | 평균 acc % | 화자 4 / 5 | syn µJ | MAC M | AC M | 선택 epoch |
+|---|---|---|---|---|---|---|---|
+| F (qa30 저장) | 83.66 / 83.61 / 84.58 / 77.03 / 74.91 | 80.76 | 78.12 | 216.25 | 45.5270 | 7.5880 | 42 / 32 / 38 / 19 / 13 |
+| K_m | 81.45 / 85.95 / 78.31 / 81.49 / 83.26 | 82.09 | 79.76 | 221.69 | 47.0886 | 5.6505 | 25 / 30 / 15 / 12 / 25 |
+| K_ms | 82.11 / 85.34 / 78.58 / 84.23 / 87.41 | 83.53 | 81.02 | 221.69 | 47.0886 | 5.6456 | 29 / 29 / 14 / 42 / 37 |
+
+- attention 곱(보고만, 비영 곱 추정; syops에 없음; GPU 실제 연산 수 아님): F 0.7239 µJ, K_m 23.90 µJ(실행 그대로) / 6.235 µJ(token 쌍마다 한 번), K_ms 0.7421 µJ. (syops + attention) / F: K_m 1.1319 / 1.0505, K_ms 1.0251. 이 추정을 넣으면 F와 K_m의 비용 차이가 더 커진다(총 energy · hardware 효율 주장 아님).
+- 보고만(판정 · bar · 판독 없음):
+
+| 비교 | 평균 %p | + / − | syn A / B |
+|---|---|---|---|
+| K_m − Q0 | −0.592 | 3 / 2 | 0.9906 |
+| K_m − Q1 | −0.592 | 2 / 3 | 0.9005 |
+| K_m − Q2 | −1.731 | 1 / 4 | 0.8998 |
+| K_m − L | −1.581 | 1 / 4 | 1.0240 |
+| K_m − D | +8.746 | 5 / 0 | 1.2606 |
+| K_m − S | +9.664 | 5 / 0 | 1.0234 |
+| K_ms − Q0 | +0.848 | 4 / 1 | 0.9906 |
+| K_ms − Q1 | +0.848 | 3 / 2 | 0.9005 |
+| K_ms − Q2 | −0.292 | 2 / 3 | 0.8998 |
+| K_ms − L | −0.141 | 3 / 2 | 1.0240 |
+| K_ms − D | +10.186 | 5 / 0 | 1.2606 |
+| K_ms − S | +11.104 | 5 / 0 | 1.0234 |
+
+  - K_m − Q0와 K_m − Q1은 평균이 같고 승패가 다르다(Q0 · Q1의 정답 수 합은 같고 seed별 분포가 다름). K_ms − Q2의 seed별 범위는 −5.65 ~ +4.02 %p라 평균이 가까운 것을 동등으로 읽지 않는다(BT P3-2).
+- 보고만(부분 집합): F − K_m 미학습 화자 4 / 5 −1.641(2 / 3), 전체 macro-F1 −1.207(2 / 3); K_m − K_ms −1.261(2 / 3), −1.546(1 / 4); F − K_ms −2.902(2 / 3), −2.754(2 / 3).
+- flags: none.
+
+### 3. 예상 채점 (§8 표, 결과 전 고정)
+| 예상 | 결과 | 채점 |
+|---|---|---|
+| P1 H1 no clear difference, K_m 평균 ≥ F | no clear difference, 82.09 ≥ 80.76 | right |
+| P2 K_m / F syops 1.02–1.06, attention 포함(실행 그대로) ≥ 1.05 | 1.02515, 1.1319 | right |
+| P3 H2 no clear difference | worse | **wrong** |
+| P4 K_ms key-LIF test 발화 5–30 % | 9.61–10.50 % | right |
+| P5 H3 no clear difference | no clear difference | right |
+| P6 K_ms / F syops 1.02–1.06 | 1.02513 | right |
+| P7 비용 label supported | supported | right |
+| P8 활성 검사 pass | pass | right |
+- 7 / 8, 미채점 0(BT 확인). P7은 P1 · P2와, P5는 P1 · P3와 겹친다. 여덟 개의 독립 성공으로 읽지 않는다.
+
+### 4. 점검
+- 내 독립 재계산 `results/flif-v1-qa32/recompute_qa32.py`(판정기를 import하지 않음; 자체 parser · 행 선택 · Fraction; 작성 · 실행 순서는 §0 표): H1–H3, 판정, bar, 판독, 비용 label, MAC, K_ms 활성, 보고 전용 12행이 판정기와 같다.
+- 대조 `compare_qa32.py`: 145개 값 일치, 불일치 0. test_probs.npz argmax로 다시 센 정답 수가 10 run 모두 raw 행과 같다(별도 명령).
+- **Codex 결과 감사 BT "수정 후 사용"(P1 0 / P2 6 / P3 4).** 별도 parser와 Fraction으로 정답 수, 세 비교, 보고 전용 12행(seed별 60개 값), energy corner, 비용 label, 활성, attention 포함 비(qa30 F의 attn_ops.csv 5개에서 다시 계산)를 재현했다. 저장 행 file은 등록 tag의 Git file · BQ 보관본과 byte 단위로 같고, 45 + 10행에 조건 · seed 중복 · 누락이 없다. weight 목록 자체 hash, 44 / 44 항목, artifact hash 44 / 44, 복사된 hash 대상 99 / 99, run_hashes 11 / 11, manifest 10 / 10, dataset npz, 저장 확률에서 복원한 정답 수 · confusion matrix 11 / 11이 맞았다. 학습 관련 6개 file의 Git blob이 judge 고정값과 같다. 재실행은 등록 실패 규칙을 충족했다.
+  - BT의 검증 한계: 원본 `/dev/shm`이 감사 환경에서 보이지 않아 실제 `.pt` · `.pth` bytes의 재해시와 checkpoint 재추론은 하지 못했다(목록 · hash 기록 일치와 driver 재해시 성공 기록까지).
+- **fail-closed 검사의 실제 범위 (BT P3-4; 이번 결과를 무효화하는 누락은 없음).**
+
+| 검사 | 보증 범위와 남는 한계 |
+|---|---|
+| gate artifact | config의 `date` · `best_val_acc`는 본실험처럼 대조하지 않는다. gate npz와 speaker 결과는 hash 대상이며 의미를 다시 계산하지 않는다. |
+| 본실험 checkpoint | signature · dtype · 유한성 · 고정 buffer · hash를 검사한다. 확률을 checkpoint로 다시 만들지는 않는다. |
+| 조건 식별 | F / K_m / K_ms의 state signature가 같다. 조건 식별은 config · 폴더 · 실행 code 기록에 의존한다. |
+| 보조 산출물 | `confusion_matrix.csv`, `model+info+per+layer.txt`는 12개 run hash 목록 밖이다. |
+| 보조 숫자 | `best_log_0.csv`의 loss · macro-F1 열과 speaker별 지표를 독립 검산하지 않는다. |
+| 초기값 | b2의 직접 tensor 비교는 seed 42뿐이다. 나머지 seed는 같은 생성 경로와 RNG 사용에 근거한다(BT: 다섯 seed 모두 처음 diag.csv 공통 열이 F / K_m / K_ms 사이에서 같음). |
+
+- **judge · 대조기의 미실현 분기 (BT P3-3; 이번 결과에는 해당 분기 없음, 다음 정비 때 반영).** `not supported` · `withheld` 분기 문장에 "not an equivalence …" 꼬리가 없다(§5의 "항상"과 불일치). supported 문장이 gap을 두 번 쓴다. H1 worse와 MAC 불일치가 동시에 나면 judge는 `not supported (accuracy)`, 내 재계산은 `withheld (MAC count)`를 우선한다(등록문에 우선순위 없음). `compare_qa32.py`는 pass가 아닌 bar를 모두 `below`로 바꿔 가상의 withheld를 구분하지 못한다.
+- run 산출물 백업(복사, 원본 유지, sha256 대조): `/data/yschoi/claude_scratch_backup_20261224/wt-qa32run2`(209 file), `.../wt-qa32run`(첫 실행, 22 file).
+
+### 5. 쓸 수 있는 문장과 쓰지 않는 문장 (BT 제안 반영)
+- **KR — contribution ① 비용:** "SHD(100 tokens, relative position bias off, 5 seeds)에서 hippocampus spike로 attention key를 만드는 F의 syops 추정 synaptic energy는 query가 읽는 Neocortex membrane에서 graded key를 만드는 K_m보다 2.45 % 낮았다(216.25 대 221.69 µJ, 0.9755×). 관측 평균 test accuracy는 F 80.76 %, K_m 82.09 %였다. H1 F − K_m은 −1.33 %p였고 F가 높은 seed는 2개, 낮은 seed는 3개였다. 등록한 5-seed 규칙에서 뚜렷한 정확도 손해는 확인되지 않았다(verdict no clear difference, reading reverse bar only). K_m은 reverse adoption bar B를 통과했다. 등록 비용 label은 supported다. 비용 차이는 상당 부분 membrane key projection의 MAC 분류로 정해진다. 한 과제의 한 설계 비교와 고정된 test set에서 얻은 결과이며, 동등성 · 비열등성 · 통계적 유의성을 주장하지 않는다."
+- **KR — H2:** "Neocortex membrane에서 같은 방식으로 만든 key current에 key LIF를 적용한 K_ms의 test accuracy가 graded key를 쓰는 K_m보다 등록 규칙에서 뚜렷하게 높았다(K_ms − K_m +1.44 %p, 4 / 5 seeds). 두 조건은 같은 parameter 수와 seed별 초기값에서 따로 학습했다. K_ms의 test key firing은 9.61–10.50 %였다. 평균 차이의 대부분은 seed 123 · 1024에서 나왔다. 이 비교에는 key LIF의 integration, threshold, reset, surrogate gradient가 함께 포함된다."
+- **KR — H3:** "spike key를 유지하면서 key 입력 경로를 hippocampus spike(F)에서 Neocortex membrane current(K_ms)로 바꿨을 때, F − K_ms의 관측 평균 test accuracy 차이는 −2.77 %p였다(F가 높은 seed 2개, 낮은 seed 3개). 등록 판정은 no clear difference였고 K_ms가 reverse adoption bar B를 통과했다. 두 조건은 같은 parameter 수와 seed별 초기값에서 따로 학습했다. 입력 경로 변경에는 step별 입력 변화와 BN 통계 차이도 포함된다. seed별 H3 = H1 + H2이므로 독립된 추가 증거로 세지 않는다."
+- **EN — cost:** "On SHD (100 tokens, relative position bias off, five seeds), F, which derives attention keys from hippocampal spikes, had 2.45% lower syops-estimated synaptic energy than K_m, which derives graded keys from the same Neocortex membrane used for the query (216.25 vs. 221.69 µJ, 0.9755×). Mean test accuracy was 80.76% for F and 82.09% for K_m. The H1 difference (F − K_m) was −1.33 percentage points, with F scoring higher in two seeds and lower in three. The registered five-seed rule did not establish a clear accuracy loss (verdict: no clear difference, reading: reverse bar only). K_m passed the reverse adoption bar B. The registered cost label was supported. The cost difference was largely structural because the membrane key projection was counted as MACs. This comparison covers one design choice on one task with a single fixed test set. It establishes neither equivalence, non-inferiority, nor statistical significance."
+- **EN — H2:** "K_ms, which applies a key LIF to the membrane-derived key current, achieved higher test accuracy than the graded-key variant K_m under the registered rule (K_ms − K_m: +1.44 percentage points, four of five seeds). The two variants were trained separately with identical parameter counts and matched initial values for each seed. Test-set key firing in K_ms ranged from 9.61% to 10.50%. Seeds 123 and 1024 accounted for most of the mean difference. The comparison includes the effects of integration, thresholding, reset, and surrogate gradients in the key LIF."
+- **EN — H3:** "With spike keys retained, changing the key input path from hippocampal spikes (F) to Neocortex membrane current (K_ms) yielded an observed mean test accuracy difference of −2.77 percentage points (F − K_ms). F scored higher in two seeds and lower in three. The registered verdict was no clear difference, and K_ms passed the reverse adoption bar B. The models were trained separately with identical parameter counts and matched initial values. The change also affected step-wise inputs and batch normalization statistics. H3 equals H1 + H2 for each seed and provides no independent additional evidence."
+- **쓰지 않는 문장 (§7 그대로 + 이번 결과):** F와 K_m 정확도가 같다 / 동등 / 비열등 / 유의; SpikeWeave 재현 · 우열; H2를 spike 양자화의 정보 손실로, H3를 key 출처만의 효과로; H1–H3를 독립 세 증거로; 총 energy · 실행 시간 · hardware 효율; SHD 밖 확장; 미등록 판독 인용; 비용 label을 정확도 보전 · 학습된 효율의 근거로; "두 모델이 같은 수치의 전류를 가진다"(같은 방식으로 만든 전류일 뿐); K_ms와 Q2 · L이 "비슷하다 / 같다"(보고 전용, 관측 차이만).
+
+### 6. 함의 (근거만; 결정은 사용자)
+- **contribution ①(F의 key 배치):** 등록 label은 supported다. 논문 문장에서는 "syops 추정으로 약 2.5 % 싸고, 등록 5-seed 규칙에서 정확도 차이가 확인되지 않았으며, 관측 평균은 membrane key 쪽이 높았다"를 함께 써야 한다. F의 key 배치는 비용 근거로만 쓸 수 있고 정확도 근거가 아니다.
+- **K_ms:** query와 key를 같은 Neocortex membrane에서 만들고 key만 spike로 낸 구성이 graded key보다 등록 규칙에서 뚜렷하게 높았다(효과는 두 seed에 몰림). 보고 전용으로 K_ms − Q2 −0.292(2 / 3), K_ms − L −0.141(3 / 2)이다(판정 없음). K_ms를 MIT-BIH에서 확인하는 것은 후속 후보일 뿐 등록 · 실행하지 않았다.
+- contribution 등급과 PAPER_DRAFT 주장 문장은 사용자 지시 전 바꾸지 않는다(이번에는 E34 완료 행, N77, C5 · C6 근거 목록만 추가).
+
+### 7. 한계
+- 저장 F 행은 다른 batch(qa30, sha 72a795f44)다. 재현 gate는 F seed 42의 1-epoch 재현만 확인한다(F 50-epoch 재학습 재현이 아님).
+- SHD validation은 화자 1명(speaker 9)이라 checkpoint 선택이 변동에 민감할 수 있다(크기는 재지 않았다). 5 seed는 고정 test에서의 학습 잡음이다.
+- H2 · H3의 평균 차이는 seed 123 · 1024에 몰려 있다. 미학습 화자 4 / 5에서는 H2 승패가 2 / 3이다.
+- "Hippocampus firing" 열은 조건마다 neuron 집합이 다르다(K_m에는 k_lif가 없고, K_ms의 k_lif는 membrane 전류를 받지만 neuron_energy.csv에서 hippo로 묶임). 조건 간 비교에 쓰지 않는다.
+- energy는 syops 추정이다(QKᵀ · AV 제외). attention 수는 비영 곱 추정이며 GPU 실제 연산 수가 아니다.
+- 공식 test를 성능 · syops · attention으로 세 번 forward했고, 등록 전 smoke와 구현 점검에서도 공식 test를 썼다(§1).
+- stage 2에서 K_m은 GPU 0 · 2, K_ms는 GPU 1 · 3에 배정됐다. 같은 GPU 모델과 deterministic 설정이지만 GPU 교차 배정 실험은 하지 않았다.
+- BQ 수정 뒤 계획 재감사는 없었다. BT가 결과에 대한 첫 독립 확인이다. BT는 원본 checkpoint bytes를 직접 읽지 못했다.
+
+### 8. Codex 결과 감사 BT 처리 ("수정 후 사용", P1 0 / P2 6 / P3 4; 모두 반영)
+| 지적 | 처리 |
+|---|---|
+| P2-1 재계산 작성 · 열람 순서, compare 머리말 "field names only" 부정확, npz는 별도 명령 | §0 시각표; `compare_qa32.py` 머리말 주석 정정; `compare_qa32.txt` 첫 줄에 별도 명령 표기 |
+| P2-2 첫 실행 gate 지표 열람, 학습은 `-I -B` 없음, env 변수 범위 | §0 정정(05:42 항목의 "지표 열람 없음"은 본실험 지표 한정), §1 |
+| P2-3 test 세 번 forward, 등록 전 test 사용 | §1 정정, §7 |
+| P2-4 비용 방향과 정확도 해석 분리 | 요약 · §0 · §6 문장 |
+| P2-5 H2 효과의 seed 집중, 방향 표기 | §0, §5(K_ms − K_m +1.44), §7 |
+| P2-6 H3 원인 단정 금지, 선택 잡음 표현 낮춤, H3 문장 조건 추가 | §0, §5, §7 |
+| P3-1 04:28:19는 smoke 명령이 아님 | §0 정정, memory 정정 |
+| P3-2 보고 전용 K_m − Q1 · K_m − S, K_ms − Q2 범위 | §2 표와 주석 |
+| P3-3 judge 미실현 분기 문구 · 우선순위 | §4에 기록(다음 judge 정비 때 반영; 이번 결과 영향 없음) |
+| P3-4 fail-closed 범위 | §4 표 |
+
+### 9. 결론
+- 등록 판정: H1 no clear difference(reverse bar only), H2 reversed, H3 no clear difference(reverse bar only), 비용 label supported, K_ms 활성 pass, 예상 7 / 8.
+- F의 hippocampus spike key는 syops 비용 모델에서 membrane graded key보다 일관되게 싸지만(2.45 %, 구조 때문), 관측 평균 정확도는 F가 가장 낮았다. 이 결과는 contribution ①의 비용 근거를 주지만 정확도 근거는 주지 않는다.
+- membrane key에 key LIF를 더하면 graded key보다 높았다(두 seed 집중). 이것은 새 설계 후보일 뿐 주장 근거가 아니다.
+- contribution 문장 · 등급은 바꾸지 않았다.
+
+### 10. 산출물과 식별자
+- branch `exp/nsmt-flif-neo`, 등록 tag `exp/nsmt-flif-neo-20261224-qa32-prereg` = 396486b8c(기준 f8baf6425), STOP 기록 061a479f3.
+- 판정기 출력: `NSMT/nsmt_flif_v1/classification/results/flif-v1-shd-qa32/{raw.txt, summary.md, decision.json, manifest.json}`, gate `results/flif-v1-shd-qa32-gate/raw.txt`, job 목록 `results/flif-v1-qa32-jobs-s{1,2}.txt`, weight 목록 `results/flif-v1-qa32-weights.sha256`.
+- 재계산 · 대조 · 표 · 감사: `results/flif-v1-qa32/{recompute_qa32.py, recompute_qa32.txt, compare_qa32.py, compare_qa32.txt, baseline_table_qa32.py, baseline_table_qa32.md}`, `results/flif-v1-qa32/codex/{prompt_plan_BQ.md, out_plan_BQ.md, prompt_results_BT.md, out_results_BT.md}`.
+- run text 산출물: `results/flif-v1-qa32/runs/<suite>__<cond>_seed<s>/`(checkpoint · npz는 local; `artifact_sha256.txt`에 hash; `run_dir.txt`는 원본 폴더).
+- local(commit 안 함): checkpoint, test_probs.npz, TensorBoard event, pool · stage log, 실행 worktree, Codex 입력 사본(`/home/yschoi/codex_audit_qa16_20261215/BT/`).
+- PAPER_DRAFT v0.3.60: §5 E34 완료 [N77], §6 N77, §3 C5 · C6 근거 목록에 N77(주장 문장 · 등급 그대로).
+- 결과 tag: `exp/nsmt-flif-neo-20261224-qa32`(이 commit).

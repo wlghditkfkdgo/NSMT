@@ -1,0 +1,934 @@
+{
+ "registered_reading": true,
+ "sha": "396486b8c",
+ "task": "SHD",
+ "registration": {
+  "registered": true,
+  "gate_passed": true,
+  "gate": {
+   "rows": 1,
+   "fields": 35,
+   "dir": "/dev/shm/claude_scratch_29521dc8/wt-qa32run2/NSMT/nsmt_flif_v1/classification/log/flif-v1-shd-qa32-gate/SHD/261224/261224+F_pe0+seed42+model+myModel+keep_ratio+0.0+patch_size+1+time_num_layers+2+embed_dim+128+num_heads+8+alpha+0.0+mlp_ratios+1.0+epoch+1+lr+0.001+gating+attn/seed42_rec0_tau2.0_wmfull_neopop_lif-both-a0.5_xaT4_nope_xaquery_ng1_nresms_nalif_psi0.5_nromemd_ts1_nlr_f0_wdx",
+   "artifacts": {
+    "files": 12,
+    "run_hashes_sha256": "e5e37c43e56145486877595cfe198f0a56a27540490160db1f98cf9763c0372b",
+    "dir": "/dev/shm/claude_scratch_29521dc8/wt-qa32run2/NSMT/nsmt_flif_v1/classification/log/flif-v1-shd-qa32-gate/SHD/261224/261224+F_pe0+seed42+model+myModel+keep_ratio+0.0+patch_size+1+time_num_layers+2+embed_dim+128+num_heads+8+alpha+0.0+mlp_ratios+1.0+epoch+1+lr+0.001+gating+attn/seed42_rec0_tau2.0_wmfull_neopop_lif-both-a0.5_xaT4_nope_xaquery_ng1_nresms_nalif_psi0.5_nromemd_ts1_nlr_f0_wdx"
+   }
+  },
+  "rows": 10,
+  "artifacts": 10,
+  "raw_sha256": "eae1d2c99bfe5569edd2cd738ae60c746135607f1bc2cbbf86bd3d3264bac865",
+  "stored_raw_sha256": "2da96542e1ea190d3c27f38b8656d64387b30fa74c56faaef4e6a4bc1f722cb2",
+  "stored31_raw_sha256": "4b4f4b18ca94881f341f72d75cb386451245819e844211f99aafb0a15feacef6",
+  "stored_decision_sha256": "7e2b2014267caa74cfe29ca474dbbdd0141cfb1baa59a9fa240e7d46ea6ee626",
+  "npz_sha256": "91b2b096f0da3a27f7c56a67e1603444bb1b2d4c3099599f2bfb7c81d909bfc9",
+  "weights": {
+   "files": 44,
+   "sha256": "a5bbcc17b0f58a6e5d1978450e1a0e7bb4fe8b56378c0a7adf87fdceba506a9f"
+  },
+  "code_checked": "--sha 396486b8c = tag exp/nsmt-flif-neo-20261224-qa32-prereg = HEAD, tracked code clean, code = f8baf6425 apart from the registered change",
+  "tag": "exp/nsmt-flif-neo-20261224-qa32-prereg",
+  "official": "only with the driver line \"ALL DONE\" (judge rc 0 and the weight list re-checked after it)"
+ },
+ "comparisons": {
+  "H1": {
+   "name": "F - Km",
+   "d": [
+    2.208480565371025,
+    -2.3409893992932864,
+    6.27208480565371,
+    -4.46113074204947,
+    -8.348056537102474
+   ],
+   "d_exact": [
+    "625/283",
+    "-1325/566",
+    "1775/283",
+    "-2525/566",
+    "-4725/566"
+   ],
+   "mean_d": -1.3339222614840989,
+   "mean_exact": "-755/566",
+   "pos": 2,
+   "neg": 3,
+   "accuracy_verdict": "no clear difference",
+   "energy_x": 0.9754633734142699,
+   "energy_x_exact": "1081267931/1108465946",
+   "energy_x_corners": [
+    0.9754633778696693,
+    0.9754633689588706
+   ],
+   "bar": "below",
+   "bar_rev": "pass",
+   "reading": "reverse bar only"
+  },
+  "H2": {
+   "name": "Km - Kms",
+   "d": [
+    -0.6625441696113075,
+    0.6183745583038869,
+    -0.26501766784452296,
+    -2.7385159010600706,
+    -4.151943462897527
+   ],
+   "d_exact": [
+    "-375/566",
+    "175/283",
+    "-75/283",
+    "-775/283",
+    "-1175/283"
+   ],
+   "mean_d": -1.4399293286219081,
+   "mean_exact": "-815/566",
+   "pos": 1,
+   "neg": 4,
+   "accuracy_verdict": "worse",
+   "energy_x": 1.000019720435389,
+   "energy_x_exact": "1108465946/1108444087",
+   "energy_x_corners": [
+    1.000019724946261,
+    1.000019715924517
+   ],
+   "bar": "below",
+   "bar_rev": "pass",
+   "reading": "reversed"
+  },
+  "H3": {
+   "name": "F - Kms",
+   "d": [
+    1.5459363957597174,
+    -1.7226148409893993,
+    6.007067137809187,
+    -7.19964664310954,
+    -12.5
+   ],
+   "d_exact": [
+    "875/566",
+    "-975/566",
+    "1700/283",
+    "-4075/566",
+    "-25/2"
+   ],
+   "mean_d": -2.7738515901060072,
+   "mean_exact": "-785/283",
+   "pos": 2,
+   "neg": 3,
+   "accuracy_verdict": "no clear difference",
+   "energy_x": 0.9754826099766997,
+   "energy_x_exact": "1081267931/1108444087",
+   "energy_x_corners": [
+    0.9754826144322303,
+    0.9754826055211692
+   ],
+   "bar": "below",
+   "bar_rev": "pass",
+   "reading": "reverse bar only"
+  }
+ },
+ "readings": {
+  "H1": "reverse bar only",
+  "H2": "reversed",
+  "H3": "reverse bar only"
+ },
+ "verdicts": {
+  "H1": "no clear difference",
+  "H2": "worse",
+  "H3": "no clear difference"
+ },
+ "cost": {
+  "result": "supported",
+  "accuracy_part": "no clear accuracy loss",
+  "cost_part": "F cheaper",
+  "text": "SHD, 100 tokens, relative position bias off: F (keys from the hippocampus spikes) is cheaper than K_m (graded keys from the same Neocortex membrane the query reads) in estimated synaptic energy without a clear accuracy loss (H1 F - K_m -1.334 %p (F higher in 2, lower in 3 of 5 seeds), verdict no clear difference, reading reverse bar only; K_m passed the reverse adoption bar B (K_m mean accuracy >= 0.1 %p higher at <= 1.5x energy); not an equivalence, non-inferiority or significance claim; one design comparison on one task, a single fixed test set) [H1 F - K_m -1.334 %p (F higher in 2, lower in 3 of 5 seeds), verdict no clear difference, reading reverse bar only; K_m passed the reverse adoption bar B (K_m mean accuracy >= 0.1 %p higher at <= 1.5x energy); syops synaptic energy F / K_m x0.9755 (corners 0.9755 / 0.9755); attention products are not in syops (report only)]",
+  "mac_counts": {
+   "Km seed 42": "47.0886",
+   "Km seed 7": "47.0886",
+   "Km seed 2026": "47.0886",
+   "Km seed 123": "47.0886",
+   "Km seed 1024": "47.0886",
+   "Kms seed 42": "47.0886",
+   "Kms seed 7": "47.0886",
+   "Kms seed 2026": "47.0886",
+   "Kms seed 123": "47.0886",
+   "Kms seed 1024": "47.0886"
+  },
+  "mac_registered": {
+   "Km": "47.0886",
+   "Kms": "47.0886",
+   "F": "45.5270"
+  },
+  "mac_ok": true,
+  "structure": {
+   "km_mac_only_uJ": 216.60755999999998,
+   "f_mean_syn_uJ": 216.2535862,
+   "f_mean_mac_M": 45.527,
+   "km_mean_mac_M": 47.0886,
+   "note": "K_m energy from its MAC count alone (4.6 pJ x MAC) vs the stored F mean synaptic energy: when the first is larger, the cost part is fixed by the structure (the MAC classification) before any AC"
+  }
+ },
+ "report_only": {
+  "Km - Q0": {
+   "name": "Km - Q0",
+   "d": [
+    1.5017667844522968,
+    2.2526501766784452,
+    -5.123674911660777,
+    -2.385159010600707,
+    0.7950530035335689
+   ],
+   "d_exact": [
+    "425/283",
+    "1275/566",
+    "-1450/283",
+    "-675/283",
+    "225/283"
+   ],
+   "mean_d": -0.5918727915194346,
+   "mean_exact": "-335/566",
+   "pos": 3,
+   "neg": 2,
+   "energy_x": 0.990644946474618
+  },
+  "Km - Q1": {
+   "name": "Km - Q1",
+   "d": [
+    -1.2367491166077738,
+    3.091872791519435,
+    -5.477031802120141,
+    -0.26501766784452296,
+    0.9275618374558304
+   ],
+   "d_exact": [
+    "-350/283",
+    "875/283",
+    "-1550/283",
+    "-75/283",
+    "525/566"
+   ],
+   "mean_d": -0.5918727915194346,
+   "mean_exact": "-335/566",
+   "pos": 2,
+   "neg": 3,
+   "energy_x": 0.9005238072062102
+  },
+  "Km - Q2": {
+   "name": "Km - Q2",
+   "d": [
+    -0.8833922261484098,
+    1.4134275618374559,
+    -5.918727915194347,
+    -3.136042402826855,
+    -0.13250883392226148
+   ],
+   "d_exact": [
+    "-250/283",
+    "400/283",
+    "-1675/283",
+    "-1775/566",
+    "-75/566"
+   ],
+   "mean_d": -1.7314487632508835,
+   "mean_exact": "-490/283",
+   "pos": 1,
+   "neg": 4,
+   "energy_x": 0.8998269721227775
+  },
+  "Km - L": {
+   "name": "Km - L",
+   "d": [
+    -4.063604240282685,
+    2.1201413427561837,
+    -3.1802120141342756,
+    -2.2526501766784452,
+    -0.5300353356890459
+   ],
+   "d_exact": [
+    "-1150/283",
+    "600/283",
+    "-900/283",
+    "-1275/566",
+    "-150/283"
+   ],
+   "mean_d": -1.5812720848056536,
+   "mean_exact": "-895/566",
+   "pos": 1,
+   "neg": 4,
+   "energy_x": 1.0240320281458948
+  },
+  "Km - D": {
+   "name": "Km - D",
+   "d": [
+    12.63250883392226,
+    12.676678445229681,
+    0.8833922261484098,
+    5.3886925795053005,
+    12.146643109540635
+   ],
+   "d_exact": [
+    "3575/283",
+    "7175/566",
+    "250/283",
+    "1525/283",
+    "6875/566"
+   ],
+   "mean_d": 8.745583038869258,
+   "mean_exact": "2475/283",
+   "pos": 5,
+   "neg": 0,
+   "energy_x": 1.2605951182746404
+  },
+  "Km - S": {
+   "name": "Km - S",
+   "d": [
+    10.026501766784452,
+    15.282685512367491,
+    4.5053003533568905,
+    9.93816254416961,
+    8.568904593639576
+   ],
+   "d_exact": [
+    "5675/566",
+    "4325/283",
+    "1275/283",
+    "5625/566",
+    "2425/283"
+   ],
+   "mean_d": 9.664310954063604,
+   "mean_exact": "2735/283",
+   "pos": 5,
+   "neg": 0,
+   "energy_x": 1.023433865503655
+  },
+  "Kms - Q0": {
+   "name": "Kms - Q0",
+   "d": [
+    2.164310954063604,
+    1.6342756183745584,
+    -4.858657243816254,
+    0.35335689045936397,
+    4.946996466431095
+   ],
+   "d_exact": [
+    "1225/566",
+    "925/566",
+    "-1375/283",
+    "100/283",
+    "1400/283"
+   ],
+   "mean_d": 0.8480565371024735,
+   "mean_exact": "240/283",
+   "pos": 4,
+   "neg": 1,
+   "energy_x": 0.9906254109102074
+  },
+  "Kms - Q1": {
+   "name": "Kms - Q1",
+   "d": [
+    -0.5742049469964664,
+    2.4734982332155475,
+    -5.212014134275618,
+    2.4734982332155475,
+    5.079505300353357
+   ],
+   "d_exact": [
+    "-325/566",
+    "700/283",
+    "-1475/283",
+    "700/283",
+    "2875/566"
+   ],
+   "mean_d": 0.8480565371024735,
+   "mean_exact": "240/283",
+   "pos": 3,
+   "neg": 2,
+   "energy_x": 0.9005060488348566
+  },
+  "Kms - Q2": {
+   "name": "Kms - Q2",
+   "d": [
+    -0.22084805653710246,
+    0.7950530035335689,
+    -5.6537102473498235,
+    -0.39752650176678445,
+    4.019434628975265
+   ],
+   "d_exact": [
+    "-125/566",
+    "225/283",
+    "-1600/283",
+    "-225/566",
+    "2275/566"
+   ],
+   "mean_d": -0.2915194346289753,
+   "mean_exact": "-165/566",
+   "pos": 2,
+   "neg": 3,
+   "energy_x": 0.8998092274930444
+  },
+  "Kms - L": {
+   "name": "Kms - L",
+   "d": [
+    -3.4010600706713783,
+    1.5017667844522968,
+    -2.9151943462897525,
+    0.48586572438162545,
+    3.6219081272084805
+   ],
+   "d_exact": [
+    "-1925/566",
+    "425/283",
+    "-825/283",
+    "275/566",
+    "1025/283"
+   ],
+   "mean_d": -0.1413427561837456,
+   "mean_exact": "-40/283",
+   "pos": 3,
+   "neg": 2,
+   "energy_x": 1.0240118341866813
+  },
+  "Kms - D": {
+   "name": "Kms - D",
+   "d": [
+    13.29505300353357,
+    12.058303886925795,
+    1.1484098939929328,
+    8.12720848056537,
+    16.29858657243816
+   ],
+   "d_exact": [
+    "7525/566",
+    "6825/566",
+    "325/283",
+    "2300/283",
+    "9225/566"
+   ],
+   "mean_d": 10.185512367491166,
+   "mean_exact": "5765/566",
+   "pos": 5,
+   "neg": 0,
+   "energy_x": 1.2605702592802892
+  },
+  "Kms - S": {
+   "name": "Kms - S",
+   "d": [
+    10.68904593639576,
+    14.664310954063604,
+    4.770318021201414,
+    12.676678445229681,
+    12.720848056537102
+   ],
+   "d_exact": [
+    "3025/283",
+    "4150/283",
+    "1350/283",
+    "7175/566",
+    "3600/283"
+   ],
+   "mean_d": 11.104240282685513,
+   "mean_exact": "6285/566",
+   "pos": 5,
+   "neg": 0,
+   "energy_x": 1.0234136833402365
+  }
+ },
+ "report_only_subsets": [
+  {
+   "name": "F - Km [acc_unseen45]",
+   "d": [
+    2.717400000000003,
+    -3.315200000000007,
+    6.902199999999992,
+    -5.597799999999998,
+    -8.913000000000004
+   ],
+   "mean_d": -1.6412800000000027,
+   "pos": 2,
+   "neg": 3
+  },
+  {
+   "name": "F - Km [macro_f1]",
+   "d": [
+    2.276800000000001,
+    -2.7549999999999963,
+    7.130500000000007,
+    -4.603099999999993,
+    -8.08580000000001
+   ],
+   "mean_d": -1.2073199999999984,
+   "pos": 2,
+   "neg": 3
+  },
+  {
+   "name": "Km - Kms [acc_unseen45]",
+   "d": [
+    -0.8152000000000048,
+    0.8696000000000037,
+    0.27170000000000805,
+    -2.1738999999999953,
+    -4.456499999999997
+   ],
+   "mean_d": -1.260859999999997,
+   "pos": 2,
+   "neg": 3
+  },
+  {
+   "name": "Km - Kms [macro_f1]",
+   "d": [
+    -0.6975999999999982,
+    0.644100000000003,
+    -0.7801999999999976,
+    -2.4714000000000014,
+    -4.426799999999997
+   ],
+   "mean_d": -1.5463799999999983,
+   "pos": 1,
+   "neg": 4
+  },
+  {
+   "name": "F - Kms [acc_unseen45]",
+   "d": [
+    1.9021999999999983,
+    -2.4456000000000033,
+    7.1739,
+    -7.771699999999992,
+    -13.3695
+   ],
+   "mean_d": -2.9021399999999997,
+   "pos": 2,
+   "neg": 3
+  },
+  {
+   "name": "F - Kms [macro_f1]",
+   "d": [
+    1.5792000000000028,
+    -2.1108999999999933,
+    6.350300000000009,
+    -7.074499999999995,
+    -12.512600000000006
+   ],
+   "mean_d": -2.7536999999999967,
+   "pos": 2,
+   "neg": 3
+  }
+ ],
+ "kms_activity": {
+  "result": "pass",
+  "per_seed": {
+   "42": 0.113854,
+   "7": 0.0987328,
+   "2026": 0.122859,
+   "123": 0.110295,
+   "1024": 0.107375
+  },
+  "threshold": 0.001,
+  "start": {
+   "42": 0.0,
+   "7": 0.0,
+   "2026": 0.0,
+   "123": 0.0,
+   "1024": 0.0
+  },
+  "test_firing": {
+   "42": 0.09846088746411219,
+   "7": 0.09607730717204063,
+   "2026": 0.10495835806371466,
+   "123": 0.10075951889631184,
+   "1024": 0.10436609706272085
+  }
+ },
+ "labels": {
+  "cost_label": "SHD, 100 tokens, relative position bias off: F (keys from the hippocampus spikes) is cheaper than K_m (graded keys from the same Neocortex membrane the query reads) in estimated synaptic energy without a clear accuracy loss (H1 F - K_m -1.334 %p (F higher in 2, lower in 3 of 5 seeds), verdict no clear difference, reading reverse bar only; K_m passed the reverse adoption bar B (K_m mean accuracy >= 0.1 %p higher at <= 1.5x energy); not an equivalence, non-inferiority or significance claim; one design comparison on one task, a single fixed test set) [H1 F - K_m -1.334 %p (F higher in 2, lower in 3 of 5 seeds), verdict no clear difference, reading reverse bar only; K_m passed the reverse adoption bar B (K_m mean accuracy >= 0.1 %p higher at <= 1.5x energy); syops synaptic energy F / K_m x0.9755 (corners 0.9755 / 0.9755); attention products are not in syops (report only)]",
+  "key_label": "SHD, 100 tokens, relative position bias off: passing the membrane key current through the key LIF (K_ms) is clearly better than the graded key (K_m); same parameter count and initial values, trained separately; K_ms key firing at the tested epoch 11.39 / 9.873 / 12.29 / 11.03 / 10.74 % (activity pass) [K_m - K_ms -1.440 %p, energy x1.0000, H2 reading reversed]",
+  "reference_label": "SHD, 100 tokens, relative position bias off: no clear difference between F and K_ms (spike keys from two input paths; not an equivalence) (reverse adoption bar B passed only; no accuracy claim) [F - K_ms -2.774 %p, energy x0.9755, H3 reading reverse bar only; per seed H3 = H1 + H2, not an independent result]"
+ },
+ "flags": [],
+ "cells": {
+  "F": {
+   "acc": 80.75972,
+   "acc_per_seed": [
+    83.6572,
+    83.6131,
+    84.5848,
+    77.03179999999999,
+    74.9117
+   ],
+   "acc_unseen45": 78.11958,
+   "acc_seen_train": 94.22572,
+   "macro_f1": 80.21572,
+   "syn_energy_uJ": 216.2535862,
+   "total_fft_uJ": 223.58104,
+   "MAC_op_M": 45.527,
+   "AC_op_M": 7.588,
+   "rho_neo": 0.1668986,
+   "rho_hippo": 0.1386148,
+   "best_epoch": [
+    42,
+    32,
+    38,
+    19,
+    13
+   ],
+   "params": [
+    390144,
+    300544
+   ],
+   "attn_uJ_aux": 0.7238832
+  },
+  "Km": {
+   "acc": 82.09364000000001,
+   "acc_per_seed": [
+    81.4488,
+    85.9541,
+    78.3127,
+    81.4929,
+    83.25970000000001
+   ],
+   "acc_unseen45": 79.76086000000001,
+   "acc_seen_train": 94.06824,
+   "macro_f1": 81.42304,
+   "syn_energy_uJ": 221.6931892,
+   "total_fft_uJ": 228.4250476,
+   "MAC_op_M": 47.0886,
+   "AC_op_M": 5.6505,
+   "rho_neo": 0.1588936,
+   "rho_hippo": 0.1522774,
+   "best_epoch": [
+    25,
+    30,
+    15,
+    12,
+    25
+   ],
+   "params": [
+    390144,
+    300544
+   ],
+   "acc_spk4": 76.06666666666666,
+   "acc_spk5": 83.29787234042553,
+   "attn_uJ_aux": 23.8993734,
+   "attn_uJ_once_aux": 6.2353734,
+   "attn_per_seed": {
+    "42": {
+     "qk_mac": 5120000.0,
+     "qk_mac_once": 1280000.0,
+     "av_adds": 326733.083039,
+     "attn_uJ": 23.84606,
+     "attn_uJ_once": 6.18206
+    },
+    "7": {
+     "qk_mac": 5120000.0,
+     "qk_mac_once": 1280000.0,
+     "av_adds": 405261.042403,
+     "attn_uJ": 23.916735,
+     "attn_uJ_once": 6.252735
+    },
+    "2026": {
+     "qk_mac": 5120000.0,
+     "qk_mac_once": 1280000.0,
+     "av_adds": 362314.001767,
+     "attn_uJ": 23.878083,
+     "attn_uJ_once": 6.214083
+    },
+    "123": {
+     "qk_mac": 5120000.0,
+     "qk_mac_once": 1280000.0,
+     "av_adds": 374586.793286,
+     "attn_uJ": 23.889128,
+     "attn_uJ_once": 6.225128
+    },
+    "1024": {
+     "qk_mac": 5120000.0,
+     "qk_mac_once": 1280000.0,
+     "av_adds": 460957.111307,
+     "attn_uJ": 23.966861,
+     "attn_uJ_once": 6.302861
+    }
+   },
+   "q_norm_best": [
+    12.0131,
+    12.3225,
+    12.247,
+    12.4546,
+    12.3166
+   ],
+   "k_lif_tau": [
+    2.0,
+    2.0,
+    2.0,
+    2.0,
+    2.0
+   ]
+  },
+  "Kms": {
+   "acc": 83.53356,
+   "acc_per_seed": [
+    82.1113,
+    85.3357,
+    78.5777,
+    84.23140000000001,
+    87.4117
+   ],
+   "acc_unseen45": 81.02172,
+   "acc_seen_train": 96.48295999999999,
+   "macro_f1": 82.96942,
+   "syn_energy_uJ": 221.6888174,
+   "total_fft_uJ": 229.0200964,
+   "MAC_op_M": 47.0886,
+   "AC_op_M": 5.64564,
+   "rho_neo": 0.1665952,
+   "rho_hippo": 0.139704,
+   "best_epoch": [
+    29,
+    29,
+    14,
+    42,
+    37
+   ],
+   "params": [
+    390144,
+    300544
+   ],
+   "acc_spk4": 77.42222222222222,
+   "acc_spk5": 84.46808510638297,
+   "attn_uJ_aux": 0.7421176,
+   "attn_uJ_once_aux": null,
+   "attn_per_seed": {
+    "42": {
+     "qk_adds": 504119.743816,
+     "av_adds": 305693.683746,
+     "attn_uJ": 0.728832,
+     "attn_uJ_once": null
+    },
+    "7": {
+     "qk_adds": 491915.812721,
+     "av_adds": 351302.199205,
+     "attn_uJ": 0.758896,
+     "attn_uJ_once": null
+    },
+    "2026": {
+     "qk_adds": 537386.793286,
+     "av_adds": 269951.810954,
+     "attn_uJ": 0.726605,
+     "attn_uJ_once": null
+    },
+    "123": {
+     "qk_adds": 515888.736749,
+     "av_adds": 306278.621908,
+     "attn_uJ": 0.739951,
+     "attn_uJ_once": null
+    },
+    "1024": {
+     "qk_adds": 534354.416961,
+     "av_adds": 305983.653269,
+     "attn_uJ": 0.756304,
+     "attn_uJ_once": null
+    }
+   },
+   "q_norm_best": [
+    11.9141,
+    11.4321,
+    12.7566,
+    11.6438,
+    11.92
+   ],
+   "k_lif_tau": [
+    2.0,
+    2.0,
+    2.0,
+    2.0,
+    2.0
+   ]
+  },
+  "Q0": {
+   "acc": 82.68552000000001,
+   "acc_per_seed": [
+    79.947,
+    83.7014,
+    83.4364,
+    83.8781,
+    82.46470000000001
+   ],
+   "acc_unseen45": 80.36955999999999,
+   "acc_seen_train": 95.3806,
+   "macro_f1": 82.10676,
+   "syn_energy_uJ": 223.786726,
+   "total_fft_uJ": 231.0973954,
+   "MAC_op_M": 47.1654,
+   "AC_op_M": 7.5841,
+   "rho_neo": 0.1390504,
+   "rho_hippo": 0.136962,
+   "best_epoch": [
+    25,
+    34,
+    49,
+    42,
+    27
+   ],
+   "params": [
+    406528,
+    316928
+   ]
+  },
+  "Q1": {
+   "acc": 82.68554,
+   "acc_per_seed": [
+    82.6855,
+    82.8622,
+    83.7898,
+    81.758,
+    82.3322
+   ],
+   "acc_unseen45": 80.52174,
+   "acc_seen_train": 94.5407,
+   "macro_f1": 82.01898,
+   "syn_energy_uJ": 246.1824856,
+   "total_fft_uJ": 253.4775318,
+   "MAC_op_M": 52.0806,
+   "AC_op_M": 7.34616,
+   "rho_neo": 0.1308056,
+   "rho_hippo": 0.1335294,
+   "best_epoch": [
+    18,
+    34,
+    30,
+    19,
+    22
+   ],
+   "params": [
+    455680,
+    366080
+   ]
+  },
+  "Q2": {
+   "acc": 83.82508,
+   "acc_per_seed": [
+    82.3322,
+    84.5406,
+    84.23140000000001,
+    84.629,
+    83.3922
+   ],
+   "acc_unseen45": 81.63046,
+   "acc_seen_train": 95.3281,
+   "macro_f1": 83.28878,
+   "syn_energy_uJ": 246.3731318,
+   "total_fft_uJ": 254.3015106,
+   "MAC_op_M": 52.0806,
+   "AC_op_M": 7.558,
+   "rho_neo": 0.1262876,
+   "rho_hippo": 0.1342144,
+   "best_epoch": [
+    22,
+    21,
+    19,
+    42,
+    22
+   ],
+   "params": [
+    455680,
+    366080
+   ]
+  },
+  "L": {
+   "acc": 83.67492,
+   "acc_per_seed": [
+    85.5124,
+    83.8339,
+    81.4929,
+    83.7456,
+    83.7898
+   ],
+   "acc_unseen45": 81.20652,
+   "acc_seen_train": 96.063,
+   "macro_f1": 83.15966,
+   "syn_energy_uJ": 216.4904838,
+   "total_fft_uJ": 223.827413,
+   "MAC_op_M": 45.5526,
+   "AC_op_M": 7.7203599999999994,
+   "rho_neo": 0.1385914,
+   "rho_hippo": 0.14426540000000002,
+   "best_epoch": [
+    26,
+    21,
+    19,
+    25,
+    15
+   ],
+   "params": [
+    390400,
+    300800
+   ]
+  },
+  "D": {
+   "acc": 73.34806,
+   "acc_per_seed": [
+    68.8163,
+    73.2774,
+    77.4293,
+    76.1042,
+    71.1131
+   ],
+   "acc_unseen45": 70.6848,
+   "acc_seen_train": 87.34908,
+   "macro_f1": 72.9569,
+   "syn_energy_uJ": 175.86391220000002,
+   "total_fft_uJ": 180.9168506,
+   "MAC_op_M": 36.567,
+   "AC_op_M": 8.50614,
+   "rho_neo": null,
+   "rho_hippo": 0.1323048,
+   "best_epoch": [
+    15,
+    31,
+    49,
+    19,
+    18
+   ],
+   "params": [
+    192256,
+    192256
+   ]
+  },
+  "S": {
+   "acc": 72.42934,
+   "acc_per_seed": [
+    71.4223,
+    70.67139999999999,
+    73.8074,
+    71.5548,
+    74.6908
+   ],
+   "acc_unseen45": 68.55434,
+   "acc_seen_train": 91.91602,
+   "macro_f1": 72.00836,
+   "syn_energy_uJ": 216.6170152,
+   "total_fft_uJ": 223.97635259999998,
+   "MAC_op_M": 45.527,
+   "AC_op_M": 7.9918,
+   "rho_neo": 0.1119448,
+   "rho_hippo": 0.1533108,
+   "best_epoch": [
+    20,
+    25,
+    39,
+    15,
+    19
+   ],
+   "params": [
+    390144,
+    300544
+   ]
+  }
+ },
+ "attention_inclusive_ratio": {
+  "Km": {
+   "as_run": 1.131880481780566,
+   "once": 1.0504711075775872
+  },
+  "Kms": {
+   "as_run": 1.0251337874622664,
+   "once": null
+  }
+ }
+}
