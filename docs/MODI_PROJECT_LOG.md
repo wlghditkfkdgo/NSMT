@@ -34310,3 +34310,53 @@ BH 반영: P2-1(C2 문장) §0 · §3, P2-2(C1 세 변경 · C2 네 효과 · �
 - 원본 감사 folder: `/home/yschoi/codex_audit_qa16_20261215/BL/`.
 - PAPER_DRAFT v0.3.56: §5 E32 행 완료 [N75], §6 N75, §3 C1 · C5 근거에 N75. 주장 문장과 등급은 그대로(결정은 사용자의 contribution 재확립 단계).
 - tag `exp/nsmt-flif-neo-20261223-qa30`(이 commit).
+
+## 2026-12-23 18:42 KST — 논의 기록 (사용자 요청 12-23 18:2x 1–5번; Codex 감사 BM "수정 후 사용"; 이 항목에서는 아무것도 학습 · 평가하지 않음)
+
+### 1. 사용자 요청 (원문)
+1. "만약에 Neocortex의 마지막 단에서 soma로 4개의 pop을 묶는 것이 아니라, 모든 Neocortex 네트워크 임베딩 레이어 부터 시작해서 soma 없이 dendrite로 이루어져서 연산하는 것은 어때? 연산 하는 내내 tensor의 형태는 [N, B, 4, D]가 되겠지. 그리고 나서 마지막 query가 되는 memebrane potential tensor도 [N, B, 4, D]일텐데 이를 [N, B, 1, 4*D]로 flatten하고 query layer(Linear+BN+Spike)를 통과시켜서 query matrix를 만드는거야. 그리고 바로 key와 dot product연산을 하는 거지."
+2. "재확립안 A는 정확도 이득이 없다는 서술을 예측에 한해서만 서술하고 있어. 맞아?"
+3. "다시 contribution 방향을 codex 감사 에이전트와 논의 후 검토하고 결과를 나에게 정리해줘. 그리고 나서 내가 paper 초안 수정을 지시할게."
+4. "SHD 실험에 대해서 `L`과 `F`가 무엇을 의미하는 것인지 이해할 수 없어. 다시 이해할 수 있게 "브리핑 규칙에 맞추어" 설명해줘."
+5. "이 밖에 내가 아직 검토하지 않은 완료된 실험이나 수정사안이 있을까? 있다면 결과를 보기 쉽게 정리하고 결과 분석(감사완료를 거친것)을 정리해줘."
+
+### 2. 내 실수와 정정 (먼저)
+- **재확립안 A(12-23 07:30 답)의 중심 문장 "history가 attention을 측정 가능하게 바꾸지만, 그 접근만으로 예측 이득이 생기지는 않는다"는 과장이었다.**
+  - "예측"은 forecasting만이 아니라 분류 정확도 · macro-F1과 예측 MSE를 함께 가리켰다. 이 log에서 "예측 도달"(qa25 Q2)은 "출력이 바뀐다"는 뜻이므로 혼동된다.
+  - "생기지 않는다"는 증거 없는 부재 주장이다. 근거는 "대표 설정에서 확립되지 않았다"까지다.
+  - 접근(고정 weight 개입)과 효용(재학습 대조)은 다른 실험이다. 둘을 이어 "접근이 이득을 만들지 않는다"는 인과 결론을 낼 수 없다(BM B.1).
+- **BM 초안의 "기억을 들고 가는 것(F − M, F − M_cal)의 이득은 어느 실제 과제에서도 등록 기준으로 shown이 아니다"는 틀렸다(BM P1).** 반례(내가 PAPER_DRAFT §6에서 다시 확인):
+  - N54: MIT-BIH 46 끝점 · 32-sample 문맥, 저장 protocol test, 기억 없는 대조 gap +0.51 %p (+1.10 / +0.22 / +0.22) better(seed 42를 빼면 +0.22; 46 model 자체는 11 token 대비 +0.06 ncd, energy 4.207배; 상호작용 +0.16 no clear interaction).
+  - N56: MIT-BIH 24 끝점 validation, bias 끔 c8 +1.955 better, c32 +0.590 better(c32 bias 켬 +0.384 bar only).
+  - N38: ETT 입력 336 H720 보고 행 F − M R −1.72 % (8 / 12) better(F checkpoint 10 / 12가 첫 epoch에서 선택됨).
+  - 정정 문장: "대표 설정(MIT-BIH 11 token, ETT 입력 96, SHD)에서는 기억 전달의 일관된 성능 이득이 확립되지 않았다. 46-token MIT-BIH, 24 끝점 validation, ETT 입력 336의 보고 행에서는 F − M이 better였다(각 단서 포함)."
+- F − L과 F − Qs / QKs를 같은 "결합 방식" 비교로 묶었다. F − Qs는 readout 값 · projection · query neuron을, Qs − QKs는 key 출처를 바꾸는 비교다(BM P1).
+- 기존 `pop_soma='none'`을 제안의 기존 구현처럼 썼다. 그 경로는 member spike를 `amax`(OR)로 합쳐 D축으로 되돌린다(`layers.py` `NeoNeuron.forward_branches`; 내가 확인). [N, B, 4, D] stream과 branch pre-reset readout에는 별도 구현이 필요하다(BM P1).
+- (a-ii) "여러 층이 하나의 선형 시불변 filter로 합쳐진다"는 고정 BN 통계(eval)의 입력 의존 부분에만 맞는다. train-mode BN에는 적용되지 않는다. "단일 지수" · "작은 상태 차원"과도 다른 주장이다(BM C.3).
+- 10월 soma 없는 실험(Neo-mixer · BiX · T_h stream 정렬)을 모두 "Neocortex = key/value" 구조로 묶었다. 11월 `--neo_pop fire`(τ 2 독립 발화 branch, OR, 뚜렷한 이득 없음, soma 없음 + τ 4/8/16/32는 미실행) 실험을 빠뜨렸다(BM C.6).
+- linrec "spike 1개 flip"은 틀렸다. `60 PASS + FLIP-NOTED 1`은 시험 사례 한 건이고, 첫 round 기록은 409,600개 중 5개 flip이다(`check_qa30_linrec.py` 26–29 · 68–73행; BM E.3).
+- **보고 누락.** qa29 / E30 결과(12-23 03:37 commit)를 사용자에게 보고하지 않았다(실행 · commit 사실만 알림). qa26 / E26은 감사 BG 전 초안만, qa28 / E29는 감사 BF 전 요약만 보고했다. 이번 답에서 보고한다.
+
+### 3. Codex 감사 BM
+- 입력 사본: `/home/yschoi/codex_audit_qa16_20261215/BM/`(code 7개, log · PAPER_DRAFT 사본, qa30 summary, 내 초안). 원본 commit 025553044. read-only, ASSESMENT.md append 금지.
+- 판정: **"수정 후 사용"**. P1 4건, P2 17건, P3 6건(§2에 반영한 것 외에는 사용자 보고와 다음 PAPER_DRAFT 수정 때 반영).
+- contribution 방향 권고(결정은 사용자): ① 구조와 개입 진단의 결합.
+  - C-a / C1 수정 유지(표현 · 경로 B / 성능 이득 C). 직접 근거는 N22 · N34 · N42이고, SHD는 외부 과제의 조건부 성능 근거로 둔다.
+  - C-b / C4는 독립 성능 기여에서 격하하되 설계 · 분석으로 유지(C). "learns to select four memory horizons", "heterogeneous τ are necessary"는 쓰지 않는다. 기존 C4의 "on par", "without their extra parameters"를 재검토한다.
+  - C-c / C5 구조적 기여로 유지(C). N73을 전면에, N50 · N71 · N75를 반대 근거로 둔다.
+  - C2는 구조 설명에 한정(B). C6 범위를 좁혀 유지(예측 A / 분류 C / AD D; 규칙 (a)의 사후 선택, (b) line fail, AD PA-F1 worse를 병기).
+  - C7을 중심 실증 기여로 올리되 등급 B 유지.
+  - T0 교체, C3 철회 권고 처리.
+- late fusion: 기본값 변경 보류에 동의. "MIT-BIH는 차이 없음"을 "뚜렷한 차이 미확립"으로 고친다. SHD에서 최고 등록 구성은 L이라고 명시한다.
+- 사용자 제안(dendrite-only): 연구 가치 있음. 기본 구조 교체는 이르다.
+  - 단계 설계: 1단계는 soma를 둔 채 마지막 층 branch state 4D → Linear + BN의 graded query(Q1)와 Q1 + query LIF(Q2)이고, 비교 기준은 projection만 더한 Q0(soma reset 전 membrane → D → D Linear + BN)다. 2단계는 soma를 모두 없애는 A(연속 branch 전달)와 B(branch가 스스로 발화 · reset)이고, 3단계는 τ를 같게 둔 H와 같은 경로의 memoryless 대조다. 과제는 MIT-BIH 11 token bias 끔과 SHD, 각 5 seed다.
+  - 저비용 대안: feature마다 branch 4개만 섞는 query(parameter 4D).
+  - 비용(감사 재계산, query Linear를 token마다 한 번, 다른 연산 불변 가정): MIT-BIH 29.845 µJ 추가, 4.802배(Linear 4회면 16.208배). SHD 30.147 µJ 추가, 1.139배(4회면 1.557배).
+  - spikeDE식 branch reset은 θ / τ_k라 느린 branch일수록 reset이 작다(τ 32에서 1/32). 10월 과다 발화와 연결된다(`neurons.py`; 내가 확인).
+- 감사가 새로 찾은 확인 필요 사항(미확인, 고치지 않음): PAPER_DRAFT 611행과 이 log 30219–30222행의 "규칙 (a) D8은 H720 네 칸에만 있다"는 설명. 기존 H96 D8 run(18625–18632, 18786–18794, 26285–26291, 26647–26657행)의 재사용 가능성을 확인해야 한다.
+
+### 4. 상태
+- PAPER_DRAFT 변경 없음. 주장 문장 · 등급은 그대로다(사용자가 수정을 지시할 예정).
+- 실행한 실험 없음. dendrite-only 실험은 사용자 결정 전이라 등록하지 않았다.
+- memory score와 margin 문장은 계속 보류.
+- 산출물(commit): `NSMT/nsmt_flif_v1/forecasting/qa_20261223/codex/{prompt_BM.md, draft_BM.md, out_BM.md}`(sha256 eed324d7… / 7ead73bb… / c0df967c…).
