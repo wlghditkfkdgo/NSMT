@@ -28,6 +28,8 @@ Checks (fail-closed, after Codex plan audit BD): the condition comes from --tag 
 usage: see scripts/run_shd_qa30.sh
 """
 import csv
+import hashlib
+import io
 import math
 import os
 import sys
@@ -79,12 +81,14 @@ def shd_data():
                 spk_test=ste, sub=sub, sizes=got, counts=np.bincount(ytr[tr], minlength=20), ytr=ytr, yte=yte)
 
 
-CONDS = ('F', 'M', 'S', 'P', 'L', 'D', 'Q0', 'Q1', 'Q2')                # MODI 2026-12-23 (qa31): + Q0 / Q1 / Q2 (--neo_qform)
+CONDS = ('F', 'M', 'S', 'P', 'L', 'D', 'Q0', 'Q1', 'Q2', 'Km', 'Kms')   # MODI 2026-12-23 (qa31): + Q0 / Q1 / Q2 (--neo_qform);
 QFORM = {'Q0': 'soma_proj', 'Q1': 'branch_proj', 'Q2': 'branch_proj_lif'}   # the query readout; every other condition 'none'
+KMEM = {'Km': 'graded', 'Kms': 'lif'}   # MODI 2026-12-24 (qa32): + Km / Kms (--neo_key_mem, keys from the membrane); others 'none'
 # registered switches per condition (BD P2-5): memoryless, shuffle, qpos, late fusion
 SWITCH = {'F': (False, False, False, False), 'M': (True, False, False, False), 'S': (False, True, False, False),
           'P': (True, False, True, False), 'L': (False, False, False, True), 'D': (False, False, False, False),
-          'Q0': (False, False, False, False), 'Q1': (False, False, False, False), 'Q2': (False, False, False, False)}
+          'Q0': (False, False, False, False), 'Q1': (False, False, False, False), 'Q2': (False, False, False, False),
+          'Km': (False, False, False, False), 'Kms': (False, False, False, False)}
 
 
 def check_model(args, model, cond, built=True):
@@ -118,9 +122,20 @@ def check_model(args, model, cond, built=True):
     if (getattr(model, 'neo_qform', 'none') or 'none') != qf or any((getattr(a, 'q_form', 'none') or 'none') != qf
                                                                    for blk in model.data_block for a in [getattr(blk, 'ssa', None)] if a is not None):
         stop(f'{cond}: query readout (neo_qform / q_form) is not {qf}')
+    km = KMEM.get(cond, 'none')                                      # MODI 2026-12-24 (qa32): the key source of the condition
+    if (getattr(model, 'neo_key_mem', 'none') or 'none') != km or any((getattr(a, 'k_mem', 'none') or 'none') != km
+                                                                     for blk in model.data_block for a in [getattr(blk, 'ssa', None)] if a is not None):
+        stop(f'{cond}: key source (neo_key_mem / k_mem) is not {km}')
     ssas = [blk.ssa for blk in model.data_block]
     if len(ssas) != 1 or any(bool(a.pe) != bool(int(args.ssa_pe)) or a.score != 'dot' or a.kv_cat for a in ssas):
         stop('one block; its attention: relative bias = --ssa_pe, dot score, no kv_cat')
+    if km != 'none':                                                 # MODI 2026-12-24 (qa32, Codex BQ P2-5): the registered values
+        if (int(args.ssa_pe) != 0 or float(args.pop_soma_init) != 0.5 or int(args.hippo_T) != 4 or int(args.time_num_layers) != 2
+                or int(args.embed_dim) != 128 or int(args.num_heads) != 8 or int(getattr(args, 'neo_linrec', 0) or 0) != 1):
+            stop(f'{cond}: the registered SHD setting (ssa_pe 0, pop_soma_init 0.5, hippo_T 4, time_num_layers 2, D 128, 8 heads, linrec 1)')
+        if not all(isinstance(a.k_linear, nn.Linear) and isinstance(a.k_bn, nn.BatchNorm1d) and type(a.k_lif.neuron) is LIFNeuron
+                   and a.q_linear is None and a.q_lif is None for a in ssas):
+            stop(f'{cond}: key modules (k_linear Linear, k_bn BatchNorm1d, k_lif spikeDE LIF) and the direct query (no q_linear / q_lif)')
     pops = [m for m in model.modules() if isinstance(m, PopulationFLIF)]
     hips = [m for m in model.modules() if type(m) is LIFNeuron]
     if any(float(h.tau.reshape(-1)[0]) != 2.0 or h.reset_mode != 'spikede' or h.step != 1.0 or h.threshold != 1.0 for h in hips):
@@ -293,6 +308,16 @@ def attention_ops(model, ds, device, bs):
     for m in model.modules():
         if isinstance(m, SSA_rel_scl):
             del m._op_counter
+    km = sorted({getattr(m, 'k_mem', 'none') or 'none' for m in model.modules() if isinstance(m, SSA_rel_scl)})
+    if km == ['graded']:                                              # MODI 2026-12-24 (qa32 K_m): graded q x graded k = MACs (4.6
+        if not cs or any(c.get('kv_cat_uncounted') or c.get('k_mem') != 'graded' or c.get('k_binary') is not False   # pJ), counted as
+                         or c.get('v_binary') is not True for c in cs):                                             # run (x T_h) and
+            stop('attention ops (K_m): keys not graded, values not 0 / 1, or an uncounted term')                    # once per token
+        qk, q0, av = (sum(c[x] for c in cs) / n for x in ('qk', 'qk_step0', 'av'))                                 # pair (step 0;
+        return dict(n=n, qk_mac_per_sample=qk, qk_mac_once_per_sample=q0, av_adds_per_sample=av,                    # q, k the same
+                    attn_uJ=qk * 4.6e-6 + av * 0.9e-6, attn_uJ_once=q0 * 4.6e-6 + av * 0.9e-6)                      # at every step)
+    if km not in (['none'], ['lif']):
+        stop(f'attention ops: key source {km}')
     if not cs or not all(c.get('kv_binary', False) for c in cs) or any(c.get('kv_cat_uncounted') for c in cs):
         stop('attention ops: keys / values not 0 / 1, or an uncounted term')
     qk, av = sum(c['qk'] for c in cs) / n, sum(c['av'] for c in cs) / n
@@ -320,6 +345,35 @@ def load_selected(run_dir, device='cpu', linrec=None):
     return model.to(device), a
 
 
+# MODI 2026-12-24 (qa32 / E34, Codex BQ P1-4): the run's own record of what it tested and wrote, made at the end of the run: sha256 of
+# checkpoint.pth as read for the test evaluation (the same bytes are loaded) and of every artifact file of the run folder, in this
+# order; a checkpoint that differs from the tested bytes at this point stops the run. Read by summarize_qa32_shd.py; listed by the
+# qa32 driver's weight list. Written for every condition (an added text file; no other output changes).
+RUN_HASH_FILES = ('model_state/checkpoint.pth', 'model_state/best+model.pt', 'model_state/config.pt', 'logargs.txt', 'log/best_log_0.csv',
+                  'log/best_epoch.txt', 'log/diag.csv', 'log/final+result.csv', 'log/test_probs.npz', 'log/speaker_result.csv',
+                  'log/attn_ops.csv', 'log/neuron_energy.csv')
+
+
+def write_run_hashes(args, ck_sha):
+    rd_ = os.path.dirname(os.path.normpath(args.save_log_path))
+    if os.path.normpath(args.save_model_state_path) != os.path.join(rd_, 'model_state'):
+        stop(f'run hashes: model_state {args.save_model_state_path} is not beside {args.save_log_path}')
+    lines = []
+    for rel in RUN_HASH_FILES:
+        p = os.path.join(rd_, rel)
+        if not os.path.isfile(p) or os.path.islink(p):
+            stop(f'run hashes: {rel} missing or linked')
+        h = hashlib.sha256()
+        with open(p, 'rb') as f:
+            for b in iter(lambda: f.read(1 << 20), b''):
+                h.update(b)
+        if rel == 'model_state/checkpoint.pth' and h.hexdigest() != ck_sha:
+            stop('run hashes: checkpoint.pth changed after the test evaluation read it')
+        lines.append(f'{h.hexdigest()}  {rel}\n')
+    with open(os.path.join(args.save_log_path, 'run_hashes.sha256'), 'w') as f:
+        f.write(''.join(lines))
+
+
 def main():
     cfg = parse_arguments()
     args = Config(); args.set_args(cfg)
@@ -337,7 +391,7 @@ def main():
     tag = cfg.tag if isinstance(cfg.tag, (list, tuple)) else [cfg.tag]
     cond = str(tag[0]).split('_pe')[0] if tag else ''
     if cond not in CONDS or str(tag[0]) != f'{cond}_pe{int(args.ssa_pe)}':
-        stop(f'--tag {tag}: want <F|M|S|P|L|D|Q0|Q1|Q2>_pe<ssa_pe> first')
+        stop(f'--tag {tag}: want <F|M|S|P|L|D|Q0|Q1|Q2|Km|Kms>_pe<ssa_pe> first')
     args.cond = cond
     model = LOAD_MODEL[args.model](args, True).to(args.device)
     functional.reset_net(model)
@@ -384,7 +438,11 @@ def main():
     args.save_arg(); logger.close()
     with open(os.path.join(args.save_log_path, 'best_epoch.txt'), 'w') as f:
         f.write(f'{best_epoch} {best:.6f}\n')
-    model.load_state_dict(torch.load(os.path.join(args.save_model_state_path, 'checkpoint.pth'), map_location=args.device))
+    ckp = os.path.join(args.save_model_state_path, 'checkpoint.pth')   # MODI 2026-12-24 (qa32, Codex BQ P1-4): the tested bytes and
+    with open(ckp, 'rb') as f:                                         # their sha256 (written to log/run_hashes.sha256 at the end)
+        ck_bytes = f.read()
+    ck_sha = hashlib.sha256(ck_bytes).hexdigest()
+    model.load_state_dict(torch.load(io.BytesIO(ck_bytes), map_location=args.device))
     m = re_.final_test(args, model, data['test'], args.save_log_path, tag='best')
     z = np.load(os.path.join(args.save_log_path, 'test_probs.npz'))
     check_probs(z['P'], z['Y'], z['units'], np.arange(SIZES['test']), data['yte'], 'test')
@@ -399,6 +457,7 @@ def main():
     ao = attention_ops(model, data['test'], args.device, int(args.eval_bs))          # report only (BD P2-7)
     with open(os.path.join(args.save_log_path, 'attn_ops.csv'), 'w', newline='') as f:
         w = csv.writer(f); w.writerow(list(ao)); w.writerow([f'{v:.6f}' if isinstance(v, float) else v for v in ao.values()])
+    write_run_hashes(args, ck_sha)                                     # MODI 2026-12-24 (qa32, Codex BQ P1-4)
     print(f'done in {time.time() - t0:.0f}s')
     if torch.cuda.is_available():
         print(f'peak_mem_GB {torch.cuda.max_memory_allocated() / 2 ** 30:.2f}')

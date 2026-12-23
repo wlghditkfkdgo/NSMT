@@ -250,13 +250,27 @@ class SSA_rel_scl(nn.Module):
         # MODI 2026-12-23 (qa29 X1, model.neo_key_neo; QKs): the keys from kv (the Neocortex soma spikes, the same tensor the queries
         #   read, already copied to every T_h step [T, B, N, C]) instead of the own tokens; same k_linear / k_bn / k_lif and T_h schedule,
         #   the values stay on the own tokens. Absent / False (default): unchanged.
-        if getattr(self, 'k_from_kv', False):
-            if kv is None or not self.q_from_kv or self.kv_cat or kv.shape != x.shape or ms_u is not None:
-                raise NotImplementedError('k_from_kv: q_from_kv attention with kv of the own shape [T, B, N, C], no kv_cat / shortcut')
-            k = self.k_linear(kv.flatten(0, 1))
+        # MODI 2026-12-24 (qa32 / E34, model.neo_key_mem; K_m / K_ms): the keys from the same tensor the direct query reads (kv[0] =
+        #   the last Neocortex layer's reset-before soma membrane [B, N, C], the same at every T_h step): k_linear and k_bn once per
+        #   token on one copy; 'graded' (K_m) copies the graded key to the T_h steps (k_lif not run), 'lif' (K_ms) runs the existing
+        #   k_lif over the T_h copies (spikes). The values stay on the own tokens. Absent / 'none' (default): unchanged.
+        km = getattr(self, 'k_mem', 'none')
+        if km != 'none':
+            if (km not in ('graded', 'lif') or kv is None or not self.q_from_kv or not getattr(self, 'q_direct', False)
+                    or getattr(self, 'q_per_step', False) or getattr(self, 'late_fuse', False) or getattr(self, 'q_form', 'none') != 'none'
+                    or getattr(self, 'k_from_kv', False) or self.kv_cat or ms_u is not None or self.score != 'dot' or kv.shape != x.shape):
+                raise NotImplementedError(f'k_mem {km}: direct-query (memd) dot-score attention, kv = the membrane of shape [T, B, N, C]')
+            z = self.k_bn(self.k_linear(kv[0]).transpose(-1, -2)).transpose(-1, -2)   # [B, N, C]: Linear and BN once per token
+            z = z.unsqueeze(0).expand(T, -1, -1, -1)
+            k = self.k_lif(z.contiguous()) if km == 'lif' else z.reshape(T, B, N, C)
         else:
-            k = self.k_linear(x_for_kv)
-        k = self.k_lif(self.k_bn(k.transpose(-1, -2)).transpose(-1, -2).reshape(T, B, N, C).contiguous())
+            if getattr(self, 'k_from_kv', False):
+                if kv is None or not self.q_from_kv or self.kv_cat or kv.shape != x.shape or ms_u is not None:
+                    raise NotImplementedError('k_from_kv: q_from_kv attention with kv of the own shape [T, B, N, C], no kv_cat / shortcut')
+                k = self.k_linear(kv.flatten(0, 1))
+            else:
+                k = self.k_linear(x_for_kv)
+            k = self.k_lif(self.k_bn(k.transpose(-1, -2)).transpose(-1, -2).reshape(T, B, N, C).contiguous())
         k = k.reshape(T, B, N, self.num_heads, C//self.num_heads).permute(0, 1, 3, 2, 4).contiguous()
 
         v = self.v_linear(x_for_kv)
@@ -346,6 +360,11 @@ class SSA_rel_scl(nn.Module):
                 oc['calls'] = oc.get('calls', 0) + 1
                 if self.kv_cat:
                     oc['kv_cat_uncounted'] = True
+                if km != 'none':                        # MODI 2026-12-24 (qa32): products of the first T_h step (K_m: q and k are the
+                    oc['qk_step0'] = oc.get('qk_step0', 0.) + float(((q[0] != 0).to(q.dtype) @ (k[0] != 0).to(q.dtype).transpose(-2, -1)).sum())
+                    oc['k_binary'] = oc.get('k_binary', True) and bool(((k == 0) | (k == 1)).all())   # same at every step), k / v kind
+                    oc['v_binary'] = oc.get('v_binary', True) and bool(((v == 0) | (v == 1)).all())
+                    oc['k_mem'] = km
         if self.kv_cat:                                 # MODI 2026-10-26 (B): + the neocortex key / value term
             if kv is None:
                 raise ValueError('kv_cat needs kv')

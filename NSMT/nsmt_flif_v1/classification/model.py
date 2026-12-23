@@ -1477,6 +1477,52 @@ class myModel(nn.Module):
                 self.time_block._qform_branch = True               # TemporalBlock: [soma pre (D) ; K branch states (K D)]
         # MODI 2026-12-23 (qa31) end
 
+        # MODI 2026-12-24 (qa32 / E34; user request 12-24 "지난번에 제안한 key = membrane 실험: SpikeWeave처럼 Q와 K 둘 다 기억에서 만드는
+        #   graded 판이라, F가 그보다 싸고 정확도가 같으면 ①의 근거가 됩니다. => 진행"): neo_key_mem = the attention KEYS of every
+        #   hippocampus attention block of the pop LIF memd query model F come from the tensor its direct query reads (the last
+        #   Neocortex layer's reset-before soma membrane m, once per token; the query itself is unchanged, q = q_bn(m)):
+        #     'graded'  K_m   k = k_bn(k_linear(m)) on one copy, copied to the T_h steps (graded keys; k_lif is not run)
+        #     'lif'     K_ms  k = k_lif(the T_h copies of k_bn(k_linear(m))) (spikes)
+        #   The existing k_linear / k_bn / k_lif are reused (K is replaced, not added): no new parameter, buffer or RNG use, so every
+        #   parameter starts as in F and the parameter count is F's; the values stay hippocampus. Only a flag on each attention block is
+        #   set, after every other module. Pop LIF memd query model only, no other Neocortex option, control or query readout.
+        #   'none' (default): no change in construction, RNG use or any output. (SpikeWeave-inspired Q / K routing, not a reproduction.)
+        self.neo_key_mem = kwargs.get('neo_key_mem', 'none') or 'none'
+        if self.neo_key_mem not in ('none', 'graded', 'lif'):
+            raise ValueError(f"neo_key_mem must be 'none', 'graded' or 'lif', got {self.neo_key_mem!r}")
+        if self.neo_key_mem != 'none':
+            if not (neo_neuron == 'pop_lif' and neo_where == 'both' and self.neo_readout == 'memd' and self.neo_res == 'ms'
+                    and self.hippo_xattn and self.hippo_xattn_mode == 'query' and not self.neo_learn_tau
+                    and self.neo_tau_eps == 'none' and self.neo_shuffle is None and not self.neo_trep and self.token_shuffle is None
+                    and self.neo_bidir_merge == 'none' and not self.neo_bidir and not self.neo_streams and self.neo_band == 'none'
+                    and not self.neo_current and not self.neo_dh and not self.neo_query_u0 and self.aux_past == 'none'
+                    and self.encoding_neo.pos is None and self.neo_init == 'zero' and not self.neo_from_hippo and self.neo_kd_w == 0
+                    and self.attn_scale_mult == 1.0 and getattr(self, 'res_mode', 'iand') == 'iand' and not self.neo_memoryless
+                    and not self.neo_late_fuse and not self.neo_qpos and self.neo_mtq == 'none' and not self.prefix_tokens
+                    and not getattr(self, 'neo_key_neo', False) and not self.neo_mcal and self.neo_qform == 'none'
+                    and self.hippo_attn and not self.hippo_only):
+                raise NotImplementedError('neo_key_mem: on the pop LIF memd query model only (no other Neocortex option, control, query '
+                                          'readout, attention scale, prefix or hippocampus membrane shortcut)')
+            # Codex BQ P2-5: the membrane the keys read must exist: at least one Neocortex layer whose last neuron is a population
+            # LIF with its subtractive soma (= the query source), and at least one attention block with its own key modules
+            _mem = getattr(getattr(self, 'time_block', None), 'Mem', None)
+            _n = getattr(getattr(_mem[-1], 'lif', None), 'neuron', None) if _mem is not None and len(_mem) > 0 else None
+            if not (type(_n).__name__ == 'PopulationFLIF' and _n.has_soma and not _n.members_fire and _n.soma.reset_mode == 'subtract'):
+                raise NotImplementedError('neo_key_mem: the last Neocortex layer must be a population LIF with its subtractive soma')
+            if len(self.data_block) == 0:
+                raise NotImplementedError('neo_key_mem: no attention block')
+            for blk in self.data_block:
+                s = blk.ssa
+                if not (s.q_from_kv and getattr(s, 'q_direct', False) and s.q_linear is None and s.q_lif is None and s.score == 'dot'
+                        and not s.kv_cat and not getattr(s, 'late_fuse', False) and not getattr(s, 'k_from_kv', False)
+                        and not getattr(s, 'q_per_step', False) and getattr(s, 'q_form', 'none') == 'none'):
+                    raise NotImplementedError('neo_key_mem: direct-query (memd) dot-score attention with q_linear / q_lif removed')
+                if not (isinstance(getattr(s, 'k_linear', None), nn.Linear) and isinstance(getattr(s, 'k_bn', None), nn.BatchNorm1d)
+                        and getattr(s, 'k_lif', None) is not None and getattr(s, 'q_bn', None) is not None):
+                    raise NotImplementedError('neo_key_mem: the attention block lacks its own k_linear / k_bn / k_lif / q_bn')
+                s.k_mem = self.neo_key_mem
+        # MODI 2026-12-24 (qa32) end
+
         if ((self.train_mode != 'training') and (self.train_mode != 'pre_training')):
             for module in self.modules():
                 if isinstance(module, nn.BatchNorm1d):

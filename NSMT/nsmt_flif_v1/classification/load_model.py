@@ -31,6 +31,7 @@ def _neo_kwargs(args):
                 neo_mcal=int(getattr(args, 'neo_mcal', 0) or 0),                                  # MODI 2026-12-23 (qa27 M_cal)
                 neo_key_neo=getattr(args, 'neo_key_neo', 0),                                      # MODI 2026-12-23 (qa29 X1, QKs; raw: model checks int 0 / 1)
                 neo_qform=getattr(args, 'neo_qform', 'none') or 'none',                           # MODI 2026-12-23 (qa31 Q0 / Q1 / Q2)
+                neo_key_mem=getattr(args, 'neo_key_mem', 'none') or 'none',                       # MODI 2026-12-24 (qa32 K_m / K_ms)
                 prefix_tokens=int(getattr(args, 'prefix_tokens', 0) or 0),                        # MODI 2026-12-15 (qa17 / E18: set by
                 prefix_attn=int(getattr(args, 'prefix_attn', 0) or 0),                            # train_forecast.py from --prefix_len)
                 neo_init=getattr(args, 'neo_init', 'zero') or 'zero',                              # MODI 2026-12-11 (first-token fill)
@@ -277,3 +278,19 @@ def _refuse_qform(fn):
 
 LOAD_MODEL = {k: (v if k == 'myModel' else _refuse_qform(v)) for k, v in LOAD_MODEL.items()}
 # MODI 2026-12-23 (qa31) -- end
+
+
+# MODI 2026-12-24 (qa32 / E34) -- --neo_key_mem (keys from the Neocortex membrane) is a myModel option only (the model builds and
+# checks it); every other loader refuses a value other than 'none' instead of ignoring it. 'none' / absent (default): called unchanged.
+def _refuse_key_mem(fn):
+    def load(args, train=True):
+        v = getattr(args, 'neo_key_mem', 'none') or 'none'
+        if v != 'none':
+            raise NotImplementedError(f'--neo_key_mem {v}: myModel only (not {fn.__name__})')
+        return fn(args, train)
+    load.__name__, load.__doc__, load.__wrapped__ = fn.__name__, fn.__doc__, fn
+    return load
+
+
+LOAD_MODEL = {k: (v if k == 'myModel' else _refuse_key_mem(v)) for k, v in LOAD_MODEL.items()}
+# MODI 2026-12-24 (qa32) -- end
