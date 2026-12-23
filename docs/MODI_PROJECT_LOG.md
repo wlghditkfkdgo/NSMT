@@ -35028,3 +35028,31 @@ F = pop LIF (나) memd query 모델이다.
 ### 8. 산출물
 - `/home/yschoi/codex_audit_qa16_20261215/BP/{prompt_BP.md, out_BP.md, codex_stdout.txt, in/}` (local; Git에 넣지 않음 — 이 항목이 요약).
 - 이 항목 자체(`docs/MODI_PROJECT_LOG.md`).
+
+## 2026-12-24 05:29 KST — SpikeWeave 비교 보고서 (사용자 요청 12-24 04:3x 2번; 문서만, code · config · 결과 변경 없음, 학습 없음)
+
+### 0. 요청 원문
+"학습이 진행되는 동안 우리 모델과 SpikeWeave 논문(모델)과의 (1) 중복되는 주장(우리에게 불리한 것을 가장 먼저 서술) (2) 구별되는 점(차이점, 우리 모델이 더 나은 점 등등 다양한 측면에서 서술) (3) 해당 논문이 우리에게 주는 시사점 (4) 우리가 '참고할 만한 모든 중요한 내용' (실험 방식, 실험 데이터셋, 주장, 문장 서술 등등 정말 유의미한 것들만 추려서 서술) 을 보고서로 작성해서 `docs` 폴더에 넣고 위치를 알려줘. 나에게 위치를 알려주기 전에 감사 에이전트에게 내용 검토를 받고 수정까지 끝낸 다음에 위치를 알려줘. 프로젝트 매니저에게 보고할 예정이니, 보고서 전문 위치과 그 보고서를 (처음 보는 사람도 이해할 수 있을 정도로 논리적이고 친절하게 설명되어있으면서도, 예시 드는 것은 절대 금지) 아주 간단히 요약(브리핑규칙을따라서)한 내용도 함께 제시해줘."
+
+### 1. 산출물 (이 commit)
+- `NSMT/docs/SPIKEWEAVE_COMPARISON_REPORT_KO.md` (512행): 0 요약, 1 두 모델 한눈에(용어, 구조표, SpikeWeave 결과), 2 겹치는 점(불리한 것 먼저, 2.1–2.10), 3 구별되는 점(3.1–3.11, 각 항목에 근거 강도), 4 시사점(제안), 5 참고할 내용(실험 방식, dataset · protocol, 주장 형태, 문장, 비용 보고, 저자 답변 주제), 6 한계, 부록 출처. 우리 수치는 PAPER_DRAFT v0.3.58의 N 행과 이 log, SpikeWeave는 `papers/` PDF의 인쇄 행 번호로 출처를 단다.
+- `NSMT/docs/SPIKEWEAVE_COMPARISON_SUMMARY_FOR_PM_KO.md` (45행): PM 보고용 요약(한 줄로, 겹치는 점 표, 구별되는 점 표, 시사점, 진행 상황). 예시 없이 쓴다(사용자 지시).
+- 두 파일 모두 수치를 새로 만들지 않았다. 등록 판독과 저장된 행만 옮겼다.
+
+### 2. 검토 (나쁜 것 먼저)
+- **Codex BR (1차 검토; 별도 fork가 실행): "수정 후 사용", 지적 55건 (P1 30 / P2 23 / P3 2).** 주요 P1: 발표 우선권 단정, 판정 규칙의 적용 범위, reset 뒤 기억 소실 범위, SSA와 F의 구조 차이, C를 gate로 잘못 설명, MIT-BIH 지표를 accuracy로 씀, 비용 감소를 Q-only 구조에 귀속, N70의 불리한 결과 누락, SHD M · P 활성 검사 실패 누락, ETT checkpoint 규칙의 사후 선택, 이상 탐지의 불리한 결과. 55건 모두 반영(처리표 `/dev/shm/claude_scratch_29521dc8/spikeweave_report/fixes_BR.md`, local).
+- **Codex BS (재확인; 내가 실행): "수정 후 사용".** BR P1 30건 중 반영 18 / 일부 12 / 안 됨 0. 수정 과정에서 새로 생긴 사실 오류 6건(P1)과 과장 7건(P2), 요약본 11곳.
+  - 새 P1 (내 수정이 만든 오류): ETT 판정 규칙을 "평균 1 % 이상, 2/3"로 일괄 설명(개선 방향은 R ≤ −1 %, E18 · N70의 MSE는 3/3); shown / mixed를 성능 우위 / seed 불일치로만 정의(N64 · N72 진단에서는 변화 기준 충족; N72 ETTh1 mixed = checkpoint 6개 중 5개); macro-F1을 "class별 정확도 지표의 평균"으로 씀; MQ-s를 branch state를 읽는 query로 설명(그것은 MQ-m; MQ-s query는 기존 soma membrane); Qs − QKs를 key 출처만 다른 비교로 씀(key 입력의 반복 방식, 정규화 입력 분포, gradient 경로도 다름); SHD Q2 / L을 앞 모델로 두고 worse를 붙임(등록 비교의 앞 모델은 Q1 / F).
+  - 새 P2: test 정의가 실제로 지켜진 것처럼 읽힘; ETT를 일괄 3 seed로 씀; "최고 평균끼리"(SpikeWeave 값의 반복 횟수 미확인); 2.7절 제목 "energy 추정 방식이 같다"(같은 것은 계수, 집계 범위는 다름); N70 RMS 맞춤 대상 불명확; "기억 경로는 비용을 늘린다"를 전 과제로 확대(ETT에는 비 < 1 비교 있음); "고정 weight 개입에서 기억이 도움이 되지 않았다" 단정.
+  - 모두 BS가 제시한 문장 또는 같은 뜻의 문장으로 고쳤다. 남은 일부 반영 항목(309행 반복 횟수 단정, 우리 설정 출처, Table 5 출처 행 864–876, 이상 탐지 PA-F1 한계 · 무작위 점수 대비, ETT 학습 설정의 사후 선택)도 고쳤다. PA-F1 무작위 점수 문장의 출처는 초안 609행(N68 한계).
+  - BS 판정: 요약본의 예시 금지 위반 0건. 고친 뒤에는 재검토하지 않았다(BS 문장 그대로 또는 같은 뜻으로 고친 것이라 3차 검토는 not run).
+- 내 확인: 보고서 수치를 내 기록과 대조했다(F / Spikformer(DE) 추정 energy 1.047 MIT-BIH, 1.230 SHD; Q0 / Q1 / Q2; baseline 표 값). 불일치 없음.
+
+### 3. 기록만 하는 것
+- PAPER_DRAFT C6 줄의 1.042× / 1.115× 표기가 "F / Spikformer(DE)"인데, 12-11 log에는 F / Neocortex-removed로 적혀 있다. 이 보고서는 C6의 두 값을 쓰지 않았다. 초안은 고치지 않았다(사용자 지시 없이 초안 수정 안 함).
+- `NSMT/AGENTS.md`의 `overleaf/HISTORY.md` 규칙: 이 보고서는 overleaf 원고 파일이 아니고, `NSMT/overleaf`는 이 worktree에서 추적되지 않는 논문 thread 영역이라 HISTORY.md는 건드리지 않았다.
+- SpikeWeave PDF 머리말은 "Under review ICLR 2027"이다. 채택은 사용자가 전한 정보이고 따로 확인하지 않았다(보고서에 그대로 적음).
+
+### 4. 산출물 위치
+- Git: 위 두 파일과 이 항목.
+- local (Git에 넣지 않음): `/home/yschoi/codex_audit_qa16_20261215/BR/{prompt, out_BR.md, in/}`, `/home/yschoi/codex_audit_qa16_20261215/BS/{prompt_BS.md, out_BS.md, in/}`, `/dev/shm/claude_scratch_29521dc8/spikeweave_report/` (작업본, 수정 전 사본, fixes_BR.md).
