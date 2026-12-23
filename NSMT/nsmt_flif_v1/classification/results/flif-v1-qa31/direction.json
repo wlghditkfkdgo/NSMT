@@ -1,0 +1,59 @@
+{
+ "sha": "a35181d8b",
+ "direction": "not shown",
+ "text": "no clear advantage of the branch-state query over the soma-membrane query in either task -> stage 2 would be a structural exploration without an accuracy basis from stage 1; the user decides",
+ "g1_input": {
+  "MIT-BIH": "not shown",
+  "SHD": "not shown"
+ },
+ "verdicts": {
+  "MIT-BIH": {
+   "G1": "no clear difference",
+   "G2": "no clear difference",
+   "G3": "no clear difference",
+   "G4": "no clear difference"
+  },
+  "SHD": {
+   "G1": "no clear difference",
+   "G2": "worse",
+   "G3": "no clear difference",
+   "G4": "no clear difference"
+  }
+ },
+ "readings": {
+  "MIT-BIH": {
+   "G1": "not shown",
+   "G2": "bar only",
+   "G3": "reverse bar only",
+   "G4": "reverse bar only"
+  },
+  "SHD": {
+   "G1": "not shown",
+   "G2": "reversed",
+   "G3": "bar only",
+   "G4": "bar only"
+  }
+ },
+ "labels": {
+  "MIT-BIH": {
+   "branch_label": "MIT-BIH, 11 tokens, relative position bias off: no clear difference between the branch-state query (Q1) and the soma-membrane query (Q0) (not an equivalence); Q1 reads 4 D values per unit through W1 (+442,368 parameters vs W0): input information, projection capacity and the use of the last soma's integration / reset path change together (the last soma is not on Q1's task-loss path); not a test of stage 2 [Q1 - Q0 +0.21 %p, energy x2.459]",
+   "spike_label": "MIT-BIH, 11 tokens, relative position bias off: no clear difference between the graded (Q1) and the spike (Q2) branch-state query (not an equivalence) (adoption bar A passed only; no accuracy claim); same parameters (the query LIF has none); Q2 query activity not checked on MIT-BIH (no per-module firing record; Codex BN P2-7) [Q1 - Q2 +0.14 %p, energy x1.001]",
+   "reference_label": "MIT-BIH, 11 tokens, relative position bias off: no clear difference between the branch-state query model (Q1) and the reference F (reverse adoption bar B passed only; no accuracy claim); Q0 - F (a learned projection on the soma membrane): reverse bar only [-0.33 %p]; G3 = G1 + G4 seed by seed (not independent evidence); Q1 has +589,824 parameters vs F [Q1 - F -0.12 %p, energy x4.793]"
+  },
+  "SHD": {
+   "branch_label": "SHD, 100 tokens, relative position bias off: no clear difference between the branch-state query (Q1) and the soma-membrane query (Q0) (not an equivalence); Q1 reads 4 D values per unit through W1 (+49,152 parameters vs W0): input information, projection capacity and the use of the last soma's integration / reset path change together (the last soma is not on Q1's task-loss path); not a test of stage 2 [Q1 - Q0 +0.000 %p, energy x1.100]",
+   "spike_label": "SHD, 100 tokens, relative position bias off: in stage 1 (soma kept), adding the query LIF (Q2) gave a clearly higher accuracy than the graded query (Q1); same parameters (the query LIF has none); Q2 query firing at the tested epoch 12.44 / 13.83 / 15.02 / 15.79 / 15.42 % (activity pass) [Q1 - Q2 -1.140 %p, energy x0.999, G2 reading reversed]",
+   "reference_label": "SHD, 100 tokens, relative position bias off: no clear difference between the branch-state query model (Q1) and the reference F (adoption bar A passed only; no accuracy claim); Q0 - F (a learned projection on the soma membrane): bar only [+1.926 %p]; G3 = G1 + G4 seed by seed (not independent evidence); Q1 has +65,536 parameters vs F [Q1 - F +1.926 %p, energy x1.138]"
+  }
+ },
+ "q2_activity_shd": "pass",
+ "g2_limits": {
+  "MIT-BIH": "Q2 query activity not checked",
+  "SHD": "Q2 query activity pass"
+ },
+ "shd_bar_withheld": [],
+ "weights_checked": {
+  "listed": 80,
+  "read_by_judges": 46
+ }
+}

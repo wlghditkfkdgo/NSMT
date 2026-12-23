@@ -34718,3 +34718,175 @@ F = pop LIF (나) memd query 모델이다.
 | P3-4 smoke 표현 | `.6g`, 전체 run 시간, 성능 평가 1회 + 비용 순회, smoke sha = 변경 전 HEAD |
 | P3-5 SHD runner 저장 위치 | Q0 / Q1 / Q2에 별도 SUITE를 요구하고, 저장 qa30 폴더의 RES / LOG를 거부한다(시험 5개) |
 | 감사가 확인하지 못한 것 | strict 재적재와 logits 일치 → b10에서 확인했다. diag 0.151 원값과 열 이름 → §10. 20 worker 자원 → §9 · §11. tag tree의 k0a와 gate 재현 → driver가 실행 때 확인한다 |
+
+## 2026-12-24 03:48 KST — 결과 (qa31 / E33; 사전 등록 a35181d8b = tag `exp/nsmt-flif-neo-20261224-qa31-prereg`, 항목 2026-12-24 01:05; 사용자 요청 12-23 늦은 저녁 3번 "dendrite 제안의 1단계(Q0 / Q1 / Q2, MIT-BIH + SHD, 각 5 seed, 30 run)를 사전 등록"): 2단계 방향 label **not shown** — query를 마지막 층 branch 4개 state에서 읽은 Q1과 soma membrane에서 같은 방식으로 읽은 Q0의 차이가 두 과제 모두 확인되지 않음(G1 MIT-BIH macro-F1 +0.206 %p, 4 / 1; SHD accuracy 정확히 0 %p, 2 / 3); **SHD G2 reversed**(Q1 − Q2 −1.140 %p, 1 / 4: soma를 둔 1단계에서 query LIF를 더한 Q2가 graded Q1보다 뚜렷하게 높음); G3 · G4는 두 과제 모두 no clear difference; 30 / 30 RESULT, SKIP 0, 반올림 경계 · flags 없음; 내 독립 재계산 381개 비교 항목 일치; Codex 결과 감사 BO "수정 후 사용"(P1 0 / P2 8 / P3 4, 모두 반영). 함께 기록: 사용자 결정 12-24(C7 제외, SpikeWeave Q · K 질문, baseline 표 순서)와 contribution 재검토 논의
+
+(이 항목을 더한 commit = tag `exp/nsmt-flif-neo-20261224-qa31`. commit은 자기 hash를 담을 수 없어 tag로 가리킨다. 실행은 등록 tag에 고정한 worktree `/dev/shm/claude_scratch_29521dc8/wt-qa31run`(HEAD a35181d8b, 추적 file 변경 없음)에서 했다.)
+
+### 요약 (coordinator)
+- **목적:** dendrite 제안 1단계(soma 유지, query 읽기만 변경)의 결과로 사용자 사양 2단계((가) + spike 없는 query)의 방향 label을 정한다.
+- **branch / 기준:** `exp/nsmt-flif-neo`, 등록 commit a35181d8b(기준 8a95ef8fe).
+- **자료 · protocol:** MIT-BIH 11 token(저장 protocol, VAL=0, 마지막 epoch test macro-F1), SHD(qa30 protocol: 처음 1 s, 10 ms bin 100개, 화자 9 validation 최고 weight로 공식 test 2,264개 accuracy). relative position bias 끔. 자료 hash는 등록 pin과 같다(driver 확인, BO 재확인).
+- **환경:** conda env `snn_recall`(Python 3.10.18, torch 1.12.0+cu113, CUDA 11.3, cuDNN 8302, NumPy 1.26.4), RTX A6000 × 4(driver 535.113.01). 정정(BO P2-8): 등록문의 "실행은 `python -I -B`"는 judge · precheck 호출에만 맞다. 학습 호출은 runner의 `$PY ./train.py`, `$PY ./train_shd_qa30.py`(flag 없음)다.
+- **seed:** 42 / 7 / 2026 / 123 / 1024. **hyperparameter:** 저장 F recipe 그대로(등록 §3 · manifest).
+- **결론:** 2단계는 1단계 정확도 근거가 없는 구조 탐색이 된다(시작은 사용자 결정). C-c · C4 주장 문장과 등급은 바꾸지 않았다. PAPER_DRAFT에는 E33 완료 [N76]와 사용자 결정 C7 제외만 반영했다.
+
+### 0. 먼저: 나쁜 결과, 틀린 예상, 내 실수
+
+**0.1 나쁜 결과**
+- **2단계 방향 label은 not shown이다.** query를 마지막 층 branch 4개 state에서 learned projection + BN으로 읽어도(Q1), soma membrane을 같은 방식으로 읽은 것(Q0)과 등록 기준의 차이가 없었다. MIT-BIH test macro-F1 +0.206 %p(4 / 1), SHD test accuracy 정확히 0 %p(정답 수 합 Q1 = Q0 = 9,360 / 11,320, 2 / 3).
+- **SHD에서 G2는 reversed다.** soma를 둔 1단계에서 같은 branch readout에 query LIF를 더한 Q2가 graded Q1보다 높았다. Q1 − Q2 −1.140 %p(정답 수 차 +8 / −38 / −10 / −65 / −24, 합 −129), 5 seed 중 4개에서 Q2가 높음. 사후(보고만): 화자 4 / 5 부분 집합 −1.109 %p(1 / 4), macro-F1 −1.270 %p(1 / 4)로 방향이 같다. 2단계(soma 없음)의 spike 효과로 외삽하지 않는다.
+- **MIT-BIH에서 새 readout 셋 모두 평균 macro-F1이 F보다 낮다**(각각 5 seed 중 4개에서 F가 높음). 등록 비교 G4(Q0 − F −0.326 %p)와 G3(Q1 − F −0.120 %p)는 no clear difference이고 F 쪽 bar B만 통과했다. Q2 − F −0.257 %p는 보고 전용이다(판정 없음). 추정 synaptic energy는 Q0 1.95배, Q1 4.79배, Q2 4.79배다(실수 membrane을 읽는 projection의 MAC).
+- **MIT-BIH Q2 − Qs는 −0.0053 %p인데 energy 비는 4.263배다**(보고만, BO). branch spike readout이 저장 spike-projected query보다 얻은 관측 평균 차이는 거의 0이다.
+- **사후(등록 안 됨, BO가 찾고 내가 raw로 다시 계산):** MIT-BIH class 3(f1_3, test 241개) F1은 F 대비 Q0 −1.381, Q1 −0.768, Q2 −0.822 %p이고, 세 경우 모두 4 / 5 seed에서 F가 높았다. 등록 비교가 아니다.
+- SHD G3 / G4의 bar only(+1.926 %p)는 seed 123 · 1024의 큰 양의 차이에 의존한다(§3). 원인(F 학습 실패, checkpoint 선택, 새 readout의 안정성)은 확정할 수 없다.
+
+**0.2 틀린 예상** (§8 등록표, smoke 관측 후 예상이라 blind 아님): 등록표의 항목 단위로 **7 / 12**(BO 확인). accuracy verdict 5 / 8, 과제별 bar 1 / 2, Q2 활성 1 / 1, 공동 방향 0 / 1.
+- MIT-BIH 5 / 5 맞음(G1–G4 no clear difference, G1 · G3 · G4 bar A 실패).
+- SHD 틀림: G1 better 예상 → no clear difference(평균 0). G2 no clear difference 예상 → worse. G3 better 예상 → no clear difference. G1 bar A 통과 예상 → below(BO: energy가 아니라 정확도 평균 0 때문). 방향 label supported 예상 → not shown. 맞음: SHD G4, Q2 활성 경고 없음.
+- "100 bin에서 느린 branch가 다른 정보를 담는다"는 예상 근거는 정확도 개선으로 나타나지 않았다. 정보가 있는지 없는지는 이 결과로 정할 수 없다(BO).
+- MIT-BIH G1 · G3 · G4 bar를 각각 한 항목으로 세면 9 / 14다. 예측 사이에 의존이 있어 이 비율에 통계적 의미를 두지 않는다.
+
+**0.3 내 실수**
+1. **등록문과 MIT-BIH judge는 "MIT-BIH에는 module별 발화 기록이 없다"고 적었다. 틀렸다(BO P2-1).** `FiringRateRecorder`가 test forward에서 neuron module마다 발화를 모아 `neuron_energy.csv`에 저장한다. MIT-BIH Q2의 `data_block.0.ssa.q_lif.neuron` test 발화율은 20.08 / 19.57 / 22.79 / 20.36 / 21.72 %다(내가 15개 run의 file에서 다시 읽음; 이 module 행은 Q2에만 있음). 등록 판정은 그대로다. MIT-BIH spike label의 "Q2 query activity not checked"는 "등록 판정에서 확인하지 않음"으로 읽는다. SHD의 0.001 경고 기준을 MIT-BIH에 소급하지 않는다.
+2. **재계산 script의 첫 판은 보고 전용 비교에도 판정 · bar · 판독을 출력했다(BO P2-3).** 해당 7행: MIT-BIH Q2 − F, Q1 − L, Q2 − Qs와 SHD Q2 − F, Q1 − L, Q1 − D, macro-F1 G1–G4. 비교 script는 그 값을 대조하지 않았으므로 "381개 일치"와 양립한다. 감사 뒤 보고 전용 행에서 판정 · bar · 판독 · 반올림 flag를 지우고 다시 돌렸다(수치 · 381개 일치 동일). 첫 판은 commit하지 않는다.
+3. 감사 prompt의 영어 문장 초안은 MIT-BIH 지표를 "accuracy difference"로 썼다(지표는 test macro-F1; overall accuracy로 계산하면 Q1 − Q0 +0.039 %p로 다름). G2 문장은 차감 순서를 빠뜨려 부호가 헷갈렸고, "same parameters"는 "학습 가능한 parameter 수가 같다"로 써야 했다(BO P2-2). §5에서 고쳤다.
+4. 감사 prompt의 MIT-BIH Q1 / L energy 비 4.816×는 4.8155에서 다시 반올림한 값이다. 정확히는 18814 / 3907 = 4.8155배다(BO P3-1).
+5. 감사 prompt에서 SHD Q2 발화 12–16 %가 "validation 처음 256개, 선택 epoch" 값임을 빠뜨렸다(BO P2-1). test 전체 발화는 11.52–14.01 %다(`neuron_energy.csv`).
+
+### 1. 실행
+- 명령(NSMT 폴더, 등록 §11): `tmux new-session -d -s flif_qa31 "DATA=<MIT-BIH csv 폴더> bash nsmt_flif_v1/classification/scripts/qa31_driver.sh 0,1,2,3,0,1,2,3,0,1,2,3,0,1,2,3,0,1,2,3"`(R20).
+- 시각(KST):
+  - 01:09:18 등록 commit. 01:09:49 자원 확인(GPU free 각 48,664 MiB, MemAvailable 693 GiB, free 336 GiB, CPU 112). 01:09:50 tag = a35181d8b, 자료 pin 확인. 두 precheck PASS(MIT-BIH: 저장 3 조건 · manifest 153 key · code at a35181d8b = 8a95ef8fe + 등록 변경 · DATA; SHD: 저장 30행 sha256 2da96542e1ea, gate 기준 a938342727f3, manifest 154 key).
+  - 01:09:50–01:20:14 stage 1 gate 2개 PASS: MIT-BIH F seed 42 30 epoch = 저장 행(39 field 중 time_s / sha / dir 외 같음), SHD F seed 42 **1-epoch smoke** = 등록 commit의 smoke 행(35 field). SHD gate는 공식 50-epoch F의 재현이 아니다(BO P2-5).
+  - 01:20:17–03:25:22 stage 2 등록 30 run. START 30, DONE(rc=0) 30, RESULT 15 + 15. GPU 0 / 1 / 2 / 3 job 수 7 / 7 / 7 / 9, GPU별 최대 동시 5(BO). 처음 15개 START는 모두 SHD.
+  - 03:25:23 weight 목록 80 file. 03:25:31 judge 3개 rc 0, ALL DONE.
+- driver는 stage마다 전후로 HEAD = tag와 추적 file 상태를 검사했다(특정 시점 검사; BO 3.1). job마다 `libtinfo.so.6` 경고가 있었고 결과와 연결된 증거는 없다.
+- 나는 driver가 도는 동안 RESULT 행을 열지 않았다(START / DONE 수만 셌다). 내 대기 loop는 `DONE ` 문자열을 세서 DONE 수를 0으로 보였다(pool 형식은 `DONE(rc=0)`). 종료 감지는 ALL DONE 줄로 했다.
+
+### 2. 결과 (판정기 출력)
+
+**MIT-BIH** (11 token, bias 끔, test macro-F1, d = 100 (f1_A − f1_B) %p; seed 42 / 7 / 2026 / 123 / 1024)
+
+| 비교 | seed별 | 평균 | + / − | 판정 | energy A / B | bar A | bar B | 판독 |
+|---|---|---|---|---|---|---|---|---|
+| G1 Q1 − Q0 | +0.0070 / −0.0717 / +0.2392 / +0.3213 / +0.5347 | +0.2061 | 4 / 1 | no clear difference | 2.459× | below | below | not shown |
+| G2 Q1 − Q2 | +0.1459 / +0.0390 / −0.0197 / +0.1156 / +0.4062 | +0.1374 | 4 / 1 | no clear difference | 1.0015× | pass | below | bar only |
+| G3 Q1 − F | −0.5555 / −0.3807 / −0.2020 / −0.2710 / +0.8097 | −0.1199 | 1 / 4 | no clear difference | 4.793× | below | pass | reverse bar only |
+| G4 Q0 − F | −0.5625 / −0.3090 / −0.4412 / −0.5923 / +0.2750 | −0.3260 | 1 / 4 | no clear difference | 1.949× | below | pass | reverse bar only |
+
+- 4-corner 반올림: 네 비교 모두 stable(BO 범위 확인; G3가 bar B −0.1에 가장 가까움, −0.1200 ~ −0.1198). G3 = G1 + G4(seed별 정확히).
+- 보고만(판정 없음): Q2 − F −0.2573(1 / 4, 4.786×), Q1 − L −0.0757(3 / 2, 4.8155×), Q2 − Qs −0.0053(3 / 2, 4.263×).
+- cell 평균: F 91.592 %(7.850 µJ, 1,083,264), Q0 91.266(15.300, 1,230,720), Q1 91.472(37.628, 1,673,088), Q2 91.335(37.572, 1,673,088), Qs 91.340(8.814), L 91.548(7.814). rho_neo F 0.0852, Q0 0.0527, Q1 0.0480, Q2 0.0506.
+- W1 branch block 비(τ 4 / 8 / 16 / 32, 마지막 epoch weight; weight 크기 서술): Q1 약 0.20–0.22 / 0.23–0.24 / 0.26–0.27 / 0.28–0.30, Q2 0.21–0.23 / 0.24 / 0.26–0.27 / 0.27–0.29.
+
+**SHD** (bias 끔, 공식 test accuracy, 정확한 count 비 k / 2,264)
+
+| 비교 | 정답 수 차(seed별) | 평균 (%p) | + / − | 판정 | energy A / B | bar A | bar B | 판독 |
+|---|---|---|---|---|---|---|---|---|
+| G1 Q1 − Q0 | +62 / −19 / +8 / −48 / −3 | 0 (정확히) | 2 / 3 | no clear difference | 1.100× | below | below | not shown |
+| G2 Q1 − Q2 | +8 / −38 / −10 / −65 / −24 | −1.140 (= −645 / 566) | 1 / 4 | worse | 0.999× | below | pass | reversed |
+| G3 Q1 − F | −22 / −17 / −18 / +107 / +168 | +1.926 | 2 / 3 | no clear difference | 1.138× | pass | below | bar only |
+| G4 Q0 − F | −84 / +2 / −26 / +155 / +171 | +1.926 | 3 / 2 | no clear difference | 1.035× | pass | below | bar only |
+
+- energy 반자리에서 bar 모두 stable, flags 없음. G1 평균이 0이라 G3와 G4 평균이 같다.
+- Q2 query 발화(등록 경고 기준: 선택 epoch의 `diag.csv`, validation 처음 256개, testing mode): 12.44 / 13.83 / 15.02 / 15.79 / 15.42 % → 경고 없음. 선택 epoch 22 / 21 / 19 / 42 / 22(최초 최고 validation epoch; Q1 seed 1024의 epoch 22 · 24 동점은 22 선택, BO 확인).
+- 보고만: Q2 − F +3.065(3 / 2, 1.139×), Q1 − L −0.989(1 / 4, 1.137×), Q1 − D +9.337(5 / 0, 1.400×); 화자 4 / 5 G1 +0.152, G2 −1.109, G3 +2.402, G4 +2.250; macro-F1 G1 −0.088, G2 −1.270, G3 +1.803, G4 +1.891.
+- cell 평균 accuracy(정확한 count): F 80.760 %(seed별 83.66 / 83.61 / 84.58 / 77.03 / 74.91), L 83.675, D 73.348, Q0 82.686, Q1 82.686, Q2 83.825. syn energy F 216.25, Q0 223.79, Q1 246.18, Q2 246.37 µJ. judge cell 표의 평균은 6자리 raw accuracy에서 계산해 Q0 82.68552, Q1 82.68554처럼 출력 정밀도 차가 있다(BO P3-2).
+- W1 branch block 비(checkpoint.pth): Q1 0.18–0.20 / 0.17–0.18 / 0.24–0.25 / 0.381–0.409, Q2 0.19–0.20 / 0.16–0.17 / 0.24–0.25 / 0.384–0.408. 기능적 시간척도 선택으로 읽지 않는다.
+
+**공동 2단계 방향 label:** **not shown**(G1 정확도 판정 MIT-BIH no clear difference, SHD no clear difference). G2 · G3 · G4는 label을 바꾸지 않는다.
+
+### 3. 사후 기술 (등록 안 됨, 판정 없음)
+- **SHD seed 분해(BO P2-4):** G3 seed 42 / 7 / 2026 평균 −0.839, 123 / 1024 평균 +6.073 %p(정답 수 −57 / +275). G4 −1.590 / +7.200(−108 / +326). seed를 사후 제외하거나 따로 판정할 근거로 쓰지 않는다.
+- **SHD seed 폭:** F 74.91–84.58(9.67 %p), Q0 79.95–83.88(3.93), Q1 81.76–83.79(2.03), Q2 82.33–84.63(2.30). 안정성 개선을 주장하지 않는다.
+- **MIT-BIH Q2 test 발화** 19.57–22.79 %, **SHD Q2 test 발화** 11.52–14.01 %(`neuron_energy.csv`; §0.3-1).
+- **SHD 별도 attention 연산 추정**(`attn_uJ_aux`, syops 밖): Q0 0.741, Q1 0.745, Q2 0.187 µJ. Q2는 W1 projection 비용을 그대로 두고 attention 연산 추정만 작다. 전체 추론 energy나 시간 · memory 우위를 판정하지 않는다.
+- **Q2 query LIF buffer 값(BO P2-6, 내가 checkpoint에서 확인):** MIT-BIH 5개 `best+model.pt`와 SHD 5개 `checkpoint.pth` 모두 `q_lif.neuron.tau` = 2, `q_lif.neuron.b` 4원소 = 1(등록 τ 2, 문턱 1). judge는 이 값을 확인하지 않는다(shape · dtype · 유한성만).
+- **SHD 정식 15개 checkpoint 재추론(BO P2-6, 결과 감사 뒤):** `check_qa31_build.py --reload`(b10과 같은 load_selected + eval() + testing, GPU 0, 2분 9초)로 Q0 / Q1 / Q2 × 5 seed를 공식 test에서 다시 돌렸다. 저장 `test_probs.npz`와 max |ΔP| 0, argmax · unit 순서 · label 15 / 15 같음. 판정을 바꾸지 않는 추가 test 순회다. 출력 `results/flif-v1-qa31/reload_formal15.txt`.
+
+### 4. 점검
+**4.1 판정기.** 등록 `summarize_qa31_mitbih.py`, `summarize_qa31_shd.py`, `summarize_qa31.py`(tag commit), rc 0. MIT-BIH: gate 1행, 새 15행, run folder 16개. SHD: gate 재확인, artifact 15 run(manifest.json), 저장 qa30 raw hash 2da96542e1ea. 공동: 두 judge를 모든 점검을 켠 채 다시 돌려 입력 json 전체와 비교, weight 목록 80 file 재확인.
+
+**4.2 내 독립 재계산** `recompute_qa31.py`(`results/flif-v1-qa31/recompute_qa31.{py,txt,json}`).
+- 등록 text(§5)를 보고 judge 실행 전에 썼다. **공개: 쓰는 동안 judge의 규칙 · 반올림 함수를 field 배치 확인용으로 읽었다.** 자체 parser와 행 선택(저장 행 sha · seed · 조건 이름)으로 G1–G4, 보고 전용 비교, MIT-BIH 4-corner, SHD 정확 count와 energy 반자리 bar, SHD Q2 활성, 공동 label을 계산했다.
+- judge json 대조 `compare_qa31.py`(json 구조를 본 뒤 작성): **381개 비교 항목 일치, 불일치 0.** 범위(BO 1.7): SHD 화자 4 / 5 gap, W1 비 원본 계산, artifact · manifest 전체 hash, label 문장 의미, 보고 전용 행의 판정은 비교 범위 밖이다. "381개 독립 실험 결과"가 아니라 "381개 비교 항목"이다.
+- 감사 뒤 수정(§0.3-2): 보고 전용 행의 판정 · bar · 판독 · flag 제거. 다시 돌려 같은 381개 일치.
+
+**4.3 Codex 결과 감사 BO "수정 후 사용"** (P1 0 / P2 8 / P3 4; prompt · output `results/flif-v1-qa31/codex/{prompt_results_BO.md, out_results_BO.md}`, 원본 folder `/home/yschoi/codex_audit_qa16_20261215/BO/`).
+- BO는 sandbox에서 `/dev/shm` 원본을 보지 못했다(승인 요청 실패). 그래서 `test_probs.npz` argmax 재계산, checkpoint tensor 검사, W1 비 원본 재계산은 BO가 하지 못했다. 앞의 둘은 내가 §3에서 했다.
+- **BO가 독립 재현한 것:** 저장 행 선택(raw 5개 byte 일치, MIT-BIH 저장 행 content hash 4개, SHD qa30 hash), G1–G4 · 보고 전용 수치, MIT-BIH 4 corner, SHD 정답 수와 bar, Q2 활성과 선택 epoch, 32개 confusion matrix의 정답 수 · macro-F1, 화자별 정답 수, 등록 tag · 부모 commit · 학습 file 8개 blob · 공유 diff 8개 · 비학습 file 12개 byte 일치, 자료 sha256 3개, logargs의 manifest 값 · seed · `neo_qform`, job 32개(누락 · 중복 0), gate 39 / 35 field, weight 목록 80 / 80, manifest hash(checkpoint · best+model · config · test_probs 각 15 / 15), 공동 방향 12가지 경우와 저활성 분기 시험, 예상 채점 7 / 12.
+- **P2 처리** (모두 반영):
+  1. MIT-BIH Q2 발화 기록 있음 → §0.3-1, §3, §5 G2 문장.
+  2. 지표 이름(MIT-BIH = test macro-F1), G2 부호, "학습 가능한 parameter 수가 같다" → §5.
+  3. 보고 전용 비교의 판정 제거 → §0.1(Q2 − F 보고 전용 표시), §0.3-2, 재계산 script 수정, baseline 표는 등록 판독만 인용.
+  4. SHD 두 seed 기여는 관측 범위로, C-c 함의는 G4만 projection 효과를 직접 본다는 점으로 한정 → §3, §6.
+  5. 평가 자료 사용 공개: 빌드 점검에서 MIT-BIH test 16개 · SHD validation 16개로 CE backward와 AdamW 1 step(weight 폐기), 1-epoch smoke는 두 과제의 전체 test 성능 계산. MIT-BIH VAL=0에서 30 epoch 동안 `best_log_0.csv`의 `val_*`는 test file 결과다(cosine schedule · 마지막 epoch weight라 선택에 쓰지 않음; "test를 마지막에 처음 평가했다"고 쓰지 않는다). **SHD의 test 순회는 성능 평가 1회, syops 측정 1회(`final_test` 안에서 dataloader 재순회), attention 연산 측정 1회다.** 등록문 §3의 "비용 측정용 순회는 따로 한 번 더"는 한 번 적게 썼다. 여기에 §3의 결과 감사 뒤 재추론 1회가 더해졌다. SHD gate는 1-epoch smoke 재현이다.
+  6. 등록문 §11 weight 항목과 §14 BN P2-1 처리의 "두 judge가 Q2 전용 q_lif buffer(τ 2, b 1)를 확인한다"는 설명은 틀렸다. judge는 key · shape · dtype · 유한성 · projection 제곱합만 본다. 정식 SHD checkpoint 재추론도 judge 범위 밖이다(b10은 smoke만) → 내가 §3에서 두 가지를 사후 확인했다.
+  7. 공동 judge의 독립 fail-closed 범위가 등록문보다 좁다: HEAD = tag 비교는 driver가 한다(공동 judge는 받은 `--sha`와 tag 비교), `--weights`는 optional이고 80개 강제는 driver가 한다, SHD manifest 전체 재비교는 없다. 이번 실행은 **등록 driver와 공동 judge를 합쳐** 확인했다.
+  8. Python 실행 flag(요약의 환경 정정), driver는 `check_qa31_cmd.sh`(k0a–kn) 전체를 다시 돌리지 않는다(`--precheck`는 code 범위 · blob 검증).
+- **P3 처리:** (1) Q1 / L 4.8155× → §0.3-4. (2) SHD cell 평균은 6자리 raw에서, G1–G4는 정확한 count에서 → §2. (3) SHD에서 확정된 better / worse가 있으면 bar 반올림 보류보다 먼저 적용된다(등록문 "bar가 바뀌면 판독은 bar withheld"보다 좁음). SHD `report_acc()`는 보고 전용 비교의 경계도 전역 flags에 남길 수 있다. 이번 flags는 빈 목록이라 영향 없음. (4) driver dequeue의 `grep | head | cut || :`는 일부 읽기 오류를 빈 queue와 구별하지 못한다. 뒤의 job 수 · 상태 · 목록 일치 검사가 잡는 구조이고, 이번 실행에 누락 · 중복은 없었다.
+
+### 5. 쓸 수 있는 문장과 쓰지 않는 문장 (BO 제안 반영)
+- **KR G1 · 방향:** "MIT-BIH(11 token)와 SHD(10 ms bin 100개)에서 relative position bias를 끄고 각 구성을 5 seed로 재학습했다. 마지막 Neocortex 층의 네 branch state를 learned projection과 BN으로 읽는 Q1과 soma membrane을 같은 방식으로 읽는 Q0 사이에서 등록 기준의 성능 차이는 확인되지 않았다(Q1 − Q0: MIT-BIH test macro-F1 +0.206 %p, SHD test accuracy 정확히 0 %p). 두 구성은 입력 정보, projection 용량, 마지막 soma의 integration · reset 경로 사용 여부가 함께 다르다. 동등성을 주장하지 않는다. 등록된 2단계 방향 label은 not shown이다."
+- **KR G2:** "soma를 유지한 1단계의 SHD에서 같은 branch readout에 query LIF를 더한 Q2가 graded query Q1보다 test accuracy가 높았다(Q1 − Q2 평균 −1.140 %p, 5 seed 중 4개에서 Q2가 높음, 등록 판독 reversed). 선택 checkpoint에서 validation 처음 256개의 Q2 query 발화는 12.44–15.79 %였다. soma를 제거한 2단계의 spike 효과로 외삽하지 않는다. MIT-BIH의 Q1 − Q2 test macro-F1은 +0.137 %p로 차이가 확인되지 않았고 bar A만 통과했다. MIT-BIH Q2 query 활성은 등록 판정에서 확인하지 않았고, 결과 감사에서 확인한 test 발화는 19.57–22.79 %였다(사후)."
+- **KR G3 / G4 · C-c:** "기준 F 대비 Q1과 Q0의 평균 차이는 MIT-BIH macro-F1에서 −0.120, −0.326 %p, SHD accuracy에서 +1.926, +1.926 %p였고, 네 비교 모두 등록 기준의 차이가 확인되지 않았다. SHD의 양의 평균은 seed 123과 1024의 큰 차이에 의존했다. MIT-BIH에서 Q0와 Q1의 추정 synaptic energy는 F의 1.95배와 4.79배였고, 이 설정에서 두 projection readout의 macro-F1 개선을 확인하지 못했다."
+- **EN G1:** "With relative position bias disabled, we retrained each configuration over five seeds on MIT-BIH (11 tokens) and SHD (100 bins of 10 ms). Under the preregistered decision rule, we found no clear performance difference between Q1, which reads the four branch states of the last Neocortex layer through a learned projection and BN, and Q0, which reads the soma membrane through a learned projection and BN. The mean Q1 − Q0 difference was +0.206 percentage points in test macro-F1 on MIT-BIH and exactly zero in test accuracy on SHD. The configurations differ jointly in input information, projection capacity, and whether the final soma's integration and reset path contributes to the task loss. These results do not establish equivalence."
+- **EN G2:** "In stage 1, with the soma retained, Q2 added a query LIF to the branch readout used by Q1. On SHD, Q2 exceeded Q1 by 1.140 percentage points in mean test accuracy and scored higher in four of five seeds (preregistered reading: reversed for Q1 − Q2). Query firing in Q2 ranged from 12.44% to 15.79% on the first 256 validation samples at the selected checkpoints. The effect of query spiking in the proposed soma-free architecture remains untested. On MIT-BIH, the mean Q1 − Q2 difference in test macro-F1 was +0.137 percentage points, with no clear difference; only adoption bar A was met. A post hoc inspection of the per-module test records found MIT-BIH query firing rates of 19.57–22.79%."
+- **EN G3 / G4:** "Relative to the stored reference F, the mean differences for Q1 and Q0 were −0.120 and −0.326 percentage points in MIT-BIH macro-F1 and +1.926 and +1.926 percentage points in SHD accuracy. None of the four comparisons met the preregistered criterion for a clear difference. On SHD, the positive means depended on large positive differences at seeds 123 and 1024. G3 equals G1 plus G4 within each seed and provides no independent evidence."
+- **쓰지 않음(등록 §7):** "soma 없는 Neocortex가 작동 / 낫다", "query가 네 시간척도를 따로 쓴다"(W1 비는 weight 크기), G1을 정보만의 효과로, syops 비로 효율 우위, 5 seed 규칙을 유의성 · 동등성으로, "2단계가 시간 · 메모리 면에서 낫다", G2를 2단계 spike 비용 · 이득으로, "spike query가 graded query보다 낫다"(SHD 1단계 한 설정의 관측), "projection은 일반적으로 쓸모없다", 보고 전용 비교에 판정 붙이기. "1단계 결과가 사용자의 2단계 선택(spike 없는 query)을 반박한다"고 쓰지 않는다(BO 5).
+
+### 6. 함의 (근거만; 결정은 사용자)
+- **2단계:** 1단계는 soma를 두므로 2단계를 지지하지도 기각하지도 않는다. 시작하면 "시간 + 메모리" 동기의 구조 탐색이다. SHD 1단계에서 spike query가 높았으므로, 2단계를 등록한다면 graded query 옆에 spike query 대조를 두는 것이 정보가 된다(설계 제안; 2단계 효과의 크기 · 방향 예측 근거로 쓰지 않음).
+- **C-c(BN만 거친 reset 전 membrane query):** MIT-BIH에서 F의 평균 macro-F1이 Q0 · Q1보다 높고 추정 synaptic energy가 낮다. F의 우위는 등록 기준으로 확인되지 않았고, projection 효과를 직접 보는 비교는 G4뿐이다(G3에는 query 입력과 soma 경로 변경이 섞임). 허용 범위: "이 설정에서 더 비싼 projection readout이 macro-F1 개선을 보이지 않았다."
+- 주장 문장 · 등급은 바꾸지 않는다(등록 §7). PAPER_DRAFT는 E33 완료 [N76], §6 N76, C4 · C5 근거에 N76만 더한다.
+
+### 7. 사용자 결정과 논의 (12-24; 이 실험의 결론과 별개)
+**7.1 원문 (12-24 01:2x).** "1. '진단' 이나 '평가' 자체를 contribution으로 삼기에는 약해. 이 contribution은 제외해줘. 2. SpikeWeave에서 query와 key는 같은 matrix에서 파생된거야? 만약 '그렇다'면, '왜' 그런 구조를 선택했는지 원문에서 근거를 찾고, 우리도 neocortex 출력(memebrane potential)을 query로도 쓰지만 key로도 사용하는 것은 어때? 3. 실험이 끝나고 [결과가 나오면 판정 → 내 독립 재계산 → Codex 결과 감사(BO) → 기록 · commit · tag ] 순서가 끝난 다음에, baseline들과 비교하는 표를 제시해줘."
+- **결정 1 (C7 제외):** C7("A falsification protocol for memory claims", 분석 기여)을 contribution에서 뺀다. PAPER_DRAFT v0.3.58에 "제외(사용자 결정 2026-12-24)"로 표시했다(문장 · 근거 목록은 기록으로 남김). 접근 · 저장 진단(N64, N73 등)은 다른 꼭지의 근거로만 쓴다. T0 후보 문장의 "to distinguish memory representation, access and task utility" 절도 다시 써야 한다(사용자 지시 대기).
+- **질문 2 답(내 답, 학습 없음):** SpikeWeave Eq. 10(245–249행)에서 Q와 K는 같은 soma event 행렬 S에서 서로 다른 W_Q / W_K, LayerNorm, ternary LIF로 만들고, V는 입력 event E에서 만든다. 그렇게 고른 직접 이유와 Q / K / V 출처 ablation은 원문에서 찾지 못했다("because / why / motivat / ablat / so that" 검색, 1절 · 4.1–4.3절 · 6절 읽음). 간접 근거는 77–84행(spike가 시간 흔적을 지움), 89–92행(accumulated temporal context, query and key events conditioned on the dendritic history), 352–356행(앞 chunk의 key · value는 직접 접근하지 않고 state로만 영향). key = membrane 제안에 대한 판단은 "권하지 않는 쪽"이다(SpikeWeave와의 차별점 축소, qa29 QKs no clear difference, 우리 attention은 window 전체를 보고 mask가 없음(mask 인자 기본 None, causal band `attn_window`는 PPG 전용), graded × graded MAC 비용, key = query면 자기 유사 편향이라 별도 W_K 필요, key가 Hippocampus 내용을 잃음). 시험한다면 SHD K_m(graded) · K_ms(spike) × 5 seed = 10 run을 제안했다(등록 안 함, 사용자 결정 대기).
+- **결정 3:** baseline 비교 표는 이 commit · tag 뒤에 제시한다(`results/flif-v1-qa31/baseline_table_qa31.{py,md}`, 저장 행만, 새 학습 없음, 등록 판독만 인용).
+
+**7.2 원문 (12-24 03:3x).** "1. 원래 contribution에서, SpikeWeave와 주장이 겹친다는 이유로 주장할 수 없었던 contribution을 다시 놓고 생각해보자. 꼭 겹치지 '않아야 할' 필요는 없어. 우리가 그 논문과 약간이라도 '차별점'이 있거나 어느 방면으로도 '개선점'이 있다면 주장할 수 있다고 생각해. 2. [2. SPikeWeave] 설명에서 " chunk를 넘는 문맥이 state로만 오기 때문에"라는 내용을 더 상세히 설명해줘."
+- **내 답(제안, Codex 감사 전):**
+  - 나쁜 소식: 같은 조건에서 SpikeWeave식 설계보다 정확도가 높았던 적이 없다(F − QKs −0.042 %p). 유일하게 겹치는 SHD에서 우리 최고 83.83 % 대 SpikeWeave 보고 96.43 %(protocol 다름). SHD에서 late fusion > F(qa30), spike query Q2 > graded Q1(qa31).
+  - C-c(기억 → query만, projection 없는 graded membrane): 차별점이 가장 크다. 개선점 = 비용(QKs 대비 energy 0.885배, parameter −147,456 = −12.0 %, 정확도 차이 확인 안 됨; qa31에서 projection을 더하면 1.95–4.79배이고 MIT-BIH 개선 없음), graded query × binary key라 QKᵀ가 덧셈만으로 됨, spike 변환 시 과거 복원 R² 0.046–0.081 하락(N50) → 주 contribution 후보. 근거는 MIT-BIH 하나이고 SHD 반례를 한계로 쓴다.
+  - C-a + C2(시간 쓰임 분리): sequence 시간 정렬은 SpikeWeave 인용. 차별점 = Neocortex는 patch token마다 1 step, Hippocampus는 K/V용으로 T_h = 4 반복. 근거 = token별 4회 반복 대조보다 +0.549 %p(5 / 5), energy 0.80배(bias 끔; bias 켬 −0.104 no clear difference). 빈칸 = Hippocampus 반복의 이점(T_h = 1 대조 미시험).
+  - C-b(다중 시간척도 neuron): 차별점(고정 τ 4개, feature당 state 1/4)은 있지만 개선 근거 없음(N11 · N12 · N44 · N49 · N66, qa31 G1) → method 절로.
+  - C6(시계열 영역): SpikeWeave는 예측 · ECG · AD를 평가하지 않음. ETT 등급 A. energy 이점은 backbone 공통. "처음"은 문헌 확인 뒤.
+  - 위치 정보 의존 발견은 C7 제외 결정에 따라 실험 절의 결과로 둔다.
+  - 굳힐 실험(제안, 등록 안 함): Hippocampus T_h = 1 대조, QKs 비교의 ETT 4칸 확장, key = membrane 판.
+  - 질문 2 답: SpikeWeave는 sequence를 chunk(J = ⌈N / n_c⌉, SHD n_c = 10)로 자르고 chunk 안에서만 causal attention을 한다(Eq. 21, attention 행렬 = block 대각, chunk 사이 칸 0). 앞 chunk의 정보는 경계를 넘어 이어지는 DEMA state(Eq. 22 첫 항)와 LIF membrane으로만 온다(352–356행, 한계 534–535행). 경계에서 dendritic state를 지우면 ListOps −20.70 %p, Text −0.696 %p. 그래서 Q · K를 state가 실린 soma spike에서 만들어야 점수가 앞 chunk 문맥을 반영한다(내 해석; 원문에 직접 이유 없음). 우리 model은 window 전체를 mask 없이 보므로 state는 유일한 경로가 아니라 추가 경로다.
+- 이 재정리를 Codex 감사(BP)에 보낼지는 사용자에게 물었다(답 대기).
+
+### 8. 한계
+1. G1은 정보(4D vs D), 용량(W1 vs W0: MIT-BIH +442,368, SHD +49,152), 마지막 soma 경로 사용이 함께 바뀐다. 셋을 나누지 않는다.
+2. G3 = G1 + G4(seed별)라 독립 근거가 아니다.
+3. 1단계는 soma를 세 자리에 모두 둔다. 2단계(soma 제거, branch 발화)도 "시간 + 메모리" 이유도 재지 않는다.
+4. MIT-BIH Q2 활성은 등록 판정 범위 밖이다(사후 확인만).
+5. seed는 고정 test set 위의 학습 noise다. MIT-BIH는 저장 protocol(VAL=0, 학습 중 test 곡선 기록, 마지막 epoch weight)을 따른다. SHD validation은 화자 1명이다.
+6. 저장 비교 행은 다른 batch다(MIT-BIH F 두 batch ebcf18399 / 6de61f99b, L qa16 f96bcf639, Qs qa29 f3b081f37; SHD F · L · D qa30 72a795f44). 재현 gate는 MIT-BIH F seed 42 30 epoch와 SHD F seed 42 1 epoch만 확인한다.
+7. energy는 syops 추정이며 attention 행렬곱을 세지 않는다. SHD는 별도 추정이 있다.
+8. 새 parameter에 맞춘 recipe 조정이 없다.
+9. 예상은 smoke 값을 본 뒤에 적었다. 재계산 script는 judge 함수를 읽은 뒤 썼다.
+10. BN 수정 뒤의 등록 code와 본문은 실행 전에 재감사하지 않았다. BO가 실행 뒤 처음으로 독립 확인했다.
+11. judge의 독립 fail-closed 범위는 §4.3 P2-6 · P2-7만큼 좁다. 이번 실행은 driver 검사, BO 대조, §3의 사후 확인으로 보완했다.
+
+### 9. 결론
+- 1단계에서 branch 4개 state를 query로 읽는 것은 soma membrane을 읽는 것보다 정확도를 올리지 않았다(두 과제 not shown). 2단계 방향 label은 not shown이다. 2단계 시작은 사용자 결정이다.
+- SHD에서는 soma를 둔 구성에서 spike query가 graded query보다 뚜렷하게 높았다(reversed). MIT-BIH에서는 차이가 없었다.
+- 기준 F 대비 새 readout은 두 과제 모두 등록 기준의 차이가 없었다. MIT-BIH에서는 F가 평균에서 앞서고 energy가 낮다.
+- 주장 문장과 등급은 바꾸지 않았다. 사용자 결정에 따라 C7은 contribution에서 제외로 표시했다.
+
+### 10. 산출물과 식별자
+- commit (classification 아래):
+  - `results/flif-v1-mitbih-qa31t/raw.txt`, `results/flif-v1-mitbih-qa31-repro/raw.txt`, `results/flif-v1-shd-qa31/{raw.txt, summary.md, decision.json, manifest.json}`, `results/flif-v1-shd-qa31-gate/raw.txt`
+  - judge 출력 `results/flif-v1-qa31-mitbih/{flif-v1-qa31-mitbih-summary.md, flif-v1-qa31-mitbih-decision.json}`, `results/flif-v1-qa31/{summary.md, direction.json}`, job 목록 `results/flif-v1-qa31-jobs-s{1,2}.txt`, weight 목록 `results/flif-v1-qa31-weights.sha256`
+  - 재계산 · 사후 확인 `results/flif-v1-qa31/{recompute_qa31.py, recompute_qa31.txt, recompute_qa31.json, compare_qa31.py, compare_qa31.txt, reload_formal15.txt, q2_buffers.txt}`
+  - baseline 표 `results/flif-v1-qa31/{baseline_table_qa31.py, baseline_table_qa31.md}`
+  - run별 text 산출물 `results/flif-v1-qa31/runs/<suite>__<cond>_seed<s>/`(32개; logargs, best_log_0.csv, final+result.csv, confusion_matrix, neuron_energy, model+info, SHD는 diag · attn_ops · speaker_result · best_epoch도; artifact_sha256.txt)
+  - Codex `results/flif-v1-qa31/codex/{prompt_plan_BN.md, prereg_draft_BN.md, out_plan_BN.md, prompt_results_BO.md, out_results_BO.md}`(BN은 등록 항목 §요약에 적은 대로 이 commit에 넣음)
+- local(commit 안 함): checkpoint(`model_state/`), TensorBoard event, `test_probs.npz`, pool · stage log, queue · lock file, driver stdout. 사본: `/data/yschoi/claude_scratch_backup_20261224/wt-qa31run/`(472 file, `wt-qa31run_sha256.txt` 대조 통과, 03:30 KST 복사).
+- 원본 감사 folder: `/home/yschoi/codex_audit_qa16_20261215/BN/`, `/BO/`.
+- PAPER_DRAFT v0.3.58: §5 E33 행 완료 [N76], §6 N76, §3 C4 · C5 근거에 N76, C7 "제외(사용자 결정 2026-12-24)" 표시. 다른 주장 문장 · 등급은 그대로.
+- tag `exp/nsmt-flif-neo-20261224-qa31`(이 commit).
