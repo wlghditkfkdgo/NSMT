@@ -35333,3 +35333,25 @@ F = pop LIF (나) memd query 모델이다.
 | P3-4 | 부수 열 유한성, 발화 표시, "same parameters" | 필수 수치 열 유한성 검사 확대, 발화 유효숫자 4자리 표시, "같은 parameter 수와 초기값, 따로 학습" |
 
 - BQ가 "실행이 필요해 확인하지 못한 것"으로 남긴 항목(등록 commit · tag, NPZ · syops 동일성, 명령 · judge · 빌드 시험 재실행, gate, 동시 실행 자원, 50 epoch 결과)은 §9 점검, driver의 precheck · gate · 자원 확인, 결과 감사에서 본다.
+
+## 2026-12-24 05:42 KST — qa32 / E34 시작과 STOP, 재실행 사유 (등록 실패 규칙 §11; 본실험 run 0개 시작, 지표 열람 없음)
+
+### 1. 무슨 일이 있었나 (나쁜 것 먼저)
+- 05:40:36 등록 명령 그대로 시작했다: `git worktree add --detach /dev/shm/claude_scratch_29521dc8/wt-qa32run exp/nsmt-flif-neo-20261224-qa32-prereg`, dataset symlink만 추가, tmux `flif_qa32`, `bash nsmt_flif_v1/classification/scripts/qa32_driver.sh 0,1,2,3,0,1,2,3,0,1`. 자원 확인 R10 통과(GPU free 48,664 MiB × 4, MemAvailable 692 GiB, free 334 GiB, CPU 112), tag = 396486b8c, PRECHECK PASS(code check True).
+- stage 1 gate run(F seed 42 EPOCHS=1)은 05:40:42–05:41:58, rc 0. RESULT 줄의 acc 0.339664, syn 213.540386 µJ는 등록 smoke 행과 같은 값이다(gate 판정기는 돌기 전이었다).
+- 05:41:58 driver가 **STOP: untracked code files: nsmt_flif_v1/classification/__pycache__/*.cpython-310.pyc**로 끝났다. gate 판정과 stage 2(본실험 10 run)는 시작하지 않았다.
+- **원인:** runner `run_shd_qa30.sh` 72행이 `$PY ./train_shd_qa30.py`를 `-B` 없이 부른다. 그래서 학습 process가 import한 module의 `.pyc`를 `classification/__pycache__/`에 썼다. driver의 clean 검사는 BQ P2-7 수정으로 "추적되지 않은 .pyc 어디든"을 멈춤 조건에 넣었다. stage 1 뒤의 clean 검사가 이것을 잡았다.
+- **내 실수 (위임한 작업 포함):** BQ 수정 뒤 driver를 stage 경계까지 끝에서 끝으로 돌려 보지 않았다. smoke는 runner를 driver 밖에서 돌렸다. qa31 BO가 "training calls are $PY without -I -B"를 이미 적었는데, 새 clean 검사와의 충돌을 확인하지 않았다.
+
+### 2. 재실행 (등록 실패 규칙: 이유를 적은 새 dated 항목 + 새 suite 폴더)
+- 학습 code, judge, driver, runner, 등록 tag는 바꾸지 않는다. 새 commit을 run worktree에 넣지 않는다(이 항목은 branch에만 commit한다. run worktree는 tag commit에 detached로 고정).
+- **바뀌는 것은 환경 변수 하나:** `PYTHONDONTWRITEBYTECODE=1`(Python이 `.pyc`를 쓰지 않게 하는 표준 변수). 학습 계산에는 영향이 없다. 05:42에 같은 python으로 확인했다: 이 변수를 주면 `__pycache__`가 생기지 않고, 주지 않으면 생긴다.
+- **새 폴더:** 새 clean worktree `/dev/shm/claude_scratch_29521dc8/wt-qa32run2`(같은 tag, dataset symlink만 추가). 이 worktree에는 `results/flif-v1-shd-qa32-gate`, `results/flif-v1-shd-qa32`, `log/` 아래 두 suite 폴더가 없다. driver의 "기존 results / log 폴더가 있으면 멈춤" 검사를 그대로 받는다.
+- 명령: `cd /dev/shm/claude_scratch_29521dc8/wt-qa32run2/NSMT && tmux new-session -d -s flif_qa32b "PYTHONDONTWRITEBYTECODE=1 bash nsmt_flif_v1/classification/scripts/qa32_driver.sh 0,1,2,3,0,1,2,3,0,1"`
+- gate(stage 1)도 새 worktree에서 다시 돈다. 공식 판독은 새 worktree driver의 "ALL DONE" 줄 뒤 출력뿐이다.
+- **멈춘 첫 시도의 산출물은 지우지 않는다:** `/dev/shm/claude_scratch_29521dc8/wt-qa32run`(gate run 폴더, `results/flif-v1-shd-qa32-gate/raw.txt`, `results/flif-v1-qa32-{pool,stage1}.log`, `flif-v1-qa32-jobs-s1.txt`, `__pycache__`). 판정에 쓰지 않는다.
+- 이 재실행이 또 STOP이면 같은 규칙으로 새 항목을 쓰기 전에는 다시 돌리지 않는다.
+
+### 3. 점검
+- 첫 시도에서 본 값: gate RESULT 줄(위 두 값), 자원 · PRECHECK 줄. K_m / K_ms 지표는 아무것도 없다(시작 전).
+- Codex 감사: not run(인프라 실패의 재실행; 결과 감사 BT에서 이 항목도 함께 본다).
