@@ -34890,3 +34890,141 @@ F = pop LIF (나) memd query 모델이다.
 - 원본 감사 folder: `/home/yschoi/codex_audit_qa16_20261215/BN/`, `/BO/`.
 - PAPER_DRAFT v0.3.58: §5 E33 행 완료 [N76], §6 N76, §3 C4 · C5 근거에 N76, C7 "제외(사용자 결정 2026-12-24)" 표시. 다른 주장 문장 · 등급은 그대로.
 - tag `exp/nsmt-flif-neo-20261224-qa31`(이 commit).
+
+## 2026-12-24 04:43 KST — 논의 기록 (사용자 요청 12-24 04:1x 1–6): 4번 "다중 시간척도 neuron을 넣은 이유"와 6번 "다섯 가지 왜(질문)"를 상세히 정리하고, 5번 대각 아래 attention은 Codex 논의 BP로 점검; 3번은 qa32 / E34 사전 등록으로 따로 진행 (학습 없음, 새 실험 없음)
+
+**branch / 기준:** `exp/nsmt-flif-neo`, branch tip `34da309de`(qa31 결과, tag `exp/nsmt-flif-neo-20261224-qa31`). 이 항목은 논의 기록이다. code · 설정 · 결과 파일은 바꾸지 않았다. PAPER_DRAFT도 바꾸지 않았다(주장 문장 수정은 사용자 지시 대기).
+
+### 0. 요청 원문
+
+**12-24 04:1x (qa31 결과 · baseline 표 보고 뒤):**
+> 1. SHD에서 accuracy는 SPikeWeave보다 낮지만, 주비교모델이었던 Spikformer보다는 높은 것 아니야?
+> 2. 그렇다면 극단적으로 Hippocampus T(반복)을 1이나 2로 줄여보는 것은 어때? C-a 주장에 뒷받침이 될 수 있는 실험아니야?
+> 3. 지난번에 제안한 key = membrane 실험: SpikeWeave처럼 Q와 K 둘 다 기억에서 만드는 graded 판이라, F가 그보다 싸고 정확도가 같으면 ①의 근거가 됩니다. => 진행
+> 4. '우리 모델에서' '다중 시간 척도 뉴런'을 도입한 이유가 뭐야?
+> 5. 만약 우리 attention에서는 QK matrix(관행적으로는 attention map)에서 대각 아래 행렬만 사용하여 K matrix랑 곱하여 연산 효율을 챙기는 것은 어떻게 생각하는 지 감사 에이전트와 논의해줘.
+> 6. contribution에 접근 방식에 도움이 될 수 있을 것 같아서 생각 접근 방식에 대해서 지시해볼게. 우리가 왜 Neocortex를 입력에서부터 따로 떼어내고 이 시계열 토큰 순서 축을 LIF 뉴런의 시간 축과 일치시켜서 연산했을까? 우리가 왜 Neocortex에서는 다중시간척도 뉴런을 채택했을까? 왜 우리는 memebrane potential을 cross-attention의 query로 사용한 걸까? 왜 hippocampus(transformer)의 self-attention 대신에 cross-attention을 사용할까? 시간 별로 축적되어 온 Neocortex의 memebrane potential을 query로 사용한다는 것은 causal mask의 효과도 있지 않을까? (토큰을 한 번에 연산해서 미래 토큰까지 볼 수 있는 attention 연산 특성 상 query로써 토큰 간의 시간 순서를 알려주게 됨)
+
+**12-24 04:3x (내 답 뒤):**
+> 1. 4번과 6번 내용을 @docs/MODI_PROJECT_LOG.md 에 상세히 정리해줘.
+> 2. 학습이 진행되는 동안 우리 모델과 SpikeWeave 논문(모델)과의 (1) 중복되는 주장 … (4) 우리가 '참고할 만한 모든 중요한 내용' … 을 보고서로 작성해서 `docs` 폴더에 넣고 위치를 알려줘. 나에게 위치를 알려주기 전에 감사 에이전트에게 내용 검토를 받고 수정까지 끝낸 다음에 위치를 알려줘. …
+
+(04:3x 요청 2의 보고서는 따로 작성 중이다. 끝나면 별도 항목으로 기록한다.)
+
+### 1. 나쁜 소식 · 내 실수 먼저
+
+1. **(내 실수, Codex BP B1이 찾음) "query는 causal하다"를 조건 없이 말했다.** 04:1x 답에서 "token i의 query는 token 0..i만으로 만들어집니다"라고 썼다. 이것은 **추론(eval), BatchNorm running 통계 고정**일 때만 맞다. 학습 중에는 Neocortex `emb_bn`, 층 `bn`, `q_bn`, hippocampus BN이 batch와 **sequence 전체 token**의 통계로 정규화하므로, token i의 정규화 값에 j > i의 값이 들어간다. 고친 문장(Codex BP): "F의 Neocortex는 단방향으로 token을 적분한다. Evaluation에서 BN statistics를 고정하면 token i의 membrane query는 x_{0:i}의 함수다. Training에서는 sequence-wide BN 때문에 엄밀한 prefix causality가 성립하지 않는다." (Codex BP 인용: SpikeWeave도 부록 900–903행에서 Image 설정의 BN이 batch · sequence 통계를 쓰고 causal 제한은 attention mask를 가리킨다고 적는다.)
+2. **(내 과장, Codex BP B3) Haviv et al. 2022와 "방향만 다른 같은 종류의 효과"라고 썼다.** Codex가 원문을 확인했다(Findings of EMNLP 2022, "Transformer Language Models without Positional Encodings Still Learn Positional Information"; 모델 이름 NoPos). 그 논문은 causal LM 내부 표현에서 absolute position을 probing으로 읽을 수 있음을 보였고, "앞에 접근 가능한 token 수"가 단서일 수 있다고 **추측**했을 뿐이다. 우리 F와 공유하는 성질은 "명시적 positional encoding 없이 token 순서 대칭을 깬다"는 것뿐이다. causal mask는 미래 value를 막고, 우리 query는 막지 않는다. "같은 causal 효과"라고 쓰면 부정확하다.
+3. **(내 과장, Codex BP B5) "길이 일반화"를 F의 개선 후보로 말했다.** 구조적으로 F의 recurrence는 위치별 vector를 요구하지 않지만, **지금 code는 임의 길이를 받지 않는다**: `_tokens_mc`가 token 수와 `num_patches`가 다르면 예외(model.py 1699–1700행), neuron의 `max_length` 제한(neurons.py 360–362행), 길이에 맞춰 만든 coefficient buffer(529행), forecasting flatten head는 길이에 묶임. softmax가 없어 N이 바뀌면 attention current scale도 바뀐다. 쓸 수 있는 것은 "길이에 독립적인 parameterization" 구조 주장까지이고, 길이 외삽 성능은 미검증이다.
+4. **(내 표현 범위) "bias를 끄면 query가 순서 정보의 유일한 통로"** — token 순서에 한해 맞다(Codex BP B3 표: D의 embedding · BN · LIF · SSA · IAND · MLP는 token permutation에 equivariant, mean pooling은 invariant). MIT-BIH처럼 patch가 여러 sample을 담으면 **patch 안의 sample 순서**는 token 안에 남는다. SHD는 bin 하나 = token 하나라 D를 "frame 순서 불변 대조"로 읽는 것이 맞다.
+5. **(Codex에 준 prompt의 수치 오류, 사용자에게는 쓰지 않음)** ETT attention 0.109 / 25.96 µJ는 `lif memd` 행이다. F와 같은 `pop_lif memd` 행은 0.110 / 25.90 µJ다. SHD attention CSV에는 Q0 / Q1 / Q2만 있고 F의 attention AC는 없다(F syn 216.3, total 223.6 µJ은 baseline 표).
+6. **(정확도 쪽 나쁜 소식, 되풀이)** SHD에서 같은 state를 output projection 앞에 더하는 L이 F보다 뚜렷하게 높고(reversed, −2.915 %p), spike query Q2가 graded Q1보다 뚜렷하게 높다(qa31). MIT-BIH에서 위치표 대조 P의 평균이 F보다 높다(F − P −0.252, not shown). bias를 켜면 MIT-BIH의 모든 gap이 not shown이고 D가 평균 최고(92.050)다. 아래 6번 정리의 모든 "왜"는 이 결과들과 함께 읽어야 한다.
+
+### 2. 4번 — "우리 모델에서" 다중 시간척도 neuron을 넣은 이유 (기록에 남은 근거)
+
+**2.1 설계 이력 (시간 순)**
+
+| 날짜 | 무엇을 했나 | 기록 |
+|---|---|---|
+| 2026-10 초 | workstream 출발점은 f-LIF(fractional LIF, 멱법칙 power-law 기억)를 Neocortex neuron으로 쓰고 token 순서 축을 neuron 시간 축에 맞추는 것(T = N). "f-LIF의 멱법칙 기억은 한 윈도우 안에서만 작동"(결정 5) | 이 log 앞부분 결정 5 · 16 |
+| 2026-10-19 11:12 (6단계) | 5단계 결과 뒤 사용자 질문 "왜 정렬이 효과적이지 못 할까?"에 원인 넷을 정리: **① neuron 기억이 2–3 token(5단계 A3: d = 5 token 전 입력의 영향 4.5 %, d = 10에서 1.8 %)**, ② head · cross-attention이 이미 모든 token을 양방향으로 봄, ③ 인과 제약, ④ 손실이 token 사이 기억을 요구하지 않음. 사용자 제안 "우리가 설계했던 population f-LIF가 도움을 줄 수 있을까?"로 **population f-LIF**(`PopulationFLIF`: 한 unit에 τ 4 / 8 / 16 / 32 branch 4개, reset 없음, 학습 섞음 weight 초기 1/4, LIF soma τ 2 · θ 1)를 넣음. population은 ①을 겨냥 | 2026-10-19 11:12 항목 |
+| 2026-10-19 12:00 (결과) | **기억 길이는 설계대로 늘었다**: d = 10에서 7.1 %(f-LIF 1.1 %), 신호가 끝난 뒤쪽 token(t8–t10)에서도 발화 15–22 %(f-LIF 3–7 %). **성능은 그대로**: MIT-BIH Q4 population 차이 없음(−0.07 %p). 해마가 Neocortex 출력에 덜 기댐(출력 교체 시 −13.2 vs f-LIF −20.1 %p). 결론: 기억 길이(①)는 정렬이 효과 없는 이유가 아니다 | 같은 날 12:00 항목 |
+| 2026-10-20 16:18 (9단계) | **유일한 뚜렷한 긍정 신호**: SHD(긴 sequence)에서 population f-LIF가 LIF보다 NSMT · mixer 모두 +5.95 / +5.82 %p(5 / 5, 최고 검증 weight). CinC에서는 차이 없음. 10-21에 SHD를 연구 주장에서 빼기로 결정 | 10-20 16:18, 10-21 01:00 항목 |
+| 2026-11-13 22:05 | soma 형태 결정: τ를 통일한 채 soma를 두면 member 4개가 neuron 1개와 같아진다(내 검토). 선택지 (가) soma 없이 member가 각자 발화(τ 2), (나) **soma를 두고 τ를 다르게 유지(4–32)**. 사용자 "[(가) + soma없는 pop]와 (나)를 동시에 구현 및 실험하고 비교". 이후 기준 model F(`rd_pop_lif_memd`)의 Neocortex가 **pop LIF (나)** = 이질 τ branch 4개 + reset하는 soma | 11-13 22:05 항목 |
+
+**2.2 정리: 넣은 이유는 "token 축 기억을 단일 neuron보다 길고 평탄하게"였다.** 이질 τ는 soma가 있을 때 population이 neuron 하나로 줄어들지 않게 하는 조건이기도 하다(11-13).
+
+**2.3 근거 현황 (나쁜 쪽 먼저, PAPER_DRAFT C4 · §6)**
+
+| 근거 | 내용 | 판독 |
+|---|---|---|
+| N11 | DH-SNN Neocortex vs pop LIF (나): ETT R −0.33 % (6 / 12), MIT-BIH +0.08 %p (2 / 3). 공식 초기값 DH는 ETT 10 / 12 run에서 세 층 spike 0 | no clear difference |
+| N12 | learnable τ | 이득 없음, 채택 안 함 |
+| N44 | branch τ를 연속 0.5–4(Euler 1.16–4.52)로 줄임 | ETT · MIT-BIH no clear difference |
+| N49 | τ 절반(2 / 4 / 8 / 16), 층별 학습 offset | no clear difference, 채택 기준 fail |
+| N63 | 초기 섞음 weight의 4-branch 합 kernel을 단일 지수로 근사: token 6 / 11 / 24에서 가장 맞는 τ 6.11 / 6.63 / 7.49, 상대 L2 오차 1.12 / 3.29 / 8.33 % | 짧은 sequence에서는 사실상 τ 하나처럼 동작할 수 있음(학습된 weight 계산 아님) |
+| N66 (E24) | 마지막 층 query를 branch τ별로 나눠 읽기(MQ-m), soma가 자기 block만 읽기(MQ-s) | 여섯 읽기 모두 no clear difference |
+| N76 (E33, qa31) | branch 4개 state readout Q1 − soma readout Q0: MIT-BIH +0.206 %p, SHD 정확히 0 | 두 과제 not shown |
+| 10-20 9단계 | SHD population f-LIF − LIF +5.95 / +5.82 %p (5 / 5) | 옛 protocol, 당시 주장에서 제외; 지금 neuron(pop LIF (나))과 지금 SHD protocol(qa30)로는 다시 시험하지 않음 |
+
+**2.4 판단.** 설계 목표(기억 길이)는 측정상 달성됐다. 그 기억이 정확도로 이어진 근거는 짧은 sequence(6–24 token)에서 없다. 긴 sequence(SHD)의 옛 긍정 신호가 유일하다. 그래서 C-b(다중 시간척도 neuron)는 method 절로 두기를 권했다(12-24 03:3x 답). 다시 세우는 가장 싼 확인은 **SHD 현 protocol에서 단일 τ LIF Neocortex 대 pop LIF (나)** 비교다(제안, 등록 안 함).
+
+### 3. 6번 — 다섯 가지 "왜"와 contribution 접근 (설계 의도 · 근거 · 쓸 수 있는 형태)
+
+**3.1 (a) 왜 Neocortex를 입력에서 따로 떼고, token 순서 축을 LIF 시간 축과 일치시켰나**
+- **의도:** direct encoding의 spiking Transformer(Spikformer)는 같은 입력을 T번 반복해 neuron 시간 축을 표현 정밀도에만 쓴다. Neocortex는 그 시간 축을 **sequence 순서**에 써서, 순서와 과거 맥락을 neuron state가 담게 한다(T = N 정렬, 2026-10 초부터). SpikeWeave Figure 1(66–74행)도 같은 대립("Simulation-time replication versus sequence-time binding", O(TN) vs O(N) neuronal updates)을 동기로 쓴다.
+- **따로 둔 이유:** Neocortex를 hippocampus embedding에 붙이고 hippocampus step마다 query를 내는 변형(아이디어 A, E13 / N44)은 ETT에서 worse, MIT-BIH에서 no clear difference → 별도 embedding 유지.
+- **근거(등록 판독):** SHD F − S(Neocortex 입력 순서를 섞어 재학습; 출력은 원래 위치로 되돌림, model.py 1767–1779행, Codex BP 인용) +8.33 %p shown(5 / 5); MIT-BIH F − R(token마다 Neocortex를 4번 반복, state 안 넘김) +0.549 shown(5 / 5); F − U(Neocortex 제거, query = 현재 token 입력 전류) +0.537 shown. 옛 protocol이지만 CinC 11-03: query 형태 population의 T = N memory 몫(+2.40 %p population LIF) 대부분이 **순서 몫**(+1.65 / +1.25 %p, 좋음, 계산량 같음)이었고 순서 없는 누적 몫은 작았다(+0.74 경계 / +0.12). 단, 그 memoryless 대조는 population Neocortex가 거의 발화하지 않아(0.1 / 0.7 %) memory만 없앤 대조가 아니다.
+- **contribution 형태:** sequence 시간에 neuron을 묶는 것 자체는 SpikeWeave를 인용한다. 우리 것으로 남는 것은 **묶는 경로(Neocortex, token당 1 step)와 반복하는 경로(Hippocampus, T_h = 4)를 나눈 것**이다. Hippocampus 반복이 필요한지는 시험한 적이 없다 → 2번 T_h 실험(제안).
+
+**3.2 (b) 왜 Neocortex에 다중 시간척도 neuron을 채택했나** — 2절. 요약: token 축 기억을 길고 평탄하게 하려고(10-19), soma가 있을 때 population이 neuron 하나로 줄지 않게 이질 τ 유지(11-13). 정확도 근거는 짧은 sequence에서 없다.
+
+**3.3 (c) 왜 membrane potential을 cross-attention의 query로 썼나**
+- **의도:** spike는 reset으로 시간 흔적을 지운다(SpikeWeave 77–84행도 "How to retain multiscale context while generating query and key spikes for SSA remains an open question"이라고 같은 문제를 짚는다). soma의 reset 전 membrane은 "token t까지의 graded 요약"이다. BN만 거쳐 query로 쓰면 query projection · query neuron이 없고, graded query × binary key라 QKᵀ가 덧셈만으로 된다(2026-11-27 memd readout).
+- **근거:** 같은 checkpoint의 linear probe에서 과거 token 복원은 연속값 readout이 spike보다 높다(N50; 27 / 27칸 R² 0.046–0.081 차). 정확도는 spike readout과 no clear difference(N10, N50); SpikeWeave식 Q · K routing(QKs) 대비 energy 0.885배 · parameter −147,456, 정확도 차이 확인 안 됨(N71, MIT-BIH). SHD에서는 spike query Q2가 graded Q1보다 뚜렷하게 높다(qa31 reversed).
+- **contribution 형태:** C-c(비용 중심). "같은 정확도"는 쓰지 않고 "뚜렷한 정확도 손해 없이 더 싸다"까지. qa32(key = membrane)가 SHD에서 이를 시험한다.
+
+**3.4 (d) 왜 hippocampus self-attention 대신 cross-attention(query만 Neocortex)을 쓰나**
+- **의도(CLS 비유):** 맥락을 쌓은 Neocortex가 묻고, 반복 spike로 window 전체의 내용을 만든 Hippocampus가 답한다. 2026-10-30 사용자 결정 "query를 Neocortex로 바꿔 보는 실험 진행". 그 전 두 형태는 key · value를 Neocortex로 **바꿔 넣기**(replace)와 **덧붙이기**(cat, B형)였다. 10-30 20:02 항목의 식: softmax가 없으므로 출력_i = q_i^Neo · (K_Hipᵀ V_Hip) + Σ_j b(i − j) v_j^Hip — 바꿔 넣기가 잃던 Hippocampus value와 위치별 섞기가 남고, Neocortex state가 "무엇을 읽을지"를 정한다.
+- **근거:** CinC 10-30 바꿔 넣기는 덧붙이기보다 neuron 4종 모두 나쁨(−1.87 ~ −4.65 %p). MIT-BIH 11-01 query population은 바꿔 넣기보다 좋음(+0.61 / +0.54 %p, 3 / 3), 덧붙이기 · Spikformer식과 차이 없음. CinC 11-01 query population이 Spikformer식보다 +1.99 %p(15쌍 중 12쌍). 현 protocol: self-attention인 D 대비 F − D MIT-BIH +0.555, SHD +7.41(bias 끔, shown); bias 켬 MIT-BIH −0.398 not shown. SHD에서 같은 state를 query 대신 output projection 앞에 더한 L이 더 높다(reversed) → "query로 결합하는 것이 가장 좋다"는 지지되지 않는다.
+- **Codex BP의 식 (bias 끔, 한 head · 한 step):** Y_i = s · q_i(x_{0:i}) · Σ_{j=0}^{N−1} k_jᵀ v_j. 뒤의 합은 window 전체 K / V의 순서에 불변인 내용 요약이고, 앞의 q_i는 그 token까지의 순서에 민감하다. 즉 F는 **순차적으로 쌓은 state로 window 전체의 내용을 조회하는 attention**이다. (linear attention을 fast-weight 기억으로 보는 해석과 이어 볼 수 있다는 것은 내 추가 의견이고 문헌 확인 안 함.)
+
+**3.5 (e) 축적된 membrane을 query로 쓰면 causal mask 효과가 있나 — Codex BP 판정 반영 후의 답**
+
+| 항목 | Codex BP 판정 | 고친 내용 |
+|---|---|---|
+| B1 query는 causal | 고칠 것 | eval(BN 통계 고정)에서만 x_{0:i}의 함수. 학습 중에는 sequence-wide BN이 미래 token 통계를 섞음 |
+| B2 attention은 causal이 아님 | 맞음 | key · value가 미래 token에서도 오고 mask가 없음. bias가 없고 과거 token a와 미래 token b의 key가 같으면 어떤 query로도 두 score가 같다 → F는 같은 key가 과거인지 미래인지 score로 구별하지 못한다 |
+| B3 순서 정보를 주고 permutation 대칭을 깸 | 고칠 것 | 순서 민감성은 맞다(D는 token 순서에 equivariant, mean pooling 뒤 invariant; F는 같은 token이 다른 predecessor를 거치면 query가 달라짐). 절대 위치를 학습했다는 증거는 없다. causal mask와 작동 원리를 동일시하면 과장 |
+| B4 저장 결과와 맞는 정도 | 맞음 | SHD F − S · F − D는 순서 민감성의 유용성을 지지. MIT-BIH P · bias 결과는 query가 주는 정보의 일부가 위치 정보와 겹칠 가능성을 시사. 위치를 넘는 과거 내용 기억의 기여는 확정 못 함 |
+| B5 contribution과 개선 후보 | 고칠 것 | 구조적 차별점은 유효. 길이 일반화(지금 code는 고정 길이) · streaming(state 전달 · prefix 또는 band attention · incremental head 필요)은 검증 예정 가설로 분리 |
+
+- **최종 답:** 사용자 직관의 절반은 맞다. 축적된 membrane query는 **token 순서(와 과거 맥락)를 attention에 싣는다**. bias가 없는 우리 attention은 그 자체로 token 순서를 모르므로 이것이 중요하다. 그러나 **미래를 막지는 않는다** — key · value가 미래 token에서도 오기 때문이다. 정확한 이름은 "causal mask 효과"가 아니라 **"causal state conditioning(위치 인코딩 없이 순서 대칭을 깨는 query)"**이다. 그리고 추론에서만 엄밀히 causal하다.
+- **Codex BP가 권한 contribution 문장 (영문, 등록 아님):** "We introduce a softmax-free spiking attention architecture in which a recurrent, multi-timescale neuronal state directly supplies graded queries, while keys and values remain binary spikes. This asymmetric design introduces sequence-order sensitivity without explicit positional encoding or an attention mask." + "At inference, each query is conditioned on the observed prefix and retrieves information from the entire input window."
+
+**3.6 다섯 질문을 하나로 묶은 접근 (내 제안, 사용자 결정 대기)**
+- 구조를 **"언제"(순서 · 맥락: Neocortex, token당 1 step, causal state, 시간척도 흔적)**와 **"무엇"(내용: Hippocampus, 반복 spike로 window 전체 key · value)**으로 나누고, 둘이 **query에서만** 만난다고 설명한다.
+- 핵심 문장 후보: "위치 인코딩이나 mask 없이, causal membrane state query 하나로 softmax 없는 spiking attention이 token 순서를 쓰게 한다."
+- SpikeWeave와의 차별점: SpikeWeave는 chunk 안 causal mask(Eq. 21) + Q · K 둘 다 DEMA soma event에서 만든 ternary spike(Eq. 10), chunk 경계를 넘는 문맥은 state로만(352–356행). 우리는 window 전체 · mask 없음 · state는 query에만 graded로.
+- 쓸 수 없는 것(지금 근거): "위치 인코딩보다 낫다"(MIT-BIH P ≥ F, bias 켬에서 gap 사라짐), "query로 결합하는 것이 가장 좋다"(SHD L > F), "과거 내용 기억이 위치를 넘어 쓰인다".
+- 이점을 세울 후보(미시험): 길이에 독립적인 parameterization(구조 주장; code 수정 필요), causal attention과 합친 streaming.
+
+### 4. 5번 — 대각 아래(causal) attention: Codex 논의 BP 요약
+
+- **실행:** Codex BP(read-only, 04:20–04:31). prompt `/home/yschoi/codex_audit_qa16_20261215/BP/prompt_BP.md`, 출력 `out_BP.md`(1,294행), 입력 `BP/in/`(layers.py · model.py · neurons.py · attn_ops.py · attn_ops_{mitbih,ett}.md · shd_qa31_attn_ops.csv · baseline_table_qa31.md · spikeweave.txt; 모두 branch tip 34da309de 사본).
+- **해석 확인:** 사용자의 "K matrix랑 곱하여"는 score를 **V**와 곱하는 것으로 읽는 것이 맞다(Codex 동의).
+- **연산량(한 sample · head · step, d = head 차원):** full (QKᵀ)V = 2N²d, lower-triangular = N(N + 1)d(절감률 (N − 1)/(2N): N 11 / 24 / 100에서 45.45 / 47.92 / 49.50 %), mask 없는 Q(KᵀV) = 2Nd², causal prefix-sum(S_i = S_{i−1} + k_iᵀ v_i, out_i = q_i S_i) = 2Nd². MIT-BIH(N 11, d 48)는 triangular 직접 계산이, SHD(N 100, d 16)는 dense 기준 prefix가 싸다(51,200 vs 161,600). 여전히 triangular는 O(N²d).
+- **전체 energy 대비 절감(우리 회계: syops + attention 덧셈, E_AC 0.9 pJ):** MIT-BIH F attention 비중 0.355 % → triangular 절감 추정 **0.161 %**; ETT `pop_lif memd` 0.176–0.203 %; SHD Q0 / Q1 / Q2 0.163 / 0.149 / 0.038 %. → **연산 효율은 논문 주장으로 성립하기 어렵다.** 큰 몫은 T_h번 반복되는 hippocampus Linear(K · V · projection · MLP)다. Codex는 같은 입력을 T_h번 받는 hippocampus embedding Linear와 eval BN 결과를 한 번만 계산해 재사용하는 것을 점검 후보로 들었다(layer별 syops breakdown은 저장돼 있지 않아 미확인).
+- **code 주의:** (i) `attn_window = −1`(PPG용 `_band`)이 이미 정확히 이 mask다. 단 dense matmul 두 번은 그대로 돈다. (ii) 기존 `mask * float('-inf')` 경로는 softmax가 없어 0 × (−∞) = NaN 위험 → 쓰면 안 되고, 제외할 score를 0으로 만드는 `_band` 방식이 맞다. (iii) `_op_counter`의 qk는 mask와 무관하게 모든 pair를 세고 av만 mask 뒤 score를 센다 → mask만 켜면 counter상 AV만 준다.
+- **효율 말고 실익:** (a) streaming: Neocortex도 causal이므로 구조적으로 가능. 필요한 것: eval BN, branch · soma state를 호출 사이에 넘기는 step 인터페이스(`enable_linrec()` 존재, 저장 run에서 켜졌는지 미확인), prefix 또는 band attention(전체 과거 K/V cache 직접 attention은 token i에서 O(id)), incremental head(mean pooling이면 누적합으로 가능), overlapping patch의 token 종료 시점. (b) 학습 없는 미래 의존도 진단: 한 block에서 Y^full − Y^causal = Y^future가 정확히 분해됨 → score 비중 · current 비중 · spike flip · prediction flip · 지표 차이와 suffix replacement(prefix 유지, 미래 token만 다른 sample로 교체). 미래 K/V의 순서만 섞는 것은 합이 같아 부적절.
+- **정확도 위험:** softmax가 없어 mask가 합산 항 수 자체를 줄인다(평균 (N + 1)/2개; MIT-BIH 6, SHD 50.5) → current scale · firing · 하위 BN 분포가 함께 바뀜. D는 미래 항을 지우면 attn_lif 입력이 원소별로 줄기만 하고, F는 signed query라 커질 수도 있다. ETT는 관측 window 안의 양방향 attention이 예측 대상 누설이 아니므로 "forecasting이라 causal이 필요"하다는 정당화는 약하다. 첫 실험은 bias 끔에서.
+- **선행 연구(Codex가 원문 확인했다고 표시, 내가 직접 확인하지 않음):** SpikeWeave(Eq. 10 · 21 · 22), Katharopoulos et al. 2020 "Transformers are RNNs"(causal linear attention의 누적 state), Spikformer(QK-first ↔ KV-first 교환과 N > d일 때 이점), SpikeGPT(Spiking RWKV, 단방향 recurrent), Spike-driven Transformer(mask는 feature / event masking 의미), SpikeLM(spike K / V, addition), **Decision SpikeFormer(CVPR 2025, 각 simulation step에 mask(QᵗKᵗᵀ)Vᵗ = 요청 5의 일반적 causal SSA에 매우 직접적인 선행)**, BiSpikCLM(softmax-free binary causal masking). → causal mask · triangular SSA · KV-first · prefix attention 각각을 최초 contribution으로 주장할 근거는 없다. 남는 차별점은 "두 시간 축 분리 + 순차적으로 축적한 graded membrane을 Q에 직접 연결 + K / V는 hippocampus spike로 유지"하는 구성과 그 효과의 실증이며, 이 조합의 최초 여부는 미확인.
+- **Codex의 가장 중요한 지적:** 요청 5에서 가장 가치 있는 실험은 **D + causal**이다. 지금 F − D gap 해석에서 빠진 "mask로 순서 정보를 얻는 대조군"을 주기 때문이다.
+- **Codex 제안 실험(등록 안 함, 사용자 결정 대기):**
+  1. C-i (재학습 0): 저장 checkpoint(MIT-BIH · SHD, bias 끔, F · D, 각 5 seed = 20개)에 full / lower-triangular / row별 연결 수를 맞춘 random mask / suffix replacement를 씌운 진단(최대 80 평가). 여기에 **predecessor permutation**(현재 token과 위치는 고정하고 그 앞 token들의 순서만 섞음 → D · P는 그 token 출력이 유지되어야 하고, F는 query가 달라질 수 있음; R_q = ‖q_i(X) − q_i(X′)‖ / ‖q_i(X)‖)를 추가 → 학습 없이 "같은 절대 위치에서도 과거 내용의 배열에 따라 query가 달라진다"를 직접 보일 수 있음(task 기여의 증명은 아님).
+  2. C-ii (재학습 10 run, SHD 먼저): D + C, F + C(각 5 seed), 저장 D · F와 2 × 2. 비교 D + C − D, F + C − F, F + C − D + C, D + C − F, interaction I = (F + C − F) − (D + C − D). 해석 정정: "D + C ≈ F"는 "mask가 비슷한 성능을 주는 대안"까지이지 "F가 mask와 같은 정보를 썼다"가 아니다. "F + C ≈ F"는 causal 형태의 성능 유지까지이지 "비용 없이 streaming"이 아니다. row별 scale 보정은 동시에 넣지 않는다. MIT-BIH는 그다음 10 run.
+  3. C-iii (후순위): 길이 일반화. SHD에서 bin 수를 바꾸면 시간 해상도 · bin당 spike 수 · τ의 물리 시간이 함께 바뀌므로, 10 ms bin을 고정하고 관측 기간과 token 수를 바꾸는 설계(N′ 80 / 100 / 120; 원본 길이 확인 먼저), P · relative bias의 학습 범위 밖 처리 규칙 사전 등록. SHD P가 활성 점검 fail이라 주 대조로 쓰기 어렵다.
+  - 동등성은 "not shown"으로 쓰지 말고, 원하면 paired 차이의 90 % CI가 [−0.5, +0.5] %p 안인지 같은 별도 규칙을 사전 등록하라는 권고.
+- **Codex가 짚은 "잘못 말할 위험" 중 이 대화에 해당하는 것:** "query는 학습에서도 완전히 causal"(P1, 1절 1번에서 정정), "대각 아래만 쓰면 O(N)"(P1, 말하지 않음), "기존 mask를 켜면 QK 계산이 절반"(P1, 말하지 않음), "F는 지금 code로 어떤 길이에도 동작"(P1, 1절 3번에서 정정), "attention을 절반 줄이면 energy가 크게 준다"(P2), "F는 절대 위치를 학습했다"(P2), "ICLR 2027 SpikeWeave 논문" → "ICLR 2027 심사 중 원고로 표기"(P3; 사용자는 며칠 전 accept됐다고 함).
+
+### 5. 1 · 2 · 3번 답 기록 (요약)
+
+- **1번 (SHD Spikformer(DE)):** 맞다. F 80.76 vs D 73.35, F − D +7.41 %p shown(5 / 5, qa30). 단 D는 bias 끔이라 frame 순서를 쓰지 못하는 대조(qa30 등록 "frame 순서 불변 대조"; Codex BP B3가 code로 확인)이므로 "Spikformer보다 낫다"로 넓히지 않는다. 순서를 섞어 학습한 S 72.43은 D와 비슷하다. 위치를 아는 D(bias 켬 또는 causal mask)는 SHD에서 돌리지 않았다. D가 더 싸다(energy 175.9 vs 216.3 µJ, parameter 192K vs 390K). 발표된 Spikformer SHD 수치는 SpikeWeave 표에 없다(Spikformer는 S/PS-MNIST 행에만). 쓸 수 있는 문장: "SHD(bias 끔)에서 F는 frame 순서를 쓰지 못하는 Spikformer(DE)보다 7.41 %p 높았다(5 / 5)."
+- **2번 (Hippocampus T_h 1 / 2):** C-a를 SpikeWeave(Figure 1: 반복 O(TN) vs 묶음 O(N))와 가르는 핵심 실험으로 판단. 지금 근거는 Neocortex 쪽 반쪽(F − R +0.549 shown)뿐이고 Hippocampus 반복의 필요는 시험한 적 없음. 해석표: F(T_h 4)가 F(T_h 1)보다 뚜렷이 높으면 "순서는 묶고 내용은 반복" 분리의 근거, F − D가 T_h 1에서 커지면 가장 강한 근거, 차이가 확인되지 않으면 분리 주장은 약해지고 energy 이득이 큼. energy 어림(측정 아님): MIT-BIH F의 Neocortex 몫 약 10 %(qa15 기록 10.8 %)라 T_h 1 약 0.33배, T_h 2 약 0.55배. 설계안(등록 안 함): SHD + MIT-BIH, bias 끔, T_h ∈ {1, 2}, F와 D, 5 seed, 40 run(T_h 4는 저장 행). 위험: T_h 1에서 hippocampus neuron의 token당 발화 기회가 한 번뿐; SHD 학습 script가 T_h = 4를 강제(train_shd_qa30.py 95행); Q2(query LIF)는 넣지 않음.
+- **3번 (key = membrane):** 사용자 "진행" → qa32 / E34로 사전 등록 작업 중(SHD, qa30 protocol, 5 seed, K_m = graded key BN(W_K · m), K_ms = 같은 전류를 key LIF에 통과; value 그대로; 기존 key module 재사용으로 새 parameter 없음; 주 비교 F − K_m; 예상은 smoke 전에 시각과 함께 등록). 사전 등록 항목은 따로 남긴다.
+
+### 6. 점검
+- Codex BP 출력의 code 행 번호 인용 중 내가 직접 다시 본 것: layers.py `SSA_rel_scl.forward`(mask 기본 None, `_band`, `_op_counter`의 qk · av 계산), model.py `neo_forward`(memoryless · trep 경로), `_tokens_mc`(hippocampus = token T_h 복사, neo = token 축 시간). BN 학습 통계 · `num_patches` 검사 · `max_length`는 Codex 인용을 따랐고 내가 행 단위로 다시 확인하지 않았다(not run).
+- 문헌: Codex가 "확인"으로 표시한 7편은 내가 원문을 열어 확인하지 않았다(not run). 논문에 쓰기 전에 확인한다.
+- 새 학습 · 평가: not run.
+
+### 7. 사용자 결정 대기
+1. Hippocampus T_h 실험(40 run) 사전 등록 여부(qa32 다음).
+2. SHD에서 bias 켬 Spikformer(DE)와 F(각 5 seed, 10 run) 추가 여부.
+3. 6번 "언제 / 무엇" 관점의 contribution 재정리안을 Codex 감사에 보낼지.
+4. Codex BP 제안 C-i(재학습 0, 저장 checkpoint 진단 + predecessor permutation)와 C-ii(SHD D + C · F + C, 10 run) 진행 여부.
+5. (보류 유지) memory score, margin 문장, dendrite 2단계.
+
+### 8. 산출물
+- `/home/yschoi/codex_audit_qa16_20261215/BP/{prompt_BP.md, out_BP.md, codex_stdout.txt, in/}` (local; Git에 넣지 않음 — 이 항목이 요약).
+- 이 항목 자체(`docs/MODI_PROJECT_LOG.md`).
