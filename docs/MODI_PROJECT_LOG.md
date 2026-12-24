@@ -36573,3 +36573,687 @@ SHD(10 ms bin 100개 = 처음 1 s, 상대 위치 bias 끔, 화자 9 validation�
 - 학습 code 또는 runner를 이 commit 뒤에 바꾸면 `qa33_reg.TRAIN_BLOBS`를 다시 계산하고 새 log 항목이 필요하다.
 - Codex 재감사: 하지 않음(not run). BV 지적은 모두 반영했고 §7 점검을 최종 snapshot에서 다시 돌렸다.
 - commit 이름은 이 commit 안에 넣을 수 없으므로 tag로 가리킨다.
+
+## 2026-12-24 14:50 KST — qa35 / E37 사전 등록: dendrite 제안 2단계 (soma 없는 Neocortex, graded branch-membrane query)
+
+### 0. 나쁜 소식 · 내 실수 먼저
+
+- **Codex BX3(BX2 수정본 확인 감사, 마지막 감사)도 '수정 후 승인'이었다. P1 2, P2 6, P3 2**(§9c). BX2 18건의 확인 결과는 닫힘 11, 부분 6(BX2-02 / 03 / 05 / 07 / 10 / 16), 안 닫힘 1(BX2-08 = L14, 수용)이다.
+  - **BX2 뒤 내 보고의 "17건 수정"은 과장이었다.** 작업을 한 것과 지적이 닫힌 것은 다르다. 6건은 일부만 닫혔다.
+  - BX3-01: 학습 → EFF 순서가 강제되지 않았다. qa35 학습 mode는 qa33 process를 검사하지 않았다. EFF는 qa35 학습을 시작하기 전에도 OFFICIAL을 만들 수 있었다. 측정 전 대기 중에 본 학습 process도 다음 조회에서 사라지면 기록에 남지 않았다.
+  - BX3-02: 이전 OFFICIAL을 확인할 수 없을 때 fail-open이었다. 읽을 수 없는 attempt 폴더를 "marker 없음"으로 취급해, driver는 새 번호를 예약하고 공동 judge는 그 폴더를 중단된 attempt로 볼 수 있었다.
+  - 두 P1과 P2 6건을 고쳤다(§9c). BX3-09가 "추가하면 좋다"고 한 lock 경합 test는 추가하지 않았다(한계 L16).
+  - BX3에서도 설계 변경 요구는 없다. 학습 파일은 바뀌지 않았다(TRAIN_BLOBS 그대로). check_qa35_build.py도 바꾸지 않아 build check는 다시 돌리지 않았다.
+- **13:55 predictions addendum에 틀린 기술이 둘 있었다**(BX3-08). 14:32 정정 addendum을 붙였다(원문과 이전 addendum은 byte 단위로 그대로).
+  - P12의 "학습 peak는 'higher'로 채점"은 11:43 원문에 이미 있었다. 13:55에는 이를 12:07 노출 뒤의 결정이라고 적었다. 이 초안 §0 · §7도 같은 잘못을 적었다(아래 줄에서 정정).
+  - "활성 검사에 기대는 예상"에 P7과 P10–P13을 넣었다. EFF는 학습 run의 활성 판정을 입력으로 쓰지 않고, P7 energy 비도 활성과 무관하다.
+  - 이 초안 §7의 "13:10 addendum에 rehearsal 숫자를 적었다"도 틀렸다. 13:10은 방향만 적었고, rehearsal의 실제 값은 13:55에 처음 적었다.
+- **Codex BX2(BX 수정본 확인 감사)는 '수정 후 승인'이었다. P1 5, P2 11, P3 2.** 그대로 commit했다면 아래 다섯 P1이 등록에 남았다(§9b).
+  - BX2-01: EFF가 batch를 반복 사이에서만 비교했다. batch 64, `x_shape=[3,2]`, 가짜 hash, 임의 parameter 수의 fixture가 registered와 공동 judge를 모두 통과했다.
+  - BX2-02: verify가 summary의 idle 결과를 믿었다. jsonl의 `after=false`를 summary에서 `true`로 바꿔도 통과했다.
+  - BX2-03: OFFICIAL을 쓴 뒤에 실패할 수 있는 log 줄이 남아 있었다. 첫 줄만 있는 marker도 받아들였고, 번호에 구멍이 있으면 driver가 그 번호를 채웠다.
+  - BX2-04: BX-05가 요구한 MIT-BIH run 종료 시점 hash를 구현하지 않았다. 55 파일 hash는 stage 2가 모두 끝난 뒤에야 만들었다.
+  - BX2-05: 학습과 EFF의 비중첩이 강제되지 않았다. lock은 같은 worktree 안의 qa35 driver끼리만 공유했다. 초안 §11의 "어느 때든"과 §12의 비중첩 조건이 서로 충돌했다.
+  - 모두 고쳤다고 보고했지만, BX3 확인으로는 다섯 P1 중 BX2-01 · 04만 닫혔고 BX2-02 / 03 / 05는 부분이었다(BX3-01–05로 마저 고침). BX2-08(runner의 SUITE 보호)은 coordinator 지시로 runner를 바꾸지 않고 한계 L14로 남겼다.
+- **12:38 채점 기준도 blind가 아니다**(BX2). 12:07 dry run에서 MIT-BIH F / Q1 / S2q 숫자를 본 **뒤에** 고정했다. 예상 문장은 그 전에 썼지만, P8을 어느 metric으로 채점할지는 노출 뒤에 정했다. (BX3-08 정정: 이전 판의 "P11–P13의 metric과 P12를 'higher'로 채점한다는 규칙도 노출 뒤"는 틀렸다. P10–P13의 metric과 P12의 'higher' 채점은 11:43 원문에 있다. 노출 뒤에 처음 정한 항목은 predictions 14:32 addendum (1)에 나눠 적었다.)
+- **smoke2 MIT-BIH E1 추론 비가 세 반복 모두 'lower'였다**(0.9325 / 0.9327 / 0.9444, 미등록). P10('similar')과 반대 방향이다. 13:10 addendum에는 이 점을 적지 않았다(13:55 addendum에 적음).
+- **BX 뒤 초안에 내가 틀리게 적은 것**:
+  - SHD smoke 36.2 / 33.4 s를 "RESULT time_s"라고 적었다. 실제로는 smoke stdout의 `epoch_s`다. runner의 RESULT time_s는 정수 초(SHD S2 60 / S2q 63, MIT-BIH 32 / 32)다(BX2-15).
+  - "SHD 초기(epoch 0 eval) 발화율"은 diag.csv의 **epoch −1**(학습 전) 행이다(BX2-15).
+  - §8에 pool mock test가 "tee 실패를 주입한다"고 적었다. 그런 test는 없었고 지금도 없다(BX2-16).
+  - "효율 test 95개로 OFFICIAL까지 확인했다"는 과장이었다. 효율 test는 verify만 보았고 driver의 OFFICIAL 확정은 검사하지 않았다(BX2-16). 이제 driver의 EFF 흐름 전체를 pool test의 CPU mock으로 검사한다.
+  - b6 거부 이유 일부는 예외 종류만 검사했다(BX2-16). b1은 qa33 새 조건 14개 중 10개만 비교했고 MIT-BIH D4 gate도 빠졌다(BX2-14).
+  - SHD judge의 soma_label 문구가 S2와 Q1을 "same arithmetic up to float rounding"이라고 했다. BX-10 오독이 남아 있었다. 초안 §6의 "같은 4 branch 상태를 soma와 함께 읽는"도 부정확했다(BX2-11).
+  - 공동 judge 설명이 "bars never enter"라고 했다. MIT-BIH bar 반올림 예외와 맞지 않았다. SHD의 bar 보류 목록도 accuracy가 shown / reversed면 빠질 수 있었다(BX2-12).
+  - §12의 "R20(30 run 동시)"는 틀렸다. R20은 동시 slot 20개다. job-h와 GPU 예약 시간도 섞어 적었다(BX2-18).
+- **BX2 수정 뒤 build check 8회차**: 152 PASS, 0 FAIL(§8). 학습 파일은 BX2 수정에서 하나도 바뀌지 않았다(TRAIN_BLOBS 그대로). BX3 수정은 check_qa35_build.py를 바꾸지 않아 8회차가 최종이다.
+- **효율 숫자를 예상 작성 뒤에 여러 번 봤다. P8 · P11 · P12는 틀릴 가능성이 높다.**
+  - P1–P9(11:01:08)는 qa35 출력을 보기 전에 썼다. P10–P13(11:43:16)은 디버그 worker 숫자를 본 뒤에 썼다(§7).
+  - 그 뒤 세 번 더 숫자를 봤다. 모두 미등록이고 예상은 고치지 않았다.
+    - 12:07 dry run: 5 step. GPU 2를 다른 사용자 process가 쓰고 있었고, idle check 24개 중 19개가 실패했다.
+    - 12:40–12:46 smoke2: GPU 3 idle, 3 step, warm-up 1, `--no-code-check`.
+    - 12:50–12:54 rehearsal: 임시 clone의 임시 commit에서 등록 protocol(50 step)로 돌렸다. 9 / 24 측정 뒤 qa33 학습이 시작되어 내가 멈췄다(§8).
+  - smoke2의 MIT-BIH 비:
+    - E2 학습 step 0.745–0.759(lower), 학습 peak 1.033(similar).
+    - E3 학습 step 0.718–0.729(lower), 학습 peak 0.886(lower).
+    - 예상과 반대 방향이다.
+  - 예상 원문은 보존하고 12:38 채점 기준으로 채점한다. P8도 원문 문장("not supported")이 아니라 12:38 표의 기준으로 채점한다(BX2-17). 노출은 13:10과 13:55 addendum에 적었고, 노출 시점 · 의존 조건의 정정은 14:32 addendum에 적었다(BX3-08).
+- **E2 / E3(S2 vs F / Q1)는 두 과제 모두 구현 비용 비교다. "soma를 없앤 효과"가 아니다**(Codex BX-10).
+  - SHD F · Q1은 `--neo_linrec 1`로 학습했다. 이 linrec도 시간축으로 순차 계산한다.
+  - MIT-BIH F · Q1은 population neuron이 과거 increment를 다시 합산한다(token 수에 대해 2차).
+  - S2 branch는 발화 · reset 때문에 순차 loop만 쓸 수 있다.
+  - "float 반올림 차이까지 같은 산술"이라는 말은 발화하지 않는 population의 history 방식과 linrec 사이에만 맞다. S2와 Q1 사이에는 맞지 않는다.
+- **실험 번호를 잘못 붙였다.** 내 파일 전부에 "qa35 / E35"라고 적었는데, E35는 qa33의 번호다. qa33 commit 위로 옮기면서 모두 "qa35 / E37"로 고쳤다. 학습 파일에서는 runner 주석 두 줄이 바뀌었다.
+- **build check는 일곱 번째 실행에서 처음 통과했다**(qa33 base, 136 PASS; BX2 수정 뒤 8회차 152 PASS). check code만 고쳤고 학습 code는 바꾸지 않았다.
+  - 1회: u1이 입력 gradient까지 bitwise 일치를 요구해 실패했다.
+    - 최대 차이는 float32 2.4e-7–3.6e-7이었다. forward(spike, reset 전 membrane)는 bitwise로 같았다.
+    - 원인: LIFNeuron이 analog 출력용으로 reset 전 membrane을 한 번 더 계산해 backward의 덧셈 순서가 다르다.
+    - 기준을 바꿨다: |Δg| ≤ ε × max(1, max|g|), float32 ε = 1e-6, float64 ε = 1e-12. float64 최대 차이는 3.33e-16이다.
+    - neurons.py docstring도 같은 식으로 고쳤다(BX-21).
+  - 2회: build check worker 두 곳이 D(Spikformer(DE), Neocortex 없음)에서 깨졌다(`x_neo None`, `encoding_neo` 없음).
+  - 3회: 105 PASS / 3 FAIL.
+    - b6은 SHD F tag + `--neo_dend graded`의 거부 사유를 다른 것으로 기대했다. 실제 사유는 `linrec: the model has no population neuron`이다.
+    - b7 S2 / S2q는 1-epoch smoke config를 50 epoch 등록값과 그대로 비교했다(`epoch (1, 50)`).
+  - 4회: 109 PASS(e6169f471 base). 5회(BX-19 수정 뒤): 115 PASS(e6169f471 base).
+  - 6회(qa33 base): b1 loop에 qa33 경로를 넣다가 내가 b8 줄의 들여쓰기를 깨뜨렸다. 시작 전에 IndentationError로 멈췄다.
+  - 7회(qa33 base, E37 이름 변경 뒤): 136 PASS, 0 FAIL.
+  - 8회(BX2 수정 뒤: qa33 b1 5건, 거부 6건, 이유 문자열 고정, runner 환경변수 제거): 152 PASS, 0 FAIL.
+- **build check가 test 표본으로 학습 step을 돌렸다**(BX-19).
+  - 1–4회는 MIT-BIH test 16개와 SHD validation 16개로 loss · backward · optimizer step을 수행했다.
+  - 5회부터는 두 과제 모두 train 앞 16개를 쓴다.
+  - 이 check는 가중치를 저장하지 않고 등록 run과도 무관하다. 노출 사실만 밝힌다.
+- **MIT-BIH의 bar 반올림 예외**(BX-07).
+  - MIT-BIH 4-corner 검사에서는 정확도 verdict가 흔들리지 않고 energy 비만 1.5 경계여도 status가 'withheld'가 된다.
+  - 그러면 G1의 공동 label 입력도 withheld가 된다. "bar는 label을 바꾸지 않는다"의 예외다.
+  - qa31 규칙을 그대로 따른다. judge test로 확인했다.
+- **smoke 발화율을 validation 값으로 적었었다**(BX-08). 등록 활성 검사와 같은 test 값으로 바로잡았다(§8).
+  - MIT-BIH branch별 발화율은 측정하지 않았다. "MIT-BIH에서 S2 spike는 τ 4 branch 위주"는 추측이다.
+  - SHD 초기(diag.csv epoch −1, 학습 전 평가; BX2-15 정정) 발화율은 세 site 모두 약 0.0047–0.0048 %다. τ 16 · 32 branch는 0이고, 무발화 unit은 97.5–97.7 %다. 1 epoch 뒤 회복했다.
+- **설계 두 곳이 Codex BM 권고(out_BM.md C.4)와 다르다.**
+  - ② branch reset: BM은 spikeDE, 등록안은 subtract(§4 C2).
+  - ⑪ 초기 발화 보정: BM은 train subset으로 보정, 등록안은 보정 없음(§4 C10).
+  - Codex BX는 두 등록안을 모두 지지했다. 사용자 결정 사항으로 올린다(§13).
+- **protocol 일부는 smoke를 보고 정했다.**
+  - KEYSIG(checkpoint key 서명)와 SHD MAC 상수는 smoke run에서 가져왔다.
+  - config manifest는 qa33 base의 smoke2(S2 seed 42)에서 다시 만들었다.
+  - 예상이 blind인지와 protocol을 언제 확정했는지는 별개다.
+- **공식 효율 측정은 qa33 · qa35 학습이 모두 끝난 뒤에만 할 수 있다.** 이제 순서 qa33 종료 → qa35 학습 → EFF를 driver가 강제한다(BX2-05, BX3-01).
+  - qa35 학습 mode는 이 사용자의 학습 process가 host에 하나라도 살아 있으면(qa33 포함) 시작하지 않는다.
+  - eff mode는 같은 검사에 더해, RUNWT의 qa35 pool log에 등록 sha의 ALL DONE 줄이 정확히 하나 있어야 attempt를 예약한다.
+  - 측정 전후 점검에서 학습 process를 보면 events.jsonl에 따로 기록하고 바로 STOP한다(기다리지 않음).
+  - 지금은 qa33(tmux flif_qa33)이 살아 있어 `--host-training`이 exit 1을 낸다. 공식 경로(OFFICIAL 표시까지)는 실제 GPU에서 끝까지 돌려 보지 못했다. driver 함수를 뽑은 CPU mock으로만 확인했다(§8).
+
+### 1. 목적
+
+사용자 지시(12-23 / 12-24 승인)인 dendrite 제안 2단계를 등록한다.
+- 구조: Neocortex 모든 site(embedding과 2층)에서 soma를 없앤다. τ 4 / 8 / 16 / 32 branch 4개가 각자 발화 · reset한다.
+- query: 마지막 site의 4 branch membrane → Linear(4D, D) + BN의 graded 값이다. spike를 넣지 않는다.
+- 사용자가 밝힌 이유("시간 + 메모리")는 별도 측정(qa35_efficiency.py)으로 확인한다. 정확도 label과 섞지 않는다.
+
+### 2. branch · base · tag
+
+- branch `exp/nsmt-flif-neo`.
+- base commit은 `f543121da`다. qa33 사전 등록이고 tag는 `exp/nsmt-flif-neo-20261224-qa33-prereg`(snapshot)다. 그 부모는 qa34 결과 `cbaf3f207`이다.
+- 작업은 `e6169f471`(qa32 결과) 위에서 시작했다. 13시 무렵 stash → `checkout --detach f543121da` → stash pop으로 옮겼다. stash는 확인 뒤 지웠고, 옮기기 전 상태는 scratch에 보관했다.
+- 충돌은 qa33도 바꾼 6개 파일(config.py, load_model.py, model.py, train_shd_qa30.py, run_mitbih4.sh, run_shd_qa30.sh)에서 났다.
+  - 모두 qa33 쪽을 먼저, qa35 쪽을 뒤에 두어 양쪽을 살렸다.
+  - 새로 고친 곳은 두 군데뿐이다.
+    - model.py: neo_dend 거부 조건에 `not self.attn_causal`을 더했다(인과 mask와의 조합은 미등록).
+    - train_shd_qa30.py: tag 규칙은 qa33 것을 쓰고, 오류 문구에 S2 / S2q를 더했다.
+- 옮긴 뒤 바꾼 것:
+  - BASE_SHA를 `f543121da`로 바꾸고 TRAIN_BLOBS 8개를 다시 채웠다.
+  - qa33 non-training 파일 14개를 NONTRAIN에 넣었다(coordinator 지시).
+  - manifest 두 개를 다시 만들었다(+ attn_causal 0).
+  - judge의 손 config 표에 attn_causal 0을 넣었다.
+  - command check의 legacy 줄에 qa33 queue를 넣었다.
+  - build check b1에 qa33 경로를 넣었다.
+- base에는 qa34 결과가 들어 있어야 한다.
+  - qa34는 `results/flif-v1-qa34/recompute_qa34.py`, `causal_diag_qa34.py` 등 실행 파일을 추가했다.
+  - base가 `e6169f471`이면 두 judge의 code check가 이 파일들을 "등록 밖 변경"으로 거부한다. rehearsal에서 확인했다(§8).
+- 등록 tag(snapshot, 학습 완료 아님): `exp/nsmt-flif-neo-20261224-qa35-prereg`.
+
+### 3. 사용자 지시 원문
+
+"(가) + query에 spike 넣지 않음 마지막 LIF layer의 4개의 dendrite membrane potential을 Linear+BN 통과시킨 것으로 함. (왜? : 시간 + 메모리 측면에서)"
+- (가) = Neocortex 모든 층(embedding부터)에 soma가 없다.
+
+### 4. 설계 선택과 이유
+
+- **C1 query는 reset 전 membrane이다.** 각 branch가 threshold와 비교하는 값 look_t = v_t + (I_t − v_t)/τ_k를 쓴다.
+  - 이유: F의 memd query도 reset 전 soma membrane이다. reset 뒤 값은 발화 때 θ만큼 줄어서, threshold 초과량의 표현이 달라진다(BX-20).
+  - 형태: branch-major [4D], index k·D + d. Q1과 같은 배치다.
+- **C2 threshold 1, arctan surrogate κ 5, subtractive reset(v ← look − θ·s.detach()).**
+  - 이유: F soma의 reset 형태이고, Q1 / F와 같은 neuron 상수다.
+  - 대안: spikeDE reset(drift 안에서 −θ s/τ). Codex BM이 권했다. 발화 때 reset 폭이 θ/τ라서 τ가 큰 branch는 발화 뒤에도 membrane이 거의 그대로 남는다.
+  - 첫 발화 전에는 두 reset의 식이 같다(BX-20).
+    - 초기 0, 일정 입력 I에서 v_n = I[1 − (1 − 1/τ)^n]이다.
+    - τ 32, n 11이면 0.294773이다. 따라서 첫 발화에 I ≈ 3.3924가 필요하다.
+    - 11 token에서 느린 branch가 늦게 발화하는 원인은 짧은 sequence와 큰 τ 자체다. reset 방식의 차이는 첫 발화 뒤에만 나타난다.
+  - 예상 원문의 "I ≥ τθ"는 초기 0에서 매 step 발화하는 조건일 뿐이다(addendum에서 정정).
+  - **사용자 결정 1.**
+- **C3 다음 층은 branch spike를 이렇게 읽는다.**
+  - F의 W_i(D × D)를 branch 4개의 spike stream에 각각 똑같이 적용한다(공유).
+  - 층 BN = BatchNorm1d(4D)로 branch별 통계와 affine을 둔다.
+  - 전류는 u_i = u_{i−1} + BN_i(W_i s_{i−1})다(branch별 membrane shortcut).
+  - 이유: W_i 모양과 초기값이 F / Q1과 같다. parameter 수가 Q1과 정확히 같아진다(soma mixing 3 × 4D 제거, BN 2 × 2 × 3D 추가).
+  - 대안: W(4D → D)로 branch를 섞는다. soma 같은 결합이 다시 생기고 parameter 수가 바뀐다.
+  - 대가: 같은 발화율에서 층 synapse 연산이 F의 약 4배다.
+  - **사용자 결정 2.**
+- **C4 membrane shortcut을 유지한다.** F는 `--neo_res ms`다. 이를 없애면 soma 제거와 shortcut 제거가 함께 바뀐다.
+- **C5 embedding 전류(emb_bn(emb_linear(token)))를 branch 4개에 같은 값으로 넣는다.** F embedding의 population neuron 입력과 같다.
+- **C6 linear recurrence는 쓸 수 없다.** 발화와 reset은 비선형이다.
+  - S2 / S2q는 순차 loop로 돈다.
+  - runner가 `--neo_linrec 1`을 빼고, loader가 그 조합을 거부한다.
+- **C7 query 형태는 Q1과 같다.**
+  - W_q = Linear(4D, D)(bias 없음)와 q_bn을 token당 한 번 계산하고 T_h = 4 step에 복사한다.
+  - W_q는 CPU RNG를 fork해 마지막에 만든다(qa31 규칙). 같은 seed에서 Q1의 W_q와 같은 값으로 시작한다.
+  - 다만 projection 전에 branch source 전체를 `expand(...).contiguous()`로 T_h번 만든다(L7).
+- **C8 S2q(spike query 대조)를 둔다.** = S2 + query LIF(k_lif의 복사, Q2와 같은 방식).
+  - 이유: 사용자가 "query에 spike 넣지 않음"을 골랐다. 그 선택이 정확도에서 무엇을 바꾸는지 같은 soma-free 망 안에서 본다(G3).
+  - 1단계 SHD에서는 Q2 > Q1(reversed)이었다.
+  - **사용자 결정 3**(빼면 10 run이 줄어든다).
+- **C9 3단계 대조(soma만 제거, reset만 바꿈 등)는 두지 않는다.** G1은 여러 변화를 한꺼번에 비교한다(L1).
+- **C10 초기 발화 보정은 두지 않는다**(BM ⑪은 권함).
+  - 이유: 보정은 새 동역학과 data 의존 초기화 절차를 하나 더 들여온다.
+  - 보정을 넣어도 기존 weight를 그대로 두고 별도 gain이나 buffer를 쓰면 초기값 비교(b2)는 유지할 수 있다. 처음 초안의 "b2가 깨진다"는 필연이 아니어서 이유에서 뺐다(BX-20).
+  - smoke에서 세 site는 1 epoch 뒤 모두 발화했다(§8). 초기 침묵은 §0에 적었다.
+  - **사용자 결정 6.**
+- **C11 qa33 option과 조합하지 않는다.** S2 / S2q는 `--attn_causal 0`, T_h 4(HT 없음), bias 없음으로만 돈다.
+  - model은 `attn_causal`과의 조합을 거부한다.
+  - runner와 train_shd_qa30.check_model은 HT / CAUSAL을 F · D에만 허락한다(qa33 code).
+- **manifest의 `neo_pop=soma`, `neo_reset=spikede`**(BX-23)는 기존 생성 경로의 인자다. 실제 module은 `neo_dend`가 DendriteLIF로 교체한다(model.py). 이 두 값은 S2의 구조를 뜻하지 않는다.
+
+### 5. 조건과 run
+
+| 이름 | MIT-BIH COND | SHD COND | 상태 |
+|---|---|---|---|
+| F | rd_pop_lif_memd | F | 저장(재학습 안 함; gate만) |
+| Q1 / Q0 / Q2 | rd_pop_lif_memd_q1 / _q0 / _q2 | Q1 / Q0 / Q2 | 저장(qa31) |
+| S2 | rd_pop_lif_memd_dend (`--neo_dend graded`) | S2 | **새로 학습** |
+| S2q | rd_pop_lif_memd_dendq (`--neo_dend lif`) | S2q | **새로 학습** |
+
+- **MIT-BIH**: 저장 protocol 그대로다. VAL=0, 11 token(patch 32 / stride 16), bias 없음, 30 epoch, 지표는 test 마지막 epoch macro-F1.
+- **SHD**: qa30 protocol이다. speaker-9 validation, 50 epoch, bias 없음, 저장 checkpoint 선택 규칙.
+- seed는 42 / 7 / 2026 / 123 / 1024다.
+- 새 run은 20개(2 조건 × 2 과제 × 5 seed)다. 재현 gate 2개를 더한다.
+  - MIT-BIH F seed 42, 30 epoch: 저장 행과 time_s / sha / dir 외 모든 field(39개)가 같아야 한다.
+  - SHD F seed 42, 1 epoch: qa30 smoke 행과 35 field가 같아야 한다.
+    - test_probs.npz · speaker_result.csv · best_val_acc · date · best_epoch.txt도 대조한다(BX-13).
+    - gate의 macro-F1은 다시 계산하지 않고 smoke 행과 문자열로 비교한다.
+- parameter 수:
+  - MIT-BIH: S2 = S2q = Q1 = Q2 = 1,673,088. F 1,083,264. Q0 1,230,720.
+  - SHD: S2 = S2q = Q1 = 455,680(used 366,080). F 390,144 / 300,544.
+- SHD MAC(syops): F 45.5270 M, Q1 52.0806 M, S2 = S2q 52.2342 M. S2 값은 등록값이고 judge가 fail-closed로 확인한다.
+
+### 6. 등록 규칙
+
+**비교**
+- G1 S2 − Q1이 주 비교다(BX2-11로 문구 정정).
+  - S2: 모든 site에서 4 branch가 각자 발화 · reset하는 soma 없는 망이다.
+  - Q1: non-resetting branch와 soma를 유지한 1단계 구조다. query는 마지막 site의 branch 상태만 읽는다(soma 부분은 slice로 뺀다).
+  - 한꺼번에 바뀌는 것: branch reset, spike stream 4개, branch별 BN, soma와 mixing 제거.
+  - 같은 것: parameter 수와 query projection 형태(Linear(4D, D) + BN)뿐이다. 두 구조의 산술은 같지 않다. "float 반올림까지 같은 산술"은 발화하지 않는 population의 history 방식과 linrec 사이에만 맞는다.
+- G2 S2 − F(기준 대비).
+- G3 S2 − S2q(graded − spike, 양수 = graded가 높음).
+
+**판정 규칙**
+- 5-seed rule: |평균| ≥ 0.5 %p이고 같은 부호가 4 / 5 seed 이상이면 better / worse, 아니면 no clear difference다.
+- bar A = 평균 ≥ +0.1 %p이고 energy 비 E = mean(E_S2) / mean(E_비교) ≤ 1.5. bar B = 평균 ≤ −0.1 %p이고 역방향 energy 비 1/E ≤ 1.5(BX2-17). bar는 채택 지표일 뿐이고 정확도 주장이 아니다.
+- reading: shown / reversed / bar only / reverse bar only / not shown.
+- 반올림:
+  - MIT-BIH는 4-corner 정확 반올림 검사에서 verdict, bar, reverse bar 중 하나라도 흔들리면 'withheld'다. bar만 흔들려도 공동 label 입력이 withheld가 된다(BX-07).
+  - SHD는 energy 반올림에서 bar가 흔들리면 'bar withheld'이고 accuracy verdict는 그대로다.
+- metric:
+  - MIT-BIH: f1(6자리), syn_energy_uJ(2자리).
+  - SHD: qa30 판정과 같은 acc / syn_energy_uJ. 보고용으로 unseen45 · macro-F1.
+
+**활성 검사**(너무 낮음 · 너무 높음 둘 다)
+- 대상: soma 없는 세 site의 test 발화율(neuron_energy.csv rho, 4 branch 합산). S2q는 query LIF도 포함한다.
+- neuron_energy.csv는 그 run의 RESULT와 묶어 확인한다(BX-05).
+  - kind lif, path, T, neurons_per_sample을 확인한다: MIT-BIH neo site 11 / 1536, hippo 4 / 4224. SHD neo 100 / 512, hippo 4 / 12800.
+  - 세 site 평균 = RESULT rho_neo, hippo 행 평균 = rho_hippo여야 한다(인쇄 정밀도 안).
+  - MIT-BIH는 이 CSV와 두 log CSV를 weight list(55 파일)에 넣어 hash로 고정한다.
+  - MIT-BIH는 run마다 job이 exit 0으로 끝난 직후 그 run의 config.pt · best+model.pt · CSV 3개의 hash를 따로 남긴다(run-end list, BX2-04; 아래 공동 label).
+- 기준: 모든 seed에서 [0.001, 0.5] 안이어야 한다.
+- S2가 실패하면 G1 / G2 / G3 label을 withheld로 둔다. S2q가 실패하면 G3 label을 withheld로 둔다.
+- 실패해도 원래 verdict와 모든 seed 숫자를 공개한다. 실패를 이유로 재학습하거나 threshold를 바꾸지 않는다.
+- pooled 검사는 branch 하나만 발화해도 통과하고, branch 하나의 포화도 가릴 수 있다. branch별 하한은 두지 않는다(Codex BX 권고). 느린 branch는 spike 없이도 graded membrane과 shortcut으로 기여할 수 있기 때문이다.
+- SHD는 branch별 발화율(diag frk0–3, validation 256 표본)과 무발화 비율을 보고용으로 낸다. MIT-BIH는 trainer가 branch별 값을 기록하지 않는다.
+
+**label**
+- soma_label(G1), reference_label(G2), spike_label(G3).
+- registered reading에서만 label이 있다. 조건:
+  - --sha = tag = HEAD이고 tracked code가 clean이다.
+  - code = BASE(f543121da) + 등록 변경이다. TRAIN_BLOBS 8개는 40자리 blob id이고 Git 조회가 성공해야 한다(BX-09).
+  - artifact 확인을 통과한다.
+
+**공동 label**(summarize_qa35.py; 두 judge를 모든 검사를 켜고 다시 돌린다)
+- weight list: MIT-BIH 55 파일(11 run × {best_log_0.csv, final+result.csv, neuron_energy.csv, best+model.pt, config.pt}), SHD 44 파일.
+  - 파일 집합이 정확히 맞아야 한다.
+  - MIT-BIH run-end list(BX2-04): pool이 MIT-BIH job(gate 포함)이 exit 0으로 끝난 직후, 그 job의 RESULT 줄 하나에서 run 폴더를 찾아(log/<suite>/MITBIH/ 아래 실제 폴더, symlink 아님) 5 파일의 sha256을 `flif-v1-qa35-mitbih-runend.sha256`에 lock 안에서 덧붙인다. hook이 실패하면 그 job을 실패(rc 86)로 센다. runner(run_mitbih4.sh)는 바꾸지 않았다.
+  - stage 2 뒤: run-end list는 정확히 55줄이고, 정렬한 내용이 55 파일 weight list와 같아야 한다(다르면 STOP). 공동 judge도 같은 대조를 다시 한다.
+  - list of lists(BX2-06): 세 list(SHD, MIT-BIH, MIT-BIH run-end)의 sha256을 `flif-v1-qa35-weight-lists.sha256`(정확히 3줄, 이름 순서 고정)에 쓰고, 그 내용을 driver 메모리에도 둔다.
+  - judge 전, judge 사이, judge 뒤에 list of lists = 메모리의 내용인지 비교하고, 그 파일과 세 list를 `sha256sum --strict -c`로 다시 확인한다. 공동 judge는 list of lists가 정확히 세 list의 (sha256, 이름)인지 확인한다.
+- G1 입력: better → shown, worse → reversed, MIT-BIH 반올림 → withheld, 그 밖 → not shown. S2 활성 실패 → withheld.
+  - MIT-BIH 반올림 withheld에는 정확도 verdict가 안정이고 bar / bar_rev만 흔들리는 경우가 들어간다(BX-07). 공동 judge의 설명과 출력(`mitbih_g1_rounding`)에 이 예외를 적었다(BX2-12). MIT-BIH `cmp()`의 실제 경계 출력이 공동 label을 withheld로 만드는 연결 test를 넣었다.
+  - SHD의 'bar withheld' 목록은 reading이 아니라 comparisons의 bar / bar_rev에서 구한다(BX2-12). accuracy가 shown / reversed여도 목록에 나온다.
+- **공식 학습 reading**(BX2-06): 세 judge(MIT-BIH, SHD, 공동)가 모두 rc 0이고, 그 뒤 clean · HEAD · list 재확인을 통과하고, driver가 마지막에 "ALL DONE (official reading: ...)" 줄을 쓴 경우만이다.
+
+| 조건 | 공동 label |
+|---|---|
+| 한 과제라도 withheld | withheld |
+| 한 과제라도 reversed | not supported |
+| 한 과제 shown이고 다른 과제 reversed 아님 | supported |
+| 그 외 | not shown |
+
+- not shown이면 2단계는 "시간 + 메모리"라는 자기 이유로 판단한다. bar와 G2 / G3는 옆에 보이기만 하고 label을 바꾸지 않는다. 예외는 위 MIT-BIH 반올림이다.
+- G1과 G2는 같은 S2와 저장 baseline을 공유한다. 독립 근거 두 개로 세지 않는다.
+
+**보고만 하는 비교**
+- MIT-BIH: S2 − Q0, S2q − Q2, S2q − F, S2q − Q1, Q1 − F.
+- SHD: 같은 목록에 S2 − D, S2 − L을 더한다.
+- 두 과제: interaction (S2 − S2q) − (Q1 − Q2). query LIF 효과가 두 구조에서 얼마나 다른지를 기술한다. verdict는 없다(Codex BX 권고).
+- W_q branch block의 squared Frobenius 비중. 두 과제 모두 계산한다(SHD는 checkpoint.pth, 전체 norm > 0 확인; BX-15). 가중치 크기 기술일 뿐 효용 측정이 아니다.
+
+**시간 + 메모리**(qa35_efficiency.py; 정확도 label과 별개)
+- 성격: 초기화 직후 모델의 고정 batch microbenchmark다. 같은 GPU 한 종류와 같은 software stack의 구현 비용이다(BX-12).
+- 측정 모델: 과제마다 F / Q1 / S2 / S2q.
+  - 각 모델은 등록 runner 줄 그대로 trainer가 만든다(model, optimizer, criterion).
+  - MIT-BIH는 trainer의 가중 CE를 쓴다.
+  - scheduler 생성 직전에 멈추고 실제 LR을 기록한다.
+- batch: 과제별 train set을 `randperm(seed 42)`로 섞은 앞 bs개(MIT-BIH 512, SHD 32). x / y sha256 · shape · dtype을 모든 측정에서 같게 확인한다.
+- 측정 순서:
+  - 추론(eval, no_grad, reset_net)을 먼저 잰다. optimizer 상태가 생기기 전이다. 그 뒤 train mode를 되돌린다.
+  - 학습 step은 trainer 자신의 train_one_epoch / train_epoch로 잰다.
+  - warm-up 10, 측정 50 step.
+- 반복: (과제, 모델, 반복)마다 새 process로 3 반복한다.
+  - 순서: 등록 / 역순 / 반 바퀴 회전이다. E1의 앞뒤가 교차한다(BX-11).
+  - 설정: seed 42, OMP 4 thread.
+  - GPU: UUID로 고정한다. worker의 CUDA_VISIBLE_DEVICES와 장치 이름 · 메모리로 대조한다(BX-04).
+- idle 점검: 측정 직전과 직후(5 s 대기)에 그 GPU의 compute process 0, utilization ≤ 5 %여야 한다.
+  - 그 index의 GPU UUID가 처음 고정한 UUID와 같아야 한다. 점검마다 uuid_before / uuid_after를 기록한다(BX2-09).
+  - 이 사용자의 학습 process(python의 train*.py, bash의 qa<N>*_driver.sh; 자기 자신과 조상 제외)가 host에 하나라도 있으면 실패다. 점검마다 training_before / training_after 목록을 기록한다(BX2-05).
+  - 대기 규칙(BX3-01 c):
+    - GPU busy(학습 process 없음): --wait(3,600 s)까지 다시 점검한다. 그 안에 통과하지 못하면 그 측정은 돌리지 않는다. event는 쓰지 않는다.
+    - 학습 process를 한 번이라도 보면 기다리지 않는다. attempt의 events.jsonl에 별도 event(event, 시각, 점검 before / after, 과제 · 모델 · 반복, GPU, process 목록, rule 'STOP')를 쓰고 바로 STOP한다.
+    - 측정 뒤 점검에서 보면 그 측정의 jsonl 행을 먼저 쓰고, event를 쓴 뒤 STOP한다.
+    - events.jsonl이 있는 attempt는 verify가 거부한다. 공식이 될 수 없다.
+  - 하나라도 실패하면 registered = false다. host load와 모든 GPU의 compute app은 기록만 한다.
+- 등록값(BX2-01; 모든 측정에서 강제, 다르면 registered = false):
+  - batch: MIT-BIH 512, x [512, 1, 187] float32, y [512] int64, x sha256 03874bbf…, y sha256 934295dc…. SHD 32, x [32, 700, 100] float32, y [32] int64, x sha256 21bd6273…, y sha256 efc129af…. shape의 첫 축 = batch, sha256은 64자리 hex.
+  - batch hash는 smoke2와 rehearsal에서 같았다. 등록값은 smoke2에서 가져왔다(protocol을 smoke로 정한 예).
+  - parameter 수: MIT-BIH F 1,083,264, Q1 / S2 / S2q 1,673,088. SHD F 390,144, Q1 / S2 / S2q 455,680.
+  - LR: MIT-BIH [0.01, 0.01], SHD [0.001, 0.001]. GPU 이름 'NVIDIA RTX A6000', torch '1.12.0+cu113'.
+  - worker 결과에 task / model / repeat를 넣고 파일 이름과 대조한다. worker의 실제 장치 UUID(nvidia-smi의 자기 pid 조회) = CUDA_VISIBLE_DEVICES = 고정 UUID여야 한다.
+  - worker는 실제로 쓴 steps · warmup · GPU index를 기록한다. verify는 이를 attempt의 값(점검 기록의 gpu 포함)과 대조하고, summary의 gpu를 그대로 믿지 않는다(BX3-03).
+  - flag와 정수 field는 JSON type까지 비교한다. `True` ≠ `1`, `50.0` ≠ `50`, `rc false` ≠ `0`, peak bytes는 정수여야 한다(BX3-03).
+- 비교: E1 S2 / S2q(주 비교), E2 S2 / F와 E3 S2 / Q1(보조, 구현 비용 비교).
+- 지표: train_step_s, train_peak_bytes, infer_s, infer_peak_bytes.
+  - peak = `torch.cuda.max_memory_allocated()`. PyTorch가 할당한 peak이고, reserved memory나 GPU 전체 점유가 아니다.
+- label: 모든 반복에서 비 ≤ 0.95이면 lower, 모든 반복에서 ≥ 1.05이면 higher, 그 밖은 similar다.
+  - similar는 "일관된 5 % 차이를 관찰하지 못했다"는 뜻이다. 반복별 비를 모두 보고한다.
+  - "시간과 메모리를 함께 줄였다"는 같은 과제, 같은 실행 종류(학습 / 추론)에서 시간과 peak가 모두 lower일 때만 쓴다. 종합 label은 새로 만들지 않는다.
+- 등록 reading(BX-02 / BX-03, BX2-02 / 03 / 05 / 10):
+  - 실행 위치는 하나다: 공식 worktree `/dev/shm/claude_scratch_29521dc8/wt-qa35run/NSMT`(RUNWT)의 `nsmt_flif_v1/classification/results/`. driver는 학습 mode와 eff mode 모두 RUNWT 밖에서는 아무것도 만들지 않고 STOP한다.
+    - driver는 `cd -P`로 물리 경로에 들어간다. queue 폴더 · results · log가 실제 폴더이고 `pwd -P`가 그 경로와 같아야 한다. HEAD는 detached여야 한다(`git symbolic-ref -q HEAD`의 rc 1; branch에 있으면 STOP)(BX3-05).
+  - host lock `/dev/shm/claude_scratch_29521dc8/locks/qa35-host.lock`(flock -n): 어느 worktree의 qa35 driver든 학습 mode와 eff mode가 모두 이 lock을 잡는다. qa33은 이 lock을 잡지 않으므로 아래 학습 process 검사로 막는다.
+  - 학습 mode도 시작할 때 `qa35_efficiency.py --host-training`으로 host의 학습 process를 확인한다. 하나라도 있으면(qa33 driver · trainer 포함) STOP, exit 1이다(BX3-01 a).
+  - eff mode 순서:
+    - (1) host 학습 process 검사(있으면 STOP, 아무것도 예약하지 않음, exit 1).
+    - (1b) 학습 완료 확인(BX3-01 b): RUNWT의 `results/flif-v1-qa35-pool.log`(일반 파일, symlink 아님)에 `[qa35 <시각>] ALL DONE sha <등록 sha> (official reading: results/flif-v1-qa35-mitbih, results/flif-v1-shd-qa35, results/flif-v1-qa35)` 형식의 줄이 정확히 하나 있어야 한다. 없거나 둘 이상이거나 다른 sha이면 아무것도 예약하지 않고 STOP(exit 1). 그래서 순서 qa33 종료 → qa35 학습 → EFF가 강제된다.
+    - (2) 기존 attempt가 정확히 a1..aN(이름 형식, 실제 폴더, symlink 아님, OFFICIAL 없음)인지 확인한 뒤 a<N+1>을 mkdir로 예약. 각 attempt는 읽기 · 탐색이 가능해야 하고, 목록(`ls -A`)과 번호 계산(pipefail)의 rc와 결과 형식을 검사한다. marker 조회는 ENOENT만 '없음'으로 보고, 다른 오류(권한, I/O)는 STOP이다(BX3-02 / 04).
+    - (3) 측정(측정마다 jsonl과 worker 파일에 즉시 기록; 측정 rc ≠ 0이면 그 rc로 끝냄) → (4) host 학습 process 재검사(있으면 exit 3) → (5) `--verify`(실패하면 exit 3) → (6) clean · HEAD → (7) 마지막 log 줄("the OFFICIAL marker is the last step"; 실패하면 exit 1) → (8) OFFICIAL marker.
+  - marker는 임시 파일에 4줄(sha, attempt N, verified 시각, end)을 다 쓴 뒤 `ln`으로 만든다. 이미 있으면 실패하고 덮어쓰지 않는다. marker 뒤에는 실패할 수 있는 필수 단계가 없다(BX2-03).
+    - BX3-04: 시각은 `date`로 따로 구해 rc와 형식을 확인한다. N과 sha의 형식도 확인한다. 임시 파일은 `mktemp`로 배타적으로 만든다. `ln -T`를 써서, OFFICIAL 자리에 폴더가 있어도 그 안에 link를 만들지 않고 실패한다.
+  - driver의 실패 기록(BX3-07): 예약 뒤 단계(host-before, reserve, log-start, measure, clean-after-measure, host-after, verify, clean-after-verify, final-log, marker)를 추적한다. 0이 아닌 rc로 끝나면 EXIT trap이 attempt에 DRIVER_STATUS(stage, rc, 시각)를 noclobber로 쓴다. best effort다: SIGKILL이나 전원 차단에서는 남지 않는다. DRIVER_STATUS가 있는 attempt는 공식이 될 수 없다.
+  - verify는 summary를 믿지 않는다(BX2-02): measurements.jsonl에서 24 측정과 그 전후 idle 점검 기록을 등록 순서대로 복원하고(field 집합 고정), worker 파일 24개 = log의 result(남는 worker 파일 없음)를 확인한 뒤, 그 기록으로 summary 전체(complete, idle_checks_passed, registered_protocol, batch, 비, label)를 다시 계산해 쓰인 summary와 통째로 비교한다. BX3: 비교는 JSON type까지 같은지 본다. events.jsonl과 DRIVER_STATUS가 없어야 한다(lstat; ENOENT만 '없음', 다른 오류는 STOP).
+  - 공식 attempt가 생기면 새 attempt를 거부한다.
+  - 실패하거나 중단된 attempt는 숫자와 함께 남기고 보고한다. label로 쓰지 않는다. 숫자 때문에 다시 측정하지 않는다.
+  - 공동 judge의 `--efficiency <results>`: attempt 번호가 1..N으로 빈틈없는지, 각 attempt가 실제 폴더인지, OFFICIAL이 하나이고 마지막인지, marker가 정확히 4줄 형식이고 이 sha인지, attempt root가 이 classification/results인지 확인하고 verify를 다시 돈다. 이전 attempt마다 log 행(성공 / 실패 / 미실행 / 읽기 불가), worker 파일 수, summary, 실패 이유를 보고한다(BX2-10). 정확도 공동 label과는 결합하지 않는다.
+    - BX3-05: 공동 judge는 자기 위치(실제 경로)가 RUNWT의 `nsmt_flif_v1/classification`이어야 한다. 다른 checkout의 results는 root 검사를 통과해도 거부한다("not the registered worktree").
+    - BX3-02: attempt 목록 · marker 조회에서 FileNotFoundError만 '없음'이다. 목록을 읽을 수 없거나 stat할 수 없으면 STOP("cannot be listed" / "cannot be checked").
+    - BX3-07: 이전 attempt마다 driver 단계와 rc(DRIVER_STATUS; 없거나 읽을 수 없으면 '미확인'), 측정 행별 값(과제 · 모델 · 반복 · run · rc · 네 지표), log 행 없는 worker 파일과 그 값, events를 보고한다. 실패 이유 끝에 "(driver: stage X, rc Y)" 또는 "(driver stage: 미확인)"을 붙인다.
+  - 학습 driver의 공동 judge 호출에는 `--efficiency`가 없다. 효율 label을 옆에 둔 공동 보고서는 EFF가 끝난 뒤 별도 호출로 만든다(§11).
+- E1을 주 비교로 두는 것은 Codex BX의 권고이고 **사용자 결정 4**다.
+
+### 7. 사전 예상(시각 포함)
+
+- 파일: `nsmt_flif_v1/classification/qa35_predictions.md`(NONTRAIN 등록, sha256 7447f8625f16a95aacb77dd3b0e5d651c0258e174545e0c50dc116a220490dd1, 17,424 bytes; 14:32 addendum 포함. BX3 전 ef0d808be866…, BX2 전 af4ca2cbc0fe…). 예약 suite 밖에 둔다(BX-18). 이 sha는 code에 등록하지 않았다(이 entry에만 적는다).
+- P1–P9 작성 시각은 **11:01:08 KST**다. qa35 code를 한 줄도 쓰기 전, 어떤 출력도 보기 전이다.
+  - P1 G1 MIT-BIH: no clear difference, 평균 ≤ 0.
+  - P2 G1 SHD: no clear difference, 평균 ≤ 0.
+  - P3 G2 MIT-BIH: no clear difference, 평균 ≤ 0.
+  - P4 G2 SHD: no clear difference.
+  - P5 G3: MIT-BIH no clear difference. SHD는 평균 < 0이지만 verdict는 no clear difference다(SHD 1단계 Q2 > Q1에 기댄 것으로, 독립 근거가 아니다).
+  - P6 활성: 20 run 모두 pass. MIT-BIH embedding τ 32 branch < 1 %(보고).
+  - P7 energy: S2 / Q1은 두 과제 모두 1.0–1.5배. S2 / F는 MIT-BIH > 1.5배, SHD < 1.5배.
+  - P8 시간 + 메모리: S2는 F보다 빠르지도 가볍지도 않다(비 ≥ 1.05, 두 과제). Q1 대비도 무겁다.
+  - P9 parameter: S2 = Q1.
+- addendum P10–P13 작성 시각은 **11:43:16 KST**다. 일부는 informed이고, 작성 전에 본 숫자는 다음과 같다.
+  - smoke 시간(BX2-15 정정): SHD S2 36.2 s, S2q 33.4 s는 stdout의 `epoch_s`다(다른 GPU에서 동시 실행; RESULT time_s는 정수 60 / 63 s). MIT-BIH S2 · S2q 각 32 s는 RESULT time_s(runner 시작–종료, 순수 epoch 시간 아님)다.
+  - 디버그 worker(5 step, warm-up 2, 1회), MIT-BIH S2: 학습 0.0656 s, peak 1.78 GB, 추론 0.0280 s.
+  - 디버그 worker, SHD S2 / F / Q1 / S2q:
+    - 학습 0.080 / 0.152 / 0.159 / 0.086 s
+    - 추론 0.028 / 0.064 / 0.066 / 0.029 s
+    - 학습 peak 450 / 394 / 441 / 462 MB
+    - 추론 peak 239 / 204 / 247 / 239 MB
+  - P10 E1: 두 과제 네 지표 모두 similar.
+  - P11 E2 MIT-BIH: 학습 시간, 학습 peak, 추론 시간 모두 higher.
+  - P12 E3 MIT-BIH: 학습 시간 higher, 학습 peak higher로 채점.
+  - P13 E2 / E3 SHD: 학습 · 추론 시간 lower. 학습 peak는 E2 higher, E3 similar.
+- 정보 노출 분류(BX-08):
+  - P1–P9: 작성자 진술 기준 blind다. 저장 결과를 썼고, P5는 SHD 1단계 결과에 기댄다.
+  - P10: 일부 informed다(SHD 양쪽 worker, MIT-BIH S2 worker와 smoke 시간).
+  - P11 · P12: partially informed다. MIT-BIH F / Q1 worker는 보지 않았지만 공통 분자인 S2를 봤다.
+  - P13: informed다.
+  - 열람 순서를 입증하는 독립 로그는 없다.
+- 채점 기준 addendum은 **12:38 KST**에 썼다(BX-08). 원문과 시각은 고치지 않았다. 이 채점 기준은 12:07 dry run 노출 뒤에 정했다(BX2; §0). 단 P10–P13의 metric과 P12의 'higher' 채점은 11:43 원문에 이미 있었다(BX3-08; 14:32 addendum (1)이 원문 고정 항목과 노출 뒤 항목을 나눈다).
+  - P8은 원문을 보존하고 이 addendum 기준으로 채점한다(BX2-17): E2 두 과제의 train_step_s · train_peak_bytes 네 항목이 모두 higher일 때 적중이다. "Q1 대비 무겁다"는 채점하지 않는다.
+  - 판정 불능 · 등록 실패, 그리고 그 예상이 의존하는 활성 검사의 실패는 N/A로 둔다(13:55에 P6과의 관계를 확정, 14:32에 의존 조건 정정).
+  - P6의 "MIT-BIH τ 32 < 1 %"는 N/A다.
+- 두 번째 노출 addendum은 **13:10 KST**에 썼다. 12:40 smoke2의 숫자와 12:50 rehearsal의 방향("smoke2와 같은 방향")을 적었다. rehearsal 숫자 자체는 적지 않았다(BX3-08 정정: 이전 판의 "rehearsal의 숫자를 적었다"는 틀렸다; 그 숫자는 13:55에 처음 적었다). 12:07 dry run은 12:38 addendum에 있다.
+- 채점 규칙 확정 · 출처 정정 addendum은 **13:55 KST**에 썼다(BX2-13 / 15 / 17). 원문과 이전 addendum은 고치지 않았다. 그때까지 새로 본 qa35 숫자는 없다(rehearsal의 log 행 없는 worker 파일 1개만 처음 확인).
+  - P6: 유효하게 측정된 활성 실패(20 run 중 하나라도 pooled 발화가 0.1–50 % 밖, S2q는 query LIF 포함)는 P6 **오답**이다. N/A는 측정 불능일 때만이다.
+  - P7: accuracy와 독립이다. 네 항목(S2 / Q1과 S2 / F, 두 과제)마다 5-seed 평균 syn energy 비의 반올림 구간을 쓴다. MIT-BIH는 judge의 `energy_x_interval`(보고용, BX2-13로 추가), SHD는 `energy_x_corners`다. 구간 전체가 예상 범위 안이면 적중, 전체가 밖이면 오답, 경계에 걸치면 그 항목 N/A다. 네 항목 모두 적중이면 P7 적중, 하나라도 오답이면 오답, 그 밖은 N/A다.
+  - 정정: SHD 36.2 / 33.4 s = epoch_s, diag 첫 행 = epoch −1. rehearsal에서 본 실제 값 9행과 log 행 없는 worker 파일 1개(shd S2 반복 1)를 표로 적었다.
+  - 노출 공개: 12:38 기준이 12:07 노출 뒤라는 점, smoke2 MIT-BIH E1 추론 'lower'(P10과 반대).
+  - 이 addendum의 틀린 두 기술(P12 'higher'를 노출 뒤 결정으로 적음, P7 · P10–P13을 활성 의존 N/A에 넣음)은 14:32 addendum이 바로잡는다.
+- 노출 시점 · 의존 조건 정정 addendum은 **14:32 KST**에 썼다(BX3-08; `date` 14:32:42). 원문과 이전 네 addendum은 byte 단위로 그대로다(앞 13,929 byte가 BX3 전 파일과 같음을 cmp로 확인). 13:55 이후 새로 본 qa35 숫자는 없다.
+  - (1) 12:07 전에 고정된 것(P1–P9 문장, P10–P13의 metric · 방향, P12 'higher' 채점, lower / similar / higher 판정 규칙)과 12:38 표에서 처음 정한 것(P8 조작화와 "Q1 대비" 비채점, P1–P3의 bar 채점과 MIT-BIH withheld N/A, P5 AND, P6 τ 32 N/A, P7 경계 보류, P9 구조 확인, 일반 N/A 규칙)을 나눈다.
+  - (2) 의존 조건: P1–P4는 S2 활성, P5는 S2 · S2q 활성에 기댄다. P6은 활성 자체다. P7은 활성에 기대지 않는다(N/A = run · judge 출력 없음, 또는 구간이 경계에 걸침). P8 · P10–P13은 공식 EFF attempt가 없을 때만 N/A다. P9는 의존 조건이 없다.
+  - (3) 13:10은 rehearsal의 방향만 적었다. (4) P7의 구간은 MIT-BIH `energy_x_interval` [하한, 상한], SHD `energy_x_corners` [상한, 하한]의 min · max로 쓴다.
+- smoke 정확도와 발화율은 P1–P13을 쓴 뒤에 봤다.
+
+### 8. 점검과 출력
+
+아래 숫자는 모두 `f543121da` + 변경(BX3 수정 뒤 최종 상태) 기준이다. 이전 숫자(BX3 전, BX2 전, e6169f471 기준)는 괄호 안에 둔다.
+- **build check** `check_qa35_build.py`: **152 PASS, 0 FAIL**(8회차, 13:54:33–13:57:23; BX2 전 7회차 136; e6169f471: 115 PASS). BX3 수정은 check_qa35_build.py와 학습 파일을 바꾸지 않아 다시 돌리지 않았다.
+  - 실행: GPU 3 하나(qa33 job 5개와 함께), classification/에서, DATA = manifest root_path, `--smoke_shd log/flif-v1-shd-qa35-smoke`.
+  - runner를 부를 때 qa35_efficiency.RUNNER_ENV의 변수(HT, CAUSAL, PE, …)를 모두 지우고 case가 정한 것만 넣는다(BX2-07).
+  - old tree = f543121da의 top-level .py 267개다. 새 tree는 등록 학습 파일에서만 다르다.
+  - u1: forward bitwise, gradient는 ε × max(1, max|g|) 안이다. float32 최대 3.6e-7, float64 최대 3.33e-16.
+  - 점검 그룹:
+    - b1 default path가 base code와 bitwise 같다: SHD F / Q1 / D / Km, MIT-BIH F / Q1.
+      - 모두 qa33 기본값이다: attn_causal 0, T_h 4(HT 없음), attention band 없음.
+      - runner 줄에도 `--attn_causal`이 없고 `--hippo_T 4`다.
+    - b1 qa33 등록 새 줄 14개 모두와 MIT-BIH D4 gate 줄도 old = new다(BX2-14로 5건 추가): SHD F / D 각각 HT=1, HT=2, CAUSAL=1, PE=1; MIT-BIH rd_pop_lif_memd와 spkall_lif 각각 HT=1, HT=2; rd_pop_lif_memd_nkm / _nkms; spkall_lif(T_h 4). 각 줄의 attn_causal · T_h · band도 확인한다(CAUSAL은 band −1).
+    - b1의 성격: 대표 경로의 초기 상태와 한 step에 대한 regression 근거다. old tree와 new tree 모두 현재 runner의 argv로 돈다. base runner가 qa33 줄마다 같은 argv를 낸다는 것은 command check의 k0b / k0c가 확인한다.
+    - b2 초기값과 parameter 수.
+    - b3 forward 수식(hook): q_bn이 q_linear 출력을 그대로 읽는지, V가 binary인지 포함(BX-19).
+    - b4 gradient. b5 폴더. b7 config. b8 module 출처.
+    - b6 거부 18건(BX2 전 12), 모두 이유 문자열의 앞부분을 고정한다(BX2-16; 이전에는 일부가 예외 종류만 확인).
+      - BX2-14 추가 6건: MIT-BIH S2 + `--attn_causal 1` → model 거부("neo_dend: on the pop LIF memd query model only"). SHD S2 + `--attn_causal 1`(tag S2_pe0_cz) → 같은 model 거부. SHD S2 + `--hippo_T 2`(tag S2_pe0_ht2) → check_model "S2: --hippo_T 2 (4; 1 / 2 for F and D only)". SHD S2 + `--attn_causal 1`(tag S2_pe0), F + `--hippo_T 2`(tag F_pe0), F + `--attn_causal 1`(tag F_pe0) → model을 만들기 전 tag 규칙 STOP(want …_cz / …_ht2).
+    - b9 attention ops(train 표본).
+    - b10 SHD 재평가: e6169f471에서 만든 smoke checkpoint를 새 code로 재평가한다. test 확률은 max |dP| 0으로 같다. 0이 아닌 attention fixture: S2 qk 373,156 / av 238,750, S2q qk 27,909 / av 45,023.
+- **command check** `check_qa35_cmd.sh`(fake python, BASE f543121da): **1274 PASS, 0 FAIL**(BX3 전 1251; e6169f471: 1103). BX2 · BX3 수정은 runner와 queue 줄을 바꾸지 않았다.
+  - 그룹별: k0a 8, k0b 529, k0c 506, k1 77, k2 29, k3 20, **ke 23**(BX3-06 새 그룹), kn 82.
+  - BX3-06: 시작할 때와 각 case의 subshell 안에서 runner 환경변수 58개(= qa35_efficiency.RUNNER_ENV = driver의 unset 목록; ke가 목록 일치를 확인)를 지우고 case가 정한 값만 넣는다. ke는 qa35 queue 22줄(gate 2 + main 20)을 `CAUSAL=1 HT=2 SUITE=zz PE=1 EPOCHS=7`을 export한 subshell에서 다시 돌려 argv · stdout 이름 · rc가 원래 줄과 같은지 본다.
+  - 외부 환경 실행: 같은 check를 `CAUSAL=1 HT=2 SUITE=zz PE=1 EPOCHS=7 RES=/nonexistent LOG=/nonexistent`를 바깥에서 준 채로 한 번 더 돌렸다. 1274 PASS, 0 FAIL로 같다.
+  - legacy 줄: MIT-BIH 329(qa33 32줄 포함), SHD 177(qa33 42줄 포함). BASE runner와 현재 runner가 같은 argv와 stdout 이름을 낸다.
+  - 새 20줄은 BASE에서 'bad cond'로 거부되고, 현재 runner에서는 받아들여진다.
+  - 거부(kn)는 모두 기대한 메시지로 나온다. 포함 항목: SUITE 없음 · 저장 suite 6건, 저장 폴더 안 RES / LOG 5건(BX-16).
+  - k0a: BASE = 두 judge의 BASE_SHA인지 확인한다(BX-18).
+- **driver mock test** `scripts/test_qa35_pool.sh`(CPU, driver에서 함수를 뽑아 fake python · fake nvidia-smi로 실행): **68 PASS, 0 FAIL**(BX3 전 45, BX2 전 16).
+  - 검사 범위(BX3-09): mock은 driver에서 뽑아낸 함수(eff_next, eff_mark, eff_attempt, present, eff_status, pool 함수 등)를 fake python · fake nvidia-smi와 함께 실행한다. 실제 host lock 취득(flock 경합), 실제 tag가 있는 RUNWT 진입부, 학습 mode의 inline host 검사는 검사하지 않는다(L16). head_ok는 이 checkout이 아니라 scratch 저장소에서 실제 함수를 돌린다. 실제 driver는 RUNWT 밖에서 두 mode 모두 STOP하는지만 검사한다.
+  - BX3 새 case 23건(기존 3건은 DRIVER_STATUS 확인을 추가): attempt 폴더 mode 000 · 600(marker를 확인할 수 없음), results mode 300 → STOP(예약 없음); present()의 없음 → 0 / 있음 → 1; 번호 계산의 sort 실패 → STOP; eff_mark의 date 실패 · 형식 오류 · OFFICIAL 자리의 폴더(`ln -T`) · 잘못된 N · sha → 실패, 정상 → 4줄 marker; pool log 없음 · 다른 sha · ALL DONE 두 줄 → exit 1, 예약 없음; DRIVER_STATUS(성공 때 없음, measure rc 3 · 143, verify rc 3, host-after rc 3, final-log rc 1, marker rc 1); 실제 driver를 RUNWT 밖에서 eff · 학습 mode로 부르면 STOP exit 1, results · scripts 목록 그대로; 실제 head_ok()를 mktemp 아래 scratch git 저장소에서 실행(tag에 detached → 통과, tag에 있지만 branch → STOP, detached지만 다른 commit → STOP; BX3-05).
+  - pool: 등록 queue 밖 줄 거부, worker 실패 주입, 자원 조회 실패 rc 2 → STOP. **tee 실패 주입 test는 없다**(BX2-16; 이전 초안의 "tee 실패 주입"은 틀린 기술).
+  - run-end hook(BX2-04): MIT-BIH 줄은 5줄을 남기고 `sha256sum -c`가 통과한다. SHD 줄은 아무것도 쓰지 않는다. RESULT 줄 0개 / 2개, 폴더가 suite 밖, 파일 없음은 실패다. hook 실패는 job 실패(rc 86)다.
+  - 번호(BX2-03): attempt 없음 → 1, a1 a2 → 3. 구멍, `a03`, symlink, OFFICIAL이 있는 attempt는 거부한다.
+  - EFF driver 흐름(BX2-03 / 05 / 16): 성공(exit 0, marker 4줄, 마지막 log 줄이 marker를 예고, 임시 파일 없음), 공식 뒤 재호출 거부, 측정 rc 3 · 143은 그 rc를 유지하고 marker 없음(다음 번호 사용), verify 실패 exit 3, host 학습 process가 측정 전에 있으면 exit 1이고 아무것도 예약하지 않음, 측정 뒤에 있으면 exit 3, 마지막 log 실패 exit 1 · marker 없음, marker 쓰기 실패 exit 1 · marker와 임시 파일 없음, 기존 marker는 덮어쓰지 않음, 번호 구멍 exit 1 · 예약 없음.
+- **judge · 효율 test**(BX2 전 숫자는 괄호):
+  - test_summarize_qa35_mitbih.py **122 PASS, 0 FAIL**(121; + energy 반올림 구간)
+  - test_summarize_qa35_shd.py **205 PASS, 0 FAIL**(204; + BX2-11 문구)
+  - test_summarize_qa35.py **141 PASS, 0 FAIL**(BX3 전 130, BX2 전 110; + run-end · list of lists, SHD bar 보류 목록, MIT-BIH `cmp()` → 공동 withheld 연결, marker 형식, 이전 attempt 보고, symlink · 다른 root 거부)
+    - BX3 추가: DRIVER_STATUS의 stage · rc와 24 측정값 보고, 중단 attempt의 '미확인' · log 행 없는 worker 값 · event 보고, DRIVER_STATUS나 events가 있는 attempt의 공식 거부, BX2의 위조 fixture를 공동 경로에서 거부(BX3-09), 읽을 수 없는 attempt(mode 000 → "cannot be listed", mode 600 → "cannot be checked")와 results(mode 300) → STOP, RUNWT 밖 위치 거부("not the registered worktree"), RUNWT 상수 = driver 값.
+  - test_qa35_efficiency.py **192 PASS, 0 FAIL**(BX3 전 157, BX2 전 95)
+    - BX3 추가: steps · warmup · gpu_index 불일치와 type 위반(repeat True, batch 512.0, params float, steps 50.0, threads True, float peak, rc False · 0.0, gpu '0'), 서로 맞춘 steps 3 위조, events.jsonl · 그 symlink → verify 거부; main()을 monkeypatch로 돌려 측정 전 학습 process → event 1개 · jsonl 없음 · STOP, 측정 뒤 → jsonl 1행 뒤 event · STOP, GPU busy → event 없음 · 24 미실행 행, idle → event 없음 · 24행.
+    - 순서 교차, GPU UUID(점검마다 대조), host 학습 process 탐지(qa33 driver, SHD · MIT-BIH trainer, qa35 driver는 잡고 다른 사용자 · editor · 자기 자신 · 조상은 제외), 일관성 위반 주입 약 26건, BX2 fixture(batch 64 등) 거부.
+    - verify 변조: jsonl의 after / before / rc / run / uuid / training 불일치, JSON이 아닌 줄, 남는 field, worker ≠ log, 남는 worker 파일, summary flag(complete, batch, consistency, protocol) 변조, 서로 맞춘 BX2 fixture 위조, model 이름 불일치, 남는 summary field.
+    - `/`에서 `-I -B`로 호출해 code check 경로를 확인한다(BX-01). 이 test는 driver의 OFFICIAL 확정은 검사하지 않는다(그것은 driver mock test).
+- **precheck**(`--no-code-check`, 최종 상태):
+  - MIT-BIH: PRECHECK PASS(저장 조건 4개, manifest 156 key).
+  - SHD: PRECHECK PASS(저장 행 45개, manifest 157 key, sha256 350b8a335e80).
+  - code check를 켜면 tag가 없어 STOP한다. 등록 전 정상 동작이다.
+- **qa33 base의 smoke2**(1 epoch, seed 42, S2만; GPU 1 · 3이 비어 있을 때):
+  - MIT-BIH rd_pop_lif_memd_dend와 SHD S2.
+  - e6169f471 smoke 행과 sha · time_s · dir 외 모든 field가 같다(전체 MIT-BIH 42 / SHD 38 field 중 비교한 39 / 35 field; BX2-17).
+  - checkpoint key 서명은 KEYSIG와 같다(MIT-BIH best+model.pt, SHD best+model.pt · checkpoint.pth).
+  - manifest 두 개를 이 run의 config.pt에서 다시 만들었다(`make_qa35_manifest.py --task <mitbih|shd> --smoke <run 폴더> --extra <JSON 파일>`; JSON 파일 내용 `{"attn_causal": 0}`, 내 scratch `extra_qa33.json`; BX2-17로 명령 표기 정정).
+    - MIT-BIH: 155 → 156 key, sha256 6c07c22e3bfa.
+    - SHD: 156 → 157 key, sha256 350b8a335e80.
+    - 추가된 key는 attn_causal(0) 하나다. 다른 key의 값은 바뀌지 않았다.
+- **rehearsal**(저장소 밖 임시 clone, clone 안에서만 임시 commit과 같은 이름의 tag; 저장소에는 commit · tag · push가 없고 clone의 remote는 지웠다):
+  - BX3 뒤 최종 상태(`/dev/shm/claude_scratch_29521dc8/qa35/rehearse6`, 새 clone, f543121da + 변경 24 파일(wt-qa35와 cmp로 같음, dataset symlink는 `cp -P`로 두고 stage하지 않음) + 문서 patch = 임시 9cdb16120; 그 전 rehearse5(임시 116346ec2)는 pool test에 head_ok 3건을 넣기 전 상태라 다시 만들었다. rehearse5의 결과도 아래와 같았다):
+    - precheck(code check 켬): MIT-BIH "code at 9cdb16120 = f543121da apart from the registered change (= tag = HEAD, tracked code clean)", SHD "code check True". 둘 다 PRECHECK PASS. 효율 script가 쓰는 JM.registered_code와 SHD judge의 registered_code도 True다.
+    - command check 1274 PASS(ke 23 포함). pool mock test 68 PASS(clone 안에서 실행).
+    - 실제 driver를 등록 인자(`eff 3`, R20)로 부르면 RUNWT 밖이라 두 mode 모두 "STOP: run from the registered worktree …"(exit 1)로 멈추고, results · scripts 목록은 그대로였다. rehearse5에서는 그 전 두 차례 호출을 내가 인자를 잘못 줘(`train <sha>`, `eff <sha>`, `eff` 단독) 인자 검사에서 먼저 멈추게 했다(아무것도 만들지 않음).
+  - BX2 뒤 상태(`/dev/shm/claude_scratch_29521dc8/qa35/rehearse4`, f543121da + 변경 24 파일(wt-qa35와 cmp로 같음) = 임시 c66c1ec1e; 그 전 rehearse3(임시 4426a1d85)은 driver 주석 · log 문구 한 곳을 고치기 전 상태라 다시 만들었다):
+    - precheck(code check 켬): MIT-BIH · SHD 모두 PRECHECK PASS("code at c66c1ec1e = f543121da apart from the registered change (= tag = HEAD, tracked code clean)", SHD "code check True"). 효율 script가 쓰는 code check(JM.registered_code)도 True다.
+    - command check 1251 PASS.
+    - driver는 RUNWT 밖이라 학습 mode와 eff mode 모두 "STOP: run from the registered worktree …"로 멈추고 아무것도 만들지 않았다(BX2-05).
+  - qa33 base, BX2 전(`/dev/shm/claude_scratch_29521dc8/qa35/rehearse2`, f543121da + 변경 = 임시 dbe555d60):
+    - precheck(code check 켬): MIT-BIH · SHD 모두 PRECHECK PASS. "code at dbe555d60 = f543121da apart from the registered change (= tag = HEAD, tracked code clean)".
+    - command check 1251 PASS. 효율 script의 code check도 True다.
+  - qa34 base(`/dev/shm/claude_scratch_29521dc8/qa35/rehearse`, cbaf3f207 + 변경 = 임시 f920b73c0):
+    - command check 1103 PASS. precheck(code check 켬) 둘 다 PASS.
+    - BASE_SHA를 `e6169f471`로 두면 두 judge 모두 qa34 실행 파일을 "등록 밖 변경"으로 거부한다.
+    - driver `eff 3`(등록 protocol, 공식 경로): attempt 폴더 예약과 측정별 즉시 기록은 동작했다. 9 / 24 측정(측정당 약 20 s) 뒤 qa33 학습 시작 소식을 받고 내가 멈췄다. 10번째 worker 파일(shd S2 반복 1)은 log 행 없이 남았다. 당시 "OFFICIAL 표시까지는 test 95개로 확인했다"고 적었으나 과장이었다(BX2-16; 그 test는 driver의 marker 확정을 검사하지 않았다). 실제 값은 predictions 13:55 addendum에 적었다.
+- **1-epoch smoke**(seed 42, code e6169f471 + 변경, GPU 1개당 1 job):
+  - 정확도:
+    - MIT-BIH S2 f1 0.6712, 36.78 μJ, peak 약 3.1 GB. S2q f1 0.5381, 36.75 μJ.
+    - SHD S2 acc 0.3454, 244.14 μJ, MAC 52.2342 M, peak 약 3.5 GB. S2q acc 0.3684, 243.97 μJ.
+  - test 발화율(neuron_energy.csv rho, 활성 검사와 같은 값):
+
+| 과제 | 조건 | embedding | 층 1 | 층 2 | query LIF |
+|---|---|---:|---:|---:|---:|
+| MIT-BIH | S2 | 0.790 % | 1.052 % | 1.543 % | — |
+| MIT-BIH | S2q | 0.785 % | 1.145 % | 1.563 % | 7.090 % |
+| SHD | S2 | 1.506 % | 1.293 % | 1.702 % | — |
+| SHD | S2q | 1.784 % | 1.446 % | 1.898 % | 6.894 % |
+
+  - SHD branch별(validation diag, 첫 256 표본, 보고용), τ 4 / 8 / 16 / 32:
+    - embedding 4.88 / 2.16 / 0.89 / 0.30 %.
+    - 층 2 4.71 / 1.66 / 0.60 / 0.27 %.
+    - 무발화 unit: embedding 39 %, 층 1 29 %, 층 2 15 %.
+- **효율 smoke2**(미등록: 3 step, warm-up 1, `--no-code-check`, GPU 3 idle, 24 process 모두 실행, 5.3 분, code e6169f471 + 변경):
+  - 일관성 문제는 없다: batch hash, parameter 수, LR, GPU UUID, OMP 4. MIT-BIH만 가중 CE다.
+  - `--verify`는 "not a registered measurement"로 거부했다(rc 2, 정상).
+  - S2 / B 비(반복 3개, 미등록):
+
+| 비교 | 과제 | 학습 step | 학습 peak | 추론 | 추론 peak |
+|---|---|---|---|---|---|
+| E1 S2 / S2q | MIT-BIH | 0.944 / 0.940 / 0.958 | 0.962 | 0.933 / 0.933 / 0.944 | 1.000 |
+| E1 S2 / S2q | SHD | 1.115 / 0.960 / 0.937 | 0.974 | 0.962 / 0.975 / 0.952 | 1.000 |
+| E2 S2 / F | MIT-BIH | 0.755 / 0.745 / 0.759 | 1.033 | 0.636 / 0.635 / 0.643 | 1.386 |
+| E2 S2 / F | SHD | 0.565 / 0.525 / 0.564 | 1.140 | 0.443 / 0.446 / 0.447 | 1.171 |
+| E3 S2 / Q1 | MIT-BIH | 0.725 / 0.718 / 0.729 | 0.886 | 0.615 / 0.618 / 0.624 | 0.950 |
+| E3 S2 / Q1 | SHD | 0.550 / 0.504 / 0.536 | 1.015 | 0.424 / 0.428 / 0.428 | 0.973 |
+
+### 9. Codex BX 계획 감사
+
+- 판정: **수정 후 승인.** 설계를 바꾸는 P1은 없다.
+- 지지한 설계: S2 구조, subtract reset, 보정 없음, S2q 포함, G1 주 비교, 20 run + gate 2.
+- BX2는 설계 재감사로는 필요 없다. 다만 등록 직전 수정본에서 다음을 다시 확인하라고 권했다: EFF 공식 경로, 활성 CSV와 weight list, MIT-BIH 반올림 예외와 채점표, base · TRAIN_BLOBS · manifest · tag 일치, skip 없는 precheck.
+- 원문: `/home/yschoi/codex_audit_qa16_20261215/BX/out_BX.md`. prompt: `prompt_BX.md`(read-only, ASSESMENT.md append 금지).
+
+| ID | 등급 | 지적 | 적용 |
+|---|---|---|---|
+| BX-01 | P1 | `-I -B` 공식 호출에서 parent가 sibling judge를 import하지 못함 | parent도 HERE를 sys.path에 넣음. `/`에서 `-I -B` 호출 test 추가 |
+| BX-02 | P1 | "첫 registered 시도" 규칙이 강제되지 않음, 중단 시 숫자 유실 | attempt 폴더를 lock 안에서 mkdir 예약. 측정마다 jsonl · worker 파일에 즉시 기록. verify · clean 뒤에만 OFFICIAL(noclobber). 공식 뒤 재측정 거부. 실패는 nonzero |
+| BX-03 | P1 | 공동 judge가 효율 JSON의 key만 확인 | `E.verify`: sha, 등록, protocol, 순서, 24 측정, idle 순서, 유한 양수, worker 파일 = 표 = jsonl, 일관성, 비 · label 재계산. 공동 judge는 attempt 1..N과 마지막 OFFICIAL을 확인. 정확도 label과 분리 |
+| BX-04 | P1 | 같은 batch · 같은 GPU 미검증, idle 실패에도 실행, OMP 미전달 | GPU UUID 고정과 worker 대조, idle 실패 시 측정 안 함, x / y hash · shape · dtype · params 대조, OMP_NUM_THREADS=4 |
+| BX-05 | P1 | MIT-BIH neuron_energy.csv가 RESULT와 묶이지 않음 | `ne_bind`: kind, path, T, neurons 확인. 평균 = rho_neo / rho_hippo. MIT-BIH CSV 3개를 weight list에 넣음 |
+| BX-06 | P1 | 공동 judge가 weight 11개만 있어도 승인 | MIT-BIH 55 / SHD 44 정확한 집합. list 자체 sha256 고정, judge 전 · 사이 · 뒤 `--strict -c` |
+| BX-07 | P1 | MIT-BIH bar 반올림이 공동 label을 보류시키는 예외 미공개 | 초안 §0 · §6에 공개. 공동 judge test(정확도 안정, energy만 경계) 추가 |
+| BX-08 | P1 | 효율 주 비교 미결, P8 label 불일치, P11 · P12 노출, smoke 발화율 validation / test 혼동 | 예상 파일에 12:38 채점 · 노출 addendum. 주 비교 E1을 결정 4로 올림. 발화율 test 값으로 정정 |
+| BX-09 | P1 | TRAIN_BLOBS 미완성, None = None이 통과 가능 | 8개 blob 채움. 40-hex와 조회 성공을 각각 강제. qa33 base에서 다시 채움 |
+| BX-10 | P2 | SHD linrec도 순차, MIT-BIH F / Q1은 재합산. "같은 산술" 오독 | E2 / E3를 두 과제 모두 구현 비용 비교로 명시(효율 docstring · 초안) |
+| BX-11 | P2 | 회전 offset 탓에 S2가 늘 S2q보다 먼저 실행 | 등록 / 역순 / 반 바퀴 회전. similar의 의미를 한정하고 반복별 비를 모두 보고 |
+| BX-12 | P2 | 초기 모델 · scheduler 전 · 비가중 CE · train_mode 복원 미확인 | trainer의 model / optimizer / criterion을 그대로 잡음. LR · criterion 기록, train_mode 복원. 초기화 직후 microbenchmark로 명시 |
+| BX-13 | P2 | SHD gate의 test_probs · speaker CSV 미검증 | main judge의 `probs_speaker`를 gate에 재사용. date · best_val_acc · best_epoch.txt 대조. gate는 --npz 필수(macro-F1은 재계산하지 않음) |
+| BX-14 | P2 | MIT-BIH CSV 초과 열 무시, MAC 미검증 | header와 폭을 먼저 검사. MIT-BIH MAC · energy 일관성 검사는 추가하지 않음(한계 L9) |
+| BX-15 | P2 | SHD W_q branch share 미구현 | checkpoint.pth에서 128열 block 4개의 비중 계산, 전체 norm > 0 확인 |
+| BX-16 | P2 | MIT-BIH 저장 suite 보호 없음, `mix_lif_dend` 경로 | _dend / _dendq는 자기 suite 필수, 저장 suite 이름과 저장 폴더 안 RES / LOG 거부(realpath). mix_lif_dend는 legacy 줄로 확인 |
+| BX-17 | P2 | 자원 조회 실패 = 부족, dequeue 뒤 검증, pool 미검증 | 조회 실패는 rc 2 → STOP. dequeue 직후 등록 job인지 확인(아니면 실행 안 함). mock pool test 16개 |
+| BX-18 | P2 | predictions 최종 경로가 k0a / 예약 suite와 충돌 가능 | classification/qa35_predictions.md로 고정, NONTRAIN 등록. k0a에 BASE = judge BASE_SHA 검사 추가 |
+| BX-19 | P2 | build check가 test 표본 사용, b3 연결 · V binary 미검사, b6 사유 공란, b9 모두 0 | train 앞 16개로 교체(노출은 §0에 공개). q_bn 입력 = q_linear 출력, V binary 확인. b6 사유 고정. 0이 아닌 attention fixture |
+| BX-20 | P2 | reset과 첫 발화 혼동, Q1 마지막 soma 경로, 보정과 b2 | C1 · C2 · C10 · L1 수정. 예상 원문 오류는 addendum으로 정정 |
+| BX-21 | P3 | gradient bitwise docstring과 실제 기준이 다름 | neurons.py docstring과 초안을 같은 식 · 숫자로 맞춤 |
+| BX-22 | P3 | build 통과 회차 · b6 / b7 이력 · §11 명령의 cwd | §0에 이력, §8에 회차, §11에 cd와 DATA 조건 |
+| BX-23 | P3 | manifest의 neo_pop=soma / neo_reset=spikede | §4에 legacy 인자임을 설명 |
+
+- 번호 없는 권고도 적용했다.
+  - interaction (S2 − S2q) − (Q1 − Q2)를 보고용으로 추가했다(두 judge, test).
+  - branch별 진단을 보고하고 하한은 두지 않았다.
+  - E1 / E2 / E3의 역할과 "둘 다 lower" 해석 규칙을 정했다.
+  - projection 전 materialize 비용을 한계에 넣었다(L7).
+- BX가 보지 않은 변경: qa33 base 이동(f543121da), 충돌 해결, E37 번호 변경, manifest 재생성, b1 확장, qa33 NONTRAIN, interaction. 이 변경은 BX2가 보았다(§9b).
+
+### 9b. Codex BX2 확인 감사(BX 수정본, coordinator 실행)
+
+- 판정: **수정 후 승인.** P1 5, P2 11, P3 2. rebase, 학습 code 병합, 등록 hash는 정상이라고 보았다. 설계 변경 요구는 없다.
+- BX2는 파일을 바꾸지 않았고 GPU · 학습 · test 실행도 하지 않았다(code와 점검 출력을 읽고 CPU에서 대조).
+- 원문: `/home/yschoi/codex_audit_qa16_20261215/BX2/out_BX2.md`, 입력 `BX2/in/`(read-only, ASSESMENT.md append 금지).
+- BX2 수정에서 학습 파일은 하나도 바뀌지 않았다. TRAIN_BLOBS 8개는 그대로다(git hash-object로 다시 확인).
+- BX2 수정본은 Codex BX3가 확인했다(§9c). 아래 표의 '적용'은 BX2 때 내가 한 작업이다. 지적이 닫혔다는 뜻이 아니다.
+- BX3의 BX2 확인 결과: 닫힘 11(BX2-01, 04, 06, 09, 11, 12, 13, 14, 15, 17, 18), 부분 6(BX2-02 → BX3-03, 03 → BX3-02 / 04, 05 → BX3-01 / 05, 07 → BX3-06, 10 → BX3-07, 16 → BX3-09), 안 닫힘 1(BX2-08, 한계 L14로 수용).
+
+| ID | 등급 | 지적 | 적용 |
+|---|---|---|---|
+| BX2-01 | P1 | EFF가 batch의 반복 간 일치만 검사. batch 64 · 가짜 shape / hash · 임의 parameter 수 fixture가 registered와 공동 judge 통과 | 등록 batch(512 / 32), shape 첫 축 = batch, dtype, 64-hex sha256, 등록 batch hash, parameter 수, LR, GPU 이름, torch 판을 모든 측정에서 강제. worker 결과에 task / model / repeat를 넣고 파일 이름과 대조. BX2 fixture 거부 test(효율 · 공동 judge) |
+| BX2-02 | P1 | verify가 summary의 idle 결과를 믿고 derived field를 재계산하지 않음 | jsonl에서 24 측정과 점검 기록을 등록 순서 · 고정 field로 복원, worker 파일 = log result(남는 파일 없음), summary 전체를 그 기록으로 재계산해 통째로 비교. 변조 test(after / before / rc / run / uuid / training, flag, 위조 fixture) |
+| BX2-03 | P1 | OFFICIAL 뒤 실패 가능한 log, 불완전 marker 승인, 번호 구멍 채움 | 예약 전에 기존 attempt가 정확히 a1..aN인지 확인(구멍 · 형식 · symlink · OFFICIAL 거부). 필수 log를 다 쓴 뒤 임시 파일에 4줄 marker를 쓰고 `ln`으로 원자 · 무덮어쓰기 확정, 그 뒤 필수 단계 없음. 공동 judge는 정확한 4줄 형식만 받음. driver 수준 CPU mock test(marker 쓰기 실패, 마지막 log 실패, 번호 구멍 등) |
+| BX2-04 | P1 | MIT-BIH run 종료 시점 hash 미구현(BX-05 요구) | pool의 `post_job`: MIT-BIH job exit 0 직후 그 run의 config.pt · best+model.pt · CSV 3개 hash를 run-end list에 기록(runner 변경 없음). stage 2 뒤 55줄 = weight list(정렬 비교), list of lists에 포함, 공동 judge가 다시 대조 |
+| BX2-05 | P1 | 학습과 공식 EFF 비중첩이 강제되지 않음, worktree 간 lock 없음, "어느 때든" 문구 | 공식 worktree RUNWT 고정(밖이면 STOP), host lock(모든 worktree의 qa35 driver, 학습 · eff 모두), 측정 전후 host 학습 process 검사(qa33 driver · trainer 포함; 지금 qa33 때문에 exit 1), idle 점검에도 같은 검사. §11 문구 정정 |
+| BX2-06 | P2 | list 파일 자체의 재검사 없음, 공식 학습 reading 조건 누락 | list of lists 내용을 driver 메모리에 두고 매번 비교, 정확한 3줄 (sha, 이름) 확인(공동 judge도). §6에 세 judge rc 0 · 최종 clean · list 재확인 · ALL DONE 명시 |
+| BX2-07 | P2 | 외부 CAUSAL / HT 상속 | driver unset에 CAUSAL 추가, EFF worker와 build check는 RUNNER_ENV 전체를 지우고 case가 정한 값만 넣음 |
+| BX2-08 | P2 | runner의 SUITE 보호 구멍(`SUITE=./flif-v1-mitbih-qa33t`, `flif-v1-mitbih-r1`, SHD 기본 경로 symlink) | **한계로 기록(L14).** coordinator 지시로 두 runner는 바꾸지 않았다 |
+| BX2-09 | P2 | idle 점검이 처음 UUID와 대조하지 않음, worker UUID는 환경변수 | 점검마다 UUID 대조 · 기록, worker의 실제 장치 UUID(nvidia-smi pid 조회) = CUDA_VISIBLE_DEVICES = 고정 UUID, GPU 이름 · torch 판 강제 |
+| BX2-10 | P2 | 이전 attempt 이름만 나열, 결합 보고 호출 없음 | 이전 attempt의 실제 폴더 · log 행 상태 · worker 수 · summary · 실패 이유 보고. 별도 `--efficiency` 호출과 새 `--out`을 §11에 명시 |
+| BX2-11 | P2 | SHD soma_label의 "same arithmetic", 초안의 G1 문구 | 두 judge 문구와 §6 정정: 같은 것은 parameter 수와 query projection 형태. Q1은 soma를 유지한 구조에서 마지막 branch 상태만 읽음. 산술 동등성은 population history와 linrec 사이로 한정. test 추가 |
+| BX2-12 | P2 | 공동 judge "bars never enter", SHD bar 보류 목록 누락 가능, 연결 test 없음 | docstring과 출력(`mitbih_g1_rounding`)에 MIT-BIH 예외 명시, SHD 목록은 comparisons의 bar / bar_rev에서 구함, `cmp()` 경계 출력 → 공동 withheld 연결 test |
+| BX2-13 | P2 | P6과 "활성 실패 N/A" 충돌, P7 경계 | 13:55 addendum: 측정된 활성 실패 = P6 오답, P7은 accuracy와 독립인 energy 반올림 구간(MIT-BIH `energy_x_interval` 추가, SHD `energy_x_corners`). 원문 보존, 새 PRED_SHA |
+| BX2-14 | P2 | b1이 qa33 새 조건 14개 중 10개만, D4 gate 없음, 새 거부 미검사 | SHD F2 · D1, MIT-BIH F1 · D2, MIT-BIH D4 추가. neo_dend + attn_causal, 잘못된 _ht / _cz tag 등 거부 6건. b1을 대표 경로 regression 근거로 명시 |
+| BX2-15 | P2 | SHD 36.2 / 33.4 s의 출처, epoch −1, rehearsal 수치 미공개 | stdout 확인: epoch_s(RESULT time_s는 정수 60 / 63). MIT-BIH 32 s = RESULT time_s. diag 첫 행 epoch −1. rehearsal 실제 값 공개(13:55 addendum) |
+| BX2-16 | P2 | 검증 범위 과장(tee 주입, 95 test의 OFFICIAL), b6 이유 | §0 · §8 정정, EFF driver 흐름 CPU mock test, b6 이유 문자열 고정 |
+| BX2-17 | P3 | P8 "원문대로", bar B "그 반대", smoke field 수, `--extra` | P8 = 원문 보존 · addendum 기준 채점, bar B = 평균 ≤ −0.1 %p 및 1/E ≤ 1.5, 42 / 38 중 비교 39 / 35, `--extra <JSON 파일>` |
+| BX2-18 | P3 | R20 "30 run 동시", job-h와 GPU 예약 혼동 | §12 정정: 동시 slot 20, main job 합 13–24 job-h, 4 GPU 예약 약 7.7–9.7 GPU-h, EFF 8–9 분은 idle 대기 제외 |
+
+- BX2의 다른 확인(번호 없음): 공동 judge의 attempt 번호 · marker · 마지막 attempt · SHA · 재검증은 BX 때보다 개선되었다고 보았다.
+
+### 9c. Codex BX3 확인 감사(BX2 수정본, coordinator 실행, 마지막 감사)
+
+- 판정: **수정 후 승인.** P1 2, P2 6, P3 2. 설계와 학습 code를 바꿀 필요는 없다고 보았다.
+- BX2 확인 결과: 닫힘 11, 부분 6, 안 닫힘 1(BX2-08 = L14, 수용; §9b).
+- BX3는 파일을 바꾸지 않았다. 원문: `/home/yschoi/codex_audit_qa16_20261215/BX3/out_BX3.md`, 입력 `BX3/in/`(read-only, ASSESMENT.md append 금지).
+- 마지막 감사다. BX4는 하지 않는다. BX3 수정본은 coordinator가 직접 확인한다.
+- BX3 수정에서 학습 파일과 check_qa35_build.py는 바뀌지 않았다. TRAIN_BLOBS 8개는 그대로다(git hash-object로 다시 확인).
+
+| ID | 등급 | 지적 | 적용 |
+|---|---|---|---|
+| BX3-01 | P1 | 학습 종료 순서를 강제하지 않음: qa35 학습 mode가 qa33 process를 검사하지 않음, EFF가 qa35 학습 전에도 OFFICIAL을 만들 수 있음, 대기 중 본 학습 process가 기록되지 않음 | **수정.** (a) 학습 mode 시작 때 `--host-training`(있으면 STOP, exit 1). (b) eff 예약 전에 RUNWT pool log의 ALL DONE sha 줄이 정확히 하나(일반 파일, 형식 고정). (c) 학습 process를 보면 events.jsonl에 별도 event를 쓰고 즉시 STOP. GPU busy만 --wait까지 기다린다. events가 있는 attempt는 verify가 거부. test: pool 3건(b), 효율 main() 4건(c). (a)는 driver 본문의 inline 검사라 mock test 밖이다(`--host-training`의 탐지 자체는 효율 test가 검사) |
+| BX3-02 | P1 | 이전 OFFICIAL을 확인할 수 없을 때 fail-open(읽을 수 없는 attempt = marker 없음) | **수정.** driver: `present()`(stat; ENOENT만 없음, 다른 오류 STOP), 각 attempt의 읽기 · 탐색 권한과 목록 rc 확인. 공동 judge: `_lstat` / `_listdir` / `_read`(FileNotFoundError만 없음, 다른 OSError STOP). test: driver와 공동 judge 각각 attempt mode 000 · 600, results mode 300 |
+| BX3-03 | P2 | worker · JSONL에 실제 steps / warmup 없음, gpu는 summary 값, Python `==`로 `1 == True` | **수정.** worker가 steps · warmup · gpu_index 기록, 점검 기록에 gpu, attempt 값과 대조. 비교는 `same()`(JSON type 포함), peak는 정수. type 위반 · 서로 맞춘 위조 test |
+| BX3-04 | P2 | `date` 실패가 printf에 가려짐, `ln`이 폴더 안에 link를 만듦, eff_next 번호 pipeline rc 미검사 | **수정.** 시각을 따로 구해 rc · 형식 확인, N · sha 형식 확인, `mktemp` 배타 생성, `ln -T`, 번호 계산 pipefail + 형식 확인. test 6건 |
+| BX3-05 | P2 | 공동 judge에 RUNWT 미적용, `pwd -P` 검사 뒤 `$PWD` 경로, detached 미검사 | **수정.** 공동 judge가 자기 실제 경로 = RUNWT의 classification인지 확인. driver `cd -P`, queue · results · log가 실제 폴더 = `pwd -P`. head_ok가 `git symbolic-ref -q HEAD` rc 1을 요구. test: 공동 judge RUNWT 거부, scratch git 저장소에서 실제 head_ok 3건(detached = pass, branch · 다른 commit = STOP) |
+| BX3-06 | P2 | command check가 외부 HT / CAUSAL / SUITE 등을 지우지 않음 | **수정.** 시작 때와 각 case subshell에서 RUNNER_ENV 58개 unset, 새 그룹 ke 23(목록 일치 + queue 22줄을 외부 `CAUSAL=1 HT=2 SUITE=zz PE=1 EPOCHS=7`에서 재실행해 같은 argv · 이름 · rc). 외부 환경을 준 전체 실행도 1274 PASS |
+| BX3-07 | P2 | 이전 attempt의 실제 값과 실패 단계를 보고하지 않음 | **수정.** driver가 단계 추적 + EXIT trap으로 DRIVER_STATUS(stage, rc, 시각; noclobber, best effort). 공동 judge가 attempt별 driver 단계 · rc(없거나 읽을 수 없으면 '미확인'), 측정 행별 값, log 행 없는 worker 값, events를 보고. DRIVER_STATUS가 있는 attempt는 공식 거부. SIGKILL에서는 DRIVER_STATUS가 남지 않는다(그때는 '미확인') |
+| BX3-08 | P2 | 노출 시점 설명의 모순(P12 'higher'), 13:10 rehearsal 수치, P10–P13 N/A 의존 | **수정.** predictions 14:32 정정 addendum(이전 13,929 byte 보존). 원문 고정 항목과 노출 뒤 채점 항목 구분, 의존 조건 재정의, P7 구간 min · max. 새 sha256 7447f8625f16…(17,424 bytes). 초안 §0 · §7 정정 |
+| BX3-09 | P3 | test 범위 표현(mock은 추출 함수, lock · RUNWT 진입부 미검사), BX2 잘못된 fixture의 공동 경로 거부 case 없음 | **수정 + 한계.** §0 · §8 · §9b 문구를 실제 범위에 맞춤. BX2 fixture의 공동 경로 거부 test, 실제 driver의 RUNWT 밖 STOP test 추가. lock 경합 test는 추가하지 않았다(L16) |
+| BX3-10 | P3 | "BX3 미실시" 문구, L14 "runner를 바꾸지 않았다"가 §14와 혼동, software stack 표현 과장 | **수정.** §13 항목 7, L14 "BX2 이후 runner 변경 없음", L15 · §13 항목 9에 강제 항목과 기록 전용 항목을 나눔 |
+
+### 10. 한계
+
+- L1 G1은 단일 요인 검사가 아니다. reset, spike stream 4개, branch별 BN, soma와 mixing 제거가 함께 바뀐다. 추가로:
+  - Q1의 마지막 soma는 이미 task-loss 경로 밖에 있다. 제거 효과의 큰 부분은 embedding과 중간 층의 신호 전달 변화다.
+  - S2 마지막 site의 spike는 그 뒤 membrane reset에 영향을 준다. 마지막 token에서 난 spike 자체는 그 token의 query에 직접 들어가지 않는다.
+  - parameter 수는 같지만 soma mixing parameter가 BN affine으로 재배치된다. weight decay 적용 집합과 학습 경로가 달라진다.
+  - SHD params_used는 weak_decoder를 뺀 수치다. task-loss에 실제로 기여하는 parameter를 모두 센 것은 아니다.
+- L2 seed는 고정 test set 위의 학습 noise다. MIT-BIH는 VAL=0이다.
+- L3 느린 branch는 짧은 sequence에서 늦게 발화한다. S2의 "4 branch"는 실제로는 빠른 branch 위주의 spike일 수 있다. MIT-BIH branch별 수치는 없다. branch별 기여는 W_q 비중으로만 기술하고 효용으로 해석하지 않는다.
+- L4 시간 · 메모리는 RTX A6000 한 종류와 이 software stack(torch 1.12.0+cu113)의 wall-clock이다.
+  - 초기화 직후 모델, 고정 batch 하나, data loading 없음이다.
+  - E2 / E3에는 두 과제 모두 구현 차이가 들어 있다(SHD linrec, MIT-BIH 재합산).
+  - 다른 GPU의 job과 CPU를 함께 쓴다(host load와 다른 GPU app만 기록; 영향 크기 미확인).
+  - 뉴로모픽 hardware나 energy 측정이 아니다.
+- L5 syops energy는 attention matmul을 세지 않는다. DendriteLIF의 neuron 갱신은 recorder의 neuron energy에만 들어간다.
+- L6 S2q의 query LIF는 k_lif를 복사한 것이다. spike query의 최선 형태라는 뜻이 아니다.
+- L7 query Linear + BN은 token당 한 번이지만, projection 전에 branch source [T_h, B, N, 4D]를 T_h번 materialize한다.
+  - float32 크기: MIT-BIH [4, 512, 11, 1536] 132 MiB, SHD [4, 32, 100, 512] 25 MiB. tensor 크기 계산이고, 실제 peak 증가량은 미확인이다.
+  - DendriteLIF가 site마다 spike와 membrane을 stack하는 비용도 있다.
+  - 현재 구현 그대로 잰다.
+- L8 peak memory는 `max_memory_allocated`(할당 peak)이고 reserved나 GPU 전체 점유가 아니다.
+- L9 MIT-BIH judge는 MACop와 AC / MAC → syn energy 일관성을 독립 검사하지 않는다(SHD만 MAC 등록값 확인).
+- L10 SHD gate의 macro-F1은 다시 계산하지 않고 smoke 행과 문자열로 비교한다. 확률 · speaker 파일은 다시 확인한다.
+- L11 build check 1–4회는 MIT-BIH test 16개로 학습 step을 돌렸다(가중치 저장 없음, 등록 run과 무관).
+- L12 qa35 학습은 qa33 학습(74 run)이 끝난 뒤에 시작한다(GPU 공유). 공식 효율 측정은 qa33과 qa35 학습이 모두 끝난 뒤, RUNWT에서만 한다. driver와 측정 script가 강제한다: 학습 mode는 학습 process가 있으면 시작하지 않고, eff mode는 등록 sha의 ALL DONE 줄을 요구한다(BX2-05, BX3-01).
+- L13 S2 / S2q는 qa33의 T_h 1 / 2, 인과 mask, 위치 bias와 조합하지 않는다. 그 조합의 결과는 이 등록에서 나오지 않는다.
+- L14 runner의 SUITE 보호는 완전하지 않다(BX2-08). 두 runner(run_mitbih4.sh, run_shd_qa30.sh)는 BX2 이후 바꾸지 않았다. 이 보호(_dend / _dendq의 SUITE · RES / LOG 검사) 자체는 qa35가 BX-16으로 넣은 f543121da 대비 변경이다(§14). BX2-08은 그 검사의 구멍을 지적했다.
+  - 예: `SUITE=./flif-v1-mitbih-qa33t`로 주고 RES / LOG를 생략하면 MIT-BIH 저장 폴더로 들어갈 수 있다. realpath 검사는 명시한 RES / LOG에만 적용된다.
+  - 저장 baseline `flif-v1-mitbih-r1`은 금지 패턴에 없다. SHD 기본 경로가 symlink이면 정규화 검사를 거치지 않는다.
+  - 등록 경로에서는 driver가 등록 queue 줄만 고정된 SUITE 이름으로 실행하므로 이 구멍을 지나지 않는다. runner를 직접 부르는 것은 등록 경로 밖이다.
+- L15 효율 측정의 장치 · 간섭 한계.
+  - host 학습 process 검사는 **이 사용자의 process만** 본다(python의 train*.py, bash의 qa<N>*_driver.sh). 다른 사용자의 GPU 작업은 그 GPU의 idle 점검(compute process 0, utilization ≤ 5 %)으로만 잡는다. 다른 GPU에서 도는 다른 사용자의 작업, 이름이 다른 학습 script는 잡지 못한다.
+  - 같은 기종 GPU끼리는 이름과 메모리로 구별되지 않는다. UUID로만 고정한다.
+  - CPU · host 부하는 기록만 하고 기준을 두지 않는다.
+  - software stack(BX3-10): **강제**하는 것은 GPU 이름('NVIDIA RTX A6000'), torch 판 문자열('1.12.0+cu113'), 고정 UUID(CUDA_VISIBLE_DEVICES = worker 장치 = nvidia-smi pid 조회), GPU 총 메모리(nvidia-smi 값의 97–100 %), OMP_NUM_THREADS 4와 torch thread 4, MIT-BIH만 가중 CE다. **기록만** 하는 것은 host load(1 / 5 / 15 분)와 모든 GPU의 compute app이다. python · CUDA runtime · cuDNN · numpy · NVIDIA driver 판은 기록하지도 강제하지도 않는다. 그래서 "다른 software stack에서는 registered가 될 수 없다"는 이 강제 항목에 대해서만 맞다.
+  - 학습 process 검사는 fail-closed다. 학습이 아닌 python 명령이라도 인자에 train*.py token이 있으면(예: 그 파일을 여는 다른 python 도구) 학습 process로 보고 STOP한다. 그때는 그 process가 끝난 뒤 다시 부른다(새 attempt 번호).
+- L16 검사하지 않은 경로(BX3-09): host lock의 실제 경합(두 driver가 동시에 flock), RUNWT 안에서 실제 tag로 driver가 진입하는 부분(lock 뒤 head_ok · clean까지의 본문), 학습 mode의 inline host 검사는 실제 실행으로 test하지 않았다. mock은 driver에서 뽑은 함수만 돌린다. DRIVER_STATUS는 best effort라 SIGKILL · 전원 차단 뒤에는 남지 않는다(공동 judge는 '미확인'으로 보고).
+
+### 11. 정확한 명령(공식 worktree RUNWT = `/dev/shm/claude_scratch_29521dc8/wt-qa35run/NSMT`, 등록 tag의 clean detached worktree)
+
+```
+# 학습(RUNWT의 NSMT/에서; qa33 학습이 끝난 뒤. 학습 process가 남아 있으면 driver가 STOP한다):
+tmux new-session -d -s flif_qa35 "DATA=<MIT-BIH csv dir> bash nsmt_flif_v1/classification/scripts/qa35_driver.sh 0,1,2,3,0,1,2,3,0,1,2,3,0,1,2,3,0,1,2,3"
+# 효율(RUNWT의 NSMT/에서; qa33 · qa35 학습이 모두 끝난 뒤(pool log에 등록 sha의 ALL DONE 줄), 이 사용자의 학습 process가 하나도 없을 때, 쉬는 GPU 하나):
+DATA=<MIT-BIH csv dir> bash nsmt_flif_v1/classification/scripts/qa35_driver.sh eff <gpu>
+# 효율 label을 옆에 둔 공동 보고서(RUNWT의 classification/에서; 학습 ALL DONE과 EFF OFFICIAL 뒤, 새 --out):
+cd nsmt_flif_v1/classification && /home/yschoi/.conda/envs/snn_recall/bin/python -I -B summarize_qa35.py \
+  --mitbih results/flif-v1-qa35-mitbih/flif-v1-qa35-mitbih-decision.json --shd results/flif-v1-shd-qa35/decision.json \
+  --shd-raw results/flif-v1-shd-qa35/raw.txt --shd-gate-raw results/flif-v1-shd-qa35-gate/raw.txt \
+  --shd-weights results/flif-v1-qa35-shd-weights.sha256 --shd-ref results/flif-v1-shd-qa30-smoke/raw.txt \
+  --npz dataset/shd/shd_bin10ms_1s.npz --log_root log/flif-v1-shd-qa35 --mitbih-weights results/flif-v1-qa35-mitbih-weights.sha256 \
+  --mitbih-runend results/flif-v1-qa35-mitbih-runend.sha256 --weight-lists results/flif-v1-qa35-weight-lists.sha256 \
+  --sha <등록 sha(runner가 기록하는 git rev-parse --short HEAD)> --efficiency results --out results/flif-v1-qa35-eff-joint
+# 점검(NSMT/에서):
+env -u LD_LIBRARY_PATH bash nsmt_flif_v1/classification/scripts/check_qa35_cmd.sh <새 scratch 폴더>
+env -u LD_LIBRARY_PATH bash nsmt_flif_v1/classification/scripts/test_qa35_pool.sh
+# build check(classification/에서; DATA는 manifest root_path와 정확히 같은 경로):
+cd nsmt_flif_v1/classification && CUDA_VISIBLE_DEVICES=<g> DATA=<...> python -I -B check_qa35_build.py --tmp <dir> --smoke_shd log/flif-v1-shd-qa35-smoke
+```
+
+- 이전 초안의 "효율(어느 때든 tag에서 …)"은 비중첩 조건과 충돌해서 지웠다(BX2-05).
+- driver는 학습 mode와 eff mode 모두 RUNWT 밖이면 STOP한다. 두 mode 모두 host lock(`/dev/shm/claude_scratch_29521dc8/locks/qa35-host.lock`)을 잡는다. 두 mode 모두 host에 이 사용자의 학습 process가 있으면 시작하지 않는다(학습 mode는 BX3-01로 추가). eff mode는 RUNWT의 pool log에 등록 sha의 ALL DONE 줄이 정확히 하나 있어야 attempt를 예약한다. 그래서 순서 qa33 종료 → qa35 학습 → EFF가 강제된다.
+- RUNWT 준비: 등록 tag의 clean detached worktree(branch에 있으면 STOP; BX3-05). SHD 학습과 공동 judge가 읽는 `nsmt_flif_v1/classification/dataset` symlink(→ 저장소의 dataset 폴더; commit하지 않음)를 RUNWT에 미리 만들어 둔다. 공동 보고서 호출도 RUNWT의 classification/에서만 받아들인다(BX3-05).
+- 공동 보고서 호출의 인자는 driver의 공동 judge 호출과 같고 `--efficiency results`와 새 `--out`만 다르다(BX2-10). 이 호출은 attempt 번호 · marker · verify를 다시 확인한다.
+- DATA = `/home/yschoi/CLS_spiking_transformer/Bio-inspired-Spiking-Memory-Transformer-for-time-series-representation-learning/NSMT/nsmt_base/classification/ECG/data`. 두 csv의 sha256을 driver가 확인한다.
+- slot 목록:
+  - R20(GPU당 5)이 첫 선택이다.
+  - 자원 점검(GPU당 slot × 4,000 MiB, host 64 GiB, 디스크 20 GiB, slot당 CPU 4)에 실패할 때만 R16을 쓰고, R16도 실패하면 R8을 쓴다.
+  - 조회 자체가 실패하면 STOP한다.
+- build check의 `--smoke_shd`는 e6169f471 smoke 폴더다(S2 · S2q). smoke2(qa33 base)는 S2만 있어 b10에 쓰지 않는다. build check는 runner 환경변수(RUNNER_ENV)를 스스로 지운다.
+
+### 12. run 수와 GPU 시간 추정
+
+- 학습: 20 run + gate 2(stage 1 gate 2개, stage 2 main 20개).
+- 추정 근거: qa31의 R20 실행(동시 slot 20개, GPU당 5; 총 30 run)에서 SHD Q는 각 6,785–7,505 s, MIT-BIH Q는 962–1,516 s였다. smoke2에서 S2 학습 step은 F의 0.53–0.76배다. 이전 초안의 "R20(30 run 동시)"는 틀렸다(BX2-18).
+- 추정값(BX2-18로 job-h와 GPU 예약 시간을 나눔):
+  - stage 1 약 25 분(MIT-BIH gate 30 epoch).
+  - stage 2 wall 약 1.5–2 h이고 SHD가 마지막에 끝난다.
+  - main job 합계: SHD 10 × 1–2 h + MIT-BIH 10 × 0.3–0.4 h = 약 13–24 job-h.
+  - GPU 예약: 4 GPU를 gate부터 끝까지 잡으면 4 × (25 분 + 1.5–2 h) = 약 7.7–9.7 GPU-h.
+- 효율 측정: 24 process(2 과제 × 4 모델 × 3 반복), 쉬는 GPU 하나에서 약 8–9 분이다(rehearsal 측정당 약 20 s). idle 대기가 없을 때의 추정이다(GPU busy 대기는 측정마다 최대 3,600 s; 학습 process를 보면 대기 없이 STOP). qa33 · qa35 학습이 모두 끝난 뒤에만 가능하다.
+
+### 13. 사용자 결정 사항
+
+괄호 안은 Codex BX 권고다. 모두 등록안과 같다.
+1. reset 방식: subtract(등록안, F soma와 같음) / spikeDE(Codex BM 권고). (BX: subtract 유지)
+2. 다음 층 읽기: 공유 W_i + branch별 BN(등록안, parameter = Q1) / W(4D → D) 섞기. (BX: 유지)
+3. S2q 포함 여부(10 run). (BX: 포함)
+4. "시간 + 메모리"의 주 비교: E1 S2 / S2q(등록안), E2 · E3는 보조. (BX: E1 주, E2 · E3 보조)
+5. 3단계 대조(soma만 제거 등)는 두지 않는다(등록안). (BX: 이번엔 생략)
+6. 초기 발화 보정 없음(등록안) / BM ⑪처럼 보정. (BX: 없음 유지)
+7. 확인 감사: BX2와 BX3를 **실행했다**(coordinator 선택). 둘 다 '수정 후 승인'이다. BX2는 P1 5 / P2 11 / P3 2, BX3 확인 결과 닫힘 11 / 부분 6 / 안 닫힘 1(BX2-08 = L14, 수용). BX3는 P1 2 / P2 6 / P3 2이고 모두 반영했다(BX3-09의 lock 경합 test만 한계 L16). BX3가 마지막 감사이고 BX4는 하지 않는다. BX3 수정본은 coordinator가 직접 확인한다.
+8. 공식 실행 위치(내가 정한 값, 바꿀 수 있음): 공식 worktree `/dev/shm/claude_scratch_29521dc8/wt-qa35run/NSMT`(qa33의 wt-qa33run에 맞춘 이름), host lock `/dev/shm/claude_scratch_29521dc8/locks/qa35-host.lock`. 바꾸려면 driver의 RUNWT / HL 두 줄과 이 entry를 함께 고친다(등록 전에만).
+9. 효율 등록값(내가 정한 값): batch hash · GPU 이름 'NVIDIA RTX A6000' · torch '1.12.0+cu113'을 protocol 값으로 고정했다. 다른 GPU 기종이나 다른 torch 판에서는 registered가 될 수 없다. python · CUDA runtime · cuDNN · numpy · driver 판은 강제하지 않고 기록하지도 않는다(L15; BX3-10). host 학습 process 검사는 이 사용자의 process로 한정했다(L15).
+
+### 14. 파일 · commit · tag
+
+- 학습 code 변경(TRAIN_CHANGED 8개, "MODI 2026-12-24 (qa35)" 표시, f543121da 대비): neurons.py, layers.py, model.py, config.py, load_model.py, train_shd_qa30.py, scripts/run_mitbih4.sh, scripts/run_shd_qa30.sh.
+- 새 파일(qa35 NONTRAIN 16개):
+  - judge와 test: summarize_qa35_mitbih.py, summarize_qa35_shd.py, summarize_qa35.py, test_summarize_qa35_mitbih.py, test_summarize_qa35_shd.py, test_summarize_qa35.py.
+  - 효율: qa35_efficiency.py, test_qa35_efficiency.py.
+  - 점검과 manifest: check_qa35_build.py, make_qa35_manifest.py, qa35_config_manifest.json, qa35_shd_config_manifest.json.
+  - script: scripts/qa35_driver.sh, scripts/check_qa35_cmd.sh, scripts/test_qa35_pool.sh.
+  - 예상: qa35_predictions.md.
+- NONTRAIN에 함께 넣은 qa33 파일 14개(base에 있음; 바뀌어도 code check가 받아들임): qa33_reg.py, summarize_qa33.py, summarize_qa33_mitbih.py, summarize_qa33_shd.py, test_summarize_qa33.py, test_summarize_qa33_mitbih.py, test_summarize_qa33_shd.py, reeval_qa33_mitbih.py, make_qa33_manifest.py, qa33_mitbih_config_manifest.json, qa33_shd_config_manifest.json, scripts/qa33_driver.sh, scripts/check_qa33_cmd.sh, check_qa33_build.py. `results/flif-v1-qa33-prereg/*`는 results 아래 text 파일이라 기존 규칙으로 받아들인다.
+- BX2 수정으로 바뀐 파일(모두 위 NONTRAIN 16개 안; 새 파일 없음, 학습 파일 변경 없음 → TRAIN_BLOBS 그대로): qa35_efficiency.py, test_qa35_efficiency.py, summarize_qa35.py, test_summarize_qa35.py, summarize_qa35_mitbih.py, test_summarize_qa35_mitbih.py, summarize_qa35_shd.py, test_summarize_qa35_shd.py, check_qa35_build.py, scripts/qa35_driver.sh, scripts/test_qa35_pool.sh, qa35_predictions.md(13:55 addendum 추가만).
+- BX3 수정으로 바뀐 파일(모두 위 NONTRAIN 16개 안; 새 파일 없음, 학습 파일 · check_qa35_build.py · 두 MIT-BIH / SHD judge 변경 없음 → TRAIN_BLOBS 그대로, build check 재실행 불필요): qa35_efficiency.py, test_qa35_efficiency.py, summarize_qa35.py, test_summarize_qa35.py, scripts/qa35_driver.sh, scripts/test_qa35_pool.sh, scripts/check_qa35_cmd.sh, qa35_predictions.md(14:32 addendum 추가만).
+- 새로 생기는 결과 파일(등록 run 때): `results/flif-v1-qa35-mitbih-runend.sha256`(BX2-04), list of lists는 3줄(BX2-06), 효율 공동 보고서 `results/flif-v1-qa35-eff-joint/`(§11). EFF attempt 폴더 `results/flif-v1-qa35-eff-a<N>/`에는 OFFICIAL, measurements.jsonl, workers/, qa35-efficiency.json 외에 실패 때만 events.jsonl(학습 process 발견)과 DRIVER_STATUS(BX3-01 / 07)가 생긴다.
+- 문서:
+  - docs/MODI_PROJECT_LOG.md(이 entry).
+  - NSMT/docs/PAPER_DRAFT_FOR_NSMT_POP_LIF_MEM_QUERY.md **v0.3.64, E37 행**(§5 E37 행, §8 이력 한 줄, 버전 줄; 주장 문장 · 등급 그대로). N79는 결과 때 쓴다.
+- commit하지 않는 것: dataset symlink, log/flif-v1-*-qa35-smoke*, results/flif-v1-*-qa35-smoke*, smoke stdout.
+- Codex BX · BX2 · BX3 prompt · 출력: `results/flif-v1-qa35-prereg/codex/{prompt_plan_BX.md, out_plan_BX.md, prompt_plan_BX2.md, out_plan_BX2.md, prompt_plan_BX3.md, out_plan_BX3.md}`(원문 폴더 `/home/yschoi/codex_audit_qa16_20261215/BX*/`의 사본; 입력 `in/`은 local). BX4는 하지 않음(not run): BX3 지적은 모두 비학습 code와 문서였고, 내(주 세션)가 최종 상태에서 CPU 점검을 다시 돌려 같은 수를 확인했다(judge test 122 / 205 / 141, 효율 test 192, command check 1274, pool · driver mock 68, 모두 FAIL 0; TRAIN_BLOBS 8개 `git hash-object`로 일치; `qa35_efficiency.py --host-training`이 지금 도는 qa33 driver를 찾아 rc 1).
+- 등록 commit: 이 commit 자체(commit 이름은 commit 안에 넣을 수 없으므로 아래 tag로 가리킨다). 부모 = f543121da(qa33 / E35 사전 등록).
+- tag: `exp/nsmt-flif-neo-20261224-qa35-prereg`(snapshot, 학습 완료 아님).

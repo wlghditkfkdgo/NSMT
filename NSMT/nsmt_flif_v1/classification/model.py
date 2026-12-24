@@ -1541,6 +1541,75 @@ class myModel(nn.Module):
                 s.attn_window = -1
         # MODI 2026-12-24 (qa33) end
 
+        # MODI 2026-12-24 (qa35, dendrite proposal stage 2; user request 12-23 "(가) + query에 spike 넣지 않음 마지막 LIF layer의 4개의
+        #   dendrite membrane potential을 Linear+BN 통과시킨 것으로 함. (왜? : 시간 + 메모리 측면에서)"): neo_dend = the soma-free
+        #   Neocortex built on the pop LIF memd query model F. At every Neocortex site (embedding, each time_block layer) the population
+        #   neuron (4 non-resetting branches + soma) is replaced by neurons.DendriteLIF: the K = 4 branches (tau = F's 4 / 8 / 16 / 32,
+        #   threshold 1, arctan 5) fire and reset (subtract theta) by themselves; no soma, no mixing weight. Streams [N, B, K, D]:
+        #     embedding  u0 = emb_bn(emb_linear(token)) (F's modules), the same current to the K branches; s0, m0 = branches(u0)
+        #     layer i    c_i = BN_i(W_i s_{i-1}) with F's W_i (D x D, shared by the K branch streams) and BN_i = BatchNorm1d(K D)
+        #                (per-branch statistics and affine; replaces F's BatchNorm1d(D)); u_i = u_{i-1} + c_i (the membrane shortcut per
+        #                branch, as --neo_res ms); s_i, m_i = branches_i(u_i)
+        #     query      m = the last layer's K branch pre-reset membranes [K D] (branch-major, index k D + d, = Q1's layout) ->
+        #                'graded' (S2): q = q_bn(W_q m) once per token, copied to the T_h steps (no spike); 'lif' (S2q): q = LIF_q(the
+        #                T_h copies) (a copy of the block's k_lif, as Q2). W_q = Linear(K D, D), no bias.
+        #   Built after every other module: the replaced neurons / BNs use no RNG; W_q is built with the CPU RNG forked and _init_weights
+        #   (the qa31 rule), so every kept parameter -- and W_q -- starts as in F / Q1 for the same seed. Parameter count = Q1's (soma
+        #   mixing weights 3 x K D removed, layer BNs + 2 x 2 (K - 1) D). Keys / values stay hippocampus. The decoder input passed on after
+        #   the attention blocks (unused at --alpha 0) is the branch mean of m. Pop LIF memd query model only, no other Neocortex option,
+        #   control, query readout, key source or linear recurrence (load_model refuses --neo_linrec: no population neuron is left).
+        #   'none' (default): no change in construction, RNG use or any output.
+        self.neo_dend = kwargs.get('neo_dend', 'none') or 'none'
+        if self.neo_dend not in ('none', 'graded', 'lif'):
+            raise ValueError(f"neo_dend must be 'none', 'graded' or 'lif', got {self.neo_dend!r}")
+        if self.neo_dend != 'none':
+            if not (neo_neuron == 'pop_lif' and neo_where == 'both' and self.neo_readout == 'memd' and self.neo_res == 'ms'
+                    and self.hippo_xattn and self.hippo_xattn_mode == 'query' and not self.neo_learn_tau
+                    and self.neo_tau_eps == 'none' and self.neo_shuffle is None and not self.neo_trep and self.token_shuffle is None
+                    and self.neo_bidir_merge == 'none' and not self.neo_bidir and not self.neo_streams and self.neo_band == 'none'
+                    and not self.neo_current and not self.neo_dh and not self.neo_query_u0 and self.aux_past == 'none'
+                    and self.encoding_neo.pos is None and self.neo_init == 'zero' and not self.neo_from_hippo and self.neo_kd_w == 0
+                    and self.attn_scale_mult == 1.0 and getattr(self, 'res_mode', 'iand') == 'iand' and not self.neo_memoryless
+                    and not self.neo_late_fuse and not self.neo_qpos and self.neo_mtq == 'none' and not self.prefix_tokens
+                    and not getattr(self, 'neo_key_neo', False) and not self.neo_mcal and self.neo_qform == 'none'
+                    and self.neo_key_mem == 'none' and self.hippo_attn and not self.hippo_only
+                    and not self.attn_causal):   # MODI 2026-12-24 (qa35, on the qa33 base): no causal mask (not registered)
+                raise NotImplementedError('neo_dend: on the pop LIF memd query model only (no other Neocortex option, control, query '
+                                          'readout, key source, attention scale, prefix or hippocampus membrane shortcut)')
+            _mem = getattr(getattr(self, 'time_block', None), 'Mem', None)
+            _sites = [getattr(self.encoding_neo, 'emb_lif', None)] + ([lay.lif for lay in _mem] if _mem is not None else [])
+            _ns = [getattr(n, 'neuron', None) for n in _sites]
+            if (_mem is None or len(_mem) < 1 or any(type(n).__name__ != 'PopulationFLIF' or not n.has_soma or n.members_fire
+                                                     or n.soma.reset_mode != 'subtract' for n in _ns)
+                    or len({tuple(n.tau.tolist()) for n in _ns}) != 1 or any(not isinstance(lay.bn, nn.BatchNorm1d) for lay in _mem)):
+                raise NotImplementedError('neo_dend: every Neocortex site must be a population LIF with its subtractive soma (one tau set)')
+            if len(self.data_block) == 0:
+                raise NotImplementedError('neo_dend: no attention block')
+            from neurons import DendriteLIF
+            _K, _taus, _D = int(_ns[0].num_members), tuple(float(t) for t in _ns[0].tau.tolist()), int(embed_dim)
+            _th, _ka = float(_ns[0].threshold), float(_ns[0].surrogate_scale)
+            self.encoding_neo.emb_lif = DendriteLIF(_D, tau=_taus, threshold=_th, surrogate_scale=_ka, reset='subtract')
+            for lay in _mem:
+                lay.lif = DendriteLIF(_D, tau=_taus, threshold=_th, surrogate_scale=_ka, reset='subtract')
+                lay.bn = nn.BatchNorm1d(_K * _D)
+            import copy as _copy
+            with torch.random.fork_rng(devices=[]):                    # built last, CPU RNG forked (the qa31 rule): W_q starts as Q1's
+                for blk in self.data_block:
+                    s = blk.ssa
+                    if not (s.q_from_kv and getattr(s, 'q_direct', False) and s.q_linear is None and s.q_lif is None and s.score == 'dot'
+                            and not s.kv_cat and not getattr(s, 'late_fuse', False) and not getattr(s, 'k_from_kv', False)
+                            and not getattr(s, 'q_per_step', False) and getattr(s, 'q_form', 'none') == 'none'
+                            and (getattr(s, 'k_mem', 'none') or 'none') == 'none'):
+                        raise NotImplementedError('neo_dend: direct-query (memd) dot-score attention with q_linear / q_lif removed')
+                    _lin = nn.Linear(_K * embed_dim, embed_dim, bias=False)
+                    self._init_weights(_lin)
+                    s.q_linear = _lin
+                    if self.neo_dend == 'lif':
+                        s.q_lif = _copy.deepcopy(s.k_lif)
+                    s.q_form = 'dend_proj' if self.neo_dend == 'graded' else 'dend_proj_lif'
+            self.neo_dend_K = _K
+        # MODI 2026-12-24 (qa35) end
+
         if ((self.train_mode != 'training') and (self.train_mode != 'pre_training')):
             for module in self.modules():
                 if isinstance(module, nn.BatchNorm1d):
@@ -1697,6 +1766,9 @@ class myModel(nn.Module):
         elif getattr(self, 'neo_qform', 'none') in ('branch_proj', 'branch_proj_lif'):   # MODI 2026-12-23 (qa31): [soma pre ; K branches]
             x_hippo = self.hippo_blocks(x_hippo, x_neo)                                  # to the attention blocks, the soma membrane onward
             x_neo = x_neo[..., :x_neo.shape[-1] // (1 + self.neo_qform_K)]
+        elif (getattr(self, 'neo_dend', 'none') or 'none') != 'none':                   # MODI 2026-12-24 (qa35): [K branch membranes]
+            x_hippo = self.hippo_blocks(x_hippo, x_neo)                                  # to the attention blocks, their branch mean onward
+            x_neo = x_neo.reshape(*x_neo.shape[:-1], self.neo_dend_K, -1).mean(-2)
         else:
             x_hippo = self.hippo_blocks(x_hippo, x_neo)
 
@@ -1794,10 +1866,31 @@ class myModel(nn.Module):
             hippo, neo = permute_tokens(hippo, 2, perm), permute_tokens(neo, 0, perm)
         return hippo, neo
 
+    def _neo_dend_forward(self, neo_in):
+        """MODI 2026-12-24 (qa35, --neo_dend): the soma-free Neocortex on neo_in [N, B, 1, P] (see model.__init__). Returns (the
+        embedding branch spikes [N, B, K, D], the query source = the last layer's K branch pre-reset membranes [N, B, 1, K D],
+        branch-major)."""
+        K = int(self.neo_dend_K)
+        u0 = self.encoding_neo.current(neo_in)                          # [N, B, D, 1]: emb_bn(emb_linear(token)), as F's embedding
+        if u0.ndim != 4 or u0.shape[-1] != 1:
+            raise RuntimeError(f'neo_dend: embedding current {tuple(u0.shape)} (want [N, B, D, 1])')
+        N, B, D = u0.shape[0], u0.shape[1], u0.shape[2]
+        u = u0[..., 0].unsqueeze(2).expand(N, B, K, D)                  # the same current to the K branches
+        s, m = self.encoding_neo.emb_lif(u.contiguous())                # [N, B, K, D] spikes / pre-reset membranes
+        e = s
+        for lay in self.time_block.Mem:
+            c = lay.w_in(s)                                             # F's W_i (D x D) on every branch stream
+            c = lay.bn(c.reshape(N * B, K * D)).reshape(N, B, K, D)     # per-branch BatchNorm1d(K D)
+            u = u + c                                                   # membrane shortcut per branch
+            s, m = lay.lif(u)
+        return e, m.reshape(N, B, 1, K * D)
+
     def neo_forward(self, neo_in, org_seq=None):
         """Neocortex path on neo_in [N, B, 1, P] (token axis first). Returns (embedding spikes, output spikes), both
         [N, B, 1, D]. stage 6 bidirectional: the reversed token sequence goes through its own embedding + time_block,
         the result is flipped back and fused with the forward output by OR (torch.maximum)."""
+        if (getattr(self, 'neo_dend', 'none') or 'none') != 'none':    # MODI 2026-12-24 (qa35): the soma-free Neocortex (model.__init__)
+            return self._neo_dend_forward(neo_in)
         if getattr(self, 'neo_query_u0', False):                       # MODI 2026-12-10 (condition U): no Neocortex neuron runs; the
             u0 = self.encoding_neo.current(neo_in)                      # query source is the input current u0 [N, B, D, 1] -> [N, B, 1, D]
             return None, u0.transpose(-1, -2).contiguous()              # (no embedding spikes: None)

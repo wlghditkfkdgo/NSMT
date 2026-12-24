@@ -46,7 +46,7 @@ if HERE not in sys.path:
 from config import Config, parse_arguments, set_random_seed  # noqa: E402
 from load_model import LOAD_MODEL  # noqa: E402
 from utils import EpochLog, get_scheduler, make_adamw  # noqa: E402
-from neurons import PopulationFLIF, LIFNeuron  # noqa: E402
+from neurons import PopulationFLIF, LIFNeuron, DendriteLIF  # noqa: E402   (qa35: + DendriteLIF)
 import rhythm_data as rd  # noqa: E402
 import rhythm_eval as re_  # noqa: E402
 
@@ -81,14 +81,17 @@ def shd_data():
                 spk_test=ste, sub=sub, sizes=got, counts=np.bincount(ytr[tr], minlength=20), ytr=ytr, yte=yte)
 
 
-CONDS = ('F', 'M', 'S', 'P', 'L', 'D', 'Q0', 'Q1', 'Q2', 'Km', 'Kms')   # MODI 2026-12-23 (qa31): + Q0 / Q1 / Q2 (--neo_qform);
+CONDS = ('F', 'M', 'S', 'P', 'L', 'D', 'Q0', 'Q1', 'Q2', 'Km', 'Kms', 'S2', 'S2q')   # MODI 2026-12-23 (qa31): + Q0 / Q1 / Q2 (--neo_qform);
 QFORM = {'Q0': 'soma_proj', 'Q1': 'branch_proj', 'Q2': 'branch_proj_lif'}   # the query readout; every other condition 'none'
 KMEM = {'Km': 'graded', 'Kms': 'lif'}   # MODI 2026-12-24 (qa32): + Km / Kms (--neo_key_mem, keys from the membrane); others 'none'
+DEND = {'S2': 'graded', 'S2q': 'lif'}   # MODI 2026-12-24 (qa35): + S2 / S2q (--neo_dend, the soma-free Neocortex); others 'none'
+QFORM_SSA = {'S2': 'dend_proj', 'S2q': 'dend_proj_lif'}   # qa35: the attention's q_form of S2 / S2q (model.neo_qform stays 'none')
 # registered switches per condition (BD P2-5): memoryless, shuffle, qpos, late fusion
 SWITCH = {'F': (False, False, False, False), 'M': (True, False, False, False), 'S': (False, True, False, False),
           'P': (True, False, True, False), 'L': (False, False, False, True), 'D': (False, False, False, False),
           'Q0': (False, False, False, False), 'Q1': (False, False, False, False), 'Q2': (False, False, False, False),
-          'Km': (False, False, False, False), 'Kms': (False, False, False, False)}
+          'Km': (False, False, False, False), 'Kms': (False, False, False, False),
+          'S2': (False, False, False, False), 'S2q': (False, False, False, False)}   # qa35
 
 
 def check_model(args, model, cond, built=True):
@@ -128,10 +131,14 @@ def check_model(args, model, cond, built=True):
            bool(getattr(model, 'neo_late_fuse', False)))
     if got != SWITCH[cond]:
         stop(f'{cond}: memoryless / shuffle / qpos / late fusion = {got} (want {SWITCH[cond]})')
+    dd = DEND.get(cond, 'none')                                       # MODI 2026-12-24 (qa35): the soma-free Neocortex of S2 / S2q
+    if (getattr(model, 'neo_dend', 'none') or 'none') != dd:
+        stop(f'{cond}: neo_dend is not {dd}')
     qf = QFORM.get(cond, 'none')                                      # MODI 2026-12-23 (qa31): the query readout of the condition
-    if (getattr(model, 'neo_qform', 'none') or 'none') != qf or any((getattr(a, 'q_form', 'none') or 'none') != qf
+    qfs = QFORM_SSA.get(cond, qf)                                     # MODI 2026-12-24 (qa35): S2 / S2q set the attention's q_form only
+    if (getattr(model, 'neo_qform', 'none') or 'none') != qf or any((getattr(a, 'q_form', 'none') or 'none') != qfs
                                                                    for blk in model.data_block for a in [getattr(blk, 'ssa', None)] if a is not None):
-        stop(f'{cond}: query readout (neo_qform / q_form) is not {qf}')
+        stop(f'{cond}: query readout (neo_qform / q_form) is not {qf} / {qfs}')
     km = KMEM.get(cond, 'none')                                      # MODI 2026-12-24 (qa32): the key source of the condition
     if (getattr(model, 'neo_key_mem', 'none') or 'none') != km or any((getattr(a, 'k_mem', 'none') or 'none') != km
                                                                      for blk in model.data_block for a in [getattr(blk, 'ssa', None)] if a is not None):
@@ -148,9 +155,42 @@ def check_model(args, model, cond, built=True):
             stop(f'{cond}: key modules (k_linear Linear, k_bn BatchNorm1d, k_lif spikeDE LIF) and the direct query (no q_linear / q_lif)')
     pops = [m for m in model.modules() if isinstance(m, PopulationFLIF)]
     hips = [m for m in model.modules() if type(m) is LIFNeuron]
+    dends = [m for m in model.modules() if isinstance(m, DendriteLIF)]   # MODI 2026-12-24 (qa35)
+    if bool(dends) != (dd != 'none'):
+        stop(f'{cond}: {len(dends)} soma-free branch neurons (want 3 for S2 / S2q only)')
+    if dd != 'none':                                                  # MODI 2026-12-24 (qa35): S2 / S2q, the registered structure
+        D = int(args.embed_dim)
+        if (int(args.ssa_pe) != 0 or float(args.pop_soma_init) != 0.5 or int(args.hippo_T) != 4 or int(args.time_num_layers) != 2
+                or D != 128 or int(args.num_heads) != 8 or int(getattr(args, 'neo_linrec', 0) or 0) != 0):
+            stop(f'{cond}: the registered SHD setting (ssa_pe 0, pop_soma_init 0.5, hippo_T 4, time_num_layers 2, D 128, 8 heads, linrec 0)')
+        mem = list(model.time_block.Mem)
+        sites = [model.encoding_neo.emb_lif] + [lay.lif for lay in mem]
+        if (pops or len(dends) != 3 or len(mem) != 2 or sorted(map(id, sites)) != sorted(map(id, dends))
+                or any(tuple(x.tau.tolist()) != (4., 8., 16., 32.) or x.threshold != 1.0 or x.surrogate_scale != 5.0
+                       or x.reset_mode != 'subtract' or x.size != D or list(x.parameters()) for x in dends)):
+            stop(f'{cond}: three DendriteLIF sites (embedding, 2 layers), tau 4 / 8 / 16 / 32, threshold 1, arctan 5, subtract, no '
+                 f'population neuron')
+        if any(not (type(lay.bn) is nn.BatchNorm1d and lay.bn.num_features == 4 * D) or not isinstance(lay.w_in, nn.Linear)
+               or tuple(lay.w_in.weight.shape) != (D, D) for lay in mem):
+            stop(f'{cond}: layer BN BatchNorm1d(4D) and w_in Linear(D, D)')
+        if len(hips) != (8 if cond == 'S2q' else 7) or not model.hippo_xattn or model.hippo_ssa or model.hippo_xattn_mode != 'query' \
+                or model.neo_readout != 'memd' or model.neo_res != 'ms' or model.neo_grad != 1.0:
+            stop(f'{cond}: hippo_xattn query, memd readout, neo_res ms, neo_grad 1, {8 if cond == "S2q" else 7} spikeDE LIF')
+        for a in ssas:
+            lin, ql = a.q_linear, a.q_lif
+            if not (isinstance(lin, nn.Linear) and lin.bias is None and lin.out_features == D and lin.in_features == 4 * D):
+                stop(f'{cond}: query Linear {lin} (want Linear({4 * D}, {D}), no bias)')
+            if (ql is None) != (cond != 'S2q') or (ql is not None and (type(ql) is not type(a.k_lif) or type(ql.neuron) is not LIFNeuron)):
+                stop(f'{cond}: query LIF {type(ql).__name__} (want a copy of k_lif for S2q only)')
+            if not a.q_direct or bool(getattr(a, 'late_fuse', False)):
+                stop(f'{cond}: direct membrane query, no late fusion')
+        if any(hasattr(x, 'linrec') for x in dends):
+            stop(f'{cond}: linear recurrence on a firing branch')
     if any(float(h.tau.reshape(-1)[0]) != 2.0 or h.reset_mode != 'spikede' or h.step != 1.0 or h.threshold != 1.0 for h in hips):
         stop('spikeDE LIF: tau 2, reset spikede, step 1, threshold 1')
-    if cond == 'D':                                                   # Spikformer(DE)
+    if dd != 'none':                                                  # qa35: checked above
+        pass
+    elif cond == 'D':                                                 # Spikformer(DE)
         if not model.hippo_ssa or model.hippo_xattn or pops or int(getattr(args, 'neo_linrec', 0) or 0) or len(hips) != 8:
             stop('D: hippo_ssa, no cross-attention, no population neuron, no --neo_linrec, 8 spikeDE LIF')
     else:
@@ -234,7 +274,7 @@ def diag(model, ds, device, gnorm=None):
     model.eval(); model.train_mode = 'testing'
     rec, hs = {}, []
     for name, m in model.named_modules():
-        if isinstance(m, (PopulationFLIF, LIFNeuron)):
+        if isinstance(m, (PopulationFLIF, LIFNeuron, DendriteLIF)):   # MODI 2026-12-24 (qa35): + DendriteLIF (S2 / S2q)
             def fn(mod, i, o, name=name):
                 s = (o[0] if isinstance(o, tuple) else o).detach()
                 r = rec.setdefault(name, [0., 0, None])
@@ -242,6 +282,11 @@ def diag(model, ds, device, gnorm=None):
                 if isinstance(mod, PopulationFLIF):
                     a = s.reshape(-1, s.shape[-1]).amax(0)
                     r[2] = a if r[2] is None else torch.maximum(r[2], a)
+                if isinstance(mod, DendriteLIF):                       # qa35: silent over the K D branch units; per-branch rates
+                    a = s.reshape(-1, s.shape[-2] * s.shape[-1]).amax(0)
+                    r[2] = a if r[2] is None else torch.maximum(r[2], a)
+                    rk = rec.setdefault('__k__' + name, [torch.zeros(s.shape[-2], dtype=torch.float64), 0])
+                    rk[0] += s.double().sum(dim=tuple(range(s.ndim - 2)) + (s.ndim - 1,)).cpu(); rk[1] += s.numel() // s.shape[-2]
             hs.append(m.register_forward_hook(fn))
     qn = []
     ssa = getattr(model.data_block[0], 'ssa', None) if hasattr(model, 'data_block') else None
@@ -253,8 +298,11 @@ def diag(model, ds, device, gnorm=None):
     functional.reset_net(model)
     for h in hs:
         h.remove()
+    kb = {k[5:]: v for k, v in rec.items() if k.startswith('__k__')}  # qa35: per-branch firing of the DendriteLIF sites (empty otherwise)
+    rec = {k: v for k, v in rec.items() if not k.startswith('__k__')}
     row = {f'fr:{k}': v[0] / max(1, v[1]) for k, v in rec.items()}
     row.update({f'silent:{k}': float((v[2] == 0).double().mean()) for k, v in rec.items() if v[2] is not None})
+    row.update({f'frk{j}:{k}': float(v[0][j]) / max(1, v[1]) for k, v in kb.items() for j in range(v[0].numel())})
     row['q_norm'] = float(np.mean(qn)) if qn else float('nan')
     for k in ('neo', 'hippo', 'head'):
         row[f'gnorm_{k}'] = float('nan') if gnorm is None else gnorm[k]
@@ -403,7 +451,7 @@ def main():
     want = f'{cond}_pe{int(args.ssa_pe)}'                             # MODI 2026-12-24 (qa33): + _ht<T_h> (T_h 1 / 2), _cz (causal)
     want += (f'_ht{int(args.hippo_T)}' if int(args.hippo_T) != 4 else '') + ('_cz' if int(getattr(args, 'attn_causal', 0) or 0) else '')
     if cond not in CONDS or str(tag[0]) != want:
-        stop(f'--tag {tag}: want <F|M|S|P|L|D|Q0|Q1|Q2|Km|Kms>_pe<ssa_pe>[_ht<1|2>][_cz] first ({want})')
+        stop(f'--tag {tag}: want <F|M|S|P|L|D|Q0|Q1|Q2|Km|Kms|S2|S2q>_pe<ssa_pe>[_ht<1|2>][_cz] first ({want})')   # MODI 2026-12-24 (qa35): + S2 / S2q
     args.cond = cond
     model = LOAD_MODEL[args.model](args, True).to(args.device)
     functional.reset_net(model)

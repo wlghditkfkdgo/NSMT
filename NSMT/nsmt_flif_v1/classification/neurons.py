@@ -148,7 +148,7 @@ class Soma(nn.Module):
 
 # ---- end of inlined helpers ---------------------------------------------------------------
 
-__all__ = ['LIFNeuron', 'FLIFNeuron', 'PopulationFLIF', 'SelectiveFLIF', 'SelectivePopulationFLIF',
+__all__ = ['LIFNeuron', 'FLIFNeuron', 'PopulationFLIF', 'SelectiveFLIF', 'SelectivePopulationFLIF', 'DendriteLIF',   # qa35: + DendriteLIF
            'NEURONS', 'NEUTRAL', 'build_neuron', 'pred_coefficients', 'gl_coefficients', 'select_mask']
 
 STATS = ('pearson', 'cosine', 'recent', 'random')
@@ -710,6 +710,64 @@ def linrec_names(model):
     """names of the population neurons running the linear recurrence (for checks)."""
     return [name for name, m in model.named_modules() if isinstance(m, PopulationFLIF) and getattr(m, 'linrec', False)]
 # MODI 2026-12-23 (qa30) -- end ---------------------------------------------------------------------------------------------
+
+
+# MODI 2026-12-24 (qa35, dendrite proposal stage 2; user request 12-23 "(가) + query에 spike 넣지 않음 마지막 LIF layer의 4개의 dendrite
+# membrane potential을 Linear+BN 통과시킨 것으로 함. (왜? : 시간 + 메모리 측면에서)") -- soma-free self-firing branches ------------------
+class DendriteLIF(nn.Module):
+    """K self-firing LIF branches per unit, no soma (model.myModel --neo_dend): branch k of unit d is one spikeDE LIF neuron with its
+    own time constant tau_k (default 4 / 8 / 16 / 32), threshold theta, arctan surrogate kappa and subtractive reset, Euler step 1,
+    v_0 = 0, driven by its own input current:
+        drift = (I_t - v_t) / tau_k,   look_t = v_t + 1. * drift   (LIFNeuron.rhs: the value the threshold is compared with)
+        s_t = H(look_t - theta),       v_{t+1} = look_t - theta * s_t.detach()          (reset 'subtract', as LIFNeuron._apply_reset)
+    reset 'spikede' (check only): v_{t+1} = v_t + (drift - theta s_t.detach() / tau_k) (the spikeDE reset inside F).
+    Per branch this is exactly LIFNeuron(D, tau=tau_k, reset=...) (Euler; check_qa35_build.py u1: spikes and pre-reset membranes
+    bitwise, input gradients within 1e-6 x max(1, max|g|) in float32 and 1e-12 x max(1, max|g|) in float64: LIFNeuron recomputes the
+    pre-reset membrane, so its backward sums the same terms in another order); here the K branches run side by side on [T, M, K, D]
+    currents. forward(x [T, M, K, D]) -> (spikes [T, M, K, D], pre-reset membranes look [T, M, K, D]); graph attached to both.
+    energy.FiringRateRecorder records it (_fr_record; output[0] = the spikes, kind 'lif': every branch is one LIF neuron with its own
+    reset). syops has no hook for it (as for PopulationFLIF: syops matches exact types; the neuron updates are in the recorder's
+    neuron energy). No parameter."""
+    _fr_record = True
+    _fr_kind = 'lif'
+
+    def __init__(self, size, tau=(4., 8., 16., 32.), threshold=1., surrogate_scale=5., reset='subtract', dtype=torch.float32):
+        super().__init__()
+        if reset not in ('subtract', 'spikede'):
+            raise ValueError("DendriteLIF reset must be 'subtract' or 'spikede'")
+        tau = torch.as_tensor(tau, dtype=torch.float64).reshape(-1)
+        if tau.numel() < 1 or not bool((tau > 0.).all()) or threshold <= 0.:
+            raise ValueError('DendriteLIF: tau > 0 (at least one branch) and threshold > 0')
+        self.register_buffer('tau', tau.to(dtype))
+        self.size = int(size)
+        self.threshold = float(threshold)
+        self.surrogate_scale = float(surrogate_scale)
+        self.reset_mode = reset   # not 'reset': spikingjelly reset_net calls m.reset()
+        self.members_fire = True
+
+    @property
+    def num_members(self):
+        return self.tau.numel()
+
+    def forward(self, x):
+        if x.ndim != 4 or x.shape[0] < 1 or x.shape[2] != self.num_members or x.shape[3] != self.size:
+            raise ValueError(f'DendriteLIF expects [T, M, {self.num_members}, {self.size}] currents, got {tuple(x.shape)}')
+        T, M, K, D = x.shape
+        tau = self.tau.reshape(1, K, 1)
+        v = x.new_zeros(M, K, D)
+        spikes, pre = [], []
+        for t in range(T):
+            drift = (x[t] - v) / tau
+            look = v + 1. * drift
+            s = arctan_spike(look - self.threshold, self.surrogate_scale)
+            if self.reset_mode == 'subtract':
+                v = look - s.detach() * self.threshold
+            else:
+                v = v + (drift - (s.detach() * self.threshold) / tau)
+            spikes.append(s)
+            pre.append(look)
+        return torch.stack(spikes), torch.stack(pre)
+# MODI 2026-12-24 (qa35) -- end ---------------------------------------------------------------------------------------------
 
 
 class SelectiveFLIF(FLIFNeuron):

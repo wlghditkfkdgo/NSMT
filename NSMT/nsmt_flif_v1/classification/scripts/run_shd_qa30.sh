@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # MODI 2026-12-23 (qa30, part 2; pre-registration draft): one SHD run of the pop LIF memd query model F or a control, speaker-9 validation
 # (train_shd_qa30.py). New runner; run_rhythm.sh (stage 9) is not used and not changed.
-# usage: COND=<F|M|S|P|L|D|Q0|Q1|Q2|Km|Kms> [PE=0|1] [SUITE=...] [EPOCHS=50] run_shd_qa30.sh <seed> <gpu>
+# usage: COND=<F|M|S|P|L|D|Q0|Q1|Q2|Km|Kms|S2|S2q> [PE=0|1] [SUITE=...] [EPOCHS=50] run_shd_qa30.sh <seed> <gpu>
 #   F  pop LIF (na) memd query = MIT-BIH rd_pop_lif_memd: Neocortex pop LIF (4 non-resetting branches tau 4/8/16/32 + LIF soma, mix 0.5),
 #      last-layer pre-reset soma membrane -> BN -> attention query; hippocampus T_h = 4, spikeDE LIF everywhere, neo_grad 1
 #   M  F with --neo_memoryless (every token alone, one step)            S  F with --neo_shuffle (Neocortex order shuffled, outputs put back)
@@ -18,6 +18,10 @@
 #      stdout name and run folder carry them (_ht<T> / _cz). HT / CAUSAL runs need SUITE (not flif-v1-shd-qa30* / qa31* / qa32*), RES /
 #      LOG not inside those folders (normalized path). RESULT / SKIP lines then carry hippo_T=<T> / causal=1 after pe=; without HT /
 #      CAUSAL the lines are unchanged. Every command line accepted before is produced unchanged (check_qa33_cmd.sh).
+#   MODI 2026-12-24 (qa35 / E37, dendrite proposal stage 2): S2 / S2q = the soma-free Neocortex (--neo_dend graded / lif: every
+#      Neocortex site 4 self-firing branches tau 4/8/16/32, subtractive reset, no soma; query = BN(Linear(4D, D)(the last layer's 4 branch
+#      pre-reset membranes)), graded / + a query LIF over the T_h steps); F's other options, WITHOUT --neo_linrec (firing branches have no
+#      linear recurrence: the sequential loop). S2 / S2q need SUITE (not flif-v1-shd-qa30* / qa31* / qa32* / qa33*), RES / LOG not there.
 #   F / M / S / P / L run with --neo_linrec 1 (exact linear recurrence of the population branches; checked: check_qa30_linrec.py).
 #   PE: 0 (default) = no relative position bias (--ssa_pe 0), the registered setting; 1 = the bias on (not registered in qa30: the bias
 #       arm was a follow-up candidate after Codex BD; kept for the stored smoke row F_pe1; registered later for F / D in qa33 / E35
@@ -32,7 +36,7 @@ S=${1:?seed}; GPU=${2:?gpu}
 W="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"; R="$(cd "$W/../.." && pwd)"
 PY=${PY:-/home/yschoi/.conda/envs/snn_recall/bin/python}
 export LD_LIBRARY_PATH="$(dirname "$(dirname "$PY")")/lib${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"
-COND=${COND:?COND=F|M|S|P|L|D|Q0|Q1|Q2|Km|Kms}
+COND=${COND:?COND=F|M|S|P|L|D|Q0|Q1|Q2|Km|Kms|S2|S2q}
 NEOF="--model myModel --neo_neuron pop_lif --neo_where both --pop_soma_init 0.5 --hippo_T 4 --hippo_xattn --hippo_xattn_mode query --neo_grad 1.0 --neo_res ms --neuron_all lif --neo_readout memd --neo_linrec 1"
 case $COND in
   F) CF="$NEOF" ;;
@@ -46,7 +50,9 @@ case $COND in
   Q2) CF="$NEOF --neo_qform branch_proj_lif" ;;
   Km) CF="$NEOF --neo_key_mem graded" ;;   # MODI 2026-12-24 (qa32)
   Kms) CF="$NEOF --neo_key_mem lif" ;;
-  *) echo "bad cond $COND (F|M|S|P|L|D|Q0|Q1|Q2|Km|Kms)"; exit 1 ;;
+  S2) CF="${NEOF% --neo_linrec 1} --neo_dend graded" ;;   # MODI 2026-12-24 (qa35)
+  S2q) CF="${NEOF% --neo_linrec 1} --neo_dend lif" ;;
+  *) echo "bad cond $COND (F|M|S|P|L|D|Q0|Q1|Q2|Km|Kms|S2|S2q)"; exit 1 ;;
 esac
 PE=${PE:-0}
 if [ "$PE" != 0 ] && [ "$PE" != 1 ]; then echo "PE: 0 (default, no relative position bias) or 1"; exit 1; fi
@@ -86,6 +92,15 @@ case $COND in   # MODI 2026-12-24 (qa32; Codex BQ P2-7): Km / Kms need their own
             [ -z "$v" ] && continue
             rv=$(realpath -m -- "$v") || { echo "RES / LOG: realpath failed"; exit 1; }
             case "$rv/" in */flif-v1-shd-qa30*/*|*/flif-v1-shd-qa31*/*) echo "RES / LOG: not in the stored qa30 / qa31 folders for Km / Kms"; exit 1 ;; esac
+          done ;;
+esac
+case $COND in   # MODI 2026-12-24 (qa35): S2 / S2q need their own SUITE (no flif-v1-shd-qa30* / qa31* / qa32* / qa33* name) and no RES / LOG inside
+  #               such a folder, checked on the normalized path (realpath -m)
+  S2|S2q) case ${SUITE:-} in ''|flif-v1-shd-qa30*|flif-v1-shd-qa31*|flif-v1-shd-qa32*|flif-v1-shd-qa33*) echo "SUITE: S2 / S2q need their own suite (not flif-v1-shd-qa30* / qa31* / qa32* / qa33*)"; exit 1 ;; esac
+          for v in "${RES:-}" "${LOG:-}"; do
+            [ -z "$v" ] && continue
+            rv=$(realpath -m -- "$v") || { echo "RES / LOG: realpath failed"; exit 1; }
+            case "$rv/" in */flif-v1-shd-qa30*/*|*/flif-v1-shd-qa31*/*|*/flif-v1-shd-qa32*/*|*/flif-v1-shd-qa33*/*) echo "RES / LOG: not in the stored qa30 / qa31 / qa32 / qa33 folders for S2 / S2q"; exit 1 ;; esac
           done ;;
 esac
 SUITE=${SUITE:-flif-v1-shd-qa30}

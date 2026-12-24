@@ -4,6 +4,11 @@
 #   K_ms, the same current through the key LIF); rd_pop_lif_memd only (checked before python); folder _nkm / _nkms. HT=1|2 (unset = T_h
 #   4, unchanged) sets --hippo_T for rd_pop_lif_memd (no suffix) and spkall_lif only; the stdout name and run folder carry _ht<T>, the
 #   RESULT line ht=<T>. Every other condition and every command line accepted before: unchanged (check_qa33_cmd.sh).
+# MODI 2026-12-24 (qa35 / E37, dendrite proposal stage 2; to be pre-registered in docs/MODI_PROJECT_LOG.md): rd_pop_lif_memd also takes
+#   the last suffixes _dend (--neo_dend graded: S2, the soma-free Neocortex, every site 4 self-firing branches tau 4 / 8 / 16 / 32 with
+#   a subtractive reset and no soma, q = BN(Linear(4D, D)(the last layer's 4 branch pre-reset membranes)), graded) and _dendq
+#   (--neo_dend lif: S2q = S2 + a query LIF over the T_h steps); rd_pop_lif_memd only (checked before python). The stdout name and the
+#   run folder carry COND (folder _ndg / _ndl). Every other condition: unchanged (check_qa35_cmd.sh).
 # MODI 2026-12-23 (qa31 / E33, dendrite proposal stage 1; to be pre-registered in docs/MODI_PROJECT_LOG.md): rd_pop_lif_memd also takes
 #   the last suffixes _q0 (--neo_qform soma_proj: Q0, q = BN(Linear(D, D)(reset-before soma membrane))), _q1 (--neo_qform branch_proj:
 #   Q1, q = BN(Linear(4D, D)(the last layer's 4 branch states))) and _q2 (--neo_qform branch_proj_lif: Q2 = Q1 + a query LIF over the
@@ -233,6 +238,7 @@ case $COND in
       *_nqk) RB=${RB%_nqk}; CX="--neo_key_neo 1" ;;   # MODI 2026-12-23 (qa29 X1)
       *_q0) RB=${RB%_q0}; CX="--neo_qform soma_proj" ;; *_q1) RB=${RB%_q1}; CX="--neo_qform branch_proj" ;; *_q2) RB=${RB%_q2}; CX="--neo_qform branch_proj_lif" ;;   # MODI 2026-12-23 (qa31)
       *_nkm) RB=${RB%_nkm}; CX="--neo_key_mem graded" ;; *_nkms) RB=${RB%_nkms}; CX="--neo_key_mem lif" ;;   # MODI 2026-12-24 (qa33)
+      *_dendq) RB=${RB%_dendq}; CX="--neo_dend lif" ;; *_dend) RB=${RB%_dend}; CX="--neo_dend graded" ;;   # MODI 2026-12-24 (qa35)
       *_fill) RB=${RB%_fill}; CX="--neo_init first" ;; *_hq) RB=${RB%_hq}; CX="--neo_from_hippo 1" ;; *_kd) RB=${RB%_kd}; CX="--neo_kd_w ${KDW:-}" ;; esac   # MODI 2026-12-11   # MODI 2026-11-30 (bidirectional / learnable tau)   # MODI 2026-11-30
     [[ $RB == *_acc ]] && { RB=${RB%_acc}; RX="--aux_past rand"; AUX=0.1; }   # base (rd_pop_lif_spk = nsmt4q_pop_lif_msn_sde) with that
     RR=${RB##*_}; RN=${RB%_*}                                         # Neocortex neuron and readout; _acc = accumulation aux, 0.9 CE + 0.1 MSE
@@ -255,6 +261,7 @@ case $COND in
     if [ "$CX" = "--neo_key_neo 1" ] && { [ "$RN" != pop_lif ] || [ "$RR" != spk ] || [ -n "$RX" ]; }; then echo "bad cond $COND: _nqk for rd_pop_lif_spk only"; exit 1; fi   # MODI 2026-12-23 (qa29 X1)
     if [[ $CX == "--neo_qform "* ]] && { [ "$RN" != pop_lif ] || [ "$RR" != memd ] || [ "$RX" != "--neo_readout memd" ]; }; then echo "bad cond $COND: _q0 / _q1 / _q2 for rd_pop_lif_memd only"; exit 1; fi   # MODI 2026-12-23 (qa31)
     if [[ $CX == "--neo_key_mem "* ]] && { [ "$RN" != pop_lif ] || [ "$RR" != memd ] || [ "$RX" != "--neo_readout memd" ]; }; then echo "bad cond $COND: _nkm / _nkms for rd_pop_lif_memd only"; exit 1; fi   # MODI 2026-12-24 (qa33)
+    if [[ $CX == "--neo_dend "* ]] && { [ "$RN" != pop_lif ] || [ "$RR" != memd ] || [ "$RX" != "--neo_readout memd" ]; }; then echo "bad cond $COND: _dend / _dendq for rd_pop_lif_memd only"; exit 1; fi   # MODI 2026-12-24 (qa35)
     if [[ $CX == "--neo_init first" || $CX == "--neo_from_hippo 1" || $CX == --neo_kd_w* ]] && { [ "$RN" != pop_lif ] || [ "$RR" != memd ] || [ "$RX" != "--neo_readout memd" ]; }; then echo "bad cond $COND: _fill / _hq / _kd for rd_pop_lif_memd only"; exit 1; fi   # MODI 2026-12-11
     if [[ $CX == --neo_kd_w* ]]; then [[ ${KDW:-} =~ ^([0-9]+(\.[0-9]+)?|\.[0-9]+)$ ]] && awk -v v="$KDW" 'BEGIN{exit !(v+0>0)}' || { echo "_kd needs KDW, a plain decimal > 0"; exit 1; }; fi   # MODI 2026-12-11
     CF="--model myModel $NF --hippo_T 4 --hippo_xattn --hippo_xattn_mode query --neo_grad 1.0 --neo_res ms --neuron_all lif${RX:+ $RX}${CX:+ $CX}" ;;
@@ -286,6 +293,15 @@ AUXS=${AUXS:-}                          # MODI 2026-11-20 (aux-target memory che
 if [ -n "$AUXS" ]; then
   [[ $AUXS =~ ^-?[1-9][0-9]*$ ]] || { echo "AUXS: a nonzero integer (unset = the token itself)"; exit 1; }
   [[ $COND == *_auxf ]] || { echo "AUXS: _auxf conditions only"; exit 1; }
+fi
+if [[ ${CX:-} == "--neo_dend "* ]]; then   # MODI 2026-12-24 (qa35; Codex BX-16): _dend / _dendq need their own SUITE (no stored name: rd*, qa1*,
+  #   qa2*, qa30-qa34*) and no RES / LOG inside such a folder, checked on the normalized path (realpath -m)
+  case ${SUITE:-} in ''|flif-v1-mitbih-rd*|flif-v1-mitbih-qa1*|flif-v1-mitbih-qa2*|flif-v1-mitbih-qa3[0-4]*) echo "SUITE: _dend / _dendq need their own suite (not flif-v1-mitbih-rd* / qa1* / qa2* / qa30-qa34*)"; exit 1 ;; esac
+  for v in "${RES:-}" "${LOG:-}"; do
+    [ -z "$v" ] && continue
+    rv=$(realpath -m -- "$v") || { echo "RES / LOG: realpath failed"; exit 1; }
+    case "$rv/" in */flif-v1-mitbih-rd*/*|*/flif-v1-mitbih-qa1*/*|*/flif-v1-mitbih-qa2*/*|*/flif-v1-mitbih-qa3[0-4]*/*) echo "RES / LOG: not in the stored MIT-BIH folders for _dend / _dendq"; exit 1 ;; esac
+  done
 fi
 SUITE=${SUITE:-flif-v1-mitbih-query-$(date +%Y%m%d)}
 EPOCHS=${EPOCHS:-30}
