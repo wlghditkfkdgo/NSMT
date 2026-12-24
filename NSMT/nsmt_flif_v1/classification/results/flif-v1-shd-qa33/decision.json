@@ -1,0 +1,1585 @@
+{
+ "registered_reading": true,
+ "sha": "f543121da",
+ "task": "SHD",
+ "registration": {
+  "registered": true,
+  "gate_passed": true,
+  "gate": {
+   "rows": 2,
+   "fields": 35,
+   "dirs": {
+    "gateD": "/dev/shm/claude_scratch_29521dc8/wt-qa33run/NSMT/nsmt_flif_v1/classification/log/flif-v1-shd-qa33-gate/SHD/261224/261224+D_pe0+seed42+model+myModel+keep_ratio+0.0+patch_size+1+time_num_layers+2+embed_dim+128+num_heads+8+alpha+0.0+mlp_ratios+1.0+epoch+1+lr+0.001+gating+attn/seed42_rec0_tau2.0_wmfull_ssaT4_nope_nalif_ts1_f0_wdx",
+    "gateF": "/dev/shm/claude_scratch_29521dc8/wt-qa33run/NSMT/nsmt_flif_v1/classification/log/flif-v1-shd-qa33-gate/SHD/261224/261224+F_pe0+seed42+model+myModel+keep_ratio+0.0+patch_size+1+time_num_layers+2+embed_dim+128+num_heads+8+alpha+0.0+mlp_ratios+1.0+epoch+1+lr+0.001+gating+attn/seed42_rec0_tau2.0_wmfull_neopop_lif-both-a0.5_xaT4_nope_xaquery_ng1_nresms_nalif_psi0.5_nromemd_ts1_nlr_f0_wdx"
+   }
+  },
+  "rows": 40,
+  "artifacts": 40,
+  "raw_sha256": "2e24f951829b82643a25c4b67753da585324d8e43b514eb7c4da8cb8780ac2a6",
+  "stored_raw_sha256": "2da96542e1ea190d3c27f38b8656d64387b30fa74c56faaef4e6a4bc1f722cb2",
+  "npz_sha256": "91b2b096f0da3a27f7c56a67e1603444bb1b2d4c3099599f2bfb7c81d909bfc9",
+  "weights": {
+   "files": 329,
+   "shd_files": 168,
+   "sha256": "3f83f3721f32b7b0e3a359b754e61fe09c8b826a6fef3a1a9073bd23ca7c131e"
+  },
+  "manifest_sha256": "275149a20d47ac5d69a43b6d68e17f25e8705fe1f2ba893e456fa62b376155a5",
+  "code_checked": "--sha f543121da = tag exp/nsmt-flif-neo-20261224-qa33-prereg = HEAD, tracked code clean, code = e6169f471 apart from the registered change",
+  "tag": "exp/nsmt-flif-neo-20261224-qa33-prereg",
+  "official": "only with the driver line \"ALL DONE\" (judge rc 0 and the weight list re-checked after it)"
+ },
+ "comparisons": {
+  "A1": {
+   "kind": "pair",
+   "name": "F4 - F1",
+   "d": [
+    4.372791519434629,
+    8.789752650176679,
+    0.8833922261484098,
+    -5.477031802120141,
+    -6.492932862190813
+   ],
+   "d_exact": [
+    "2475/566",
+    "4975/566",
+    "250/283",
+    "-1550/283",
+    "-3675/566"
+   ],
+   "mean_d": 0.41519434628975266,
+   "mean_exact": "235/566",
+   "pos": 3,
+   "neg": 2,
+   "accuracy_verdict": "no clear difference",
+   "energy_x": 2.529775451098334,
+   "energy_x_exact": "1081267931/427416564",
+   "energy_x_corners": [
+    2.5297754717443253,
+    2.529775430452343
+   ],
+   "bar": "below",
+   "bar_rev": "below",
+   "reading": "not shown"
+  },
+  "A2": {
+   "kind": "pair",
+   "name": "F4 - F2",
+   "d": [
+    2.3409893992932864,
+    9.010600706713781,
+    1.0600706713780919,
+    -6.404593639575972,
+    -10.026501766784452
+   ],
+   "d_exact": [
+    "1325/566",
+    "2550/283",
+    "300/283",
+    "-3625/566",
+    "-5675/566"
+   ],
+   "mean_d": -0.803886925795053,
+   "mean_exact": "-455/566",
+   "pos": 3,
+   "neg": 2,
+   "accuracy_verdict": "no clear difference",
+   "energy_x": 1.674864676663539,
+   "energy_x_exact": "1081267931/645585250",
+   "energy_x_corners": [
+    1.6748646870218329,
+    1.6748646663052453
+   ],
+   "bar": "below",
+   "bar_rev": "pass",
+   "reading": "reverse bar only"
+  },
+  "A3": {
+   "kind": "pair",
+   "name": "D4 - D1",
+   "d": [
+    -4.726148409893993,
+    0.9717314487632509,
+    4.019434628975265,
+    3.489399293286219,
+    0.17667844522968199
+   ],
+   "d_exact": [
+    "-2675/566",
+    "275/283",
+    "2275/566",
+    "1975/566",
+    "50/283"
+   ],
+   "mean_d": 0.7862190812720848,
+   "mean_exact": "445/566",
+   "pos": 4,
+   "neg": 1,
+   "accuracy_verdict": "better",
+   "energy_x": 4.023049916145318,
+   "energy_x_exact": "879319561/218570383",
+   "energy_x_corners": [
+    4.023049973598779,
+    4.023049858691858
+   ],
+   "bar": "below",
+   "bar_rev": "below",
+   "reading": "shown"
+  },
+  "A4": {
+   "kind": "pair",
+   "name": "D4 - D2",
+   "d": [
+    -5.167844522968198,
+    0.6183745583038869,
+    1.6784452296819787,
+    -0.17667844522968199,
+    -2.2526501766784452
+   ],
+   "d_exact": [
+    "-2925/566",
+    "175/283",
+    "475/283",
+    "-50/283",
+    "-1275/566"
+   ],
+   "mean_d": -1.0600706713780919,
+   "mean_exact": "-300/283",
+   "pos": 2,
+   "neg": 3,
+   "accuracy_verdict": "no clear difference",
+   "energy_x": 2.004523312654011,
+   "energy_x_exact": "879319561/438667665",
+   "energy_x_corners": [
+    2.0045233297770153,
+    2.004523295531007
+   ],
+   "bar": "below",
+   "bar_rev": "pass",
+   "reading": "reverse bar only"
+  },
+  "A5": {
+   "kind": "pair",
+   "name": "F1 - D1",
+   "d": [
+    5.742049469964664,
+    2.5176678445229683,
+    10.291519434628976,
+    9.89399293286219,
+    10.468197879858657
+   ],
+   "d_exact": [
+    "1625/283",
+    "1425/566",
+    "5825/566",
+    "2800/283",
+    "5925/566"
+   ],
+   "mean_d": 7.782685512367491,
+   "mean_exact": "4405/566",
+   "pos": 5,
+   "neg": 0,
+   "accuracy_verdict": "better",
+   "energy_x": 1.9555099741029416,
+   "energy_x_exact": "427416564/218570383",
+   "energy_x_corners": [
+    1.9555100079079561,
+    1.9555099402979275
+   ],
+   "bar": "below",
+   "bar_rev": "below",
+   "reading": "shown"
+  },
+  "A6": {
+   "kind": "pair",
+   "name": "F2 - D2",
+   "d": [
+    7.332155477031802,
+    1.9434628975265018,
+    7.773851590106007,
+    7.15547703180212,
+    11.57243816254417
+   ],
+   "d_exact": [
+    "2075/283",
+    "550/283",
+    "2200/283",
+    "2025/283",
+    "3275/283"
+   ],
+   "mean_d": 7.15547703180212,
+   "mean_exact": "2025/283",
+   "pos": 5,
+   "neg": 0,
+   "accuracy_verdict": "better",
+   "energy_x": 1.4716955488387775,
+   "energy_x_exact": "129117050/87733533",
+   "energy_x_corners": [
+    1.4716955629251565,
+    1.4716955347523988
+   ],
+   "bar": "pass",
+   "bar_rev": "below",
+   "reading": "shown"
+  },
+  "A7": {
+   "kind": "inter",
+   "name": "(F1 - D1) - (F4 - D4)",
+   "d": [
+    -9.098939929328623,
+    -7.818021201413427,
+    3.136042402826855,
+    8.96643109540636,
+    6.669611307420495
+   ],
+   "d_exact": [
+    "-2575/283",
+    "-4425/566",
+    "1775/566",
+    "5075/566",
+    "3775/566"
+   ],
+   "mean_d": 0.3710247349823322,
+   "mean_exact": "105/283",
+   "pos": 3,
+   "neg": 2,
+   "accuracy_verdict": "no clear difference",
+   "reading": "not shown"
+  },
+  "A8": {
+   "kind": "inter",
+   "name": "(F2 - D2) - (F4 - D4)",
+   "d": [
+    -7.508833922261484,
+    -8.392226148409893,
+    0.6183745583038869,
+    6.22791519434629,
+    7.773851590106007
+   ],
+   "d_exact": [
+    "-2125/283",
+    "-2375/283",
+    "175/283",
+    "3525/566",
+    "2200/283"
+   ],
+   "mean_d": -0.25618374558303886,
+   "mean_exact": "-145/566",
+   "pos": 3,
+   "neg": 2,
+   "accuracy_verdict": "no clear difference",
+   "reading": "not shown"
+  },
+  "B1": {
+   "kind": "pair",
+   "name": "Fb - Db",
+   "d": [
+    2.7385159010600706,
+    1.0159010600706713,
+    1.5459363957597174,
+    6.27208480565371,
+    10.556537102473499
+   ],
+   "d_exact": [
+    "775/283",
+    "575/566",
+    "875/566",
+    "1775/283",
+    "5975/566"
+   ],
+   "mean_d": 4.425795053003534,
+   "mean_exact": "2505/566",
+   "pos": 5,
+   "neg": 0,
+   "accuracy_verdict": "better",
+   "energy_x": 1.2235348888166795,
+   "energy_x_exact": "98321815/80358816",
+   "energy_x_corners": [
+    1.223534895105334,
+    1.2235348825280248
+   ],
+   "bar": "pass",
+   "bar_rev": "below",
+   "reading": "shown"
+  },
+  "B2": {
+   "kind": "pair",
+   "name": "F4 - Db",
+   "d": [
+    2.2526501766784452,
+    2.7385159010600706,
+    0.5300353356890459,
+    -4.902826855123675,
+    1.5901060070671378
+   ],
+   "d_exact": [
+    "1275/566",
+    "775/283",
+    "150/283",
+    "-2775/566",
+    "450/283"
+   ],
+   "mean_d": 0.4416961130742049,
+   "mean_exact": "125/283",
+   "pos": 4,
+   "neg": 1,
+   "accuracy_verdict": "no clear difference",
+   "energy_x": 1.2232271395880652,
+   "energy_x_exact": "1081267931/883946976",
+   "energy_x_corners": [
+    1.2232271458758492,
+    1.2232271333002809
+   ],
+   "bar": "pass",
+   "bar_rev": "below",
+   "reading": "bar only"
+  },
+  "B3": {
+   "kind": "pair",
+   "name": "Db - D4",
+   "d": [
+    12.588339222614842,
+    7.597173144876325,
+    6.625441696113074,
+    5.830388692579505,
+    2.208480565371025
+   ],
+   "d_exact": [
+    "7125/566",
+    "2150/283",
+    "1875/283",
+    "1650/283",
+    "625/283"
+   ],
+   "mean_d": 6.969964664310954,
+   "mean_exact": "3945/566",
+   "pos": 5,
+   "neg": 0,
+   "accuracy_verdict": "better",
+   "energy_x": 1.005262495235222,
+   "energy_x_exact": "883946976/879319561",
+   "energy_x_corners": [
+    1.0052625009363987,
+    1.0052624895340452
+   ],
+   "bar": "pass",
+   "bar_rev": "below",
+   "reading": "shown"
+  },
+  "B4": {
+   "kind": "pair",
+   "name": "Fb - F4",
+   "d": [
+    0.48586572438162545,
+    -1.7226148409893993,
+    1.0159010600706713,
+    11.174911660777385,
+    8.96643109540636
+   ],
+   "d_exact": [
+    "275/566",
+    "-975/566",
+    "575/566",
+    "6325/566",
+    "5075/566"
+   ],
+   "mean_d": 3.9840989399293285,
+   "mean_exact": "2255/566",
+   "pos": 4,
+   "neg": 1,
+   "accuracy_verdict": "better",
+   "energy_x": 1.0002515879664982,
+   "energy_x_exact": "1081539965/1081267931",
+   "energy_x_corners": [
+    1.0002515925912807,
+    1.0002515833417158
+   ],
+   "bar": "pass",
+   "bar_rev": "below",
+   "reading": "shown"
+  },
+  "B5": {
+   "kind": "inter",
+   "name": "(Fb - Db) - (F4 - D4)",
+   "d": [
+    -12.102473498233216,
+    -9.319787985865725,
+    -5.609540636042403,
+    5.34452296819788,
+    6.757950530035336
+   ],
+   "d_exact": [
+    "-3425/283",
+    "-5275/566",
+    "-3175/566",
+    "3025/566",
+    "3825/566"
+   ],
+   "mean_d": -2.9858657243816253,
+   "mean_exact": "-845/283",
+   "pos": 2,
+   "neg": 3,
+   "accuracy_verdict": "no clear difference",
+   "reading": "not shown"
+  },
+  "C1": {
+   "kind": "pair",
+   "name": "F4 - Dc",
+   "d": [
+    9.231448763250883,
+    2.5618374558303887,
+    13.074204946996467,
+    -2.385159010600707,
+    -4.151943462897527
+   ],
+   "d_exact": [
+    "5225/566",
+    "725/283",
+    "3700/283",
+    "-675/283",
+    "-1175/283"
+   ],
+   "mean_d": 3.666077738515901,
+   "mean_exact": "2075/566",
+   "pos": 3,
+   "neg": 2,
+   "accuracy_verdict": "no clear difference",
+   "energy_x": 1.2268369700015032,
+   "energy_x_exact": "1081267931/881346061",
+   "energy_x_corners": [
+    1.2268369763180826,
+    1.2268369636849237
+   ],
+   "bar": "pass",
+   "bar_rev": "below",
+   "reading": "bar only"
+  },
+  "C2": {
+   "kind": "pair",
+   "name": "Dc - D4",
+   "d": [
+    5.609540636042403,
+    7.773851590106007,
+    -5.918727915194347,
+    3.312720848056537,
+    7.950530035335689
+   ],
+   "d_exact": [
+    "3175/566",
+    "2200/283",
+    "-1675/283",
+    "1875/566",
+    "2250/283"
+   ],
+   "mean_d": 3.745583038869258,
+   "mean_exact": "1060/283",
+   "pos": 4,
+   "neg": 1,
+   "accuracy_verdict": "better",
+   "energy_x": 1.0023046229037547,
+   "energy_x_exact": "881346061/879319561",
+   "energy_x_corners": [
+    1.0023046285965218,
+    1.0023046172109873
+   ],
+   "bar": "pass",
+   "bar_rev": "below",
+   "reading": "shown"
+  },
+  "C3": {
+   "kind": "pair",
+   "name": "Fc - F4",
+   "d": [
+    -9.054770318021202,
+    -1.8551236749116609,
+    -2.0759717314487633,
+    5.609540636042403,
+    10.73321554770318
+   ],
+   "d_exact": [
+    "-5125/566",
+    "-525/283",
+    "-1175/566",
+    "3175/566",
+    "6075/566"
+   ],
+   "mean_d": 0.6713780918727915,
+   "mean_exact": "190/283",
+   "pos": 2,
+   "neg": 3,
+   "accuracy_verdict": "no clear difference",
+   "energy_x": 1.000164354268637,
+   "energy_x_exact": "1081445642/1081267931",
+   "energy_x_corners": [
+    1.0001643588932176,
+    1.0001643496440562
+   ],
+   "bar": "pass",
+   "bar_rev": "below",
+   "reading": "bar only"
+  },
+  "C4": {
+   "kind": "pair",
+   "name": "Fc - Dc",
+   "d": [
+    0.17667844522968199,
+    0.7067137809187279,
+    10.998233215547703,
+    3.224381625441696,
+    6.581272084805653
+   ],
+   "d_exact": [
+    "50/283",
+    "200/283",
+    "6225/566",
+    "1825/566",
+    "3725/566"
+   ],
+   "mean_d": 4.337455830388692,
+   "mean_exact": "2455/566",
+   "pos": 5,
+   "neg": 0,
+   "accuracy_verdict": "better",
+   "energy_x": 1.2270386058944445,
+   "energy_x_exact": "1081445642/881346061",
+   "energy_x_corners": [
+    1.227038612211596,
+    1.227038599577293
+   ],
+   "bar": "pass",
+   "bar_rev": "below",
+   "reading": "shown"
+  },
+  "C5": {
+   "kind": "inter",
+   "name": "(Fc - F4) - (Dc - D4)",
+   "d": [
+    -14.664310954063604,
+    -9.628975265017667,
+    3.8427561837455833,
+    2.2968197879858656,
+    2.782685512367491
+   ],
+   "d_exact": [
+    "-4150/283",
+    "-2725/283",
+    "2175/566",
+    "650/283",
+    "1575/566"
+   ],
+   "mean_d": -3.0742049469964665,
+   "mean_exact": "-870/283",
+   "pos": 3,
+   "neg": 2,
+   "accuracy_verdict": "no clear difference",
+   "reading": "not shown"
+  },
+  "A9": {
+   "kind": "pair",
+   "name": "F2 - F1",
+   "d": [
+    2.0318021201413425,
+    -0.22084805653710246,
+    -0.17667844522968199,
+    0.9275618374558304,
+    3.5335689045936394
+   ],
+   "d_exact": [
+    "575/283",
+    "-125/566",
+    "-50/283",
+    "525/566",
+    "1000/283"
+   ],
+   "mean_d": 1.2190812720848057,
+   "mean_exact": "345/283",
+   "pos": 3,
+   "neg": 2,
+   "accuracy_verdict": "no clear difference",
+   "energy_x": 1.510435730328879,
+   "energy_x_exact": "322792625/213708282",
+   "energy_x_corners": [
+    1.5104357450126555,
+    1.5104357156451025
+   ],
+   "bar": "below",
+   "bar_rev": "below",
+   "reading": "not shown"
+  },
+  "A10": {
+   "kind": "pair",
+   "name": "D2 - D1",
+   "d": [
+    0.4416961130742049,
+    0.35335689045936397,
+    2.3409893992932864,
+    3.666077738515901,
+    2.429328621908127
+   ],
+   "d_exact": [
+    "125/283",
+    "100/283",
+    "1325/566",
+    "2075/566",
+    "1375/566"
+   ],
+   "mean_d": 1.8462897526501767,
+   "mean_exact": "1045/566",
+   "pos": 5,
+   "neg": 0,
+   "accuracy_verdict": "better",
+   "energy_x": 2.006985845836213,
+   "energy_x_exact": "438667665/218570383",
+   "energy_x_corners": [
+    2.006985880230007,
+    2.0069858114424197
+   ],
+   "bar": "below",
+   "bar_rev": "below",
+   "reading": "shown"
+  }
+ },
+ "readings": {
+  "A1": "not shown",
+  "A2": "reverse bar only",
+  "A3": "shown",
+  "A4": "reverse bar only",
+  "A5": "shown",
+  "A6": "shown",
+  "A7": "not shown",
+  "A8": "not shown",
+  "B1": "shown",
+  "B2": "bar only",
+  "B3": "shown",
+  "B4": "shown",
+  "B5": "not shown",
+  "C1": "bar only",
+  "C2": "shown",
+  "C3": "bar only",
+  "C4": "shown",
+  "C5": "not shown",
+  "A9": "not shown",
+  "A10": "shown"
+ },
+ "verdicts": {
+  "A1": "no clear difference",
+  "A2": "no clear difference",
+  "A3": "better",
+  "A4": "no clear difference",
+  "A5": "better",
+  "A6": "better",
+  "A7": "no clear difference",
+  "A8": "no clear difference",
+  "B1": "better",
+  "B2": "no clear difference",
+  "B3": "better",
+  "B4": "better",
+  "B5": "no clear difference",
+  "C1": "no clear difference",
+  "C2": "better",
+  "C3": "no clear difference",
+  "C4": "better",
+  "C5": "no clear difference",
+  "A9": "no clear difference",
+  "A10": "better"
+ },
+ "labels": {
+  "rep_label": {
+   "result": "not shown",
+   "text": "SHD, 100 tokens, bias off: no clear difference between F at T_h 4 and T_h 1 (not an equivalence) [A1 F4 - F1 +0.415 %p (3 seeds positive, 2 negative of 5), verdict no clear difference, reading not shown, energy A / B x2.5298, bar A below, bar B below; A2 F4 - F2 -0.804 %p (3 seeds positive, 2 negative of 5), verdict no clear difference, reading reverse bar only, energy A / B x1.6749, bar A below, bar B pass; A3 D4 - D1 +0.786 %p (4 seeds positive, 1 negative of 5), verdict better, reading shown, energy A / B x4.0230, bar A below, bar B below; A4 D4 - D2 -1.060 %p (2 seeds positive, 3 negative of 5), verdict no clear difference, reading reverse bar only, energy A / B x2.0045, bar A below, bar B pass; A9 F2 - F1 +1.219 %p (3 seeds positive, 2 negative of 5), verdict no clear difference, reading not shown, energy A / B x1.5104, bar A below, bar B below; A10 D2 - D1 +1.846 %p (5 seeds positive, 0 negative of 5), verdict better, reading shown, energy A / B x2.0070, bar A below, bar B below; A9 / A10 are readings only (no label)]"
+  },
+  "th1_cost_label": {
+   "result": "supported",
+   "accuracy_part": "no clear accuracy loss",
+   "cost_part": "T_h 1 cheaper",
+   "text": "SHD, 100 tokens, bias off: F at T_h 1 is cheaper than F at T_h 4 in estimated synaptic energy without a clear accuracy loss (not an equivalence, non-inferiority or significance claim; one comparison on one task, a single fixed test set; the observed mean, the seed signs and both bars stand beside) [A1 F4 - F1 +0.415 %p (3 seeds positive, 2 negative of 5), verdict no clear difference, reading not shown, energy A / B x2.5298, bar A below, bar B below; syops synaptic energy E(F1) / E(F4) x0.3953 (corners 0.3953 / 0.3953); bar A = T_h 4 >= +0.1 %p at <= 1.5x energy, bar B = T_h 1 >= +0.1 %p at <= 1.5x energy; attention products are not in syops (report only)]"
+  },
+  "th2_cost_label": {
+   "result": "supported",
+   "accuracy_part": "no clear accuracy loss",
+   "cost_part": "T_h 2 cheaper",
+   "text": "SHD, 100 tokens, bias off: F at T_h 2 is cheaper than F at T_h 4 in estimated synaptic energy without a clear accuracy loss (not an equivalence, non-inferiority or significance claim; one comparison on one task, a single fixed test set; the observed mean, the seed signs and both bars stand beside) [A2 F4 - F2 -0.804 %p (3 seeds positive, 2 negative of 5), verdict no clear difference, reading reverse bar only, energy A / B x1.6749, bar A below, bar B pass; syops synaptic energy E(F2) / E(F4) x0.5971 (corners 0.5971 / 0.5971); bar A = T_h 4 >= +0.1 %p at <= 1.5x energy, bar B = T_h 2 >= +0.1 %p at <= 1.5x energy; attention products are not in syops (report only)]"
+  },
+  "split_label": {
+   "result": "not shown",
+   "text": "SHD, 100 tokens, bias off: not shown: no clear change of F's gap over D between T_h 1 and T_h 4 (A7; not an equivalence) [A7 (F1 - D1) - (F4 - D4) +0.371 %p (3 seeds positive, 2 negative of 5), verdict no clear difference, reading not shown; beside: A5 F1 - D1 +7.783 %p (5 seeds positive, 0 negative of 5), verdict better, reading shown, energy A / B x1.9555, bar A below, bar B below; A8 (F2 - D2) - (F4 - D4) -0.256 %p (3 seeds positive, 2 negative of 5), verdict no clear difference, reading not shown]"
+  },
+  "bias_label": {
+   "result": "shown",
+   "reading": "shown",
+   "bar": "pass",
+   "bar_rev": "below",
+   "text": "SHD, 100 tokens, relative position bias on: F is clearly better than D (Fb - Db) [B1 Fb - Db +4.426 %p (5 seeds positive, 0 negative of 5), verdict better, reading shown, energy A / B x1.2235, bar A pass, bar B below; beside: B2 F4 - Db +0.442 %p (4 seeds positive, 1 negative of 5), verdict no clear difference, reading bar only, energy A / B x1.2232, bar A pass, bar B below; B3 Db - D4 +6.970 %p (5 seeds positive, 0 negative of 5), verdict better, reading shown, energy A / B x1.0053, bar A pass, bar B below; B4 Fb - F4 +3.984 %p (4 seeds positive, 1 negative of 5), verdict better, reading shown, energy A / B x1.0003, bar A pass, bar B below; B5 (Fb - Db) - (F4 - D4) -2.986 %p (2 seeds positive, 3 negative of 5), verdict no clear difference, reading not shown; change of F's gap over D with the bias (B5 = B1 - (F4 - D4)): B5 not shown -> no clear change (not an equivalence); a smaller gap is claimed only when B5 is 'reversed' (a registered interaction), never from a 'not shown' pair; which side moved: B3 (D with - without the bias) and B4 (F with - without), read separately]"
+  },
+  "causal_label": {
+   "result": "not shown",
+   "reading": "bar only",
+   "bar": "pass",
+   "bar_rev": "below",
+   "text": "SHD, 100 tokens, bias off: no clear difference between F (no mask) and D with the causal mask (Dc) (not an equivalence) (adoption bar A passed only; no accuracy claim) [C1 F4 - Dc +3.666 %p (3 seeds positive, 2 negative of 5), verdict no clear difference, reading bar only, energy A / B x1.2268, bar A pass, bar B below; beside: C2 Dc - D4 +3.746 %p (4 seeds positive, 1 negative of 5), verdict better, reading shown, energy A / B x1.0023, bar A pass, bar B below; C3 Fc - F4 +0.671 %p (2 seeds positive, 3 negative of 5), verdict no clear difference, reading bar only, energy A / B x1.0002, bar A pass, bar B below; C4 Fc - Dc +4.337 %p (5 seeds positive, 0 negative of 5), verdict better, reading shown, energy A / B x1.2270, bar A pass, bar B below; C5 (Fc - F4) - (Dc - D4) -3.074 %p (3 seeds positive, 2 negative of 5), verdict no clear difference, reading not shown; change of F's gap over D when both use the mask (C5 = C4 - (F4 - D4)): C5 not shown -> no clear change (not an equivalence); a smaller gap is claimed only when C5 is 'reversed' (a registered interaction), never from a 'not shown' pair; for C1 itself C1 - (F4 - D4) = -C2 (D's own mask effect); which side moved: C2 (D with - without the mask) and C3 (F with - without), read separately]"
+  }
+ },
+ "report_only": {
+  "energy_to_twin": {
+   "F1 / F4": {
+    "energy_x": 0.395292000942549,
+    "energy_x_exact": "427416564/1081267931",
+    "corners": [
+     0.39529200416860416,
+     0.3952919977164938
+    ]
+   },
+   "F2 / F4": {
+    "energy_x": 0.5970631621368229,
+    "energy_x_exact": "645585250/1081267931",
+    "corners": [
+     0.5970631658293932,
+     0.5970631584442525
+    ]
+   },
+   "Fb / F4": {
+    "energy_x": 1.0002515879664982,
+    "energy_x_exact": "1081539965/1081267931",
+    "corners": [
+     1.0002515925912807,
+     1.0002515833417158
+    ]
+   },
+   "Fc / F4": {
+    "energy_x": 1.000164354268637,
+    "energy_x_exact": "1081445642/1081267931",
+    "corners": [
+     1.0001643588932176,
+     1.0001643496440562
+    ]
+   },
+   "D1 / D4": {
+    "energy_x": 0.2485676342187047,
+    "energy_x_exact": "218570383/879319561",
+    "corners": [
+     0.24856763776851667,
+     0.24856763066889276
+    ]
+   },
+   "D2 / D4": {
+    "energy_x": 0.4988717236099334,
+    "energy_x_exact": "438667665/879319561",
+    "corners": [
+     0.49887172787138684,
+     0.49887171934848007
+    ]
+   },
+   "Db / D4": {
+    "energy_x": 1.005262495235222,
+    "energy_x_exact": "883946976/879319561",
+    "corners": [
+     1.0052625009363987,
+     1.0052624895340452
+    ]
+   },
+   "Dc / D4": {
+    "energy_x": 1.0023046229037547,
+    "energy_x_exact": "881346061/879319561",
+    "corners": [
+     1.0023046285965218,
+     1.0023046172109873
+    ]
+   }
+  },
+  "mac_registered": {
+   "F4": "45.5270",
+   "F1": "18.1786",
+   "F2": "27.2947",
+   "Fb": "45.5270",
+   "Fc": "45.5270",
+   "D4": "36.5670",
+   "D1": "9.1418",
+   "D2": "18.2835",
+   "Db": "36.5670",
+   "Dc": "36.5670"
+  },
+  "mac_ok": {
+   "th1": true,
+   "th2": true
+  }
+ },
+ "cells": {
+  "F4": {
+   "acc_per_seed": [
+    83.6572,
+    83.6131,
+    84.5848,
+    77.03179999999999,
+    74.9117
+   ],
+   "acc": 80.75972,
+   "correct_per_seed": [
+    1894,
+    1893,
+    1915,
+    1744,
+    1696
+   ],
+   "syn_energy_uJ_per_seed": [
+    216.491779,
+    216.376628,
+    216.486943,
+    216.132842,
+    215.779739
+   ],
+   "syn_energy_uJ": 216.2535862,
+   "MAC_op_M": [
+    "45.5270",
+    "45.5270",
+    "45.5270",
+    "45.5270",
+    "45.5270"
+   ],
+   "AC_op_M": 7.588,
+   "rho_hippo_per_seed": [
+    0.145225,
+    0.140009,
+    0.14543,
+    0.135527,
+    0.126883
+   ],
+   "rho_neo": 0.1668986,
+   "acc_unseen45": 78.11958,
+   "best_epoch": [
+    42,
+    32,
+    38,
+    19,
+    13
+   ],
+   "params": [
+    390144,
+    300544
+   ]
+  },
+  "D4": {
+   "acc_per_seed": [
+    68.8163,
+    73.2774,
+    77.4293,
+    76.1042,
+    71.1131
+   ],
+   "acc": 73.34806,
+   "correct_per_seed": [
+    1558,
+    1659,
+    1753,
+    1723,
+    1610
+   ],
+   "syn_energy_uJ_per_seed": [
+    175.46888,
+    175.95422,
+    176.209239,
+    175.849893,
+    175.837329
+   ],
+   "syn_energy_uJ": 175.86391220000002,
+   "MAC_op_M": [
+    "36.5670",
+    "36.5670",
+    "36.5670",
+    "36.5670",
+    "36.5670"
+   ],
+   "AC_op_M": 8.50614,
+   "rho_hippo_per_seed": [
+    0.126425,
+    0.13612,
+    0.13468,
+    0.133457,
+    0.130842
+   ],
+   "rho_neo": null,
+   "acc_unseen45": 70.6848,
+   "best_epoch": [
+    15,
+    31,
+    49,
+    19,
+    18
+   ],
+   "params": [
+    192256,
+    192256
+   ]
+  },
+  "F1": {
+   "acc_per_seed": [
+    79.28450000000001,
+    74.8233,
+    83.7014,
+    82.50880000000001,
+    81.4046
+   ],
+   "acc": 80.34452,
+   "correct_per_seed": [
+    1795,
+    1694,
+    1895,
+    1868,
+    1843
+   ],
+   "syn_energy_uJ_per_seed": [
+    85.46433,
+    85.405147,
+    85.529393,
+    85.496531,
+    85.521163
+   ],
+   "syn_energy_uJ": 85.48331280000001,
+   "MAC_op_M": [
+    "18.1786",
+    "18.1786",
+    "18.1786",
+    "18.1786",
+    "18.1786"
+   ],
+   "AC_op_M": 2.06882,
+   "rho_hippo_per_seed": [
+    0.107156,
+    0.104893,
+    0.105901,
+    0.107732,
+    0.111326
+   ],
+   "rho_neo": 0.1815762,
+   "acc_unseen45": 77.75,
+   "best_epoch": [
+    18,
+    21,
+    38,
+    27,
+    23
+   ],
+   "params": [
+    390144,
+    300544
+   ],
+   "attn_uJ_aux": 0.1140524,
+   "attn_per_seed": {
+    "42": {
+     "qk_adds": 66568.286219,
+     "av_adds": 63422.614841,
+     "attn_uJ": 0.116992
+    },
+    "7": {
+     "qk_adds": 67936.219081,
+     "av_adds": 46629.284452,
+     "attn_uJ": 0.103109
+    },
+    "2026": {
+     "qk_adds": 70696.863958,
+     "av_adds": 56055.65371,
+     "attn_uJ": 0.114077
+    },
+    "123": {
+     "qk_adds": 69827.650177,
+     "av_adds": 57510.378092,
+     "attn_uJ": 0.114604
+    },
+    "1024": {
+     "qk_adds": 78010.865724,
+     "av_adds": 56967.402827,
+     "attn_uJ": 0.12148
+    }
+   },
+   "acc_spk4": 73.2,
+   "acc_spk5": 82.1063829787234
+  },
+  "F2": {
+   "acc_per_seed": [
+    81.3163,
+    74.6025,
+    83.5247,
+    83.4364,
+    84.9382
+   ],
+   "acc": 81.56362,
+   "correct_per_seed": [
+    1841,
+    1689,
+    1891,
+    1889,
+    1923
+   ],
+   "syn_energy_uJ_per_seed": [
+    129.103827,
+    129.064211,
+    129.168379,
+    129.133982,
+    129.114851
+   ],
+   "syn_energy_uJ": 129.11705,
+   "MAC_op_M": [
+    "27.2947",
+    "27.2947",
+    "27.2947",
+    "27.2947",
+    "27.2947"
+   ],
+   "AC_op_M": 3.95704,
+   "rho_hippo_per_seed": [
+    0.13014,
+    0.127829,
+    0.131781,
+    0.133015,
+    0.129305
+   ],
+   "rho_neo": 0.17080120000000001,
+   "acc_unseen45": 79.05438,
+   "best_epoch": [
+    25,
+    19,
+    26,
+    39,
+    37
+   ],
+   "params": [
+    390144,
+    300544
+   ],
+   "attn_uJ_aux": 0.3318778,
+   "attn_per_seed": {
+    "42": {
+     "qk_adds": 202802.208481,
+     "av_adds": 145990.680212,
+     "attn_uJ": 0.313914
+    },
+    "7": {
+     "qk_adds": 220634.319788,
+     "av_adds": 145128.930212,
+     "attn_uJ": 0.329187
+    },
+    "2026": {
+     "qk_adds": 224895.4947,
+     "av_adds": 151069.125,
+     "attn_uJ": 0.338368
+    },
+    "123": {
+     "qk_adds": 227954.946996,
+     "av_adds": 151046.068905,
+     "attn_uJ": 0.341101
+    },
+    "1024": {
+     "qk_adds": 224081.051237,
+     "av_adds": 150161.747792,
+     "attn_uJ": 0.336819
+    }
+   },
+   "acc_spk4": 72.22222222222223,
+   "acc_spk5": 85.59574468085106
+  },
+  "D1": {
+   "acc_per_seed": [
+    73.5424,
+    72.3057,
+    73.4099,
+    72.6148,
+    70.9364
+   ],
+   "acc": 72.56184,
+   "correct_per_seed": [
+    1665,
+    1637,
+    1662,
+    1644,
+    1606
+   ],
+   "syn_energy_uJ_per_seed": [
+    43.779268,
+    43.709115,
+    43.686424,
+    43.787533,
+    43.608043
+   ],
+   "syn_energy_uJ": 43.7140766,
+   "MAC_op_M": [
+    "9.1418",
+    "9.1418",
+    "9.1418",
+    "9.1418",
+    "9.1418"
+   ],
+   "AC_op_M": 1.84664,
+   "rho_hippo_per_seed": [
+    0.113233,
+    0.11079,
+    0.098372,
+    0.111361,
+    0.094962
+   ],
+   "rho_neo": null,
+   "acc_unseen45": 69.44566,
+   "best_epoch": [
+    38,
+    25,
+    31,
+    45,
+    19
+   ],
+   "params": [
+    192256,
+    192256
+   ],
+   "attn_uJ_aux": 0.0301958,
+   "attn_per_seed": {
+    "42": {
+     "qk_adds": 22428.813604,
+     "av_adds": 15977.214664,
+     "attn_uJ": 0.034565
+    },
+    "7": {
+     "qk_adds": 24583.140018,
+     "av_adds": 13776.818463,
+     "attn_uJ": 0.034524
+    },
+    "2026": {
+     "qk_adds": 16220.75,
+     "av_adds": 12548.91917,
+     "attn_uJ": 0.025893
+    },
+    "123": {
+     "qk_adds": 20909.653269,
+     "av_adds": 14445.529594,
+     "attn_uJ": 0.03182
+    },
+    "1024": {
+     "qk_adds": 15954.108657,
+     "av_adds": 10909.632951,
+     "attn_uJ": 0.024177
+    }
+   },
+   "acc_spk4": 59.28888888888889,
+   "acc_spk5": 79.17021276595744
+  },
+  "D2": {
+   "acc_per_seed": [
+    73.9841,
+    72.65899999999999,
+    75.7509,
+    76.2809,
+    73.3657
+   ],
+   "acc": 74.40812,
+   "correct_per_seed": [
+    1675,
+    1645,
+    1715,
+    1727,
+    1661
+   ],
+   "syn_energy_uJ_per_seed": [
+    87.951856,
+    87.689603,
+    87.815863,
+    87.710912,
+    87.499431
+   ],
+   "syn_energy_uJ": 87.733533,
+   "MAC_op_M": [
+    "18.2835",
+    "18.2835",
+    "18.2835",
+    "18.2835",
+    "18.2835"
+   ],
+   "AC_op_M": 4.03262,
+   "rho_hippo_per_seed": [
+    0.129963,
+    0.117496,
+    0.113861,
+    0.123225,
+    0.116449
+   ],
+   "rho_neo": null,
+   "acc_unseen45": 72.11955999999999,
+   "best_epoch": [
+    38,
+    19,
+    39,
+    19,
+    12
+   ],
+   "params": [
+    192256,
+    192256
+   ],
+   "attn_uJ_aux": 0.0844096,
+   "attn_per_seed": {
+    "42": {
+     "qk_adds": 68988.433746,
+     "av_adds": 49038.8697,
+     "attn_uJ": 0.106225
+    },
+    "7": {
+     "qk_adds": 48567.189046,
+     "av_adds": 37382.759717,
+     "attn_uJ": 0.077355
+    },
+    "2026": {
+     "qk_adds": 44652.407244,
+     "av_adds": 32579.488958,
+     "attn_uJ": 0.069509
+    },
+    "123": {
+     "qk_adds": 63674.024735,
+     "av_adds": 38429.119258,
+     "attn_uJ": 0.091893
+    },
+    "1024": {
+     "qk_adds": 52358.384717,
+     "av_adds": 33270.92712,
+     "attn_uJ": 0.077066
+    }
+   },
+   "acc_spk4": 65.62222222222222,
+   "acc_spk5": 78.34042553191489
+  },
+  "Fb": {
+   "acc_per_seed": [
+    84.1431,
+    81.8905,
+    85.60069999999999,
+    88.2067,
+    83.8781
+   ],
+   "acc": 84.74382,
+   "correct_per_seed": [
+    1905,
+    1854,
+    1938,
+    1997,
+    1899
+   ],
+   "syn_energy_uJ_per_seed": [
+    216.454171,
+    216.159016,
+    216.20837,
+    216.355555,
+    216.362853
+   ],
+   "syn_energy_uJ": 216.307993,
+   "MAC_op_M": [
+    "45.5270",
+    "45.5270",
+    "45.5270",
+    "45.5270",
+    "45.5270"
+   ],
+   "AC_op_M": 7.64846,
+   "rho_hippo_per_seed": [
+    0.144185,
+    0.136198,
+    0.138078,
+    0.140666,
+    0.141672
+   ],
+   "rho_neo": 0.1727594,
+   "acc_unseen45": 82.94564,
+   "best_epoch": [
+    25,
+    19,
+    23,
+    42,
+    22
+   ],
+   "params": [
+    391736,
+    302136
+   ],
+   "attn_uJ_aux": 0.7658084000000001,
+   "attn_per_seed": {
+    "42": {
+     "qk_adds": 558181.890459,
+     "av_adds": 308871.993375,
+     "attn_uJ": 0.780348
+    },
+    "7": {
+     "qk_adds": 435905.035336,
+     "av_adds": 366945.847615,
+     "attn_uJ": 0.722566
+    },
+    "2026": {
+     "qk_adds": 556365.591873,
+     "av_adds": 373579.590989,
+     "attn_uJ": 0.836951
+    },
+    "123": {
+     "qk_adds": 421158.878092,
+     "av_adds": 359031.975265,
+     "attn_uJ": 0.702172
+    },
+    "1024": {
+     "qk_adds": 501234.673145,
+     "av_adds": 373215.371025,
+     "attn_uJ": 0.787005
+    }
+   },
+   "acc_spk4": 80.95555555555555,
+   "acc_spk5": 84.85106382978724
+  },
+  "Db": {
+   "acc_per_seed": [
+    81.4046,
+    80.8746,
+    84.0548,
+    81.9346,
+    73.3216
+   ],
+   "acc": 80.31804,
+   "correct_per_seed": [
+    1843,
+    1831,
+    1903,
+    1855,
+    1660
+   ],
+   "syn_energy_uJ_per_seed": [
+    177.255142,
+    176.80055,
+    176.905695,
+    176.959471,
+    176.026118
+   ],
+   "syn_energy_uJ": 176.7893952,
+   "MAC_op_M": [
+    "36.5670",
+    "36.5670",
+    "36.5670",
+    "36.5670",
+    "36.5670"
+   ],
+   "AC_op_M": 9.53448,
+   "rho_hippo_per_seed": [
+    0.162313,
+    0.150181,
+    0.151804,
+    0.153786,
+    0.139628
+   ],
+   "rho_neo": null,
+   "acc_unseen45": 78.06522,
+   "best_epoch": [
+    39,
+    29,
+    29,
+    34,
+    12
+   ],
+   "params": [
+    193848,
+    193848
+   ],
+   "attn_uJ_aux": 0.4064286,
+   "attn_per_seed": {
+    "42": {
+     "qk_adds": 117361.975707,
+     "av_adds": 378709.849823,
+     "attn_uJ": 0.446465
+    },
+    "7": {
+     "qk_adds": 96714.609099,
+     "av_adds": 351357.199647,
+     "attn_uJ": 0.403265
+    },
+    "2026": {
+     "qk_adds": 97842.962456,
+     "av_adds": 353656.404594,
+     "attn_uJ": 0.406349
+    },
+    "123": {
+     "qk_adds": 105263.012809,
+     "av_adds": 330945.627208,
+     "attn_uJ": 0.392588
+    },
+    "1024": {
+     "qk_adds": 79378.212014,
+     "av_adds": 346706.404594,
+     "attn_uJ": 0.383476
+    }
+   },
+   "acc_spk4": 71.86666666666667,
+   "acc_spk5": 84.0
+  },
+  "Fc": {
+   "acc_per_seed": [
+    74.6025,
+    81.758,
+    82.50880000000001,
+    82.6413,
+    85.6449
+   ],
+   "acc": 81.4311,
+   "correct_per_seed": [
+    1689,
+    1851,
+    1868,
+    1871,
+    1939
+   ],
+   "syn_energy_uJ_per_seed": [
+    215.962319,
+    216.625588,
+    216.41296,
+    216.142695,
+    216.30208
+   ],
+   "syn_energy_uJ": 216.2891284,
+   "MAC_op_M": [
+    "45.5270",
+    "45.5270",
+    "45.5270",
+    "45.5270",
+    "45.5270"
+   ],
+   "AC_op_M": 7.6275,
+   "rho_hippo_per_seed": [
+    0.129693,
+    0.139788,
+    0.138959,
+    0.132138,
+    0.132919
+   ],
+   "rho_neo": 0.1342922,
+   "acc_unseen45": 79.04348,
+   "best_epoch": [
+    13,
+    29,
+    45,
+    17,
+    23
+   ],
+   "params": [
+    390144,
+    300544
+   ],
+   "attn_uJ_aux": 0.707654,
+   "attn_per_seed": {
+    "42": {
+     "qk_adds": 521310.24735,
+     "av_adds": 255501.09894,
+     "attn_uJ": 0.69913
+    },
+    "7": {
+     "qk_adds": 563946.466431,
+     "av_adds": 187076.599823,
+     "attn_uJ": 0.675921
+    },
+    "2026": {
+     "qk_adds": 589612.54417,
+     "av_adds": 237007.836572,
+     "attn_uJ": 0.743958
+    },
+    "123": {
+     "qk_adds": 545217.535336,
+     "av_adds": 263557.139134,
+     "attn_uJ": 0.727897
+    },
+    "1024": {
+     "qk_adds": 552145.936396,
+     "av_adds": 216036.0,
+     "attn_uJ": 0.691364
+    }
+   },
+   "acc_spk4": 75.8,
+   "acc_spk5": 82.14893617021276
+  },
+  "Dc": {
+   "acc_per_seed": [
+    74.4258,
+    81.0512,
+    71.5106,
+    79.417,
+    79.0636
+   ],
+   "acc": 77.09364,
+   "correct_per_seed": [
+    1685,
+    1835,
+    1619,
+    1798,
+    1790
+   ],
+   "syn_energy_uJ_per_seed": [
+    176.150326,
+    176.530871,
+    176.275509,
+    176.013646,
+    176.375709
+   ],
+   "syn_energy_uJ": 176.2692122,
+   "MAC_op_M": [
+    "36.5670",
+    "36.5670",
+    "36.5670",
+    "36.5670",
+    "36.5670"
+   ],
+   "AC_op_M": 8.956479999999999,
+   "rho_hippo_per_seed": [
+    0.135909,
+    0.14379,
+    0.13547,
+    0.142543,
+    0.138869
+   ],
+   "rho_neo": null,
+   "acc_unseen45": 74.79348,
+   "best_epoch": [
+    19,
+    31,
+    18,
+    13,
+    25
+   ],
+   "params": [
+    192256,
+    192256
+   ],
+   "attn_uJ_aux": 0.2161862,
+   "attn_per_seed": {
+    "42": {
+     "qk_adds": 159709.448763,
+     "av_adds": 54867.607774,
+     "attn_uJ": 0.193119
+    },
+    "7": {
+     "qk_adds": 181743.841873,
+     "av_adds": 72771.661661,
+     "attn_uJ": 0.229064
+    },
+    "2026": {
+     "qk_adds": 164084.481007,
+     "av_adds": 59619.856007,
+     "attn_uJ": 0.201334
+    },
+    "123": {
+     "qk_adds": 201086.469523,
+     "av_adds": 72045.194788,
+     "attn_uJ": 0.245818
+    },
+    "1024": {
+     "qk_adds": 173041.117049,
+     "av_adds": 62065.522968,
+     "attn_uJ": 0.211596
+    }
+   },
+   "acc_spk4": 67.15555555555555,
+   "acc_spk5": 82.1063829787234
+  }
+ },
+ "seeds": [
+  "42",
+  "7",
+  "2026",
+  "123",
+  "1024"
+ ],
+ "flags": []
+}

@@ -1,0 +1,516 @@
+{
+ "sha": "f543121da",
+ "tag": "exp/nsmt-flif-neo-20261224-qa33-prereg",
+ "th1_joint": {
+  "result": "one task (SHD)",
+  "supported": 1,
+  "withheld": 0,
+  "per_task": {
+   "SHD": "supported",
+   "MIT-BIH": "not supported (accuracy)"
+  },
+  "text": "th1 cost label (T_h 1 cheaper without a clear loss) supported in one task (SHD) (supported 1 / 2, withheld 0 / 2) [SHD supported; MIT-BIH not supported (accuracy)] (a count of the registered task labels; no new verdict, no equivalence or cross-task claim)"
+ },
+ "split_joint": {
+  "result": "neither",
+  "supported": 0,
+  "withheld": 0,
+  "per_task": {
+   "SHD": "not shown",
+   "MIT-BIH": "not shown"
+  },
+  "text": "split label (F's gap over D larger at T_h 1, A7) supported in neither (supported 0 / 2, withheld 0 / 2) [SHD not shown; MIT-BIH not shown] (a count of the registered task labels; no new verdict, no equivalence or cross-task claim)"
+ },
+ "a_labels": {
+  "SHD": {
+   "rep_label": {
+    "result": "not shown",
+    "text": "SHD, 100 tokens, bias off: no clear difference between F at T_h 4 and T_h 1 (not an equivalence) [A1 F4 - F1 +0.415 %p (3 seeds positive, 2 negative of 5), verdict no clear difference, reading not shown, energy A / B x2.5298, bar A below, bar B below; A2 F4 - F2 -0.804 %p (3 seeds positive, 2 negative of 5), verdict no clear difference, reading reverse bar only, energy A / B x1.6749, bar A below, bar B pass; A3 D4 - D1 +0.786 %p (4 seeds positive, 1 negative of 5), verdict better, reading shown, energy A / B x4.0230, bar A below, bar B below; A4 D4 - D2 -1.060 %p (2 seeds positive, 3 negative of 5), verdict no clear difference, reading reverse bar only, energy A / B x2.0045, bar A below, bar B pass; A9 F2 - F1 +1.219 %p (3 seeds positive, 2 negative of 5), verdict no clear difference, reading not shown, energy A / B x1.5104, bar A below, bar B below; A10 D2 - D1 +1.846 %p (5 seeds positive, 0 negative of 5), verdict better, reading shown, energy A / B x2.0070, bar A below, bar B below; A9 / A10 are readings only (no label)]"
+   },
+   "th1_cost_label": {
+    "result": "supported",
+    "text": "SHD, 100 tokens, bias off: F at T_h 1 is cheaper than F at T_h 4 in estimated synaptic energy without a clear accuracy loss (not an equivalence, non-inferiority or significance claim; one comparison on one task, a single fixed test set; the observed mean, the seed signs and both bars stand beside) [A1 F4 - F1 +0.415 %p (3 seeds positive, 2 negative of 5), verdict no clear difference, reading not shown, energy A / B x2.5298, bar A below, bar B below; syops synaptic energy E(F1) / E(F4) x0.3953 (corners 0.3953 / 0.3953); bar A = T_h 4 >= +0.1 %p at <= 1.5x energy, bar B = T_h 1 >= +0.1 %p at <= 1.5x energy; attention products are not in syops (report only)]"
+   },
+   "th2_cost_label": {
+    "result": "supported",
+    "text": "SHD, 100 tokens, bias off: F at T_h 2 is cheaper than F at T_h 4 in estimated synaptic energy without a clear accuracy loss (not an equivalence, non-inferiority or significance claim; one comparison on one task, a single fixed test set; the observed mean, the seed signs and both bars stand beside) [A2 F4 - F2 -0.804 %p (3 seeds positive, 2 negative of 5), verdict no clear difference, reading reverse bar only, energy A / B x1.6749, bar A below, bar B pass; syops synaptic energy E(F2) / E(F4) x0.5971 (corners 0.5971 / 0.5971); bar A = T_h 4 >= +0.1 %p at <= 1.5x energy, bar B = T_h 2 >= +0.1 %p at <= 1.5x energy; attention products are not in syops (report only)]"
+   },
+   "split_label": {
+    "result": "not shown",
+    "text": "SHD, 100 tokens, bias off: not shown: no clear change of F's gap over D between T_h 1 and T_h 4 (A7; not an equivalence) [A7 (F1 - D1) - (F4 - D4) +0.371 %p (3 seeds positive, 2 negative of 5), verdict no clear difference, reading not shown; beside: A5 F1 - D1 +7.783 %p (5 seeds positive, 0 negative of 5), verdict better, reading shown, energy A / B x1.9555, bar A below, bar B below; A8 (F2 - D2) - (F4 - D4) -0.256 %p (3 seeds positive, 2 negative of 5), verdict no clear difference, reading not shown]"
+   }
+  },
+  "MIT-BIH": {
+   "rep_label": {
+    "result": "shown",
+    "text": "MIT-BIH, 11 tokens, relative position bias off: repetition helps F at the 5-seed rule (F at T_h 4 clearly above T_h 1) [A1 F4 - F1 +1.7798 %p (5 seeds positive, 0 negative of 5), verdict better, reading shown, energy A / B x3.4370, bar A below, bar B below; A2 F4 - F2 +0.6269 %p (4 seeds positive, 1 negative of 5), verdict better, reading shown, energy A / B x1.9316, bar A below, bar B below; A3 D4 - D1 +1.6618 %p (5 seeds positive, 0 negative of 5), verdict better, reading shown, energy A / B x4.8675, bar A below, bar B below; A4 D4 - D2 +0.5162 %p (4 seeds positive, 1 negative of 5), verdict better, reading shown, energy A / B x2.1690, bar A below, bar B below; A9 F2 - F1 +1.1529 %p (5 seeds positive, 0 negative of 5), verdict better, reading shown, energy A / B x1.7793, bar A below, bar B below; A10 D2 - D1 +1.1456 %p (5 seeds positive, 0 negative of 5), verdict better, reading shown, energy A / B x2.2442, bar A below, bar B below; A9 / A10 are readings only (no label)]"
+   },
+   "th1_cost_label": {
+    "result": "not supported (accuracy)",
+    "text": "MIT-BIH, 11 tokens, relative position bias off: not supported (accuracy): F at T_h 4 is clearly more accurate than at T_h 1; cost part: F at T_h 1 cheaper [A1 F4 - F1 +1.7798 %p (5 seeds positive, 0 negative of 5), verdict better, reading shown, energy A / B x3.4370, bar A below, bar B below; syops synaptic energy E(F at T_h 1) / E(F at T_h 4) x0.2910 (corners 0.2901 / 0.2918); attention products are not in syops]"
+   },
+   "th2_cost_label": {
+    "result": "not supported (accuracy)",
+    "text": "MIT-BIH, 11 tokens, relative position bias off: not supported (accuracy): F at T_h 4 is clearly more accurate than at T_h 2; cost part: F at T_h 2 cheaper [A2 F4 - F2 +0.6269 %p (4 seeds positive, 1 negative of 5), verdict better, reading shown, energy A / B x1.9316, bar A below, bar B below; syops synaptic energy E(F at T_h 2) / E(F at T_h 4) x0.5177 (corners 0.5167 / 0.5187); attention products are not in syops]"
+   },
+   "split_label": {
+    "result": "not shown",
+    "text": "MIT-BIH, 11 tokens, relative position bias off: not shown: no clear change of F's gap over D between T_h 1 and T_h 4 (A7; not an equivalence) [A7 (F1 - D1) - (F4 - D4) -0.1180 %p (2 seeds positive, 3 negative of 5), verdict no clear difference, reading not shown; beside: A5 F1 - D1 +0.4370 %p (3 seeds positive, 2 negative of 5), verdict no clear difference, reading bar only, energy A / B x1.4831, bar A pass, bar B below; A8 (F2 - D2) - (F4 - D4) -0.1107 %p (1 seeds positive, 4 negative of 5), verdict no clear difference, reading not shown]"
+   }
+  }
+ },
+ "a_readings": {
+  "SHD": {
+   "A1": "not shown",
+   "A2": "reverse bar only",
+   "A3": "shown",
+   "A4": "reverse bar only",
+   "A5": "shown",
+   "A6": "shown",
+   "A7": "not shown",
+   "A8": "not shown",
+   "A9": "not shown",
+   "A10": "shown"
+  },
+  "MIT-BIH": {
+   "A1": "shown",
+   "A2": "shown",
+   "A3": "shown",
+   "A4": "shown",
+   "A5": "bar only",
+   "A6": "bar only",
+   "A7": "not shown",
+   "A8": "not shown",
+   "A9": "shown",
+   "A10": "shown"
+  }
+ },
+ "a_verdicts": {
+  "SHD": {
+   "A1": "no clear difference",
+   "A2": "no clear difference",
+   "A3": "better",
+   "A4": "no clear difference",
+   "A5": "better",
+   "A6": "better",
+   "A7": "no clear difference",
+   "A8": "no clear difference",
+   "A9": "no clear difference",
+   "A10": "better"
+  },
+  "MIT-BIH": {
+   "A1": "better",
+   "A2": "better",
+   "A3": "better",
+   "A4": "better",
+   "A5": "no clear difference",
+   "A6": "no clear difference",
+   "A7": "no clear difference",
+   "A8": "no clear difference",
+   "A9": "better",
+   "A10": "better"
+  }
+ },
+ "other_labels": {
+  "SHD": {
+   "bias_label": "shown",
+   "causal_label": "not shown"
+  },
+  "MIT-BIH": {
+   "cost_label": "supported",
+   "key_label": "bar only",
+   "reference_label": "not shown"
+  }
+ },
+ "predictions": {
+  "file": "results/flif-v1-qa33-prereg/predictions_qa33.md",
+  "sha256": "6768d24e135d126c73bf54ddd13e3c2fc191a13063a01bd825c7f9156734d8ef",
+  "rules": "Codex BV Q5 (summarize_qa33.py docstring item 4)",
+  "items": [
+   {
+    "id": "PA1",
+    "category": "verdict",
+    "what": "MIT-BIH A1 F4 - F1",
+    "expected": "no clear difference",
+    "observed": "better",
+    "score": "miss",
+    "note": ""
+   },
+   {
+    "id": "PA1",
+    "category": "range",
+    "what": "MIT-BIH A1 F4 - F1",
+    "expected": "[-0.3, 0.8] %p",
+    "observed": "+1.7798 %p",
+    "score": "miss",
+    "note": ""
+   },
+   {
+    "id": "PA2",
+    "category": "verdict",
+    "what": "SHD A1 F4 - F1",
+    "expected": "no clear difference",
+    "observed": "no clear difference",
+    "score": "hit",
+    "note": ""
+   },
+   {
+    "id": "PA2",
+    "category": "range",
+    "what": "SHD A1 F4 - F1",
+    "expected": "[-1.5, 1.5] %p",
+    "observed": "+0.4152 %p",
+    "score": "hit",
+    "note": ""
+   },
+   {
+    "id": "PA3",
+    "category": "verdict",
+    "what": "MIT-BIH A3 D4 - D1",
+    "expected": "better",
+    "observed": "better",
+    "score": "hit",
+    "note": ""
+   },
+   {
+    "id": "PA3",
+    "category": "range",
+    "what": "MIT-BIH A3 D4 - D1",
+    "expected": "[0.5, 2.0] %p",
+    "observed": "+1.6618 %p",
+    "score": "hit",
+    "note": ""
+   },
+   {
+    "id": "PA4",
+    "category": "verdict",
+    "what": "SHD A3 D4 - D1",
+    "expected": "no clear difference",
+    "observed": "better",
+    "score": "miss",
+    "note": ""
+   },
+   {
+    "id": "PA4",
+    "category": "range",
+    "what": "SHD A3 D4 - D1",
+    "expected": "[-1.5, 1.5] %p",
+    "observed": "+0.7862 %p",
+    "score": "hit",
+    "note": ""
+   },
+   {
+    "id": "PA5",
+    "category": "verdict",
+    "what": "MIT-BIH A7 (F1 - D1) - (F4 - D4)",
+    "expected": "no clear difference",
+    "observed": "no clear difference",
+    "score": "hit",
+    "note": ""
+   },
+   {
+    "id": "PA5",
+    "category": "range",
+    "what": "MIT-BIH A7 (F1 - D1) - (F4 - D4)",
+    "expected": "[-0.5, 1.5] %p",
+    "observed": "-0.1180 %p",
+    "score": "hit",
+    "note": ""
+   },
+   {
+    "id": "PA5",
+    "category": "verdict",
+    "what": "SHD A7 (F1 - D1) - (F4 - D4)",
+    "expected": "no clear difference",
+    "observed": "no clear difference",
+    "score": "hit",
+    "note": ""
+   },
+   {
+    "id": "PA5",
+    "category": "range",
+    "what": "SHD A7 (F1 - D1) - (F4 - D4)",
+    "expected": "[-2, 2] %p",
+    "observed": "+0.3710 %p",
+    "score": "hit",
+    "note": ""
+   },
+   {
+    "id": "PB1",
+    "category": "verdict",
+    "what": "SHD B1 Fb - Db",
+    "expected": "better",
+    "observed": "better",
+    "score": "hit",
+    "note": ""
+   },
+   {
+    "id": "PB1",
+    "category": "range",
+    "what": "SHD B1 Fb - Db",
+    "expected": "[2, 6] %p",
+    "observed": "+4.4258 %p",
+    "score": "hit",
+    "note": ""
+   },
+   {
+    "id": "PB2",
+    "category": "verdict",
+    "what": "SHD B3 Db - D4",
+    "expected": "better",
+    "observed": "better",
+    "score": "hit",
+    "note": ""
+   },
+   {
+    "id": "PB2",
+    "category": "range",
+    "what": "SHD B3 Db - D4",
+    "expected": "[2, 7] %p",
+    "observed": "+6.9700 %p",
+    "score": "hit",
+    "note": ""
+   },
+   {
+    "id": "PB3",
+    "category": "verdict",
+    "what": "SHD B4 Fb - F4",
+    "expected": "no clear difference",
+    "observed": "better",
+    "score": "miss",
+    "note": ""
+   },
+   {
+    "id": "PB3",
+    "category": "range",
+    "what": "SHD B4 Fb - F4",
+    "expected": "[-1.5, 1.5] %p",
+    "observed": "+3.9841 %p",
+    "score": "miss",
+    "note": ""
+   },
+   {
+    "id": "PC1",
+    "category": "verdict",
+    "what": "SHD C1 F4 - Dc",
+    "expected": "better",
+    "observed": "no clear difference",
+    "score": "miss",
+    "note": ""
+   },
+   {
+    "id": "PC1",
+    "category": "range",
+    "what": "SHD C1 F4 - Dc",
+    "expected": "[2, 6] %p",
+    "observed": "+3.6661 %p",
+    "score": "hit",
+    "note": ""
+   },
+   {
+    "id": "PC2",
+    "category": "verdict",
+    "what": "SHD C2 Dc - D4",
+    "expected": "better",
+    "observed": "better",
+    "score": "hit",
+    "note": ""
+   },
+   {
+    "id": "PC2",
+    "category": "range",
+    "what": "SHD C2 Dc - D4",
+    "expected": "[1.5, 6] %p",
+    "observed": "+3.7456 %p",
+    "score": "hit",
+    "note": ""
+   },
+   {
+    "id": "PC3",
+    "category": "verdict",
+    "what": "SHD C3 Fc - F4",
+    "expected": "no clear difference",
+    "observed": "no clear difference",
+    "score": "hit",
+    "note": ""
+   },
+   {
+    "id": "PC3",
+    "category": "range",
+    "what": "SHD C3 Fc - F4",
+    "expected": "[-2, 1] %p",
+    "observed": "+0.6714 %p",
+    "score": "hit",
+    "note": ""
+   },
+   {
+    "id": "PK1",
+    "category": "verdict",
+    "what": "MIT-BIH H1 F4 - Km",
+    "expected": "no clear difference",
+    "observed": "no clear difference",
+    "score": "hit",
+    "note": ""
+   },
+   {
+    "id": "PK1",
+    "category": "range",
+    "what": "MIT-BIH H1 F4 - Km",
+    "expected": "[-0.5, 0.5] %p",
+    "observed": "-0.1644 %p",
+    "score": "hit",
+    "note": ""
+   },
+   {
+    "id": "PK2",
+    "category": "verdict",
+    "what": "MIT-BIH H2 Km - Kms",
+    "expected": "no clear difference",
+    "observed": "no clear difference",
+    "score": "hit",
+    "note": ""
+   },
+   {
+    "id": "PK2",
+    "category": "range",
+    "what": "MIT-BIH H2 Km - Kms",
+    "expected": "[-0.5, 0.5] %p",
+    "observed": "+0.2069 %p",
+    "score": "hit",
+    "note": ""
+   },
+   {
+    "id": "PA6",
+    "category": "range",
+    "what": "MIT-BIH syn energy F1 / F4 (condition means)",
+    "expected": "0.30 - 0.40",
+    "observed": "0.2910 (corners 0.2918 / 0.2901)",
+    "score": "miss",
+    "note": ""
+   },
+   {
+    "id": "PA6",
+    "category": "range",
+    "what": "MIT-BIH syn energy D1 / D4 (condition means)",
+    "expected": "0.22 - 0.32",
+    "observed": "0.2054 (corners 0.2062 / 0.2046)",
+    "score": "miss",
+    "note": ""
+   },
+   {
+    "id": "PA6",
+    "category": "range",
+    "what": "SHD syn energy F1 / F4 (condition means)",
+    "expected": "0.30 - 0.45",
+    "observed": "0.3953 (corners 0.3953 / 0.3953)",
+    "score": "hit",
+    "note": ""
+   },
+   {
+    "id": "PA6",
+    "category": "range",
+    "what": "SHD syn energy D1 / D4 (condition means)",
+    "expected": "0.22 - 0.32",
+    "observed": "0.2486 (corners 0.2486 / 0.2486)",
+    "score": "hit",
+    "note": ""
+   },
+   {
+    "id": "PA7",
+    "category": "run",
+    "what": "part-A RESULT rows (SHD + MIT-BIH, F1 / F2 / D1 / D2 x 5 seeds)",
+    "expected": "40 / 40",
+    "observed": "40 / 40",
+    "score": "hit",
+    "note": ""
+   },
+   {
+    "id": "PA7",
+    "category": "activity",
+    "what": "SHD mean rho_hippo F1 < F4",
+    "expected": "T_h 1 < T_h 4",
+    "observed": "0.107402 vs 0.138615",
+    "score": "hit",
+    "note": ""
+   },
+   {
+    "id": "PA7",
+    "category": "activity",
+    "what": "SHD mean rho_hippo D1 < D4",
+    "expected": "T_h 1 < T_h 4",
+    "observed": "0.105744 vs 0.132305",
+    "score": "hit",
+    "note": ""
+   },
+   {
+    "id": "PA7",
+    "category": "activity",
+    "what": "MIT-BIH mean rho_hippo F1 < F4",
+    "expected": "T_h 1 < T_h 4",
+    "observed": "0.059614 vs 0.103904",
+    "score": "hit",
+    "note": ""
+   },
+   {
+    "id": "PA7",
+    "category": "activity",
+    "what": "MIT-BIH mean rho_hippo D1 < D4",
+    "expected": "T_h 1 < T_h 4",
+    "observed": "0.057637 vs 0.106600",
+    "score": "hit",
+    "note": ""
+   },
+   {
+    "id": "PK1",
+    "category": "label",
+    "what": "MIT-BIH cost_label (H1)",
+    "expected": "supported",
+    "observed": "supported",
+    "score": "hit",
+    "note": ""
+   },
+   {
+    "id": "PK3",
+    "category": "activity",
+    "what": "MIT-BIH K_ms key-LIF activity (>= 0.001, every seed; neuron_energy.csv + re-evaluation)",
+    "expected": "pass",
+    "observed": "pass",
+    "score": "hit",
+    "note": ""
+   }
+  ],
+  "totals": {
+   "verdict": {
+    "hit": 10,
+    "miss": 4,
+    "not_scored": 0,
+    "scored": 14
+   },
+   "range": {
+    "hit": 14,
+    "miss": 4,
+    "not_scored": 0,
+    "scored": 18
+   },
+   "label": {
+    "hit": 1,
+    "miss": 0,
+    "not_scored": 0,
+    "scored": 1
+   },
+   "run": {
+    "hit": 1,
+    "miss": 0,
+    "not_scored": 0,
+    "scored": 1
+   },
+   "activity": {
+    "hit": 5,
+    "miss": 0,
+    "not_scored": 0,
+    "scored": 5
+   }
+  }
+ },
+ "note": "no new verdict; both judges re-run with every check on; decision files = the recomputation (whole json)"
+}

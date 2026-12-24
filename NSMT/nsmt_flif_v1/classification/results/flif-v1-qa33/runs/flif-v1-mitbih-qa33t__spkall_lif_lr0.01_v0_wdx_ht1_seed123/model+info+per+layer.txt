@@ -1,0 +1,62 @@
+myModel(
+  (padding_patch_layer): ReplicationPad1d()
+  (encoding): Embedding(
+    (emb_linear): Linear(12.29 k, 1.359% Params, 0.0 Ops, 0.000% ACs, 135.17 K Ops, 68.885% MACs, 100.000% Spike Rate)
+    (emb_bn): BatchNorm1d(768, 0.085% Params, 0.0 Ops, 0.000% ACs, 8.45 K Ops, 4.305% MACs, 100.000% Spike Rate)
+    (emb_lif): NeoNeuron(
+      (neuron): LIFNeuron(0, 0.000% Params, 4.22 K Ops, 0.572% ACs, 0.0 Ops, 0.000% MACs, 10.245% Spike Rate)
+    )
+  )
+  (data_block): ModuleList(
+    (0): Block(
+      (ssa): SSA_rel_scl(
+        (q_linear): Linear(147.46 k, 16.306% Params, 166.15 K Ops, 22.484% ACs, 0.0 Ops, 0.000% MACs, 10.245% Spike Rate)
+        (q_bn): BatchNorm1d(768, 0.085% Params, 0.0 Ops, 0.000% ACs, 8.45 K Ops, 4.305% MACs, 100.000% Spike Rate)
+        (q_lif): NeoNeuron(
+          (neuron): LIFNeuron(0, 0.000% Params, 4.22 K Ops, 0.572% ACs, 0.0 Ops, 0.000% MACs, 10.458% Spike Rate)
+        )
+        (k_linear): Linear(147.46 k, 16.306% Params, 166.15 K Ops, 22.484% ACs, 0.0 Ops, 0.000% MACs, 10.245% Spike Rate)
+        (k_bn): BatchNorm1d(768, 0.085% Params, 0.0 Ops, 0.000% ACs, 8.45 K Ops, 4.305% MACs, 100.000% Spike Rate)
+        (k_lif): NeoNeuron(
+          (neuron): LIFNeuron(0, 0.000% Params, 4.22 K Ops, 0.572% ACs, 0.0 Ops, 0.000% MACs, 8.067% Spike Rate)
+        )
+        (v_linear): Linear(147.46 k, 16.306% Params, 166.15 K Ops, 22.484% ACs, 0.0 Ops, 0.000% MACs, 10.245% Spike Rate)
+        (v_bn): BatchNorm1d(768, 0.085% Params, 0.0 Ops, 0.000% ACs, 8.45 K Ops, 4.305% MACs, 100.000% Spike Rate)
+        (v_lif): NeoNeuron(
+          (neuron): LIFNeuron(0, 0.000% Params, 4.22 K Ops, 0.572% ACs, 0.0 Ops, 0.000% MACs, 5.267% Spike Rate)
+        )
+        (attn_lif): NeoNeuron(
+          (neuron): LIFNeuron(0, 0.000% Params, 4.22 K Ops, 0.572% ACs, 0.0 Ops, 0.000% MACs, 0.791% Spike Rate)
+        )
+        (proj_linear): SpikLinearLayer(
+          (linear): Linear(147.46 k, 16.306% Params, 12.87 K Ops, 1.742% ACs, 0.0 Ops, 0.000% MACs, 0.791% Spike Rate)
+          (bn): BatchNorm1d(768, 0.085% Params, 0.0 Ops, 0.000% ACs, 8.45 K Ops, 4.305% MACs, 100.000% Spike Rate)
+          (lif): NeoNeuron(
+            (neuron): LIFNeuron(0, 0.000% Params, 4.22 K Ops, 0.572% ACs, 0.0 Ops, 0.000% MACs, 3.339% Spike Rate)
+          )
+        )
+      )
+      (mlp): MLP(
+        (fc1): SpikLinearLayer(
+          (linear): Linear(147.46 k, 16.306% Params, 149.84 K Ops, 20.277% ACs, 0.0 Ops, 0.000% MACs, 9.242% Spike Rate)
+          (bn): BatchNorm1d(768, 0.085% Params, 0.0 Ops, 0.000% ACs, 8.45 K Ops, 4.305% MACs, 100.000% Spike Rate)
+          (lif): NeoNeuron(
+            (neuron): LIFNeuron(0, 0.000% Params, 4.22 K Ops, 0.572% ACs, 0.0 Ops, 0.000% MACs, 2.715% Spike Rate)
+          )
+        )
+        (fc2): SpikLinearLayer(
+          (linear): Linear(147.46 k, 16.306% Params, 44.01 K Ops, 5.956% ACs, 0.0 Ops, 0.000% MACs, 2.715% Spike Rate)
+          (bn): BatchNorm1d(768, 0.085% Params, 0.0 Ops, 0.000% ACs, 8.45 K Ops, 4.305% MACs, 100.000% Spike Rate)
+          (lif): NeoNeuron(
+            (neuron): LIFNeuron(0, 0.000% Params, 4.22 K Ops, 0.572% ACs, 0.0 Ops, 0.000% MACs, 8.427% Spike Rate)
+          )
+        )
+        (dropout): Dropout()
+      )
+      (dropout2): Dropout()
+      (dropout3): Dropout()
+    )
+  )
+  (head): Linear(1.92 k, 0.212% Params, 0.0 Ops, 0.000% ACs, 1.92 K Ops, 0.978% MACs, 100.000% Spike Rate)
+  (dropout): Dropout()
+)

@@ -1,0 +1,2827 @@
+{
+ "what": "qa33 MIT-BIH re-evaluation",
+ "registered": true,
+ "sha": "f543121da",
+ "tag": "exp/nsmt-flif-neo-20261224-qa33-prereg",
+ "data": {
+  "path": "/dev/shm/claude_scratch_29521dc8/qa33_data/mitbih",
+  "csv_sha256": {
+   "5class_mitbih_test_3_187.csv": "39a4b250246133bf8d8c19d020912c52cb3daf44babbaed34dbd69c0654a81e2",
+   "5class_mitbih_train_7_187.csv": "211f0902ea83543081575b26f22df9e1815257e3b464760311062ec867358906"
+  },
+  "read_only": true
+ },
+ "batch_size": 512,
+ "f1_tol": 1e-06,
+ "rho_tol": 1e-06,
+ "backend": {
+  "cudnn_deterministic": true,
+  "cudnn_benchmark": false,
+  "cublas": ":16:8",
+  "torch": "1.12.0+cu113",
+  "gpu": "NVIDIA RTX A6000",
+  "cuda_visible": "0"
+ },
+ "smoke": null,
+ "n_runs": 32,
+ "time_s": 92.1,
+ "max_dev": {
+  "f1": 5.063458846654711e-07,
+  "f1_cls": 5.491377519373231e-07,
+  "acc": 5.234367862483325e-07,
+  "acc_cls": 5.228142478941322e-07,
+  "torcheval": 1.404226993573232e-07,
+  "rho": 0.0
+ },
+ "runs": {
+  "gateF seed 42": {
+   "key": "gateF",
+   "seed": "42",
+   "dir": "/dev/shm/claude_scratch_29521dc8/wt-qa33run/NSMT/nsmt_flif_v1/classification/log/flif-v1-mitbih-qa33-repro/MITBIH/261224/261224+rd_pop_lif_memd_lr0.01_v0_wdx+seed42+model+myModel+keep_ratio+0.15+patch_size+32+time_num_layers+2+embed_dim+384+num_heads+8+alpha+0.0+mlp_ratios+1.0+epoch+30+lr+0.01+gating+attn/seed42_rec0_tau2.0_wmfull_neopop_lif-both-a0.5_xaT4_nope_xaquery_ng1_nresms_nalif_psi0.5_nromemd_wdx",
+   "files": {
+    "model_state/config.pt": "fe6c454da546d0f052e205404d4e0696c5e850c73ad2148dc76a48a75fc46f83",
+    "model_state/best+model.pt": "3e075650bb2190c4c15434a0f25732d25df5da7b9587bc9eacea8b84696f0a3d",
+    "log/final+result.csv": "121c48242710c6b7e0ab1ef6e8463dc1db48f69a00089607448bcece5aeaeb75",
+    "log/neuron_energy.csv": "db4d838382c51175c11b71eada2c4f1cd037676e90ef46432c728326a7461b9f",
+    "log/confusion_matrix.csv": "79c144f2c79d8defe6829d700b12cdb67af83cc80c05d9b6fda9c8c4844f8627"
+   },
+   "n": 32833,
+   "f1": 0.919580152353347,
+   "f1_cls": [
+    0.9920467277703287,
+    0.8479899497487438,
+    0.9590804597701149,
+    0.8129032258064516,
+    0.9858803986710963
+   ],
+   "acc": 0.9846495903511711,
+   "acc_cls": [
+    0.9937076832499264,
+    0.8103241296518607,
+    0.9608475356978351,
+    0.7842323651452282,
+    0.9842454394693201
+   ],
+   "confusion": [
+    [
+     27005,
+     77,
+     55,
+     15,
+     24
+    ],
+    [
+     151,
+     675,
+     6,
+     0,
+     1
+    ],
+    [
+     56,
+     4,
+     2086,
+     20,
+     5
+    ],
+    [
+     28,
+     1,
+     23,
+     189,
+     0
+    ],
+    [
+     27,
+     2,
+     9,
+     0,
+     2374
+    ]
+   ],
+   "torcheval_f1": 0.9195801019668579,
+   "k_lif_rho": 0.10575810746002036,
+   "rho": {
+    "encoding.emb_lif.neuron": 0.17720911694188865,
+    "encoding_neo.emb_lif.neuron": 0.026769588512204553,
+    "data_block.0.ssa.k_lif.neuron": 0.10575810746002036,
+    "data_block.0.ssa.v_lif.neuron": 0.0706529925401873,
+    "data_block.0.ssa.attn_lif.neuron": 0.035714591645600466,
+    "data_block.0.ssa.proj_linear.lif.neuron": 0.16943028998794635,
+    "data_block.0.mlp.fc1.lif.neuron": 0.033840655987854976,
+    "data_block.0.mlp.fc2.lif.neuron": 0.14031911426592703,
+    "time_block.Mem.0.lif.neuron": 0.04937201139097859,
+    "time_block.Mem.1.lif.neuron": 0.1526646642236331
+   },
+   "dev": {
+    "f1": 1.5235334704932768e-07,
+    "f1_cls": 4.597701148689737e-07,
+    "acc": 4.0964882896954435e-07,
+    "acc_cls": 4.643021649375356e-07,
+    "torcheval": 5.038648909216903e-08,
+    "rho": 0.0
+   }
+  },
+  "gateD seed 42": {
+   "key": "gateD",
+   "seed": "42",
+   "dir": "/dev/shm/claude_scratch_29521dc8/wt-qa33run/NSMT/nsmt_flif_v1/classification/log/flif-v1-mitbih-qa33-repro/MITBIH/261224/261224+spkall_lif_lr0.01_v0_wdx+seed42+model+myModel+keep_ratio+0.15+patch_size+32+time_num_layers+2+embed_dim+384+num_heads+8+alpha+0.1+mlp_ratios+1.0+epoch+30+lr+0.01+gating+attn/seed42_rec0_tau2.0_wmfull_ssaT4_nope_nalif_wdx",
+   "files": {
+    "model_state/config.pt": "824c01568b8bd9f8836d48a469b47de2b98f0321ca4e98dd62003cb5cf4a0360",
+    "model_state/best+model.pt": "9040bcb6e204c9287dbda31a8a6f584c14200d40825e1abe5190ce7bb446622e",
+    "log/final+result.csv": "3a194e64c2e26db953f7f041143f12181dd9820f736cb607a000f1f2530c2ee7",
+    "log/neuron_energy.csv": "d5b85c5bd58bd155042db64dd960d9eb1030fc00c9e327cd9fd41b12f5a7c7f8",
+    "log/confusion_matrix.csv": "2f1b7165e2f781ee94a624a0dce9045999b245a4d4b9ef4b12c907ec21583010"
+   },
+   "n": 32833,
+   "f1": 0.914524929362376,
+   "f1_cls": [
+    0.9914580156878594,
+    0.821831869510665,
+    0.9598523304107061,
+    0.8117154811715481,
+    0.9877669500311009
+   ],
+   "acc": 0.9836749611671185,
+   "acc_cls": [
+    0.9930085369443626,
+    0.7863145258103241,
+    0.9580838323353293,
+    0.8049792531120332,
+    0.9875621890547264
+   ],
+   "confusion": [
+    [
+     26986,
+     97,
+     47,
+     24,
+     22
+    ],
+    [
+     168,
+     655,
+     7,
+     2,
+     1
+    ],
+    [
+     63,
+     5,
+     2080,
+     17,
+     6
+    ],
+    [
+     26,
+     0,
+     21,
+     194,
+     0
+    ],
+    [
+     18,
+     4,
+     8,
+     0,
+     2382
+    ]
+   ],
+   "torcheval_f1": 0.9145249724388123,
+   "k_lif_rho": 0.13365448838774552,
+   "rho": {
+    "encoding.emb_lif.neuron": 0.1517127246879064,
+    "data_block.0.ssa.q_lif.neuron": 0.21895160564620406,
+    "data_block.0.ssa.k_lif.neuron": 0.13365448838774552,
+    "data_block.0.ssa.v_lif.neuron": 0.08265376872192519,
+    "data_block.0.ssa.attn_lif.neuron": 0.023229897018451504,
+    "data_block.0.ssa.proj_linear.lif.neuron": 0.10120305825959008,
+    "data_block.0.mlp.fc1.lif.neuron": 0.03170228777414907,
+    "data_block.0.mlp.fc2.lif.neuron": 0.13551202916573218
+   },
+   "dev": {
+    "f1": 7.063762408332508e-08,
+    "f1_cls": 5.188284518675701e-07,
+    "acc": 3.8832881465999947e-08,
+    "acc_cls": 4.7418967585866056e-07,
+    "torcheval": 4.307643630685476e-08,
+    "rho": 0.0
+   }
+  },
+  "F1 seed 42": {
+   "key": "F1",
+   "seed": "42",
+   "dir": "/dev/shm/claude_scratch_29521dc8/wt-qa33run/NSMT/nsmt_flif_v1/classification/log/flif-v1-mitbih-qa33t/MITBIH/261224/261224+rd_pop_lif_memd_lr0.01_v0_wdx_ht1+seed42+model+myModel+keep_ratio+0.15+patch_size+32+time_num_layers+2+embed_dim+384+num_heads+8+alpha+0.0+mlp_ratios+1.0+epoch+30+lr+0.01+gating+attn/seed42_rec0_tau2.0_wmfull_neopop_lif-both-a0.5_xaT1_nope_xaquery_ng1_nresms_nalif_psi0.5_nromemd_wdx",
+   "files": {
+    "model_state/config.pt": "aa6924a06879a4eff976f388455555dbea12966331928863230d43cf81770222",
+    "model_state/best+model.pt": "f7e547bd1e4dd73355b0d2ff367d14e4dc99e0094cd1d44de26b00af66351518",
+    "log/final+result.csv": "27e64c6e8ad0e87ecd1f38b114931a2448a65b7c0a49f8a595836376c3f354b4",
+    "log/neuron_energy.csv": "499d465fa370bafc650c5ac8dfb25e3e28ff729de51d0466d824e3ea33b61a33",
+    "log/confusion_matrix.csv": "0ed0246a211d3489f075835008e4fc1b8099178721049c007df916ff1ba2e1b6"
+   },
+   "n": 32833,
+   "f1": 0.9005508938626476,
+   "f1_cls": [
+    0.9896179783539443,
+    0.7899686520376176,
+    0.9513538320330427,
+    0.7863247863247863,
+    0.9854892205638475
+   ],
+   "acc": 0.9804769591569458,
+   "acc_cls": [
+    0.9908743008536944,
+    0.7563025210084033,
+    0.9548595117457392,
+    0.7634854771784232,
+    0.9854892205638475
+   ],
+   "confusion": [
+    [
+     26928,
+     126,
+     72,
+     23,
+     27
+    ],
+    [
+     193,
+     630,
+     8,
+     2,
+     0
+    ],
+    [
+     66,
+     6,
+     2073,
+     18,
+     8
+    ],
+    [
+     31,
+     0,
+     26,
+     184,
+     0
+    ],
+    [
+     27,
+     0,
+     8,
+     0,
+     2377
+    ]
+   ],
+   "torcheval_f1": 0.9005508422851562,
+   "k_lif_rho": 0.06106556429045426,
+   "rho": {
+    "encoding.emb_lif.neuron": 0.10345222125005422,
+    "encoding_neo.emb_lif.neuron": 0.025654167058917994,
+    "data_block.0.ssa.k_lif.neuron": 0.06106556429045426,
+    "data_block.0.ssa.v_lif.neuron": 0.04654704472080473,
+    "data_block.0.ssa.attn_lif.neuron": 0.013315721248669806,
+    "data_block.0.ssa.proj_linear.lif.neuron": 0.06916117024492173,
+    "data_block.0.mlp.fc1.lif.neuron": 0.02464353583654287,
+    "data_block.0.mlp.fc2.lif.neuron": 0.0770878846024279,
+    "time_block.Mem.0.lif.neuron": 0.04824363266493707,
+    "time_block.Mem.1.lif.neuron": 0.15106084660296504
+   },
+   "dev": {
+    "f1": 1.0613735235143196e-07,
+    "f1_cls": 3.479623824631517e-07,
+    "acc": 4.084305427198842e-08,
+    "acc_cls": 5.117457392289637e-07,
+    "torcheval": 5.15774913889544e-08,
+    "rho": 0.0
+   }
+  },
+  "F1 seed 7": {
+   "key": "F1",
+   "seed": "7",
+   "dir": "/dev/shm/claude_scratch_29521dc8/wt-qa33run/NSMT/nsmt_flif_v1/classification/log/flif-v1-mitbih-qa33t/MITBIH/261224/261224+rd_pop_lif_memd_lr0.01_v0_wdx_ht1+seed7+model+myModel+keep_ratio+0.15+patch_size+32+time_num_layers+2+embed_dim+384+num_heads+8+alpha+0.0+mlp_ratios+1.0+epoch+30+lr+0.01+gating+attn/seed7_rec0_tau2.0_wmfull_neopop_lif-both-a0.5_xaT1_nope_xaquery_ng1_nresms_nalif_psi0.5_nromemd_wdx",
+   "files": {
+    "model_state/config.pt": "d399d558dad7da3fadacd58b7547f1c8b0df02e96632c075a317c12fbb00ff96",
+    "model_state/best+model.pt": "7ad93e3dfcbbdb064cafdfe00b7efd870d817f5eb0926668dbdafe6163cd0901",
+    "log/final+result.csv": "27b3122ff551e883a9a6a4bafba27883a0ac924efffec499aa8951197b92a10a",
+    "log/neuron_energy.csv": "12586feffb1f6ce0de14f2d5b8bd26ba3dafa55c000616f1cf54ec931d94a24b",
+    "log/confusion_matrix.csv": "8daa74e616104ca25bb4acd93bb3ebc9de95c2905a12b32d5ecbd2eed43208ae"
+   },
+   "n": 32833,
+   "f1": 0.8933804936541153,
+   "f1_cls": [
+    0.9895622771876953,
+    0.7994971715901948,
+    0.9447627779051112,
+    0.7494736842105263,
+    0.9836065573770492
+   ],
+   "acc": 0.9798069015929096,
+   "acc_cls": [
+    0.9907639093317633,
+    0.7635054021608644,
+    0.9493321050207277,
+    0.7385892116182573,
+    0.9825870646766169
+   ],
+   "confusion": [
+    [
+     26925,
+     117,
+     76,
+     30,
+     28
+    ],
+    [
+     182,
+     636,
+     10,
+     2,
+     3
+    ],
+    [
+     78,
+     5,
+     2061,
+     24,
+     3
+    ],
+    [
+     31,
+     0,
+     29,
+     178,
+     3
+    ],
+    [
+     26,
+     0,
+     16,
+     0,
+     2370
+    ]
+   ],
+   "torcheval_f1": 0.8933805823326111,
+   "k_lif_rho": 0.06637355397701315,
+   "rho": {
+    "encoding.emb_lif.neuron": 0.10065225339158958,
+    "encoding_neo.emb_lif.neuron": 0.03434950654782836,
+    "data_block.0.ssa.k_lif.neuron": 0.06637355397701315,
+    "data_block.0.ssa.v_lif.neuron": 0.05306300265854107,
+    "data_block.0.ssa.attn_lif.neuron": 0.02113520101496185,
+    "data_block.0.ssa.proj_linear.lif.neuron": 0.07205509815974136,
+    "data_block.0.mlp.fc1.lif.neuron": 0.02582085945265711,
+    "data_block.0.mlp.fc2.lif.neuron": 0.0779869333006611,
+    "time_block.Mem.0.lif.neuron": 0.06319549621638983,
+    "time_block.Mem.1.lif.neuron": 0.12637238212616833
+   },
+   "dev": {
+    "f1": 5.063458846654711e-07,
+    "f1_cls": 4.4262295084696035e-07,
+    "acc": 9.840709036534889e-08,
+    "acc_cls": 4.0216086438782384e-07,
+    "torcheval": 8.867849576876807e-08,
+    "rho": 0.0
+   }
+  },
+  "F1 seed 2026": {
+   "key": "F1",
+   "seed": "2026",
+   "dir": "/dev/shm/claude_scratch_29521dc8/wt-qa33run/NSMT/nsmt_flif_v1/classification/log/flif-v1-mitbih-qa33t/MITBIH/261224/261224+rd_pop_lif_memd_lr0.01_v0_wdx_ht1+seed2026+model+myModel+keep_ratio+0.15+patch_size+32+time_num_layers+2+embed_dim+384+num_heads+8+alpha+0.0+mlp_ratios+1.0+epoch+30+lr+0.01+gating+attn/seed2026_rec0_tau2.0_wmfull_neopop_lif-both-a0.5_xaT1_nope_xaquery_ng1_nresms_nalif_psi0.5_nromemd_wdx",
+   "files": {
+    "model_state/config.pt": "5d00dfc3adb4e348621b1e86abe922cf3f5fac6c22b1049fc90e089d94c9191c",
+    "model_state/best+model.pt": "f9a9e9589debebe36f9d56b96b3465d704ebcabeeaeac40aff906189169d4742",
+    "log/final+result.csv": "f468de909499c48afd3d5eac4a67e3581ae42523d9d95297d3d423b646c041c2",
+    "log/neuron_energy.csv": "0802fbc97887e31f3e83e87f8f9a5af16eeb0d21a4399a3cb1071683d0d69ade",
+    "log/confusion_matrix.csv": "c3153aec73a69bf365ddb7d4ef530e1b939ee24841a7b8304c35e2e2012014e0"
+   },
+   "n": 32833,
+   "f1": 0.8945549311748056,
+   "f1_cls": [
+    0.9894230416100481,
+    0.7959183673469388,
+    0.9455970493314891,
+    0.757201646090535,
+    0.9846345514950167
+   ],
+   "acc": 0.9798373587549112,
+   "acc_cls": [
+    0.9913526641153959,
+    0.7490996398559424,
+    0.9447259327498848,
+    0.7634854771784232,
+    0.9830016583747927
+   ],
+   "confusion": [
+    [
+     26941,
+     99,
+     73,
+     37,
+     26
+    ],
+    [
+     201,
+     624,
+     7,
+     1,
+     0
+    ],
+    [
+     83,
+     10,
+     2051,
+     20,
+     7
+    ],
+    [
+     31,
+     0,
+     26,
+     184,
+     0
+    ],
+    [
+     26,
+     2,
+     10,
+     3,
+     2371
+    ]
+   ],
+   "torcheval_f1": 0.8945550322532654,
+   "k_lif_rho": 0.07237643419776296,
+   "rho": {
+    "encoding.emb_lif.neuron": 0.10660892871316645,
+    "encoding_neo.emb_lif.neuron": 0.0331029188459689,
+    "data_block.0.ssa.k_lif.neuron": 0.07237643419776296,
+    "data_block.0.ssa.v_lif.neuron": 0.054673670256458536,
+    "data_block.0.ssa.attn_lif.neuron": 0.018125551747641185,
+    "data_block.0.ssa.proj_linear.lif.neuron": 0.07046549964974264,
+    "data_block.0.mlp.fc1.lif.neuron": 0.026598122765897948,
+    "data_block.0.mlp.fc2.lif.neuron": 0.07760683166834181,
+    "time_block.Mem.0.lif.neuron": 0.0543540863705123,
+    "time_block.Mem.1.lif.neuron": 0.15121732892535134
+   },
+   "dev": {
+    "f1": 6.882519443252022e-08,
+    "f1_cls": 4.485049833746757e-07,
+    "acc": 3.5875491122272507e-07,
+    "acc_cls": 4.77178423219371e-07,
+    "torcheval": 1.0107845982432195e-07,
+    "rho": 0.0
+   }
+  },
+  "F1 seed 123": {
+   "key": "F1",
+   "seed": "123",
+   "dir": "/dev/shm/claude_scratch_29521dc8/wt-qa33run/NSMT/nsmt_flif_v1/classification/log/flif-v1-mitbih-qa33t/MITBIH/261224/261224+rd_pop_lif_memd_lr0.01_v0_wdx_ht1+seed123+model+myModel+keep_ratio+0.15+patch_size+32+time_num_layers+2+embed_dim+384+num_heads+8+alpha+0.0+mlp_ratios+1.0+epoch+30+lr+0.01+gating+attn/seed123_rec0_tau2.0_wmfull_neopop_lif-both-a0.5_xaT1_nope_xaquery_ng1_nresms_nalif_psi0.5_nromemd_wdx",
+   "files": {
+    "model_state/config.pt": "cb168016ffcb4e6203cc648242d3b94ca65aefdf51057b330e7593bfbc2a0834",
+    "model_state/best+model.pt": "fa82a5191f4e6a53278ca3249cab017c371c5446e4a9910f26ebf22990729b23",
+    "log/final+result.csv": "bf826ff97ef9904265d346d537e5b91063c653fe28b5031d60958f7e14c45fbd",
+    "log/neuron_energy.csv": "22d2ca62c3bd08669a15f9e400780a607ad83e408e4020bbf03031b964a728d6",
+    "log/confusion_matrix.csv": "3b6871f707157ec14929e48981d4d227bd1bb5758d41c2ef6e75e0b39b41d5a5"
+   },
+   "n": 32833,
+   "f1": 0.8987325046219317,
+   "f1_cls": [
+    0.9894446994033961,
+    0.795425667090216,
+    0.9466882067851373,
+    0.7789473684210526,
+    0.9831565814098565
+   ],
+   "acc": 0.9799896445649194,
+   "acc_cls": [
+    0.9916838386811893,
+    0.751500600240096,
+    0.9447259327498848,
+    0.7676348547717843,
+    0.9800995024875622
+   ],
+   "confusion": [
+    [
+     26950,
+     103,
+     70,
+     26,
+     27
+    ],
+    [
+     197,
+     626,
+     6,
+     3,
+     1
+    ],
+    [
+     89,
+     10,
+     2051,
+     17,
+     4
+    ],
+    [
+     31,
+     0,
+     24,
+     185,
+     1
+    ],
+    [
+     32,
+     2,
+     11,
+     3,
+     2364
+    ]
+   ],
+   "torcheval_f1": 0.898732602596283,
+   "k_lif_rho": 0.06898869502828363,
+   "rho": {
+    "encoding.emb_lif.neuron": 0.1041042669791756,
+    "encoding_neo.emb_lif.neuron": 0.02781697887565079,
+    "data_block.0.ssa.k_lif.neuron": 0.06898869502828363,
+    "data_block.0.ssa.v_lif.neuron": 0.05411543316314241,
+    "data_block.0.ssa.attn_lif.neuron": 0.022390376425141374,
+    "data_block.0.ssa.proj_linear.lif.neuron": 0.07916797032549477,
+    "data_block.0.mlp.fc1.lif.neuron": 0.029770419335129382,
+    "data_block.0.mlp.fc2.lif.neuron": 0.07552477747812852,
+    "time_block.Mem.0.lif.neuron": 0.047392887122065845,
+    "time_block.Mem.1.lif.neuron": 0.11314905625483969
+   },
+   "dev": {
+    "f1": 4.953780683436548e-07,
+    "f1_cls": 4.185901434361483e-07,
+    "acc": 3.554350805901052e-07,
+    "acc_cls": 5.024875621151281e-07,
+    "torcheval": 9.797435129854648e-08,
+    "rho": 0.0
+   }
+  },
+  "F1 seed 1024": {
+   "key": "F1",
+   "seed": "1024",
+   "dir": "/dev/shm/claude_scratch_29521dc8/wt-qa33run/NSMT/nsmt_flif_v1/classification/log/flif-v1-mitbih-qa33t/MITBIH/261224/261224+rd_pop_lif_memd_lr0.01_v0_wdx_ht1+seed1024+model+myModel+keep_ratio+0.15+patch_size+32+time_num_layers+2+embed_dim+384+num_heads+8+alpha+0.0+mlp_ratios+1.0+epoch+30+lr+0.01+gating+attn/seed1024_rec0_tau2.0_wmfull_neopop_lif-both-a0.5_xaT1_nope_xaquery_ng1_nresms_nalif_psi0.5_nromemd_wdx",
+   "files": {
+    "model_state/config.pt": "ba478dd96b6132f53c6227f32734b4ec723fedd793e31102ea960cfcbdd2ae1b",
+    "model_state/best+model.pt": "de39c967cd2c1caa7e6c778bd375ea61ee2e1ad7964c6880d283711d2df7513c",
+    "log/final+result.csv": "11112ecf8c8719e1f433599094fa9d21b17622a8d6321db469c2e2686b84cada",
+    "log/neuron_energy.csv": "a2b519d9d3280e3c1f5dd759e4acaaa8c60e1e16417be50f3a21cc2d3879f44e",
+    "log/confusion_matrix.csv": "343e95007780379d7c6de9a91c1eb09e4d74ac7fef51abeca67f1454e7b338ea"
+   },
+   "n": 32833,
+   "f1": 0.9033911455173252,
+   "f1_cls": [
+    0.9896373056994818,
+    0.7914840325610519,
+    0.9503676470588235,
+    0.80083857442348,
+    0.9846281678437889
+   ],
+   "acc": 0.9804769591569458,
+   "acc_cls": [
+    0.9909846923756256,
+    0.758703481392557,
+    0.9525564256103178,
+    0.7925311203319502,
+    0.9825870646766169
+   ],
+   "confusion": [
+    [
+     26931,
+     122,
+     75,
+     23,
+     25
+    ],
+    [
+     192,
+     632,
+     6,
+     2,
+     1
+    ],
+    [
+     73,
+     6,
+     2068,
+     19,
+     5
+    ],
+    [
+     27,
+     0,
+     22,
+     191,
+     1
+    ],
+    [
+     27,
+     4,
+     10,
+     1,
+     2370
+    ]
+   ],
+   "torcheval_f1": 0.9033911824226379,
+   "k_lif_rho": 0.06402453093663157,
+   "rho": {
+    "encoding.emb_lif.neuron": 0.1033571724078417,
+    "encoding_neo.emb_lif.neuron": 0.026295440297501867,
+    "data_block.0.ssa.k_lif.neuron": 0.06402453093663157,
+    "data_block.0.ssa.v_lif.neuron": 0.053153631462802116,
+    "data_block.0.ssa.attn_lif.neuron": 0.01593104977300185,
+    "data_block.0.ssa.proj_linear.lif.neuron": 0.06714559688653969,
+    "data_block.0.mlp.fc1.lif.neuron": 0.03030920970355952,
+    "data_block.0.mlp.fc2.lif.neuron": 0.07969197195356852,
+    "time_block.Mem.0.lif.neuron": 0.036604237848746043,
+    "time_block.Mem.1.lif.neuron": 0.09187831942687005
+   },
+   "dev": {
+    "f1": 1.455173251896369e-07,
+    "f1_cls": 4.255765199134842e-07,
+    "acc": 4.084305427198842e-08,
+    "acc_cls": 4.813925570390509e-07,
+    "torcheval": 3.690531269473496e-08,
+    "rho": 0.0
+   }
+  },
+  "F2 seed 42": {
+   "key": "F2",
+   "seed": "42",
+   "dir": "/dev/shm/claude_scratch_29521dc8/wt-qa33run/NSMT/nsmt_flif_v1/classification/log/flif-v1-mitbih-qa33t/MITBIH/261224/261224+rd_pop_lif_memd_lr0.01_v0_wdx_ht2+seed42+model+myModel+keep_ratio+0.15+patch_size+32+time_num_layers+2+embed_dim+384+num_heads+8+alpha+0.0+mlp_ratios+1.0+epoch+30+lr+0.01+gating+attn/seed42_rec0_tau2.0_wmfull_neopop_lif-both-a0.5_xaT2_nope_xaquery_ng1_nresms_nalif_psi0.5_nromemd_wdx",
+   "files": {
+    "model_state/config.pt": "a6cb7702b76b911cff36d199fa1291bd37860e492a0d8c5a29f44ee71e3eb6f6",
+    "model_state/best+model.pt": "2ce3e1070e6db80d708e802f7ef1b0b6e5d71ac6e182560301578ee2a742fdef",
+    "log/final+result.csv": "7ed22ba8bbb05bf000af07905c6deaead0b42ac6518b06954534891ea8f34a9e",
+    "log/neuron_energy.csv": "952690ec265c8ddb6a18c484b57f200411961e7dd571c8f8d3d36bbe3becf807",
+    "log/confusion_matrix.csv": "9e78cd72725749533d18a60bec83087fc7160a269e7b48267f36a3fae094614e"
+   },
+   "n": 32833,
+   "f1": 0.9080246268285839,
+   "f1_cls": [
+    0.9908364704802131,
+    0.818295739348371,
+    0.9574664817383264,
+    0.7855626326963907,
+    0.9879618098796181
+   ],
+   "acc": 0.9827612463070691,
+   "acc_cls": [
+    0.9927141595525464,
+    0.7839135654261705,
+    0.9539382772915707,
+    0.7676348547717843,
+    0.9867330016583747
+   ],
+   "confusion": [
+    [
+     26978,
+     101,
+     49,
+     24,
+     24
+    ],
+    [
+     172,
+     653,
+     6,
+     1,
+     1
+    ],
+    [
+     71,
+     9,
+     2071,
+     19,
+     1
+    ],
+    [
+     33,
+     0,
+     23,
+     185,
+     0
+    ],
+    [
+     25,
+     0,
+     6,
+     1,
+     2380
+    ]
+   ],
+   "torcheval_f1": 0.9080246090888977,
+   "k_lif_rho": 0.09050053663442822,
+   "rho": {
+    "encoding.emb_lif.neuron": 0.14955116930121118,
+    "encoding_neo.emb_lif.neuron": 0.02334902713594693,
+    "data_block.0.ssa.k_lif.neuron": 0.09050053663442822,
+    "data_block.0.ssa.v_lif.neuron": 0.05205945575474232,
+    "data_block.0.ssa.attn_lif.neuron": 0.030335495589941384,
+    "data_block.0.ssa.proj_linear.lif.neuron": 0.1361412428391059,
+    "data_block.0.mlp.fc1.lif.neuron": 0.035119736016009394,
+    "data_block.0.mlp.fc2.lif.neuron": 0.10700209217052503,
+    "time_block.Mem.0.lif.neuron": 0.04439157319548237,
+    "time_block.Mem.1.lif.neuron": 0.17475666285029198
+   },
+   "dev": {
+    "f1": 3.7317141610149207e-07,
+    "f1_cls": 5.295197869070734e-07,
+    "acc": 2.463070690739144e-07,
+    "acc_cls": 4.3457382947753587e-07,
+    "torcheval": 1.7739686164475188e-08,
+    "rho": 0.0
+   }
+  },
+  "F2 seed 7": {
+   "key": "F2",
+   "seed": "7",
+   "dir": "/dev/shm/claude_scratch_29521dc8/wt-qa33run/NSMT/nsmt_flif_v1/classification/log/flif-v1-mitbih-qa33t/MITBIH/261224/261224+rd_pop_lif_memd_lr0.01_v0_wdx_ht2+seed7+model+myModel+keep_ratio+0.15+patch_size+32+time_num_layers+2+embed_dim+384+num_heads+8+alpha+0.0+mlp_ratios+1.0+epoch+30+lr+0.01+gating+attn/seed7_rec0_tau2.0_wmfull_neopop_lif-both-a0.5_xaT2_nope_xaquery_ng1_nresms_nalif_psi0.5_nromemd_wdx",
+   "files": {
+    "model_state/config.pt": "30751c39bcdb77ba3dee51aed55742d752ed112c6cc3ba440aa56f28ac6c26e1",
+    "model_state/best+model.pt": "62cad035945d31c6d50b7755c25b0c9bc31572cde3a099f415c633b73ca9ddb1",
+    "log/final+result.csv": "01ac4dd7e56abca496da64df1e4c7e527e280288c28398546a8a6a22710d786f",
+    "log/neuron_energy.csv": "e3d0aec332ed6d794735737d60f734ef5fb6fcd56ab56cb08df9f3d6be56be30",
+    "log/confusion_matrix.csv": "0b0775c14e3cb9c0e1f297a8e689f578ba8fcd94d9a2b19888847afdd1b2a337"
+   },
+   "n": 32833,
+   "f1": 0.9068246246003067,
+   "f1_cls": [
+    0.9912420820710548,
+    0.8261964735516373,
+    0.955637707948244,
+    0.7751605995717344,
+    0.9858862598588626
+   ],
+   "acc": 0.9829744464410807,
+   "acc_cls": [
+    0.993302914336179,
+    0.787515006002401,
+    0.9525564256103178,
+    0.7510373443983402,
+    0.9846600331674958
+   ],
+   "confusion": [
+    [
+     26994,
+     88,
+     49,
+     23,
+     22
+    ],
+    [
+     168,
+     656,
+     8,
+     0,
+     1
+    ],
+    [
+     65,
+     9,
+     2068,
+     22,
+     7
+    ],
+    [
+     35,
+     1,
+     23,
+     181,
+     1
+    ],
+    [
+     27,
+     1,
+     9,
+     0,
+     2375
+    ]
+   ],
+   "torcheval_f1": 0.9068247079849243,
+   "k_lif_rho": 0.08200820883968366,
+   "rho": {
+    "encoding.emb_lif.neuron": 0.14779747778357694,
+    "encoding_neo.emb_lif.neuron": 0.023575819066921768,
+    "data_block.0.ssa.k_lif.neuron": 0.08200820883968366,
+    "data_block.0.ssa.v_lif.neuron": 0.06581000995395431,
+    "data_block.0.ssa.attn_lif.neuron": 0.021833516537777493,
+    "data_block.0.ssa.proj_linear.lif.neuron": 0.11251925132027182,
+    "data_block.0.mlp.fc1.lif.neuron": 0.03346391625226468,
+    "data_block.0.mlp.fc2.lif.neuron": 0.12314790675655221,
+    "time_block.Mem.0.lif.neuron": 0.04189269428439052,
+    "time_block.Mem.1.lif.neuron": 0.2005218716456743
+   },
+   "dev": {
+    "f1": 3.753996933308912e-07,
+    "f1_cls": 4.7355163723672433e-07,
+    "acc": 4.464410806592767e-07,
+    "acc_cls": 4.2561031787791137e-07,
+    "torcheval": 8.33846176551134e-08,
+    "rho": 0.0
+   }
+  },
+  "F2 seed 2026": {
+   "key": "F2",
+   "seed": "2026",
+   "dir": "/dev/shm/claude_scratch_29521dc8/wt-qa33run/NSMT/nsmt_flif_v1/classification/log/flif-v1-mitbih-qa33t/MITBIH/261224/261224+rd_pop_lif_memd_lr0.01_v0_wdx_ht2+seed2026+model+myModel+keep_ratio+0.15+patch_size+32+time_num_layers+2+embed_dim+384+num_heads+8+alpha+0.0+mlp_ratios+1.0+epoch+30+lr+0.01+gating+attn/seed2026_rec0_tau2.0_wmfull_neopop_lif-both-a0.5_xaT2_nope_xaquery_ng1_nresms_nalif_psi0.5_nromemd_wdx",
+   "files": {
+    "model_state/config.pt": "0a0ff4fc444cc7c8e0385b2d3e828a0fde1d615c28ce664f041f91d776b4025f",
+    "model_state/best+model.pt": "defa6fb369d62ab2db8d3fb27c4f81c55250143deaa92c9bd38de046668a60e2",
+    "log/final+result.csv": "987c1dd708329427a3a37dedc8285f9c438baec86679457a0e2878a1623a2cfb",
+    "log/neuron_energy.csv": "8fa7ffe86c296925780483047e10a56467dbae3022fc0b5aa73fcc71246df1ee",
+    "log/confusion_matrix.csv": "102701c8adabe8a2b22b28f54e83e7d1788b6dab0fee99bbdadd2d37cc3e60b2"
+   },
+   "n": 32833,
+   "f1": 0.9102993685366799,
+   "f1_cls": [
+    0.9912580348943986,
+    0.8341708542713567,
+    0.9564616447823082,
+    0.7837259100642399,
+    0.9858803986710963
+   ],
+   "acc": 0.9832790180610971,
+   "acc_cls": [
+    0.9930453341183397,
+    0.7971188475390156,
+    0.9562413634269922,
+    0.7593360995850622,
+    0.9842454394693201
+   ],
+   "confusion": [
+    [
+     26987,
+     88,
+     54,
+     23,
+     24
+    ],
+    [
+     161,
+     664,
+     6,
+     1,
+     1
+    ],
+    [
+     65,
+     7,
+     2076,
+     19,
+     4
+    ],
+    [
+     32,
+     0,
+     25,
+     183,
+     1
+    ],
+    [
+     29,
+     0,
+     9,
+     0,
+     2374
+    ]
+   ],
+   "torcheval_f1": 0.9102994203567505,
+   "k_lif_rho": 0.0928983531443328,
+   "rho": {
+    "encoding.emb_lif.neuron": 0.14970592470828037,
+    "encoding_neo.emb_lif.neuron": 0.0303763755331157,
+    "data_block.0.ssa.k_lif.neuron": 0.0928983531443328,
+    "data_block.0.ssa.v_lif.neuron": 0.05909643738307449,
+    "data_block.0.ssa.attn_lif.neuron": 0.031346170075330713,
+    "data_block.0.ssa.proj_linear.lif.neuron": 0.14440457589440225,
+    "data_block.0.mlp.fc1.lif.neuron": 0.03519996006535368,
+    "data_block.0.mlp.fc2.lif.neuron": 0.10885534991010523,
+    "time_block.Mem.0.lif.neuron": 0.05690272495844443,
+    "time_block.Mem.1.lif.neuron": 0.22800401642287094
+   },
+   "dev": {
+    "f1": 3.685366799510703e-07,
+    "f1_cls": 3.986710963577167e-07,
+    "acc": 1.80610970623718e-08,
+    "acc_cls": 4.3946932004601535e-07,
+    "torcheval": 5.1820070567920595e-08,
+    "rho": 0.0
+   }
+  },
+  "F2 seed 123": {
+   "key": "F2",
+   "seed": "123",
+   "dir": "/dev/shm/claude_scratch_29521dc8/wt-qa33run/NSMT/nsmt_flif_v1/classification/log/flif-v1-mitbih-qa33t/MITBIH/261224/261224+rd_pop_lif_memd_lr0.01_v0_wdx_ht2+seed123+model+myModel+keep_ratio+0.15+patch_size+32+time_num_layers+2+embed_dim+384+num_heads+8+alpha+0.0+mlp_ratios+1.0+epoch+30+lr+0.01+gating+attn/seed123_rec0_tau2.0_wmfull_neopop_lif-both-a0.5_xaT2_nope_xaquery_ng1_nresms_nalif_psi0.5_nromemd_wdx",
+   "files": {
+    "model_state/config.pt": "e480ae2b03dcec67d8e6d1d4633a1f7ec8a972164d891b15c329bcf2508cb59d",
+    "model_state/best+model.pt": "10fb8cffecaadc23bb8988271a69f4d620bc87d23eb94e17c3f3169b384cb8b8",
+    "log/final+result.csv": "c08d592c4ac6b55df9714a37ea12c6012c3f41200a85247d80ec2460b39a171d",
+    "log/neuron_energy.csv": "5309949b14760531a3cee6032c76802ff4bd47a9d4c824aa39df429cccc53ca2",
+    "log/confusion_matrix.csv": "37ceaf2de2b3e2c2ca94edfcf9d1c1b315d3f3a4f310f0e24d9ef4cc8872bb78"
+   },
+   "n": 32833,
+   "f1": 0.9119180230957156,
+   "f1_cls": [
+    0.9913314967860423,
+    0.8422375864236329,
+    0.9543568464730291,
+    0.7872340425531915,
+    0.9844301432426822
+   ],
+   "acc": 0.9833094752230988,
+   "acc_cls": [
+    0.9931189284662938,
+    0.8043217286914766,
+    0.9534776600644864,
+    0.7676348547717843,
+    0.9830016583747927
+   ],
+   "confusion": [
+    [
+     26989,
+     81,
+     60,
+     21,
+     25
+    ],
+    [
+     154,
+     670,
+     7,
+     0,
+     2
+    ],
+    [
+     66,
+     5,
+     2070,
+     23,
+     7
+    ],
+    [
+     34,
+     1,
+     21,
+     185,
+     0
+    ],
+    [
+     31,
+     1,
+     9,
+     0,
+     2371
+    ]
+   ],
+   "torcheval_f1": 0.9119181036949158,
+   "k_lif_rho": 0.0957557021806405,
+   "rho": {
+    "encoding.emb_lif.neuron": 0.1552803172205717,
+    "encoding_neo.emb_lif.neuron": 0.024805519772235805,
+    "data_block.0.ssa.k_lif.neuron": 0.0957557021806405,
+    "data_block.0.ssa.v_lif.neuron": 0.06297442581904385,
+    "data_block.0.ssa.attn_lif.neuron": 0.03778984272682971,
+    "data_block.0.ssa.proj_linear.lif.neuron": 0.13845246121557303,
+    "data_block.0.mlp.fc1.lif.neuron": 0.03438635221492788,
+    "data_block.0.mlp.fc2.lif.neuron": 0.11111839852550418,
+    "time_block.Mem.0.lif.neuron": 0.045974631779833484,
+    "time_block.Mem.1.lif.neuron": 0.1584684768950123
+   },
+   "dev": {
+    "f1": 2.3095715562249097e-08,
+    "f1_cls": 5.032139577254569e-07,
+    "acc": 4.7522309876146807e-07,
+    "acc_cls": 3.416252073451531e-07,
+    "torcheval": 8.059920020286881e-08,
+    "rho": 0.0
+   }
+  },
+  "F2 seed 1024": {
+   "key": "F2",
+   "seed": "1024",
+   "dir": "/dev/shm/claude_scratch_29521dc8/wt-qa33run/NSMT/nsmt_flif_v1/classification/log/flif-v1-mitbih-qa33t/MITBIH/261224/261224+rd_pop_lif_memd_lr0.01_v0_wdx_ht2+seed1024+model+myModel+keep_ratio+0.15+patch_size+32+time_num_layers+2+embed_dim+384+num_heads+8+alpha+0.0+mlp_ratios+1.0+epoch+30+lr+0.01+gating+attn/seed1024_rec0_tau2.0_wmfull_neopop_lif-both-a0.5_xaT2_nope_xaquery_ng1_nresms_nalif_psi0.5_nromemd_wdx",
+   "files": {
+    "model_state/config.pt": "bb1db94ecbef03255a1b67f8e4aaa8cf116757bbada61380f27a4addcecdea89",
+    "model_state/best+model.pt": "e08a0bbd30075855ce31da77ffa3da57e339e2a79202395f23ba4ba78dbc4157",
+    "log/final+result.csv": "4db5a5d5c5ae5d9c3ca3941b3384d0e22d9d3c1afe72f68693858dfc9c0da3fd",
+    "log/neuron_energy.csv": "d085e9f36195c99b1166a2c9358388c0d0ee0315f14f6079a5777fe50549f8c6",
+    "log/confusion_matrix.csv": "8d8f08d347109187fefabf870225c814943a6bcec84ed0a6dbf07e58011cb568"
+   },
+   "n": 32833,
+   "f1": 0.9111875223484294,
+   "f1_cls": [
+    0.9912609238451935,
+    0.8295739348370927,
+    0.9567029404954851,
+    0.7914893617021277,
+    0.986910450862248
+   ],
+   "acc": 0.9833094752230988,
+   "acc_cls": [
+    0.9933765086841331,
+    0.7947178871548619,
+    0.9516351911561493,
+    0.7717842323651453,
+    0.9846600331674958
+   ],
+   "confusion": [
+    [
+     26996,
+     88,
+     48,
+     23,
+     21
+    ],
+    [
+     163,
+     662,
+     7,
+     1,
+     0
+    ],
+    [
+     72,
+     9,
+     2066,
+     19,
+     5
+    ],
+    [
+     35,
+     0,
+     20,
+     186,
+     0
+    ],
+    [
+     26,
+     4,
+     7,
+     0,
+     2375
+    ]
+   ],
+   "torcheval_f1": 0.9111875891685486,
+   "k_lif_rho": 0.08198935337599182,
+   "rho": {
+    "encoding.emb_lif.neuron": 0.14159666927283066,
+    "encoding_neo.emb_lif.neuron": 0.024126715868827465,
+    "data_block.0.ssa.k_lif.neuron": 0.08198935337599182,
+    "data_block.0.ssa.v_lif.neuron": 0.063848890309454,
+    "data_block.0.ssa.attn_lif.neuron": 0.024506103661412346,
+    "data_block.0.ssa.proj_linear.lif.neuron": 0.10901247036195107,
+    "data_block.0.mlp.fc1.lif.neuron": 0.034275883713401796,
+    "data_block.0.mlp.fc2.lif.neuron": 0.1135582991324785,
+    "time_block.Mem.0.lif.neuron": 0.034023577419798445,
+    "time_block.Mem.1.lif.neuron": 0.19957650268023025
+   },
+   "dev": {
+    "f1": 4.776515706295115e-07,
+    "f1_cls": 5.491377519373231e-07,
+    "acc": 4.7522309876146807e-07,
+    "acc_cls": 5.086841330381731e-07,
+    "torcheval": 6.682011921554931e-08,
+    "rho": 0.0
+   }
+  },
+  "D1 seed 42": {
+   "key": "D1",
+   "seed": "42",
+   "dir": "/dev/shm/claude_scratch_29521dc8/wt-qa33run/NSMT/nsmt_flif_v1/classification/log/flif-v1-mitbih-qa33t/MITBIH/261224/261224+spkall_lif_lr0.01_v0_wdx_ht1+seed42+model+myModel+keep_ratio+0.15+patch_size+32+time_num_layers+2+embed_dim+384+num_heads+8+alpha+0.1+mlp_ratios+1.0+epoch+30+lr+0.01+gating+attn/seed42_rec0_tau2.0_wmfull_ssaT1_nope_nalif_wdx",
+   "files": {
+    "model_state/config.pt": "8dd427459879c210f1525f09835c3835f110d6d185141fdc4716f7e1efc2032e",
+    "model_state/best+model.pt": "e3b1ea0dad4535dd23408779ab4a5366aaef2bdeff8dc4ad7bc645edabf1e7ba",
+    "log/final+result.csv": "51f249feaeda799071efb0e3466655065a6e990c43c88fe837febb1242bad2a0",
+    "log/neuron_energy.csv": "ef92aa39517fceb1fbeec4dfd1ce16b6a17077954521a22162e34ea9bcdca298",
+    "log/confusion_matrix.csv": "77a3d2c09051bd48bbfe4c156b518cb82fefadcd076759e79930f2654478c5aa"
+   },
+   "n": 32833,
+   "f1": 0.8914788138795077,
+   "f1_cls": [
+    0.9888152215835001,
+    0.783596214511041,
+    0.9424493554327809,
+    0.7625,
+    0.9800332778702163
+   ],
+   "acc": 0.9784972436268389,
+   "acc_cls": [
+    0.9905799234618782,
+    0.7454981992797118,
+    0.9428834638415476,
+    0.7593360995850622,
+    0.9767827529021559
+   ],
+   "confusion": [
+    [
+     26920,
+     119,
+     76,
+     31,
+     30
+    ],
+    [
+     199,
+     621,
+     8,
+     3,
+     2
+    ],
+    [
+     89,
+     9,
+     2047,
+     20,
+     6
+    ],
+    [
+     31,
+     0,
+     25,
+     183,
+     2
+    ],
+    [
+     34,
+     3,
+     17,
+     2,
+     2356
+    ]
+   ],
+   "torcheval_f1": 0.8914788365364075,
+   "k_lif_rho": 0.07433931320484102,
+   "rho": {
+    "encoding.emb_lif.neuron": 0.09403674004766084,
+    "data_block.0.ssa.q_lif.neuron": 0.08864272185735157,
+    "data_block.0.ssa.k_lif.neuron": 0.07433931320484102,
+    "data_block.0.ssa.v_lif.neuron": 0.050681186253390666,
+    "data_block.0.ssa.attn_lif.neuron": 0.006125516445021593,
+    "data_block.0.ssa.proj_linear.lif.neuron": 0.02628797742755118,
+    "data_block.0.mlp.fc1.lif.neuron": 0.02824235525233759,
+    "data_block.0.mlp.fc2.lif.neuron": 0.08462593846130417
+   },
+   "dev": {
+    "f1": 1.8612049235144923e-07,
+    "f1_cls": 3.55432780874132e-07,
+    "acc": 2.436268389249818e-07,
+    "acc_cls": 4.6384154761547336e-07,
+    "torcheval": 2.2656899800743702e-08,
+    "rho": 0.0
+   }
+  },
+  "D1 seed 7": {
+   "key": "D1",
+   "seed": "7",
+   "dir": "/dev/shm/claude_scratch_29521dc8/wt-qa33run/NSMT/nsmt_flif_v1/classification/log/flif-v1-mitbih-qa33t/MITBIH/261224/261224+spkall_lif_lr0.01_v0_wdx_ht1+seed7+model+myModel+keep_ratio+0.15+patch_size+32+time_num_layers+2+embed_dim+384+num_heads+8+alpha+0.1+mlp_ratios+1.0+epoch+30+lr+0.01+gating+attn/seed7_rec0_tau2.0_wmfull_ssaT1_nope_nalif_wdx",
+   "files": {
+    "model_state/config.pt": "33ae4c8edb2ae442f5869b176355bda3424840cab863f3e0c7ce70be57e72feb",
+    "model_state/best+model.pt": "9f1816cb6f044353cc1ba1ce3cb31526d03d2325cbfa419ad75e4e2a74d28739",
+    "log/final+result.csv": "6357a77e72dc44a0c0564dd5b0fdeafbfd3e52fa7eda5671019f6fd2e6849421",
+    "log/neuron_energy.csv": "4b0c4190154174fba38ebc7331f4e128951c6e0a3cdf98b6cb0764a14bebef7f",
+    "log/confusion_matrix.csv": "d6666759546c291462892ff11f8e569fc85c44e15f84e94004a733e6fd3ad235"
+   },
+   "n": 32833,
+   "f1": 0.8956607436197093,
+   "f1_cls": [
+    0.9887557874623356,
+    0.784586228679722,
+    0.9443553927181131,
+    0.7766179540709812,
+    0.9839883551673945
+   ],
+   "acc": 0.9789845582188652,
+   "acc_cls": [
+    0.9901383573741537,
+    0.7454981992797118,
+    0.9497927222478121,
+    0.7717842323651453,
+    0.9809286898839138
+   ],
+   "confusion": [
+    [
+     26908,
+     123,
+     89,
+     30,
+     26
+    ],
+    [
+     199,
+     621,
+     10,
+     2,
+     1
+    ],
+    [
+     84,
+     5,
+     2062,
+     18,
+     2
+    ],
+    [
+     29,
+     0,
+     24,
+     186,
+     2
+    ],
+    [
+     32,
+     1,
+     11,
+     2,
+     2366
+    ]
+   ],
+   "torcheval_f1": 0.8956606984138489,
+   "k_lif_rho": 0.08050348515305647,
+   "rho": {
+    "encoding.emb_lif.neuron": 0.09684944886380942,
+    "data_block.0.ssa.q_lif.neuron": 0.09114284818535306,
+    "data_block.0.ssa.k_lif.neuron": 0.08050348515305647,
+    "data_block.0.ssa.v_lif.neuron": 0.054028092347961076,
+    "data_block.0.ssa.attn_lif.neuron": 0.005524434546635914,
+    "data_block.0.ssa.proj_linear.lif.neuron": 0.028593420191621696,
+    "data_block.0.mlp.fc1.lif.neuron": 0.026160243378105363,
+    "data_block.0.mlp.fc2.lif.neuron": 0.08509726015907867
+   },
+   "dev": {
+    "f1": 2.563802907751267e-07,
+    "f1_cls": 3.927181130292112e-07,
+    "acc": 4.4178113478565706e-07,
+    "acc_cls": 3.5737415371439596e-07,
+    "torcheval": 4.520586038836427e-08,
+    "rho": 0.0
+   }
+  },
+  "D1 seed 2026": {
+   "key": "D1",
+   "seed": "2026",
+   "dir": "/dev/shm/claude_scratch_29521dc8/wt-qa33run/NSMT/nsmt_flif_v1/classification/log/flif-v1-mitbih-qa33t/MITBIH/261224/261224+spkall_lif_lr0.01_v0_wdx_ht1+seed2026+model+myModel+keep_ratio+0.15+patch_size+32+time_num_layers+2+embed_dim+384+num_heads+8+alpha+0.1+mlp_ratios+1.0+epoch+30+lr+0.01+gating+attn/seed2026_rec0_tau2.0_wmfull_ssaT1_nope_nalif_wdx",
+   "files": {
+    "model_state/config.pt": "335262d4d77cb2390a97963852ad9f40cbbc11a23ae234a45e872b79ecd3a47f",
+    "model_state/best+model.pt": "0ae887c92240a92446d6b000d821406d916d2158182e9f83fb37597ce43ff38a",
+    "log/final+result.csv": "eee5d5f556332e2a10652f9670871c0617b079dac62b11911acadccd14a2e0c5",
+    "log/neuron_energy.csv": "db5dbf928d01612a1cba42406135ddee1cc4dda12e4c3abe418d3f18cbb0b6db",
+    "log/confusion_matrix.csv": "d8d85f3bdec072c68cbb09cfbaec7a33537b8ea0cb7423b59b4733db60482e4e"
+   },
+   "n": 32833,
+   "f1": 0.8997498288075964,
+   "f1_cls": [
+    0.98927732079906,
+    0.7934093789607097,
+    0.9469801751959428,
+    0.7857142857142857,
+    0.9833679833679834
+   ],
+   "acc": 0.9798678159169129,
+   "acc_cls": [
+    0.9913158669414189,
+    0.751500600240096,
+    0.9461077844311377,
+    0.7759336099585062,
+    0.9805140961857379
+   ],
+   "confusion": [
+    [
+     26940,
+     111,
+     71,
+     29,
+     25
+    ],
+    [
+     196,
+     626,
+     9,
+     2,
+     0
+    ],
+    [
+     87,
+     7,
+     2054,
+     16,
+     7
+    ],
+    [
+     30,
+     0,
+     23,
+     187,
+     1
+    ],
+    [
+     35,
+     1,
+     10,
+     1,
+     2365
+    ]
+   ],
+   "torcheval_f1": 0.8997498750686646,
+   "k_lif_rho": 0.07031821792837768,
+   "rho": {
+    "encoding.emb_lif.neuron": 0.10010772346327466,
+    "data_block.0.ssa.q_lif.neuron": 0.07778632991428616,
+    "data_block.0.ssa.k_lif.neuron": 0.07031821792837768,
+    "data_block.0.ssa.v_lif.neuron": 0.04896926878122436,
+    "data_block.0.ssa.attn_lif.neuron": 0.006112018384589045,
+    "data_block.0.ssa.proj_linear.lif.neuron": 0.027598774652996014,
+    "data_block.0.mlp.fc1.lif.neuron": 0.028875235466165324,
+    "data_block.0.mlp.fc2.lif.neuron": 0.08378170400207109
+   },
+   "dev": {
+    "f1": 1.7119240369734e-07,
+    "f1_cls": 3.7896070970155904e-07,
+    "acc": 1.8408308710693433e-07,
+    "acc_cls": 3.9975990395735295e-07,
+    "torcheval": 4.626106819838327e-08,
+    "rho": 0.0
+   }
+  },
+  "D1 seed 123": {
+   "key": "D1",
+   "seed": "123",
+   "dir": "/dev/shm/claude_scratch_29521dc8/wt-qa33run/NSMT/nsmt_flif_v1/classification/log/flif-v1-mitbih-qa33t/MITBIH/261224/261224+spkall_lif_lr0.01_v0_wdx_ht1+seed123+model+myModel+keep_ratio+0.15+patch_size+32+time_num_layers+2+embed_dim+384+num_heads+8+alpha+0.1+mlp_ratios+1.0+epoch+30+lr+0.01+gating+attn/seed123_rec0_tau2.0_wmfull_ssaT1_nope_nalif_wdx",
+   "files": {
+    "model_state/config.pt": "f9c22e73ec66b8e28f3417572f34a25546ceccc5e1440c0e2f473333815f9d1d",
+    "model_state/best+model.pt": "671a859aefe937161df573bd8eee735b470f801558f3a534598ac2d5bafaf2f1",
+    "log/final+result.csv": "56c9607543135e1d1dec063b04554d54cb478e58eb40dfbd00cd0f2bee955e4f",
+    "log/neuron_energy.csv": "08c16f7c9b2cd63acad8d6b9cd4d569c95a42bcc5224d3601cf4df748ffa05ea",
+    "log/confusion_matrix.csv": "d81963b97526278cf3cefe8d61698e157fc6d023d337a3b875dbf4d74b534c7b"
+   },
+   "n": 32833,
+   "f1": 0.8909352209626461,
+   "f1_cls": [
+    0.98828325864982,
+    0.7735015772870663,
+    0.9459397285484242,
+    0.7650727650727651,
+    0.9818787752551552
+   ],
+   "acc": 0.9781926720068224,
+   "acc_cls": [
+    0.9901015602001766,
+    0.7358943577430972,
+    0.9470290188853063,
+    0.7634854771784232,
+    0.9771973466003316
+   ],
+   "confusion": [
+    [
+     26907,
+     126,
+     76,
+     39,
+     28
+    ],
+    [
+     213,
+     613,
+     6,
+     1,
+     0
+    ],
+    [
+     87,
+     10,
+     2056,
+     14,
+     4
+    ],
+    [
+     33,
+     1,
+     23,
+     184,
+     0
+    ],
+    [
+     36,
+     2,
+     15,
+     2,
+     2357
+    ]
+   ],
+   "torcheval_f1": 0.8909353613853455,
+   "k_lif_rho": 0.0806531679717099,
+   "rho": {
+    "encoding.emb_lif.neuron": 0.10243644172898848,
+    "data_block.0.ssa.q_lif.neuron": 0.1045765332527603,
+    "data_block.0.ssa.k_lif.neuron": 0.0806531679717099,
+    "data_block.0.ssa.v_lif.neuron": 0.0526528981258693,
+    "data_block.0.ssa.attn_lif.neuron": 0.007935186697788348,
+    "data_block.0.ssa.proj_linear.lif.neuron": 0.03346196581137418,
+    "data_block.0.mlp.fc1.lif.neuron": 0.027134122669911737,
+    "data_block.0.mlp.fc2.lif.neuron": 0.08422308048351206
+   },
+   "dev": {
+    "f1": 2.2096264606918936e-07,
+    "f1_cls": 4.227129337674995e-07,
+    "acc": 3.2799317761789126e-07,
+    "acc_cls": 4.77178423219371e-07,
+    "torcheval": 1.404226993573232e-07,
+    "rho": 0.0
+   }
+  },
+  "D1 seed 1024": {
+   "key": "D1",
+   "seed": "1024",
+   "dir": "/dev/shm/claude_scratch_29521dc8/wt-qa33run/NSMT/nsmt_flif_v1/classification/log/flif-v1-mitbih-qa33t/MITBIH/261224/261224+spkall_lif_lr0.01_v0_wdx_ht1+seed1024+model+myModel+keep_ratio+0.15+patch_size+32+time_num_layers+2+embed_dim+384+num_heads+8+alpha+0.1+mlp_ratios+1.0+epoch+30+lr+0.01+gating+attn/seed1024_rec0_tau2.0_wmfull_ssaT1_nope_nalif_wdx",
+   "files": {
+    "model_state/config.pt": "cad3beecbb5a676a2b4f20a90dababb58361fe4b0cb347f5bafec719b57f8984",
+    "model_state/best+model.pt": "d00733dea66361053ce20278a4f4d6b155cce12ba845229156a1a718ffcc45a2",
+    "log/final+result.csv": "378c066b0461ba4d8c8d0cc025cabb70226ca6ad8fa854085cbfe9bbc6032e90",
+    "log/neuron_energy.csv": "197996d0dfbec3cadc6365e5b5c77473474cf7a5b005e02c16a2a6f30282f5f8",
+    "log/confusion_matrix.csv": "20f02d30311d39e47a71fcf4856d81ecf6f6e924daaf4d1ac2e7904600bc76ac"
+   },
+   "n": 32833,
+   "f1": 0.8909360714674995,
+   "f1_cls": [
+    0.9881479575899009,
+    0.771712158808933,
+    0.9429097605893186,
+    0.7708333333333334,
+    0.9810771470160117
+   ],
+   "acc": 0.9777358145767977,
+   "acc_cls": [
+    0.9894024138946129,
+    0.7466986794717887,
+    0.943344081068632,
+    0.7676348547717843,
+    0.9780265339966833
+   ],
+   "confusion": [
+    [
+     26888,
+     147,
+     83,
+     28,
+     30
+    ],
+    [
+     197,
+     622,
+     12,
+     1,
+     1
+    ],
+    [
+     87,
+     7,
+     2048,
+     22,
+     7
+    ],
+    [
+     35,
+     0,
+     21,
+     185,
+     0
+    ],
+    [
+     38,
+     3,
+     9,
+     3,
+     2359
+    ]
+   ],
+   "torcheval_f1": 0.8909360766410828,
+   "k_lif_rho": 0.07143014228801585,
+   "rho": {
+    "encoding.emb_lif.neuron": 0.09453157519365679,
+    "data_block.0.ssa.q_lif.neuron": 0.08858169937581277,
+    "data_block.0.ssa.k_lif.neuron": 0.07143014228801585,
+    "data_block.0.ssa.v_lif.neuron": 0.04997333844644477,
+    "data_block.0.ssa.attn_lif.neuron": 0.0056227281149139495,
+    "data_block.0.ssa.proj_linear.lif.neuron": 0.02399376141566735,
+    "data_block.0.mlp.fc1.lif.neuron": 0.028091381753760306,
+    "data_block.0.mlp.fc2.lif.neuron": 0.08573475509442181
+   },
+   "dev": {
+    "f1": 7.146749958497622e-08,
+    "f1_cls": 3.33333333379926e-07,
+    "acc": 1.8542320234793408e-07,
+    "acc_cls": 4.660033167125377e-07,
+    "torcheval": 5.173583228490486e-09,
+    "rho": 0.0
+   }
+  },
+  "D2 seed 42": {
+   "key": "D2",
+   "seed": "42",
+   "dir": "/dev/shm/claude_scratch_29521dc8/wt-qa33run/NSMT/nsmt_flif_v1/classification/log/flif-v1-mitbih-qa33t/MITBIH/261224/261224+spkall_lif_lr0.01_v0_wdx_ht2+seed42+model+myModel+keep_ratio+0.15+patch_size+32+time_num_layers+2+embed_dim+384+num_heads+8+alpha+0.1+mlp_ratios+1.0+epoch+30+lr+0.01+gating+attn/seed42_rec0_tau2.0_wmfull_ssaT2_nope_nalif_wdx",
+   "files": {
+    "model_state/config.pt": "6270f318993577d1f83710a509a163d15cb6d242468add41e733425311296d2e",
+    "model_state/best+model.pt": "61539cd4f1962dc6a6047e6d661ca76bb22b79fb326c9a1d078a378c43ac3902",
+    "log/final+result.csv": "0b1a0229ee59b892c2b2b1f2c7f6bb88483696b749372e398197a617dbaa78be",
+    "log/neuron_energy.csv": "a1369ca2f5f3d9d38da57db4e65108e1f6b26356d0ed5a02ab870d642890bd7b",
+    "log/confusion_matrix.csv": "4d7ee342048dcb8c2e28c1db32e80712eb521aee804efdf044edb264edc1ad5c"
+   },
+   "n": 32833,
+   "f1": 0.9020202898372641,
+   "f1_cls": [
+    0.9899917362960242,
+    0.8027812895069533,
+    0.9483633010603965,
+    0.7855626326963907,
+    0.983402489626556
+   ],
+   "acc": 0.9807815307769622,
+   "acc_cls": [
+    0.9918678245510745,
+    0.7623049219687875,
+    0.9474896361123906,
+    0.7676348547717843,
+    0.9825870646766169
+   ],
+   "confusion": [
+    [
+     26955,
+     104,
+     65,
+     24,
+     28
+    ],
+    [
+     187,
+     635,
+     10,
+     0,
+     1
+    ],
+    [
+     76,
+     9,
+     2057,
+     20,
+     9
+    ],
+    [
+     33,
+     0,
+     23,
+     185,
+     0
+    ],
+    [
+     28,
+     1,
+     12,
+     1,
+     2370
+    ]
+   ],
+   "torcheval_f1": 0.902020275592804,
+   "k_lif_rho": 0.1013948197674365,
+   "rho": {
+    "encoding.emb_lif.neuron": 0.12217233299668939,
+    "data_block.0.ssa.q_lif.neuron": 0.13793313199303361,
+    "data_block.0.ssa.k_lif.neuron": 0.1013948197674365,
+    "data_block.0.ssa.v_lif.neuron": 0.06768807542693096,
+    "data_block.0.ssa.attn_lif.neuron": 0.012143077248592279,
+    "data_block.0.ssa.proj_linear.lif.neuron": 0.052827659071757994,
+    "data_block.0.mlp.fc1.lif.neuron": 0.030497126211018293,
+    "data_block.0.mlp.fc2.lif.neuron": 0.10830149680222872
+   },
+   "dev": {
+    "f1": 2.898372640780522e-07,
+    "f1_cls": 4.896265559661828e-07,
+    "acc": 4.692230378688933e-07,
+    "acc_cls": 3.63887609489133e-07,
+    "torcheval": 1.4244460166956685e-08,
+    "rho": 0.0
+   }
+  },
+  "D2 seed 7": {
+   "key": "D2",
+   "seed": "7",
+   "dir": "/dev/shm/claude_scratch_29521dc8/wt-qa33run/NSMT/nsmt_flif_v1/classification/log/flif-v1-mitbih-qa33t/MITBIH/261224/261224+spkall_lif_lr0.01_v0_wdx_ht2+seed7+model+myModel+keep_ratio+0.15+patch_size+32+time_num_layers+2+embed_dim+384+num_heads+8+alpha+0.1+mlp_ratios+1.0+epoch+30+lr+0.01+gating+attn/seed7_rec0_tau2.0_wmfull_ssaT2_nope_nalif_wdx",
+   "files": {
+    "model_state/config.pt": "5a88e46216c6ceb0ef2d1e55bb3aeea5887fe063d0354a73734f5f496b234c27",
+    "model_state/best+model.pt": "d7c27d2fb01d946bd1f13491147230f3b51b06142bef1087821d6317b48d33b1",
+    "log/final+result.csv": "238b88690553c12cd501528ee022cd21297f24c3e72471c74ac144211c281c24",
+    "log/neuron_energy.csv": "1f09b14527dddaad423ffb6fb715967485b14c1effc931c0b172d5f334628cce",
+    "log/confusion_matrix.csv": "158719ad91a4e1c184ce293ac8b11a55267e9c530112b7b9a9834e8cf5de4062"
+   },
+   "n": 32833,
+   "f1": 0.904492283181347,
+   "f1_cls": [
+    0.9902110231592867,
+    0.8065739570164349,
+    0.9542002301495972,
+    0.7891440501043842,
+    0.9823321554770318
+   ],
+   "acc": 0.9813602168549934,
+   "acc_cls": [
+    0.9919782160730056,
+    0.765906362545018,
+    0.9548595117457392,
+    0.7842323651452282,
+    0.9796849087893864
+   ],
+   "confusion": [
+    [
+     26958,
+     103,
+     55,
+     28,
+     32
+    ],
+    [
+     183,
+     638,
+     9,
+     2,
+     1
+    ],
+    [
+     69,
+     7,
+     2073,
+     19,
+     3
+    ],
+    [
+     28,
+     0,
+     24,
+     189,
+     0
+    ],
+    [
+     35,
+     1,
+     13,
+     0,
+     2363
+    ]
+   ],
+   "torcheval_f1": 0.9044923186302185,
+   "k_lif_rho": 0.09175914424373482,
+   "rho": {
+    "encoding.emb_lif.neuron": 0.12870422974990978,
+    "data_block.0.ssa.q_lif.neuron": 0.1272884223732313,
+    "data_block.0.ssa.k_lif.neuron": 0.09175914424373482,
+    "data_block.0.ssa.v_lif.neuron": 0.06645556983619584,
+    "data_block.0.ssa.attn_lif.neuron": 0.009689707423194882,
+    "data_block.0.ssa.proj_linear.lif.neuron": 0.049384352165781104,
+    "data_block.0.mlp.fc1.lif.neuron": 0.03120510380700681,
+    "data_block.0.mlp.fc2.lif.neuron": 0.11144138216331684
+   },
+   "dev": {
+    "f1": 2.831813470383082e-07,
+    "f1_cls": 2.3014959715794703e-07,
+    "acc": 2.168549934067343e-07,
+    "acc_cls": 5.117457392289637e-07,
+    "torcheval": 3.5448871504861756e-08,
+    "rho": 0.0
+   }
+  },
+  "D2 seed 2026": {
+   "key": "D2",
+   "seed": "2026",
+   "dir": "/dev/shm/claude_scratch_29521dc8/wt-qa33run/NSMT/nsmt_flif_v1/classification/log/flif-v1-mitbih-qa33t/MITBIH/261224/261224+spkall_lif_lr0.01_v0_wdx_ht2+seed2026+model+myModel+keep_ratio+0.15+patch_size+32+time_num_layers+2+embed_dim+384+num_heads+8+alpha+0.1+mlp_ratios+1.0+epoch+30+lr+0.01+gating+attn/seed2026_rec0_tau2.0_wmfull_ssaT2_nope_nalif_wdx",
+   "files": {
+    "model_state/config.pt": "6626ba8a4dba5e162ea4606dac70a62a4bd9348172bd953dc2d8708e97a3f576",
+    "model_state/best+model.pt": "bdd428c6994144ffc848126d1638d17ce101516358d91fb12feeea2747bbf62d",
+    "log/final+result.csv": "1f7065f5061830e5b13f0fa9ade6840452e3c208b2e6c7e5cafb797d13c750be",
+    "log/neuron_energy.csv": "e5e5e95c7832e33f3506782e13cf85f356a8b2443c033ae529fa913f38b6c3f2",
+    "log/confusion_matrix.csv": "fb1b8a57070659f52b66464c96cccde47cf06d6a15066e2ff4133c22fd484999"
+   },
+   "n": 32833,
+   "f1": 0.9069191106258677,
+   "f1_cls": [
+    0.9902898364507425,
+    0.8030592734225621,
+    0.9566420664206642,
+    0.7991452991452992,
+    0.9854590776900706
+   ],
+   "acc": 0.9818779886090214,
+   "acc_cls": [
+    0.9926037680306152,
+    0.7563025210084033,
+    0.9553201289728236,
+    0.7759336099585062,
+    0.9834162520729685
+   ],
+   "confusion": [
+    [
+     26975,
+     99,
+     53,
+     22,
+     27
+    ],
+    [
+     195,
+     630,
+     6,
+     2,
+     0
+    ],
+    [
+     74,
+     5,
+     2074,
+     16,
+     2
+    ],
+    [
+     33,
+     0,
+     20,
+     187,
+     1
+    ],
+    [
+     26,
+     2,
+     12,
+     0,
+     2372
+    ]
+   ],
+   "torcheval_f1": 0.9069191217422485,
+   "k_lif_rho": 0.09960244750985012,
+   "rho": {
+    "encoding.emb_lif.neuron": 0.13808426772791418,
+    "data_block.0.ssa.q_lif.neuron": 0.17058117990238017,
+    "data_block.0.ssa.k_lif.neuron": 0.09960244750985012,
+    "data_block.0.ssa.v_lif.neuron": 0.0761846213655607,
+    "data_block.0.ssa.attn_lif.neuron": 0.016103964830284388,
+    "data_block.0.ssa.proj_linear.lif.neuron": 0.05854750544306403,
+    "data_block.0.mlp.fc1.lif.neuron": 0.030811871849875726,
+    "data_block.0.mlp.fc2.lif.neuron": 0.11257520481864607
+   },
+   "dev": {
+    "f1": 1.1062586768861848e-07,
+    "f1_cls": 2.9914529919849997e-07,
+    "acc": 1.139097860480831e-08,
+    "acc_cls": 4.7899159660858e-07,
+    "torcheval": 1.111638081585653e-08,
+    "rho": 0.0
+   }
+  },
+  "D2 seed 123": {
+   "key": "D2",
+   "seed": "123",
+   "dir": "/dev/shm/claude_scratch_29521dc8/wt-qa33run/NSMT/nsmt_flif_v1/classification/log/flif-v1-mitbih-qa33t/MITBIH/261224/261224+spkall_lif_lr0.01_v0_wdx_ht2+seed123+model+myModel+keep_ratio+0.15+patch_size+32+time_num_layers+2+embed_dim+384+num_heads+8+alpha+0.1+mlp_ratios+1.0+epoch+30+lr+0.01+gating+attn/seed123_rec0_tau2.0_wmfull_ssaT2_nope_nalif_wdx",
+   "files": {
+    "model_state/config.pt": "959d68e9d30767cf7ceb19d66a3531b72859ae28ff55b29671f65f0584b528ea",
+    "model_state/best+model.pt": "0a6f363c18fc83dd2b6a7a332d874df54056a132841271ba7b4bb4152b67cc65",
+    "log/final+result.csv": "6f4bedb726321a8012639885079c35612bbfa2902eb70f6847665242f673987e",
+    "log/neuron_energy.csv": "657096ecccaadf782c0111f8fe65ccaa712d184625c981206221b1b62b56dcb2",
+    "log/confusion_matrix.csv": "0feea0ed364bdae7373d2713a04baf5ba00b66447527bd173fff7e77f1a7246d"
+   },
+   "n": 32833,
+   "f1": 0.9036294833407302,
+   "f1_cls": [
+    0.9899557465249087,
+    0.8094027954256671,
+    0.9521387283236994,
+    0.782608695652174,
+    0.9840414507772021
+   ],
+   "acc": 0.9811774738829836,
+   "acc_cls": [
+    0.9919046217250516,
+    0.7647058823529411,
+    0.9484108705665591,
+    0.7842323651452282,
+    0.9842454394693201
+   ],
+   "confusion": [
+    [
+     26956,
+     97,
+     61,
+     29,
+     33
+    ],
+    [
+     188,
+     637,
+     4,
+     3,
+     1
+    ],
+    [
+     81,
+     6,
+     2059,
+     21,
+     4
+    ],
+    [
+     29,
+     0,
+     22,
+     189,
+     1
+    ],
+    [
+     29,
+     1,
+     8,
+     0,
+     2374
+    ]
+   ],
+   "torcheval_f1": 0.90362948179245,
+   "k_lif_rho": 0.11028284911637312,
+   "rho": {
+    "encoding.emb_lif.neuron": 0.12715993843153922,
+    "data_block.0.ssa.q_lif.neuron": 0.13835253807375986,
+    "data_block.0.ssa.k_lif.neuron": 0.11028284911637312,
+    "data_block.0.ssa.v_lif.neuron": 0.06476724512777703,
+    "data_block.0.ssa.attn_lif.neuron": 0.01035951983015056,
+    "data_block.0.ssa.proj_linear.lif.neuron": 0.05206124395932954,
+    "data_block.0.mlp.fc1.lif.neuron": 0.032684734945394,
+    "data_block.0.mlp.fc2.lif.neuron": 0.10827290355508916
+   },
+   "dev": {
+    "f1": 4.833407302173853e-07,
+    "f1_cls": 4.5077720201014415e-07,
+    "acc": 4.738829836314906e-07,
+    "acc_cls": 4.3946932004601535e-07,
+    "torcheval": 1.5482802817601282e-09,
+    "rho": 0.0
+   }
+  },
+  "D2 seed 1024": {
+   "key": "D2",
+   "seed": "1024",
+   "dir": "/dev/shm/claude_scratch_29521dc8/wt-qa33run/NSMT/nsmt_flif_v1/classification/log/flif-v1-mitbih-qa33t/MITBIH/261224/261224+spkall_lif_lr0.01_v0_wdx_ht2+seed1024+model+myModel+keep_ratio+0.15+patch_size+32+time_num_layers+2+embed_dim+384+num_heads+8+alpha+0.1+mlp_ratios+1.0+epoch+30+lr+0.01+gating+attn/seed1024_rec0_tau2.0_wmfull_ssaT2_nope_nalif_wdx",
+   "files": {
+    "model_state/config.pt": "e4e2ca655c18608ae188d35a5fcb9337e9de81fe14c950367126f41a25639c82",
+    "model_state/best+model.pt": "bbd81ec336aba5d414631ec5c6c2b466027fcc560b33217b09e542d2df76e059",
+    "log/final+result.csv": "743d16b0358d66f6dacafb24d2e479f5096bb89b26503309c506c790e84af51d",
+    "log/neuron_energy.csv": "2abbde2d9cb05b3858c874846d3d2b6f4067b206654ef9e3cb92a79c4fab4a54",
+    "log/confusion_matrix.csv": "fbdbf5193e967db6ece2f670090fd9573b70959ae97d4891073bb399862e7479"
+   },
+   "n": 32833,
+   "f1": 0.9089818548927747,
+   "f1_cls": [
+    0.9906346408109299,
+    0.8207070707070707,
+    0.9537465309898242,
+    0.7965738758029979,
+    0.9832471561530507
+   ],
+   "acc": 0.9821825602290378,
+   "acc_cls": [
+    0.9925301736826612,
+    0.78031212484994,
+    0.9497927222478121,
+    0.7717842323651453,
+    0.9854892205638475
+   ],
+   "confusion": [
+    [
+     26973,
+     94,
+     50,
+     18,
+     41
+    ],
+    [
+     176,
+     650,
+     7,
+     0,
+     0
+    ],
+    [
+     77,
+     7,
+     2062,
+     21,
+     4
+    ],
+    [
+     30,
+     0,
+     24,
+     186,
+     1
+    ],
+    [
+     24,
+     0,
+     10,
+     1,
+     2377
+    ]
+   ],
+   "torcheval_f1": 0.9089819192886353,
+   "k_lif_rho": 0.11397464796020079,
+   "rho": {
+    "encoding.emb_lif.neuron": 0.13241685612982687,
+    "data_block.0.ssa.q_lif.neuron": 0.17330607561544234,
+    "data_block.0.ssa.k_lif.neuron": 0.11397464796020079,
+    "data_block.0.ssa.v_lif.neuron": 0.07780022815760013,
+    "data_block.0.ssa.attn_lif.neuron": 0.021760539043312852,
+    "data_block.0.ssa.proj_linear.lif.neuron": 0.06282376237206838,
+    "data_block.0.mlp.fc1.lif.neuron": 0.028410031879649907,
+    "data_block.0.mlp.fc2.lif.neuron": 0.1057479947304495
+   },
+   "dev": {
+    "f1": 1.4510722523564112e-07,
+    "f1_cls": 4.6901017580758264e-07,
+    "acc": 4.397709622017132e-07,
+    "acc_cls": 2.7775218791603606e-07,
+    "torcheval": 6.439586053286206e-08,
+    "rho": 0.0
+   }
+  },
+  "Km seed 42": {
+   "key": "Km",
+   "seed": "42",
+   "dir": "/dev/shm/claude_scratch_29521dc8/wt-qa33run/NSMT/nsmt_flif_v1/classification/log/flif-v1-mitbih-qa33t/MITBIH/261224/261224+rd_pop_lif_memd_nkm_lr0.01_v0_wdx+seed42+model+myModel+keep_ratio+0.15+patch_size+32+time_num_layers+2+embed_dim+384+num_heads+8+alpha+0.0+mlp_ratios+1.0+epoch+30+lr+0.01+gating+attn/seed42_rec0_tau2.0_wmfull_neopop_lif-both-a0.5_xaT4_nope_xaquery_ng1_nkm_nresms_nalif_psi0.5_nromemd_wdx",
+   "files": {
+    "model_state/config.pt": "2b04eaf05428c61de0e2da4513b2498b8e6aa3a519b9afb150b3889fee63fc5f",
+    "model_state/best+model.pt": "4056dbfbb3f335333beb9c3ef958652bd286434dfc17fb42d1ca7f6869edfdc2",
+    "log/final+result.csv": "a51a62298cd74cc85e991ca365d930781486c8f7895e07bc1f10c4bb8ef9a9fd",
+    "log/neuron_energy.csv": "8697c2b662786a28fdd89764276d0bd5e2f4190bbc18565b9a11eec79f36cbe7",
+    "log/confusion_matrix.csv": "e2440337b8815582417d30ab4e8865c86e3a878e34be7e8e1c2632ae6efb3937"
+   },
+   "n": 32833,
+   "f1": 0.9167551549249087,
+   "f1_cls": [
+    0.9920414652526329,
+    0.845679012345679,
+    0.9577205882352942,
+    0.7983014861995754,
+    0.9900332225913622
+   ],
+   "acc": 0.9846191331891694,
+   "acc_cls": [
+    0.9930453341183397,
+    0.8223289315726291,
+    0.9599263012436665,
+    0.7800829875518672,
+    0.988391376451078
+   ],
+   "confusion": [
+    [
+     26987,
+     91,
+     60,
+     21,
+     17
+    ],
+    [
+     140,
+     685,
+     7,
+     1,
+     0
+    ],
+    [
+     54,
+     10,
+     2084,
+     20,
+     3
+    ],
+    [
+     30,
+     0,
+     23,
+     188,
+     0
+    ],
+    [
+     20,
+     1,
+     7,
+     0,
+     2384
+    ]
+   ],
+   "torcheval_f1": 0.9167551398277283,
+   "k_lif_rho": null,
+   "rho": {
+    "encoding.emb_lif.neuron": 0.1750426457952042,
+    "encoding_neo.emb_lif.neuron": 0.02440339005518284,
+    "data_block.0.ssa.v_lif.neuron": 0.0637787916080597,
+    "data_block.0.ssa.attn_lif.neuron": 0.05633125118540659,
+    "data_block.0.ssa.proj_linear.lif.neuron": 0.16129033403604004,
+    "data_block.0.mlp.fc1.lif.neuron": 0.03211908365301817,
+    "data_block.0.mlp.fc2.lif.neuron": 0.1440824142538595,
+    "time_block.Mem.0.lif.neuron": 0.047130345520351384,
+    "time_block.Mem.1.lif.neuron": 0.06419022107054155
+   },
+   "dev": {
+    "f1": 1.5492490867963227e-07,
+    "f1_cls": 4.86199575377988e-07,
+    "acc": 1.3318916936011505e-07,
+    "acc_cls": 3.764510779769026e-07,
+    "torcheval": 1.5097180394718634e-08,
+    "rho": 0.0
+   }
+  },
+  "Km seed 7": {
+   "key": "Km",
+   "seed": "7",
+   "dir": "/dev/shm/claude_scratch_29521dc8/wt-qa33run/NSMT/nsmt_flif_v1/classification/log/flif-v1-mitbih-qa33t/MITBIH/261224/261224+rd_pop_lif_memd_nkm_lr0.01_v0_wdx+seed7+model+myModel+keep_ratio+0.15+patch_size+32+time_num_layers+2+embed_dim+384+num_heads+8+alpha+0.0+mlp_ratios+1.0+epoch+30+lr+0.01+gating+attn/seed7_rec0_tau2.0_wmfull_neopop_lif-both-a0.5_xaT4_nope_xaquery_ng1_nkm_nresms_nalif_psi0.5_nromemd_wdx",
+   "files": {
+    "model_state/config.pt": "13c391f78f639c3e1cb6224a1c2c2582e55d9314daad21793f5e271c5fe86e88",
+    "model_state/best+model.pt": "e5e0a01d87f86c3d6171316cd2145d95ddee0b5af08858403aa246516678573b",
+    "log/final+result.csv": "caeb5a61cefaefb762f09158d453b7daf65f0ce9c527f5e8af693a85b3c8756a",
+    "log/neuron_energy.csv": "d9ed8efa3545f68f22653f5f770be527fc87a7a6fff3593e242b3cd4c871a616",
+    "log/confusion_matrix.csv": "4d2a29799e809b4f2963b62535055dd144043c0fe63259b2e36c23c0003f11d3"
+   },
+   "n": 32833,
+   "f1": 0.9156458505245201,
+   "f1_cls": [
+    0.9912813155280874,
+    0.8341463414634146,
+    0.9597978405697221,
+    0.8058455114822547,
+    0.9871582435791217
+   ],
+   "acc": 0.9836140468431152,
+   "acc_cls": [
+    0.9915366499852811,
+    0.8211284513805522,
+    0.962229387379088,
+    0.8008298755186722,
+    0.9879767827529021
+   ],
+   "confusion": [
+    [
+     26946,
+     114,
+     62,
+     26,
+     28
+    ],
+    [
+     143,
+     684,
+     3,
+     1,
+     2
+    ],
+    [
+     54,
+     7,
+     2089,
+     18,
+     3
+    ],
+    [
+     27,
+     0,
+     21,
+     193,
+     0
+    ],
+    [
+     20,
+     2,
+     7,
+     0,
+     2383
+    ]
+   ],
+   "torcheval_f1": 0.9156458973884583,
+   "k_lif_rho": null,
+   "rho": {
+    "encoding.emb_lif.neuron": 0.17740449812192371,
+    "encoding_neo.emb_lif.neuron": 0.027267733278787325,
+    "data_block.0.ssa.v_lif.neuron": 0.05937984437601582,
+    "data_block.0.ssa.attn_lif.neuron": 0.057182326608761144,
+    "data_block.0.ssa.proj_linear.lif.neuron": 0.15489553777484127,
+    "data_block.0.mlp.fc1.lif.neuron": 0.03574446115165913,
+    "data_block.0.mlp.fc2.lif.neuron": 0.13567483870394623,
+    "time_block.Mem.0.lif.neuron": 0.06957397150547906,
+    "time_block.Mem.1.lif.neuron": 0.12062797678379752
+   },
+   "dev": {
+    "f1": 1.4947547988253262e-07,
+    "f1_cls": 4.885177452562672e-07,
+    "acc": 4.684311516456319e-08,
+    "acc_cls": 4.513805522687875e-07,
+    "torcheval": 4.686393817454615e-08,
+    "rho": 0.0
+   }
+  },
+  "Km seed 2026": {
+   "key": "Km",
+   "seed": "2026",
+   "dir": "/dev/shm/claude_scratch_29521dc8/wt-qa33run/NSMT/nsmt_flif_v1/classification/log/flif-v1-mitbih-qa33t/MITBIH/261224/261224+rd_pop_lif_memd_nkm_lr0.01_v0_wdx+seed2026+model+myModel+keep_ratio+0.15+patch_size+32+time_num_layers+2+embed_dim+384+num_heads+8+alpha+0.0+mlp_ratios+1.0+epoch+30+lr+0.01+gating+attn/seed2026_rec0_tau2.0_wmfull_neopop_lif-both-a0.5_xaT4_nope_xaquery_ng1_nkm_nresms_nalif_psi0.5_nromemd_wdx",
+   "files": {
+    "model_state/config.pt": "370682c45393dbd1ec8a27a0354a2475660bb54110a7841b132fb80e254a4e16",
+    "model_state/best+model.pt": "b0b50793b86f36b2305d506eeebafd00f582e56131c36166f288926c7d357e61",
+    "log/final+result.csv": "d6eff1ce856844559754c92e7dfe9b82316379222c67a3f4801da3840dfa2c02",
+    "log/neuron_energy.csv": "fa235f2ebc6beed6774bcf4dc1ffaf5a3abc01b0d60909fcdf42d7399caf3969",
+    "log/confusion_matrix.csv": "426c97bc6943cee9610a269c7a5c8bcbfc9f467e46aa8db15383febf90dfbd80"
+   },
+   "n": 32833,
+   "f1": 0.915718041722157,
+   "f1_cls": [
+    0.9921155648673982,
+    0.858560794044665,
+    0.9586016559337627,
+    0.7811158798283262,
+    0.9881963139366329
+   ],
+   "acc": 0.984832333323181,
+   "acc_cls": [
+    0.9931925228142479,
+    0.8307322929171669,
+    0.9599263012436665,
+    0.7551867219917012,
+    0.9892205638474295
+   ],
+   "confusion": [
+    [
+     26991,
+     84,
+     58,
+     20,
+     23
+    ],
+    [
+     133,
+     692,
+     5,
+     1,
+     2
+    ],
+    [
+     56,
+     3,
+     2084,
+     22,
+     6
+    ],
+    [
+     35,
+     0,
+     24,
+     182,
+     0
+    ],
+    [
+     20,
+     0,
+     6,
+     0,
+     2386
+    ]
+   ],
+   "torcheval_f1": 0.9157180786132812,
+   "k_lif_rho": null,
+   "rho": {
+    "encoding.emb_lif.neuron": 0.19443107376955374,
+    "encoding_neo.emb_lif.neuron": 0.02774330917295884,
+    "data_block.0.ssa.v_lif.neuron": 0.07198758081819474,
+    "data_block.0.ssa.attn_lif.neuron": 0.05086117661612162,
+    "data_block.0.ssa.proj_linear.lif.neuron": 0.16100382832970617,
+    "data_block.0.mlp.fc1.lif.neuron": 0.03691304563890358,
+    "data_block.0.mlp.fc2.lif.neuron": 0.14732689876754632,
+    "time_block.Mem.0.lif.neuron": 0.07143339422458372,
+    "time_block.Mem.1.lif.neuron": 0.12370190767972725
+   },
+   "dev": {
+    "f1": 4.1722156951529143e-08,
+    "f1_cls": 4.3513260183924984e-07,
+    "acc": 3.333231809454773e-07,
+    "acc_cls": 5.228142478941322e-07,
+    "torcheval": 3.6891124266524855e-08,
+    "rho": 0.0
+   }
+  },
+  "Km seed 123": {
+   "key": "Km",
+   "seed": "123",
+   "dir": "/dev/shm/claude_scratch_29521dc8/wt-qa33run/NSMT/nsmt_flif_v1/classification/log/flif-v1-mitbih-qa33t/MITBIH/261224/261224+rd_pop_lif_memd_nkm_lr0.01_v0_wdx+seed123+model+myModel+keep_ratio+0.15+patch_size+32+time_num_layers+2+embed_dim+384+num_heads+8+alpha+0.0+mlp_ratios+1.0+epoch+30+lr+0.01+gating+attn/seed123_rec0_tau2.0_wmfull_neopop_lif-both-a0.5_xaT4_nope_xaquery_ng1_nkm_nresms_nalif_psi0.5_nromemd_wdx",
+   "files": {
+    "model_state/config.pt": "762aac027d01883611aca68562486f7ef9c5857b0cef709c6973755c603a4a2d",
+    "model_state/best+model.pt": "cb553b48a3915c692b84e7ae874088f2116f68682b33c3f34052958c758d34b1",
+    "log/final+result.csv": "c9dfea3c4bddf0f88877e0c72ac0a751039aba6b7b454c863dcdbbe03517d603",
+    "log/neuron_energy.csv": "b5fe3ff41ce8f76ff16d42b346fd897d6ee47e8fb3423a24fa5708f459eb28a6",
+    "log/confusion_matrix.csv": "a70ee1b2cb62ea3c4fed24110c189ad2775ffa6fee0cddf610595f14a0ddf41f"
+   },
+   "n": 32833,
+   "f1": 0.9176161412023011,
+   "f1_cls": [
+    0.9920452666580934,
+    0.8489388264669163,
+    0.9593345656192237,
+    0.8008298755186722,
+    0.9869321717485999
+   ],
+   "acc": 0.9846191331891694,
+   "acc_cls": [
+    0.9935236973800412,
+    0.8163265306122449,
+    0.9562413634269922,
+    0.8008298755186722,
+    0.986318407960199
+   ],
+   "confusion": [
+    [
+     27000,
+     80,
+     49,
+     24,
+     23
+    ],
+    [
+     143,
+     680,
+     8,
+     1,
+     1
+    ],
+    [
+     60,
+     7,
+     2076,
+     23,
+     5
+    ],
+    [
+     29,
+     0,
+     18,
+     193,
+     1
+    ],
+    [
+     25,
+     2,
+     6,
+     0,
+     2379
+    ]
+   ],
+   "torcheval_f1": 0.9176161885261536,
+   "k_lif_rho": null,
+   "rho": {
+    "encoding.emb_lif.neuron": 0.1864354396277904,
+    "encoding_neo.emb_lif.neuron": 0.02830504335992336,
+    "data_block.0.ssa.v_lif.neuron": 0.06398743290194916,
+    "data_block.0.ssa.attn_lif.neuron": 0.08051571416507228,
+    "data_block.0.ssa.proj_linear.lif.neuron": 0.1539135935361365,
+    "data_block.0.mlp.fc1.lif.neuron": 0.037220692538179896,
+    "data_block.0.mlp.fc2.lif.neuron": 0.140801354466912,
+    "time_block.Mem.0.lif.neuron": 0.07048398016731135,
+    "time_block.Mem.1.lif.neuron": 0.11223467802857251
+   },
+   "dev": {
+    "f1": 1.4120230107383946e-07,
+    "f1_cls": 4.343807763484975e-07,
+    "acc": 1.3318916936011505e-07,
+    "acc_cls": 4.693877551087411e-07,
+    "torcheval": 4.732385250338922e-08,
+    "rho": 0.0
+   }
+  },
+  "Km seed 1024": {
+   "key": "Km",
+   "seed": "1024",
+   "dir": "/dev/shm/claude_scratch_29521dc8/wt-qa33run/NSMT/nsmt_flif_v1/classification/log/flif-v1-mitbih-qa33t/MITBIH/261224/261224+rd_pop_lif_memd_nkm_lr0.01_v0_wdx+seed1024+model+myModel+keep_ratio+0.15+patch_size+32+time_num_layers+2+embed_dim+384+num_heads+8+alpha+0.0+mlp_ratios+1.0+epoch+30+lr+0.01+gating+attn/seed1024_rec0_tau2.0_wmfull_neopop_lif-both-a0.5_xaT4_nope_xaquery_ng1_nkm_nresms_nalif_psi0.5_nromemd_wdx",
+   "files": {
+    "model_state/config.pt": "430eeb5abb4f51ea1c5e26cdaff93355660ad1048224be7a0856931d1b5e3107",
+    "model_state/best+model.pt": "1e93c83e040cbba2cb65b95d7172a53f29598fd0cec6ac20ac302746762f2898",
+    "log/final+result.csv": "72867ed08873a28c596b3c248100ea267be6e14f0eb99880a2c8a6cac8959a31",
+    "log/neuron_energy.csv": "5307c218307c863ec46322290ce6ffe1b2353c221ea89462234ba8b26f9c903f",
+    "log/confusion_matrix.csv": "c8c004fbf503a5b426698a6360e064fa55081db67d0c11aa6422a94f0fb6f16c"
+   },
+   "n": 32833,
+   "f1": 0.922087086983428,
+   "f1_cls": [
+    0.9923969734812311,
+    0.8612680477087257,
+    0.9616273693943597,
+    0.8084210526315789,
+    0.9867219917012449
+   ],
+   "acc": 0.9854414765632138,
+   "acc_cls": [
+    0.994222843685605,
+    0.8235294117647058,
+    0.9580838323353293,
+    0.7966804979253111,
+    0.9859038142620232
+   ],
+   "confusion": [
+    [
+     27019,
+     67,
+     46,
+     22,
+     22
+    ],
+    [
+     143,
+     686,
+     3,
+     0,
+     1
+    ],
+    [
+     60,
+     5,
+     2080,
+     20,
+     6
+    ],
+    [
+     30,
+     1,
+     17,
+     192,
+     1
+    ],
+    [
+     24,
+     1,
+     9,
+     0,
+     2378
+    ]
+   ],
+   "torcheval_f1": 0.9220871329307556,
+   "k_lif_rho": null,
+   "rho": {
+    "encoding.emb_lif.neuron": 0.17664733588665874,
+    "encoding_neo.emb_lif.neuron": 0.025906455326265426,
+    "data_block.0.ssa.v_lif.neuron": 0.0594469885740649,
+    "data_block.0.ssa.attn_lif.neuron": 0.05899675399046506,
+    "data_block.0.ssa.proj_linear.lif.neuron": 0.15856490654842828,
+    "data_block.0.mlp.fc1.lif.neuron": 0.03577524278626733,
+    "data_block.0.mlp.fc2.lif.neuron": 0.1476568910136605,
+    "time_block.Mem.0.lif.neuron": 0.07057801232869,
+    "time_block.Mem.1.lif.neuron": 0.10637352744236443
+   },
+   "dev": {
+    "f1": 8.698342801594094e-08,
+    "f1_cls": 3.6939435965610556e-07,
+    "acc": 5.234367862483325e-07,
+    "acc_cls": 5.020746888240168e-07,
+    "torcheval": 4.594732760931919e-08,
+    "rho": 0.0
+   }
+  },
+  "Kms seed 42": {
+   "key": "Kms",
+   "seed": "42",
+   "dir": "/dev/shm/claude_scratch_29521dc8/wt-qa33run/NSMT/nsmt_flif_v1/classification/log/flif-v1-mitbih-qa33t/MITBIH/261224/261224+rd_pop_lif_memd_nkms_lr0.01_v0_wdx+seed42+model+myModel+keep_ratio+0.15+patch_size+32+time_num_layers+2+embed_dim+384+num_heads+8+alpha+0.0+mlp_ratios+1.0+epoch+30+lr+0.01+gating+attn/seed42_rec0_tau2.0_wmfull_neopop_lif-both-a0.5_xaT4_nope_xaquery_ng1_nkms_nresms_nalif_psi0.5_nromemd_wdx",
+   "files": {
+    "model_state/config.pt": "77767eac8e828afab8526712939c307031a05a8a1cc1c91bbb326611bbc74703",
+    "model_state/best+model.pt": "68603677b94988b1564410727fbcfe4d48d2cf92ffd0a1b5fb58913378282085",
+    "log/final+result.csv": "3460de9588ba56375674ad22e69c564c487aac12168e4e81a285153c206c3b12",
+    "log/neuron_energy.csv": "8827dc99a6aa56c1fa52ddfa858aaa22e0e52eccf7d747cd2ff463a82afb9458",
+    "log/confusion_matrix.csv": "616a98031a25de4b22221b55e9ac617d6220364a702f5901c942312d0de5eef5"
+   },
+   "n": 32833,
+   "f1": 0.9180278528240727,
+   "f1_cls": [
+    0.9920423428224873,
+    0.8479604449938195,
+    0.9612724757952974,
+    0.8017057569296375,
+    0.9871582435791217
+   ],
+   "acc": 0.984740961837176,
+   "acc_cls": [
+    0.9931557256402709,
+    0.8235294117647058,
+    0.9603869184707509,
+    0.7800829875518672,
+    0.9879767827529021
+   ],
+   "confusion": [
+    [
+     26990,
+     92,
+     48,
+     21,
+     25
+    ],
+    [
+     142,
+     686,
+     3,
+     0,
+     2
+    ],
+    [
+     56,
+     5,
+     2085,
+     19,
+     6
+    ],
+    [
+     30,
+     0,
+     23,
+     188,
+     0
+    ],
+    [
+     19,
+     2,
+     8,
+     0,
+     2383
+    ]
+   ],
+   "torcheval_f1": 0.9180278778076172,
+   "k_lif_rho": 0.10890225242538226,
+   "rho": {
+    "encoding.emb_lif.neuron": 0.17385838207056095,
+    "encoding_neo.emb_lif.neuron": 0.0342085628580447,
+    "data_block.0.ssa.k_lif.neuron": 0.10890225242538226,
+    "data_block.0.ssa.v_lif.neuron": 0.08265303865856044,
+    "data_block.0.ssa.attn_lif.neuron": 0.02670482017468567,
+    "data_block.0.ssa.proj_linear.lif.neuron": 0.1467820353534969,
+    "data_block.0.mlp.fc1.lif.neuron": 0.033738969878212885,
+    "data_block.0.mlp.fc2.lif.neuron": 0.14576236035852694,
+    "time_block.Mem.0.lif.neuron": 0.0942721990024818,
+    "time_block.Mem.1.lif.neuron": 0.15576768228611457
+   },
+   "dev": {
+    "f1": 1.47175927223131e-07,
+    "f1_cls": 5.242047026454699e-07,
+    "acc": 3.8162824012033525e-08,
+    "acc_cls": 4.117647058876628e-07,
+    "torcheval": 2.498354445545914e-08,
+    "rho": 0.0
+   }
+  },
+  "Kms seed 7": {
+   "key": "Kms",
+   "seed": "7",
+   "dir": "/dev/shm/claude_scratch_29521dc8/wt-qa33run/NSMT/nsmt_flif_v1/classification/log/flif-v1-mitbih-qa33t/MITBIH/261224/261224+rd_pop_lif_memd_nkms_lr0.01_v0_wdx+seed7+model+myModel+keep_ratio+0.15+patch_size+32+time_num_layers+2+embed_dim+384+num_heads+8+alpha+0.0+mlp_ratios+1.0+epoch+30+lr+0.01+gating+attn/seed7_rec0_tau2.0_wmfull_neopop_lif-both-a0.5_xaT4_nope_xaquery_ng1_nkms_nresms_nalif_psi0.5_nromemd_wdx",
+   "files": {
+    "model_state/config.pt": "6a865c7d5ea6ed8e5cd50b57a6d92a76797f96087c62cbea8e048a2be7553684",
+    "model_state/best+model.pt": "0ca714b903c5d8d7587b8bdfc0ea2ef50cdfaa84d6683515d3262c1f7f2881e7",
+    "log/final+result.csv": "67f2ada51c6cf5bb44f02c4c25673d616cf51a15758260d083a91241656a0a87",
+    "log/neuron_energy.csv": "162715b7292f9b9a25e724bcb14f3c25173e39ca1417d0621f451110b41b4891",
+    "log/confusion_matrix.csv": "d3973edda7e7a38be1ba5578bebc3e5895c67dbed9eb6243948b20bb17b519c8"
+   },
+   "n": 32833,
+   "f1": 0.9124051608767764,
+   "f1_cls": [
+    0.9915487782472902,
+    0.8482198625858838,
+    0.9575841401567543,
+    0.7775467775467776,
+    0.9871262458471761
+   ],
+   "acc": 0.9839186184631316,
+   "acc_cls": [
+    0.9929717397703857,
+    0.8151260504201681,
+    0.9567019806540764,
+    0.7759336099585062,
+    0.9854892205638475
+   ],
+   "confusion": [
+    [
+     26985,
+     82,
+     57,
+     29,
+     23
+    ],
+    [
+     147,
+     679,
+     5,
+     1,
+     1
+    ],
+    [
+     62,
+     6,
+     2077,
+     23,
+     3
+    ],
+    [
+     31,
+     0,
+     23,
+     187,
+     0
+    ],
+    [
+     29,
+     1,
+     5,
+     0,
+     2377
+    ]
+   ],
+   "torcheval_f1": 0.9124051928520203,
+   "k_lif_rho": 0.10924955167980478,
+   "rho": {
+    "encoding.emb_lif.neuron": 0.175696258005965,
+    "encoding_neo.emb_lif.neuron": 0.03231367888829513,
+    "data_block.0.ssa.k_lif.neuron": 0.10924955167980478,
+    "data_block.0.ssa.v_lif.neuron": 0.08206534125519502,
+    "data_block.0.ssa.attn_lif.neuron": 0.026874396769371908,
+    "data_block.0.ssa.proj_linear.lif.neuron": 0.12876593903179911,
+    "data_block.0.mlp.fc1.lif.neuron": 0.03613003014739882,
+    "data_block.0.mlp.fc2.lif.neuron": 0.14125016858154535,
+    "time_block.Mem.0.lif.neuron": 0.07369723960049433,
+    "time_block.Mem.1.lif.neuron": 0.11477751216209856
+   },
+   "dev": {
+    "f1": 1.608767763450203e-07,
+    "f1_cls": 2.458471761723757e-07,
+    "acc": 3.815368684323417e-07,
+    "acc_cls": 3.900414937696439e-07,
+    "torcheval": 3.1975243897086614e-08,
+    "rho": 0.0
+   }
+  },
+  "Kms seed 2026": {
+   "key": "Kms",
+   "seed": "2026",
+   "dir": "/dev/shm/claude_scratch_29521dc8/wt-qa33run/NSMT/nsmt_flif_v1/classification/log/flif-v1-mitbih-qa33t/MITBIH/261224/261224+rd_pop_lif_memd_nkms_lr0.01_v0_wdx+seed2026+model+myModel+keep_ratio+0.15+patch_size+32+time_num_layers+2+embed_dim+384+num_heads+8+alpha+0.0+mlp_ratios+1.0+epoch+30+lr+0.01+gating+attn/seed2026_rec0_tau2.0_wmfull_neopop_lif-both-a0.5_xaT4_nope_xaquery_ng1_nkms_nresms_nalif_psi0.5_nromemd_wdx",
+   "files": {
+    "model_state/config.pt": "c30602739de6692e70f6eafc338f314f5c60575b01fe0f50193dcf6677806d79",
+    "model_state/best+model.pt": "ade495b8d01d1dc5a8c2d4b1719265235fa34b1539e25d0b5c517e876ddb85c5",
+    "log/final+result.csv": "f4b79735b168818b53d4f73c821abbf67c9ead79d8162f94c96961dfcdc0f619",
+    "log/neuron_energy.csv": "0d30dd21807db02eb1329cb8cddc5142a7aa861831445723e8031a2a19ebdbad",
+    "log/confusion_matrix.csv": "ad8110dc9af8fe3f57e65ae866ecad4def026b02dfa7903e4ac14d2d0b9e64d1"
+   },
+   "n": 32833,
+   "f1": 0.9146777474300997,
+   "f1_cls": [
+    0.9914190691435606,
+    0.8379888268156425,
+    0.9575200918484501,
+    0.7991452991452992,
+    0.9873154501975463
+   ],
+   "acc": 0.9837358754911217,
+   "acc_cls": [
+    0.9927141595525464,
+    0.8103241296518607,
+    0.9603869184707509,
+    0.7759336099585062,
+    0.9842454394693201
+   ],
+   "confusion": [
+    [
+     26978,
+     98,
+     55,
+     24,
+     21
+    ],
+    [
+     150,
+     675,
+     7,
+     0,
+     1
+    ],
+    [
+     64,
+     5,
+     2085,
+     16,
+     1
+    ],
+    [
+     30,
+     0,
+     24,
+     187,
+     0
+    ],
+    [
+     25,
+     0,
+     13,
+     0,
+     2374
+    ]
+   ],
+   "torcheval_f1": 0.9146777987480164,
+   "k_lif_rho": 0.11685869568415093,
+   "rho": {
+    "encoding.emb_lif.neuron": 0.1824131942761994,
+    "encoding_neo.emb_lif.neuron": 0.02852784067258643,
+    "data_block.0.ssa.k_lif.neuron": 0.11685869568415093,
+    "data_block.0.ssa.v_lif.neuron": 0.07348377087526961,
+    "data_block.0.ssa.attn_lif.neuron": 0.02967066023224509,
+    "data_block.0.ssa.proj_linear.lif.neuron": 0.1402181942721615,
+    "data_block.0.mlp.fc1.lif.neuron": 0.03328826120408237,
+    "data_block.0.mlp.fc2.lif.neuron": 0.1376187144320339,
+    "time_block.Mem.0.lif.neuron": 0.06691844443044645,
+    "time_block.Mem.1.lif.neuron": 0.13891687525207916
+   },
+   "dev": {
+    "f1": 2.5256990032751503e-07,
+    "f1_cls": 4.5019754624231467e-07,
+    "acc": 1.2450887831860769e-07,
+    "acc_cls": 4.3946932004601535e-07,
+    "torcheval": 5.131791669388264e-08,
+    "rho": 0.0
+   }
+  },
+  "Kms seed 123": {
+   "key": "Kms",
+   "seed": "123",
+   "dir": "/dev/shm/claude_scratch_29521dc8/wt-qa33run/NSMT/nsmt_flif_v1/classification/log/flif-v1-mitbih-qa33t/MITBIH/261224/261224+rd_pop_lif_memd_nkms_lr0.01_v0_wdx+seed123+model+myModel+keep_ratio+0.15+patch_size+32+time_num_layers+2+embed_dim+384+num_heads+8+alpha+0.0+mlp_ratios+1.0+epoch+30+lr+0.01+gating+attn/seed123_rec0_tau2.0_wmfull_neopop_lif-both-a0.5_xaT4_nope_xaquery_ng1_nkms_nresms_nalif_psi0.5_nromemd_wdx",
+   "files": {
+    "model_state/config.pt": "c5e5fc2b9b46bf975ea10ea613616450ad91426d83c842a0306e185f2c0e0387",
+    "model_state/best+model.pt": "8ff2dfda381988e765c6eeeebf0ed303c5f52bd84e9d2c1b87b8eaebe71b3bdd",
+    "log/final+result.csv": "a180905bfe98b8bbe0c7acce719ccc2b445745862536c2cc3f416ed76e7c5f58",
+    "log/neuron_energy.csv": "ad964414fad44c91e3063f8bcfe53fe8e93b505f579d5c5b04c1e8721b7c21ec",
+    "log/confusion_matrix.csv": "dc4ef322e977ae103d584df5122ea9632e606778e1de288d754a7a91b8cdfaf8"
+   },
+   "n": 32833,
+   "f1": 0.9161016147992267,
+   "f1_cls": [
+    0.9917154980804203,
+    0.8460087994971716,
+    0.9592071905969117,
+    0.7974683544303798,
+    0.9861082313912503
+   ],
+   "acc": 0.9842231900831481,
+   "acc_cls": [
+    0.993302914336179,
+    0.8079231692677071,
+    0.9585444495624136,
+    0.7842323651452282,
+    0.9859038142620232
+   ],
+   "confusion": [
+    [
+     26994,
+     79,
+     53,
+     24,
+     26
+    ],
+    [
+     154,
+     673,
+     5,
+     0,
+     1
+    ],
+    [
+     59,
+     5,
+     2081,
+     20,
+     6
+    ],
+    [
+     30,
+     0,
+     22,
+     189,
+     0
+    ],
+    [
+     26,
+     1,
+     7,
+     0,
+     2378
+    ]
+   ],
+   "torcheval_f1": 0.9161016345024109,
+   "k_lif_rho": 0.08162934020326926,
+   "rho": {
+    "encoding.emb_lif.neuron": 0.18310492480772764,
+    "encoding_neo.emb_lif.neuron": 0.027508174690744437,
+    "data_block.0.ssa.k_lif.neuron": 0.08162934020326926,
+    "data_block.0.ssa.v_lif.neuron": 0.09037897838026043,
+    "data_block.0.ssa.attn_lif.neuron": 0.023833181725310546,
+    "data_block.0.ssa.proj_linear.lif.neuron": 0.13193931717638574,
+    "data_block.0.mlp.fc1.lif.neuron": 0.03571403283166696,
+    "data_block.0.mlp.fc2.lif.neuron": 0.1508456617781768,
+    "time_block.Mem.0.lif.neuron": 0.0590443955822348,
+    "time_block.Mem.1.lif.neuron": 0.14011760415887933
+   },
+   "dev": {
+    "f1": 3.8520077327852675e-07,
+    "f1_cls": 5.019195797872911e-07,
+    "acc": 1.900831481105314e-07,
+    "acc_cls": 4.495624136291454e-07,
+    "torcheval": 1.97031841953077e-08,
+    "rho": 0.0
+   }
+  },
+  "Kms seed 1024": {
+   "key": "Kms",
+   "seed": "1024",
+   "dir": "/dev/shm/claude_scratch_29521dc8/wt-qa33run/NSMT/nsmt_flif_v1/classification/log/flif-v1-mitbih-qa33t/MITBIH/261224/261224+rd_pop_lif_memd_nkms_lr0.01_v0_wdx+seed1024+model+myModel+keep_ratio+0.15+patch_size+32+time_num_layers+2+embed_dim+384+num_heads+8+alpha+0.0+mlp_ratios+1.0+epoch+30+lr+0.01+gating+attn/seed1024_rec0_tau2.0_wmfull_neopop_lif-both-a0.5_xaT4_nope_xaquery_ng1_nkms_nresms_nalif_psi0.5_nromemd_wdx",
+   "files": {
+    "model_state/config.pt": "c0f7b99c10c46bc5128adca932bbc5df48fb1c3713bf605b6fa4bfa75c292cdc",
+    "model_state/best+model.pt": "44787538e385032c8e4bf79bdb0e677272e0c51185ec33dc91b1d8fcbc4c6398",
+    "log/final+result.csv": "8b9a460b3da805dc714d646170700bd3310d348f9c29cbd59adee617c19971f2",
+    "log/neuron_energy.csv": "d1d5fe30ac31881f8c2ff4ac0a606ddbc711a14cd7cc86d56ebc33f350588c02",
+    "log/confusion_matrix.csv": "b5967af2263c26f8543838debed32bfab53b72e1e54ab8da565d298732520cf6"
+   },
+   "n": 32833,
+   "f1": 0.916261901451261,
+   "f1_cls": [
+    0.991766824714228,
+    0.8322147651006712,
+    0.960960960960961,
+    0.8077753779697624,
+    0.9885915785106825
+   ],
+   "acc": 0.9842231900831481,
+   "acc_cls": [
+    0.9928981454224316,
+    0.8187274909963985,
+    0.9580838323353293,
+    0.7759336099585062,
+    0.9879767827529021
+   ],
+   "confusion": [
+    [
+     26983,
+     114,
+     42,
+     17,
+     20
+    ],
+    [
+     143,
+     682,
+     7,
+     0,
+     1
+    ],
+    [
+     59,
+     9,
+     2080,
+     18,
+     5
+    ],
+    [
+     28,
+     1,
+     25,
+     187,
+     0
+    ],
+    [
+     25,
+     0,
+     4,
+     0,
+     2383
+    ]
+   ],
+   "torcheval_f1": 0.9162618517875671,
+   "k_lif_rho": 0.10648952279395546,
+   "rho": {
+    "encoding.emb_lif.neuron": 0.1739428242637904,
+    "encoding_neo.emb_lif.neuron": 0.03121722105623592,
+    "data_block.0.ssa.k_lif.neuron": 0.10648952279395546,
+    "data_block.0.ssa.v_lif.neuron": 0.0893502289680606,
+    "data_block.0.ssa.attn_lif.neuron": 0.03336685387726594,
+    "data_block.0.ssa.proj_linear.lif.neuron": 0.1297494100943803,
+    "data_block.0.mlp.fc1.lif.neuron": 0.03111557460435685,
+    "data_block.0.mlp.fc2.lif.neuron": 0.13862159977224042,
+    "time_block.Mem.0.lif.neuron": 0.05994167770738789,
+    "time_block.Mem.1.lif.neuron": 0.1406139102473583
+   },
+   "dev": {
+    "f1": 9.854873905812411e-08,
+    "f1_cls": 4.2148931755914276e-07,
+    "acc": 1.900831481105314e-07,
+    "acc_cls": 4.909963985388899e-07,
+    "torcheval": 4.966369382408686e-08,
+    "rho": 0.0
+   }
+  }
+ }
+}

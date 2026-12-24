@@ -37257,3 +37257,171 @@ cd nsmt_flif_v1/classification && CUDA_VISIBLE_DEVICES=<g> DATA=<...> python -I 
 - Codex BX · BX2 · BX3 prompt · 출력: `results/flif-v1-qa35-prereg/codex/{prompt_plan_BX.md, out_plan_BX.md, prompt_plan_BX2.md, out_plan_BX2.md, prompt_plan_BX3.md, out_plan_BX3.md}`(원문 폴더 `/home/yschoi/codex_audit_qa16_20261215/BX*/`의 사본; 입력 `in/`은 local). BX4는 하지 않음(not run): BX3 지적은 모두 비학습 code와 문서였고, 내(주 세션)가 최종 상태에서 CPU 점검을 다시 돌려 같은 수를 확인했다(judge test 122 / 205 / 141, 효율 test 192, command check 1274, pool · driver mock 68, 모두 FAIL 0; TRAIN_BLOBS 8개 `git hash-object`로 일치; `qa35_efficiency.py --host-training`이 지금 도는 qa33 driver를 찾아 rc 1).
 - 등록 commit: 이 commit 자체(commit 이름은 commit 안에 넣을 수 없으므로 아래 tag로 가리킨다). 부모 = f543121da(qa33 / E35 사전 등록).
 - tag: `exp/nsmt-flif-neo-20261224-qa35-prereg`(snapshot, 학습 완료 아님).
+
+## 2026-12-24 16:53 KST — 결과 (qa33 / E35; 사전 등록 f543121da = tag `exp/nsmt-flif-neo-20261224-qa33-prereg`, 항목 2026-12-24 12:51; 사용자 결정 12-24 ~10:4x "여섯 항목 모두 진행" 가운데 T_h 1 / 2 · SHD bias · C-ii · K_ms(MIT-BIH)): MIT-BIH에서는 Hippocampus 반복을 줄이면 F · D 모두 test macro-F1이 뚜렷하게 낮아졌다(F4 − F1 +1.780, F4 − F2 +0.627 %p). SHD에서는 F의 T_h 1이 추정 synaptic energy 0.40배에 뚜렷한 정확도 차이가 없었다(+0.415, 3 / 2; th1 cost label supported, SHD만). F의 D 대비 우위가 T_h에 따라 달라지는지는 두 과제 모두 not shown(A7 · A8). SHD에서 relative position bias를 둘 다 켜도 F > D shown(+4.426, 5 / 5)이지만 bias는 D(+6.970)와 F(+3.984)를 모두 올림. causal_label not shown(mask 없는 F − mask 있는 D +3.666, 3 / 2; D는 mask로 +3.746). MIT-BIH membrane key K_m은 F보다 정확도 우위가 보이지 않고 energy 1.815배(cost label supported = F가 더 쌈). gate 4 PASS, RESULT 70 / 70, job 74 rc 0, 반올림 경계 · flag 없음; 내 독립 재계산(v2)과 Codex 결과 감사 CA의 별도 재계산 모두 judge와 일치; Codex CA "수정 후 사용"(P1 3 / P2 12 / P3 4, 모두 반영)
+
+### 요약
+
+- 등록 판독(judge 출력 그대로):
+
+| 부분 | 비교 | SHD (test accuracy, 정답 수 / 2,264) | MIT-BIH (마지막 epoch test macro-F1) |
+|---|---|---|---|
+| A | A1 F4 − F1 | +0.415 (3 / 2) no clear difference, not shown; E(F1) / E(F4) 0.3953 | **+1.7798 (5 / 0) better, shown**; 0.2910 |
+| A | A2 F4 − F2 | −0.804 (3 / 2) no clear, reverse bar only; 0.5971 | **+0.6269 (4 / 1) better, shown**; 0.5177 |
+| A | A3 D4 − D1 | +0.786 (4 / 1) better, shown; 0.2486 | +1.6618 (5 / 0) better, shown; 0.2054 |
+| A | A4 D4 − D2 | −1.060 (2 / 3) no clear, reverse bar only; 0.4989 | +0.5162 (4 / 1) better, shown; 0.4610 |
+| A | A5 F1 − D1 / A6 F2 − D2 | +7.783 / +7.155, 둘 다 5 / 0 shown | +0.4370 (3 / 2) / +0.4443 (5 / 0), 둘 다 bar only |
+| A | A7 / A8 interaction | +0.371 / −0.256 not shown | −0.1180 / −0.1107 not shown |
+| A | A9 F2 − F1 / A10 D2 − D1 (판독만) | +1.219 not shown / +1.846 shown | +1.1529 shown / +1.1456 shown |
+| B | B1 Fb − Db | +4.426 (5 / 0) shown | — |
+| B | B2 F4 − Db / B3 Db − D4 / B4 Fb − F4 | +0.442 bar only / +6.970 shown / +3.984 (4 / 1) shown | — |
+| B | B5 (Fb − Db) − (F4 − D4) | −2.986 (2 / 3) not shown | — |
+| C | C1 F4 − Dc | +3.666 (3 / 2) no clear, bar only | — |
+| C | C2 Dc − D4 / C3 Fc − F4 / C4 Fc − Dc | +3.746 (4 / 1) shown / +0.671 (2 / 3) bar only / +4.337 (5 / 0) shown | — |
+| C | C5 (Fc − F4) − (Dc − D4) | −3.074 (3 / 2) not shown | — |
+| K | H1 F4 − K_m | — | −0.1644 (3 / 2) not shown; E(F4) / E(K_m) 0.5509 |
+| K | H2 K_m − K_ms / H3 F4 − K_ms | — | +0.2069 (4 / 1) bar only / +0.0425 (4 / 1) not shown |
+
+- label: SHD rep not shown · th1 supported · th2 supported · split not shown · bias shown · causal not shown; MIT-BIH rep shown · th1 / th2 not supported (accuracy) · split not shown · cost supported · key bar only · reference not shown. 공동: th1_joint = one task (SHD) (supported 1 / 2, withheld 0 / 2), split_joint = neither (0 / 2, withheld 0 / 2).
+- 예상(blind 아님): verdict 10 / 14, range 14 / 18, label 1 / 1, run 1 / 1, activity 5 / 5.
+
+### 0. 먼저: 나쁜 결과, 틀린 예상, 내 실수
+
+1. **MIT-BIH에서 Hippocampus 반복을 줄이는 것은 성능 손실이 뚜렷하다.** F와 D 모두 T_h 1 · 2가 T_h 4보다 test macro-F1이 뚜렷하게 낮다(A1 · A2 · A3 · A4 모두 shown). F의 추정 synaptic energy는 0.2910배 / 0.5177배로 줄지만, "뚜렷한 성능 손실 없이 비용을 줄인다"는 등록 조건(th1 / th2 cost label)은 MIT-BIH에서 충족하지 못했다(not supported (accuracy)). 비용 – 성능의 다른 교환 조건까지 배제하는 것은 아니다(Codex CA-07). 직접 비교 A9 · A10에서는 MIT-BIH의 T_h 2가 T_h 1보다 두 model 모두 뚜렷하게 높다.
+2. **split label은 두 과제 모두 not shown이다.** A7 · A8 interaction이 모두 not shown(SHD +0.371 / −0.256, MIT-BIH −0.1180 / −0.1107)이다. 반복을 줄일 때 F의 D 대비 우위가 바뀐다는 근거는 없다(바뀌지 않는다는 근거도 아님; 동등성 기준 없음). MIT-BIH F − D가 T_h 4에서 shown(+0.555, 저장 행), T_h 1 · 2에서 bar only(+0.437 / +0.444)인 것은 우위 감소의 근거로 쓰지 않는다.
+3. **SHD causal_label은 not shown이다.** mask 없는 F와 causal mask를 준 D의 차이(C1 +3.666, 3 / 2, paired SD 7.39 %p)는 이 규칙으로 보이지 않는다. D는 mask로 뚜렷하게 올랐다(C2 +3.746, 4 / 1; seed 2026은 −5.919). 예상 PC1(C1 better)은 틀렸다.
+4. **SHD relative position bias는 F도 올린다**(B4 Fb − F4 +3.984, 4 / 1). 예상 PB3(no clear difference)은 틀렸다. 단 B4의 per-seed는 +0.49 / −1.72 / +1.02 / +11.17 / +8.97이라 seed 123 · 1024가 평균을 사실상 만든다(앞 세 seed 평균 −0.074; 탐색적 분해, 등록 verdict는 그대로; Codex CA). bias 없는 F와 bias 있는 D의 차이는 보이지 않는다(B2 +0.442, bar only; 같다는 뜻 아님).
+5. **membrane key(K_m)는 MIT-BIH에서 F보다 뚜렷한 정확도 우위가 없고(H1 F4 − K_m −0.1644, 3 / 2; K_m 평균이 높음, seed 1024에서 −1.2130) 추정 synaptic energy가 1.8153배다.** 비용 방향은 대부분 graded key projection의 MAC(2.52 vs 0.92 M)이 정한다. cost label supported는 "F가 K_m보다 싸면서 뚜렷한 정확도 손실이 없다"는 뜻일 뿐, key 출처 단독 효과나 학습된 효율이 아니다(CA-13).
+6. **SHD의 비교 기준 F4 / D4는 저장 qa30 행(72a795f44)이다.** 이번 batch의 SHD gate는 seed 42의 1 epoch smoke만 재현했다(35 field). MIT-BIH gate는 seed 42의 30 epoch F / D를 39 field까지 재현했다. build b1은 base 대비 seed 42, 16 sample, 한 step의 기본 경로 검사다. 저장 행을 포함하는 비교(A1–A4, A7 · A8, B2–B5, C1–C3, C5, H1 · H3)에는 batch 간 학습 변동이 섞일 수 있고, 전체 학습 경로의 batch 간 재현은 미확인이다(CA-09). 같은 batch 안의 비교는 A5 · A6 · A9 · A10 · B1 · C4 · H2다.
+7. **틀린 예상**(blind 아님 — 저장 결과를 알고 썼다; 작성 순서의 독립 시각 증빙은 미확인, 등록 항목 §8; CA-14): verdict 4개(PA1 MIT-BIH A1, PA4 SHD A3, PB3 SHD B4, PC1 SHD C1), range 4개(PA1, PB3, PA6 MIT-BIH F1 / F4 energy 0.2910 < 0.30, PA6 MIT-BIH D1 / D4 0.2054 < 0.22).
+8. **내 실수(Codex CA-01):** 독립 재계산 첫 판(v1, `recompute_qa33_v1.py` / `_out_v1.txt`, 그대로 보존)은 33개 비교의 수치 · reading이 judge와 같았지만 SHD causal_label의 result에 C1의 reading(bar only)을 썼다. 등록 정의(§6: result ∈ {shown, reversed, not shown, withheld}, reading · bar는 따로 field)로는 not shown이다. v1의 label 일치는 12 / 13이다. 처음 결과 초안에 "고친 뒤 13개 일치"라고 쓴 것은 수기 정정이었고, code 수정본(v2)은 CA 뒤에 만들었다(§4).
+9. **내 초안의 과장(Codex CA-02 · CA-03, 고침):** (i) "같은 크기의 이득을 D에 bias 또는 mask를 주는 것으로도 평균상 얻는다" — 저장 F4 − D4 +7.412에 비해 Db − D4 +6.970, Dc − D4 +3.746로 특히 mask는 크기가 다르고, B2 · C1의 no clear difference는 동등성이 아니다 → 삭제, "D에서도 bias와 mask로 개선이 관찰됐다"로 한정. (ii) "membrane key는 두 과제 모두 채택 근거가 없다" — SHD qa32에서는 F − K_m −1.334, F − K_ms −2.774 %p로 둘 다 reverse bar only(K_m · K_ms가 adoption bar 통과)였다 → 삭제. 초안의 "K_m − F +1.334"에 반대 방향 판독을 붙인 표기도 고쳤다.
+
+### 1. 실행
+
+- 공식 worktree `/dev/shm/claude_scratch_29521dc8/wt-qa33run`(tag 등록 commit f543121da, clean detached), 입력 = 읽기 전용 snapshot `/dev/shm/claude_scratch_29521dc8/qa33_data`(SHD npz sha256 91b2b096…, MIT-BIH csv 두 개 등록 pin).
+- 환경: python 3.10.18, torch 1.12.0+cu113, cuda 11.3, cudnn 8302, numpy 1.26.4; syops 0.0.5(7 file, sorted hash 665909e4…); trainer 환경 hash a895f435…(stage 2 뒤 변경 없음). GPU 4장(각 48,664 MiB free), R20.
+- 명령(등록 §11): `tmux new-session -d -s flif_qa33 "DATA=… bash nsmt_flif_v1/classification/scripts/qa33_driver.sh 0,1,2,3,…(R20)"` (RUNWT의 NSMT/에서).
+- 시각: precheck 두 개 PASS 12:54:43 → stage 1(gate 4) 12:54:43–13:05:05 → stage 2(70 job) 13:05:09–16:25:06 → weight list 329 file 16:26:48(self sha256 3f83f372…) → judge rc SHD 0, MIT-BIH 0, joint 0, ALL DONE 16:26:59.
+- gate: SHD F / D seed 42 1 epoch = commit smoke 행(35 field, 기준 sha256 a9383427…); MIT-BIH F / D seed 42 30 epoch = 저장 행(f1 0.919580 / 0.914525, 39 field). MIT-BIH 32 run test 재평가 max |ΔF1| 5.06e-07, max |Δrho| 0.
+- RESULT: SHD 40 / 40, MIT-BIH 30 / 30, 다른 줄 0; job DONE(rc=0) 74 / 74.
+- seed 42 / 7 / 2026 / 123 / 1024. HP는 등록 manifest(MIT-BIH 152 base key, SHD 153)와 같다: MIT-BIH lr 0.01, 30 epoch, VAL=0, 11 token, F aux 0 / D aux 0.1; SHD lr 0.001, 50 epoch, 10 ms bin 100개, 화자 9 validation으로 checkpoint 선택.
+
+### 2. 결과 (판정기 출력; d = 100 × (A − B) %p, seed 순서 42 / 7 / 2026 / 123 / 1024)
+
+- 전체 표: `results/flif-v1-shd-qa33/summary.md`, `results/flif-v1-qa33-mitbih/summary.md`, `results/flif-v1-qa33/summary.md`; 판정 json `decision.json` · `joint.json`.
+- 조건 평균:
+
+| 조건 | SHD acc % (seed별) | SHD syn µJ | MIT-BIH macro-F1 % | MIT-BIH syn µJ |
+|---|---|---|---|---|
+| F4 (저장) | 80.76 (83.66 / 83.61 / 84.58 / 77.03 / 74.91) | 216.25 | 91.592 | 7.850 |
+| F2 | 81.56 (81.32 / 74.60 / 83.52 / 83.44 / 84.94) | 129.12 | 90.965 | 4.064 |
+| F1 | 80.34 (79.28 / 74.82 / 83.70 / 82.51 / 81.40) | 85.48 | 89.812 | 2.284 |
+| D4 (저장) | 73.35 (68.82 / 73.28 / 77.43 / 76.10 / 71.11) | 175.86 | 91.037 | 7.496 |
+| D2 | 74.41 | 87.73 | 90.521 | 3.456 |
+| D1 | 72.56 | 43.71 | 89.375 | 1.540 |
+| Fb / Db | 84.74 / 80.32 | 216.31 / 176.79 | — | — |
+| Fc / Dc | 81.43 / 77.09 | 216.29 / 176.27 | — | — |
+| K_m / K_ms | — | — | 91.756 / 91.5495 | 14.250 / 14.062 |
+
+- SHD paired 차이의 seed 변동이 크다: A1 per-seed +4.37 / +8.79 / +0.88 / −5.48 / −6.49(sample SD 6.49 %p), C1 SD 7.39 %p. SHD의 선택 epoch(화자 9 validation)는 조건 · seed마다 12–49로 다르다(예: seed 42의 F4 / F1 / F2 / Fb / Fc = 42 / 18 / 25 / 25 / 13). checkpoint 선택이 차이의 원인이라는 설명은 추측이다(CA-10).
+- K_ms key LIF test 발화 10.89 / 10.92 / 11.69 / 8.163 / 10.65 %(neuron_energy.csv = 재평가 json, 차이 0) → 활동 gate pass. seed 집중도(보고만): H2 70.9 %, H3 −195.6 %(분모가 작고 부호가 상쇄됨; 기여율로 읽지 않음).
+- MAC(등록값과 일치): SHD F4 45.5270, F1 18.1786, F2 27.2947 M(모든 행); MIT-BIH F1 0.36, F2 0.54, D1 0.20, D2 0.39, K_m · K_ms 2.52 M(모든 행, gate F 0.92 · D 0.78).
+
+### 3. 예상 채점 (등록 항목 §8; `results/flif-v1-qa33-prereg/predictions_qa33.md` sha256 6768d24e…, judge 채점)
+
+- verdict 10 / 14, range 14 / 18, label 1 / 1, run 1 / 1, activity 5 / 5. 틀린 것은 §0-7. Codex CA가 원문에서 따로 채점한 39개가 judge와 모두 같다.
+
+### 4. 점검
+
+- **내 독립 재계산**(`results/flif-v1-qa33/recompute_qa33.py`, judge · registry를 import하지 않음):
+  - v1(16:3x, CA 전): SHD 20 + MIT-BIH 13 비교의 per-seed · 평균 · 부호 수 · verdict · energy 비 · bar · reading, MIT-BIH 4-corner, energy 비 14개, rho_hippo, K_ms 발화 일치; label 12 / 13(§0-8).
+  - v2(CA 뒤; CA-01 · 04 · 05 · 06 반영): 파일별 공통 field 집합 + 선택자 변형 key(ht / hippo_T / causal)만 허용, suite별 등록 sha, `pe` 필수, 저장 suite를 각자의 seed 목록으로 고른 뒤 겹침 없이 합침, SHD energy corner(6자리 → ±5e-7)로 bar 보류 판단, MIT-BIH pair 16-corner · interaction 2-corner, cost label MAC 범위(SHD raw `MAC_op_M`, MIT-BIH run 사본 `final+result.csv` MACop), K_ms 활동 두 출처(seed마다 k_lif 행 정확히 하나 + 재평가 json), label의 모든 분기. 결과: core 열이 v1과 같고, corner 모두 stable, MAC 범위 모두 등록값, 활동 gate pass, **label 13 / 13 일치**.
+- **Codex CA 별도 재계산**(CPU, 표준 library, judge와 내 재계산을 import · 실행하지 않음): 핵심 항목 465 / 465(per-seed 165, 평균 33, 부호 수 66, verdict 33, reading 33, energy 비 27, energy corner 54, bar 54), 추가 항목(energy corner 안정 32, MIT-BIH 4-corner 44 · interaction 2-corner 4, 조건 평균 36, twin energy 42, rho_hippo 90, MAC 82, K_ms 활동 10, 집중도 2, label 13, joint 2, 예상 39) 모두 일치. pool log RESULT 74 = raw 74, DONE(rc=0) 74, run_dir.txt ↔ raw dir 일대일, logargs의 seed · hippo_T · ssa_pe · attn_causal · neo_key_mem 일치, 74개 confusion matrix로 성능 재계산 일치, 제공 hash와 대조 가능한 text artifact 432개 일치. SHD `cells.acc`는 소수 6자리 acc에서 계산해 정답 수 기반 조건 평균과 최대 0.0000188 %p 차이(표시 · verdict 영향 없음). 미확인: SHD gate 기준 smoke 원본, weight 329개 전체, dataset snapshot, git worktree(driver · judge 통과 기록으로만 확인).
+- baseline 표(`results/flif-v1-qa33/baseline_table_qa33.md`): CA가 저장 raw에서 따로 계산해 MIT-BIH 20 + 9 행, SHD 19 행, 설정별 F − D 10 행, qa33 등록 판독 인용 18개 일치. CA-16(비대칭 두 행 분리) · CA-18(K_ms 91.5495의 binary float 표시 91.549 → 십진 반올림 91.550, 모든 수치에 exact half-up 적용) 반영.
+
+### 5. 쓸 수 있는 문장과 쓰지 않는 문장 (등록 §6 + CA 반영)
+
+- 쓸 수 있음:
+  - "On SHD (100 bins, bias off, five seeds), F with one Hippocampus repetition (T_h 1) used 0.40× the estimated synaptic energy of T_h 4 without a clear difference in test accuracy (+0.42 percentage points for T_h 4, 3 of 5 seeds; paired SD 6.49); this is not an equivalence or non-inferiority result." (th1_cost_label, SHD만)
+  - "On MIT-BIH, reducing the repetition to T_h 1 or 2 clearly lowered test macro-F1 for both F and Spikformer(DE) (F: −1.78 and −0.63 percentage points)."
+  - "Under every tested setting on SHD — T_h 4 (stored), 2 and 1, relative position bias in both, causal mask in both — F scored above D in all five seeds (shown), at 1.22–1.96× D's estimated synaptic energy." (T_h 4는 저장 qa30 한 설정, 나머지 네 설정은 qa33)
+  - "D itself improved with the relative position bias (+6.97) and with the causal mask (+3.75 percentage points)."
+- 쓰지 않음:
+  - F의 우위가 membrane query에 고유한 효과라는 문장(D도 bias · mask로 개선; F · D는 parameter 수 · energy · 표현 경로가 다름; 저장 SHD late additive fusion L이 F보다 +2.915 %p 높고 F − L reversed였음 — F > D만으로 query-only coupling의 필요성을 입증할 수 없음).
+  - D에 bias / mask를 주면 F와 "같은 크기"의 이득을 얻는다는 문장, F4 ≈ Db · F4 ≈ Dc(동등성 기준 없음).
+  - "bias가 F의 우위를 줄인다"(B5 not shown; 관측 평균 gap 7.412 → 4.426은 서술만), "F 우위의 일부가 causal 처리에서 온다"(C5 not shown, C3 no clear).
+  - "반복이 F에 필요하다" · 경로 기능 분리(split not shown; BU P2-6).
+  - "membrane key는 두 과제 모두 채택 근거가 없다"(SHD qa32에서 K_m · K_ms 둘 다 reverse bar only = adoption bar 통과). 대신: "두 과제에서 membrane key의 뚜렷한 성능 우위는 확인되지 않았다. SHD에서는 두 membrane key 조건 모두 adoption bar를 통과했고(K_m / F energy 1.025), MIT-BIH에서는 energy가 1.815배였다."
+
+### 6. 함의 (근거만; 결정은 사용자)
+
+- Hippocampus 반복의 쓸모는 과제마다 다르다: SHD의 F에서는 반복 4회가 정확도로 드러나지 않았고, MIT-BIH에서는 F · D 모두 드러났다. 반복 감소로 energy는 두 과제 모두 줄지만 "손실 없는 절감"은 SHD의 F에서만 등록 조건을 충족했다.
+- SHD의 F > D는 다섯 설정 모두 shown이지만, D에 bias · mask만 줘도 D가 크게 오른다. contribution 문장은 "같은 설정끼리 비교한 우위"로 한정하는 것이 안전하다(PAPER_DRAFT 주장 문장 · 등급은 바꾸지 않음; 사용자 결정 대기 항목 Codex BU ①–⑥과 함께 판단).
+- Fb 84.74 %(SD 2.34)는 baseline 표의 SHD 행 중 가장 높은 5 seed 평균이다(보고만, 우월성 판정 아님; 다른 SHD 실험 전체와는 대조하지 않음).
+
+### 7. 한계
+
+- 5 seed, 고정 test set 하나; seed는 학습 noise만 반영한다. 동등성 margin 없음 → "no clear difference"는 같다는 뜻이 아니다.
+- 저장 비교 행은 다른 batch · commit(SHD 72a795f44; MIT-BIH ebcf18399 / 546d16ba5 / 6de61f99b). SHD gate는 1 epoch, MIT-BIH gate는 seed 42 하나. build b1은 기본 경로 한 step만 본다(§0-6).
+- SHD checkpoint 선택(화자 9 validation 최고) epoch가 조건 · seed마다 다르다(12–49). 저장 행과의 차이에 checkpoint 선택의 영향이 포함될 수 있다.
+- bias는 query와 무관한 value 혼합 경로와 parameter 1,592개(F 390,144 → 391,736; D 192,256 → 193,848)를 더한다. causal mask는 허용 항 수를 10,000 → 5,050으로 줄이고 위치 단서와 current scale도 바꾼다. 위치 정보 · 정규화 · 발화 변화의 기여는 분리하지 못했다(추측, 미확인; CA-11). F의 Neocortex query가 prefix-conditioned인 것은 inference의 frozen BN에서이고, training의 sequence-wide BN에서는 엄밀히 그렇지 않다.
+- energy는 syops synaptic 추정(AC 0.9 pJ, MAC 4.6 pJ)이며 attention 행렬곱 q kᵀ · A v를 포함하지 않는다. 별도 `attn_ops.csv` 추정(보고만)은 causal mask에서도 q kᵀ를 mask 전 전체 위치에서 세고, A v는 mask 뒤에 센다. hardware 효율이 아니다.
+- F와 D는 parameter 수(SHD 390,144 vs 192,256; MIT-BIH 1,083,264 vs 904,320)와 표현 경로가 다르고, MIT-BIH에서 aux loss가 다르다(F 0, D 0.1). 같은 설정의 F > D 옆에 energy 1.22–1.96배를 병기한다(SHD F1 / D1 1.956배로 bar A below; CA-12).
+- MIT-BIH H1은 key 출처와 표현 형태(graded)를 함께 바꾸고, H2(key LIF)는 LIF의 여러 효과를 묶는다. 두 model은 따로 학습했다(같은 전류가 아님).
+- SHD와 MIT-BIH는 metric · token 수(100 vs 11) · checkpoint 선택 방식이 다르다. 공동 label은 과제 label의 개수일 뿐이다.
+
+### 8. Codex 결과 감사 CA 처리 ("수정 후 사용", P1 3 / P2 12 / P3 4; 모두 반영)
+
+- 실행: `codex exec -s read-only -C /home/yschoi/codex_audit_qa16_20261215/CA --color never -o out_CA.md - < prompt_CA.md`(16:38:56–16:50:29, rc 0). 입력 `CA/in/`(등록 항목, 예상, judge code · 출력, 원 행 · 저장 suite raw, 74 run text 사본, 내 재계산 v1 · baseline 표 · 결과 초안). ASSESMENT.md append 금지. 원문 사본: `results/flif-v1-qa33/codex/{prompt,out}_results_CA.md`.
+- 판정: 공식 judge 결과 사용 가능, verdict · label을 뒤집을 오류 없음.
+
+| ID | 등급 | 지적 | 처리 |
+|---|---|---|---|
+| CA-01 | P1 | 제공된 재계산 code · 출력에 causal_label = bar only 오류가 남음(12 / 13) | v2 code(verdict 기반 result, reading · bar 분리), v1 보존, "수기 정정"이었음을 §0-8에 기록 |
+| CA-02 | P1 | "같은 크기의 이득을 D에 bias / mask로 얻는다" 과장(+7.412 vs +6.970 / +3.746) | 삭제, "D에서도 개선 관찰"로 한정(§5) |
+| CA-03 | P1 | "membrane key 두 과제 모두 채택 근거 없음"이 SHD 반대 근거를 지움; 판독 방향 오기 | 삭제, SHD qa32 F − K_m −1.334 · F − K_ms −2.774 reverse bar only 병기(§5) |
+| CA-04 | P2 | 재계산의 sha · field 집합 · 변형 key · pe · suite별 seed 미검사 | v2에 모두 구현(§4) |
+| CA-05 | P2 | SHD energy corner, MIT-BIH interaction corner, withheld 전파, MAC 범위, 두 출처 활동 gate 미구현 | v2에 구현(§4); v1의 검증 범위와 구분 |
+| CA-06 | P2 | rep · split · 비용 실패 사유 분기, 빈 목록 all() | v2에 모든 분기, seed마다 module 정확히 하나 요구 |
+| CA-07 | P2 | MIT-BIH "T_h 1 / 2 근거 없음"이 다른 교환 조건까지 배제 | "등록 조건 미충족"으로 한정, 지표 macro-F1 명시(§0-1) |
+| CA-08 | P2 | A9 · A10, A8 누락 | 요약 표 · §0-1 · §0-2에 추가 |
+| CA-09 | P2 | "b1에서 bit 단위로 같다" 범위 과대 | b1 범위 명시, 전체 학습 경로 재현 미확인, 같은 batch 비교와 저장 행 포함 비교 구분(§0-6) |
+| CA-10 | P2 | seed 분산 · checkpoint epoch 공개 부족 | paired SD, 선택 epoch 12–49, 추측 표시(§2) |
+| CA-11 | P2 | bias의 value 혼합 경로 · parameter, mask의 위치 단서 · current scale, training BN | §7에 추가 |
+| CA-12 | P2 | F > D 옆에 F의 parameter · energy 반대 근거 누락, aux loss 차이 | §5 문장에 1.22–1.96배, §7에 parameter · aux |
+| CA-13 | P2 | MIT-BIH 비용 방향은 MAC 구조; seed 1024 −1.2130 | §0-5에 추가 |
+| CA-14 | P2 | 예상이 blind가 아니라는 공개 누락 | §0-7, §3 |
+| CA-15 | P2 | qa31 sleep process 종료 주체 · 순서 모호 | §11에 시간순 · 능동형으로 |
+| CA-16 | P3 | "같은 설정끼리" 표에 비대칭 두 행 | 별도 표 "추가 비교 — D에만 bias / causal mask" |
+| CA-17 | P3 | baseline 표 필터가 sha 접두사 · 다른 key까지 방어하지 않음 | 한계로 기록(이번 입력에서는 CA가 행 선택 일치 확인); 재사용 때 정확한 sha · field 집합 검사 |
+| CA-18 | P3 | K_ms 91.5495 표시가 91.549(binary float) | 표 전체를 exact 십진 half-up으로(91.550); 이 항목 §2는 91.5495 |
+| CA-19 | P3 | "해마다 H3" 오기; syops와 attn_ops 구분 | "seed마다"; §7에서 둘을 나눔 |
+
+- CA의 추가 문서상 주의(반영 불필요, 기록만): MIT-BIH judge docstring 55행은 두 rho 출처의 불일치도 label 보류처럼 읽힐 수 있으나, 구현은 허용 오차를 넘는 불일치에서 STOP한다(이번 차이 0).
+
+### 9. 결론
+
+- 등록 판독은 judge 출력 그대로 쓴다(verdict · label 변경 없음).
+- T_h 감소: SHD F만 "손실 없는 절감" 조건 충족, MIT-BIH는 F · D 모두 손실. 우위 변화(split)는 두 과제 모두 not shown.
+- SHD bias · mask: 같은 설정끼리 F > D 유지(B1 · C4 shown), D는 bias · mask로 크게 개선, causal_label not shown.
+- MIT-BIH membrane key: F보다 정확도 우위 없음, 비용 1.8배 → cost label supported.
+- PAPER_DRAFT v0.3.65: §5 E35 행 완료 [N79], §6 N79, §3 C1 · C2 · C5 · C6 근거 목록에 N79. 주장 문장 · 등급은 바꾸지 않았다.
+
+### 10. 산출물과 식별자
+
+- branch `exp/nsmt-flif-neo`, 이 commit의 parent = 81f03ddc9(qa35 사전 등록; qa33 사전 등록 f543121da 다음). 이 항목의 commit은 tag `exp/nsmt-flif-neo-20261224-qa33`(annotated, 결과 tag)로 식별한다.
+- commit 파일(`NSMT/nsmt_flif_v1/classification/results/` 아래):
+  - judge 출력: `flif-v1-shd-qa33/{raw.txt,decision.json,manifest.json,summary.md}`, `flif-v1-qa33-mitbih/{decision.json,manifest.json,summary.md}`, `flif-v1-qa33/{joint.json,summary.md}`.
+  - 원 행: `flif-v1-shd-qa33-gate/raw.txt`, `flif-v1-mitbih-qa33t/raw.txt`, `flif-v1-mitbih-qa33-repro/raw.txt`; `flif-v1-qa33-mitbih-reeval.json`; `flif-v1-qa33-weights.sha256`(329 file), `flif-v1-qa33-weights-self.sha256`; job 목록 `flif-v1-qa33-jobs-s{1,2}.txt`.
+  - 74 run의 text 사본 `flif-v1-qa33/runs/<suite>__<tag>_seed<s>/`(checkpoint · npz · TensorBoard event는 local, 그 sha256은 `artifact_sha256.txt`, 원 폴더는 `run_dir.txt`; 만든 script `flif-v1-qa33/copy_runs_qa33.py`).
+  - 내 재계산 `flif-v1-qa33/recompute_qa33{,_v1}.py` · `recompute_qa33_out{,_v1}.txt`; baseline 표 `flif-v1-qa33/baseline_table_qa33.{py,md}`; Codex `flif-v1-qa33/codex/{prompt,out}_results_CA.md`.
+  - `docs/MODI_PROJECT_LOG.md`(이 항목), `NSMT/docs/PAPER_DRAFT_FOR_NSMT_POP_LIF_MEM_QUERY.md`(v0.3.65).
+- local에만 둠: checkpoint(.pt / .pth), test_probs.npz, TensorBoard event(`log/flif-v1-*-qa33*/` 아래, wt-qa33run), pool · stage log(`results/flif-v1-qa33-{pool,stage1,stage2}.log`, `*.log` ignored), data snapshot(`/dev/shm/…/qa33_data`, 재부팅 시 사라짐), Codex 입력 사본(`/home/yschoi/codex_audit_qa16_20261215/CA/in/`).
+
+### 11. 운영 기록 (qa35 학습 시작; 시간순)
+
+1. 16:26:59 qa33 ALL DONE. qa33 tmux 세션은 driver 종료와 함께 끝났다.
+2. 16:27 qa35 driver의 학습 process 검사(`qa35_efficiency.py --host-training`, Codex BX3-01)를 driver 밖에서 먼저 실행 → rc 1. 걸린 것은 PID 1466392, qa31 tmux 세션(`flif_qa31`)의 shell로, qa31 driver 명령줄을 담은 채 `sleep 86400`을 실행 중이었다(qa31 ALL DONE 03:25:31, 화면 마지막 줄 `DRIVER_EXIT 0`). 내 process이므로 내가 그 `sleep`(PID 3120649)을 kill했고 shell과 세션이 끝났다. 다시 실행한 검사는 "no training process alive"(rc 0). 다른 세션의 `shd_tuning_once.py --arm-once`(PID 4005242)는 검사 대상 아님(그 script는 qa33 · qa35 학습과 qa35 EFF가 끝난 뒤에만 GPU를 쓴다고 적혀 있음; 건드리지 않음).
+3. 16:28:19 첫 qa35 driver 실행이 STOP: 같은 검사가 내 도구 shell(PID 706751)을 잡았다. 그 shell의 명령줄에 `tmux new-session … qa35_driver.sh …` 문자열이 들어 있었다(false positive; 실제 학습 process 아님). 이 시도에서 qa35 학습 job은 하나도 시작하지 않았고 pool log에 STOP 줄 하나가 남았다. 그 tmux 세션의 `sleep 600`(PID 706778, 내가 붙인 것)도 같은 검사에 걸릴 것이라 내가 kill했다.
+4. 16:29:58 scratch launcher(`/dev/shm/claude_scratch_29521dc8/qa35/start_qa35.sh`; 명령줄에 driver 이름이 남지 않게 tmux를 띄움, 끝의 sleep 없음)로 다시 시작: 자원 R20, tag = 81f03ddc9, 두 precheck PASS(code check 켬), stage 1 시작 16:30:01. 이 STOP 줄은 qa35 판정 · EFF · 다른 세션의 handoff script가 읽는 줄(`stage 2 start` · `ALL DONE`)과 겹치지 않는다.

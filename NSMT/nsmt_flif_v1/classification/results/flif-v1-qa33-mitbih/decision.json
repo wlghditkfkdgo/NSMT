@@ -1,0 +1,1058 @@
+{
+ "sha": "f543121da",
+ "task": "MIT-BIH",
+ "registered_reading": true,
+ "registration": {
+  "registered": true,
+  "code_checked": true,
+  "artifacts_checked": true,
+  "weights": {
+   "files": 329,
+   "mit_files": 160,
+   "sha256": "3f83f3721f32b7b0e3a359b754e61fe09c8b826a6fef3a1a9073bd23ca7c131e"
+  },
+  "gate_rows": 2,
+  "rows": 30,
+  "artifacts": 32,
+  "tag": "exp/nsmt-flif-neo-20261224-qa33-prereg",
+  "manifest_sha256": "327c35df4f8b92ee51f87bc178bd65cb2632d287bce8aa0cbfc595e424823c28",
+  "data": {
+   "path": "/dev/shm/claude_scratch_29521dc8/qa33_data/mitbih",
+   "csv_sha256": {
+    "5class_mitbih_test_3_187.csv": "39a4b250246133bf8d8c19d020912c52cb3daf44babbaed34dbd69c0654a81e2",
+    "5class_mitbih_train_7_187.csv": "211f0902ea83543081575b26f22df9e1815257e3b464760311062ec867358906"
+   },
+   "read_only": true
+  },
+  "reeval": {
+   "sha256": "097abfc1b3875f274c02343d26eb7c520306e7ce77449632d82c400fc65708d6",
+   "runs": 32,
+   "max_dev": {
+    "f1": 5.063458846654711e-07,
+    "f1_cls": 5.491377519373231e-07,
+    "rho": 0.0
+   }
+  },
+  "official": "only with the driver line \"ALL DONE\" (judge rc 0 and the weight list re-checked after it)"
+ },
+ "gates": {
+  "gateF": {
+   "cond": "rd_pop_lif_memd",
+   "stored_sha": "ebcf18399",
+   "fields": 39,
+   "f1": "0.919580",
+   "dir": "/dev/shm/claude_scratch_29521dc8/wt-qa33run/NSMT/nsmt_flif_v1/classification/log/flif-v1-mitbih-qa33-repro/MITBIH/261224/261224+rd_pop_lif_memd_lr0.01_v0_wdx+seed42+model+myModel+keep_ratio+0.15+patch_size+32+time_num_layers+2+embed_dim+384+num_heads+8+alpha+0.0+mlp_ratios+1.0+epoch+30+lr+0.01+gating+attn/seed42_rec0_tau2.0_wmfull_neopop_lif-both-a0.5_xaT4_nope_xaquery_ng1_nresms_nalif_psi0.5_nromemd_wdx"
+  },
+  "gateD": {
+   "cond": "spkall_lif",
+   "stored_sha": "546d16ba5",
+   "fields": 39,
+   "f1": "0.914525",
+   "dir": "/dev/shm/claude_scratch_29521dc8/wt-qa33run/NSMT/nsmt_flif_v1/classification/log/flif-v1-mitbih-qa33-repro/MITBIH/261224/261224+spkall_lif_lr0.01_v0_wdx+seed42+model+myModel+keep_ratio+0.15+patch_size+32+time_num_layers+2+embed_dim+384+num_heads+8+alpha+0.1+mlp_ratios+1.0+epoch+30+lr+0.01+gating+attn/seed42_rec0_tau2.0_wmfull_ssaT4_nope_nalif_wdx"
+  }
+ },
+ "comparisons": {
+  "A1": {
+   "kind": "pair",
+   "name": "F4 - F1",
+   "d": [
+    1.9029,
+    2.3337,
+    2.0546,
+    1.9513,
+    0.6566
+   ],
+   "d_exact": [
+    "19029/10000",
+    "23337/10000",
+    "10273/5000",
+    "19513/10000",
+    "3283/5000"
+   ],
+   "mean_d": 1.77982,
+   "mean_exact": "88991/50000",
+   "pos": 5,
+   "neg": 0,
+   "energy_x": 3.436952714535902,
+   "energy_exact": "3925/1142",
+   "energy_x_corners": [
+    3.446687143483984,
+    3.4272608125819133
+   ],
+   "bound": 0.0001,
+   "rounding": "stable",
+   "nominal": {
+    "verdict": "better",
+    "bar": "below",
+    "bar_rev": "below"
+   },
+   "verdict": "better",
+   "reading": "shown",
+   "bar": "below",
+   "bar_rev": "below",
+   "status": "better"
+  },
+  "A2": {
+   "kind": "pair",
+   "name": "F4 - F2",
+   "d": [
+    1.1555,
+    0.9893,
+    0.4802,
+    0.6328,
+    -0.1231
+   ],
+   "d_exact": [
+    "2311/2000",
+    "9893/10000",
+    "2401/5000",
+    "791/1250",
+    "-1231/10000"
+   ],
+   "mean_d": 0.62694,
+   "mean_exact": "31347/50000",
+   "pos": 4,
+   "neg": 1,
+   "energy_x": 1.9315944881889764,
+   "energy_exact": "3925/2032",
+   "energy_x_corners": [
+    1.9352057156935205,
+    1.9279921356598673
+   ],
+   "bound": 0.0001,
+   "rounding": "stable",
+   "nominal": {
+    "verdict": "better",
+    "bar": "below",
+    "bar_rev": "below"
+   },
+   "verdict": "better",
+   "reading": "shown",
+   "bar": "below",
+   "bar_rev": "below",
+   "status": "better"
+  },
+  "A3": {
+   "kind": "pair",
+   "name": "D4 - D1",
+   "d": [
+    2.3046,
+    1.6943,
+    0.9132,
+    1.7432,
+    1.6538
+   ],
+   "d_exact": [
+    "11523/5000",
+    "16943/10000",
+    "2283/2500",
+    "2179/1250",
+    "8269/5000"
+   ],
+   "mean_d": 1.66182,
+   "mean_exact": "83091/50000",
+   "pos": 5,
+   "neg": 0,
+   "energy_x": 4.867532467532468,
+   "energy_exact": "1874/385",
+   "energy_x_corners": [
+    4.886644951140065,
+    4.848543689320389
+   ],
+   "bound": 0.0001,
+   "rounding": "stable",
+   "nominal": {
+    "verdict": "better",
+    "bar": "below",
+    "bar_rev": "below"
+   },
+   "verdict": "better",
+   "reading": "shown",
+   "bar": "below",
+   "bar_rev": "below",
+   "status": "better"
+  },
+  "A4": {
+   "kind": "pair",
+   "name": "D4 - D2",
+   "d": [
+    1.2505,
+    0.8112,
+    0.1963,
+    0.4738,
+    -0.1508
+   ],
+   "d_exact": [
+    "2501/2000",
+    "507/625",
+    "1963/10000",
+    "2369/5000",
+    "-377/2500"
+   ],
+   "mean_d": 0.5162,
+   "mean_exact": "2581/5000",
+   "pos": 4,
+   "neg": 1,
+   "energy_x": 2.1689814814814814,
+   "energy_exact": "937/432",
+   "energy_x_corners": [
+    2.1735728774268326,
+    2.164403351632476
+   ],
+   "bound": 0.0001,
+   "rounding": "stable",
+   "nominal": {
+    "verdict": "better",
+    "bar": "below",
+    "bar_rev": "below"
+   },
+   "verdict": "better",
+   "reading": "shown",
+   "bar": "below",
+   "bar_rev": "below",
+   "status": "better"
+  },
+  "A5": {
+   "kind": "pair",
+   "name": "F1 - D1",
+   "d": [
+    0.9072,
+    -0.228,
+    -0.5195,
+    0.7798,
+    1.2455
+   ],
+   "d_exact": [
+    "567/625",
+    "-57/250",
+    "-1039/2000",
+    "3899/5000",
+    "2491/2000"
+   ],
+   "mean_d": 0.437,
+   "mean_exact": "437/1000",
+   "pos": 3,
+   "neg": 2,
+   "energy_x": 1.483116883116883,
+   "energy_exact": "571/385",
+   "energy_x_corners": [
+    1.4912052117263843,
+    1.4750809061488672
+   ],
+   "bound": 0.0001,
+   "rounding": "stable",
+   "nominal": {
+    "verdict": "no clear difference",
+    "bar": "pass",
+    "bar_rev": "below"
+   },
+   "verdict": "no clear difference",
+   "reading": "bar only",
+   "bar": "pass",
+   "bar_rev": "below",
+   "status": "no clear difference"
+  },
+  "A6": {
+   "kind": "pair",
+   "name": "F2 - D2",
+   "d": [
+    0.6005,
+    0.2333,
+    0.338,
+    0.8289,
+    0.2206
+   ],
+   "d_exact": [
+    "1201/2000",
+    "2333/10000",
+    "169/500",
+    "8289/10000",
+    "1103/5000"
+   ],
+   "mean_d": 0.44426,
+   "mean_exact": "22213/50000",
+   "pos": 5,
+   "neg": 0,
+   "energy_x": 1.1759259259259258,
+   "energy_exact": "127/108",
+   "energy_x_corners": [
+    1.1790785279629092,
+    1.1727824328228835
+   ],
+   "bound": 0.0001,
+   "rounding": "stable",
+   "nominal": {
+    "verdict": "no clear difference",
+    "bar": "pass",
+    "bar_rev": "below"
+   },
+   "verdict": "no clear difference",
+   "reading": "bar only",
+   "bar": "pass",
+   "bar_rev": "below",
+   "status": "no clear difference"
+  },
+  "A7": {
+   "kind": "inter",
+   "name": "(F1 - D1) - (F4 - D4)",
+   "d": [
+    0.4017,
+    -0.6394,
+    -1.1414,
+    -0.2081,
+    0.9972
+   ],
+   "d_exact": [
+    "4017/10000",
+    "-3197/5000",
+    "-5707/5000",
+    "-2081/10000",
+    "2493/2500"
+   ],
+   "mean_d": -0.118,
+   "mean_exact": "-59/500",
+   "pos": 2,
+   "neg": 3,
+   "bound": 0.0002,
+   "rounding": "stable",
+   "nominal": {
+    "verdict": "no clear difference"
+   },
+   "verdict": "no clear difference",
+   "reading": "not shown",
+   "status": "no clear difference"
+  },
+  "A8": {
+   "kind": "inter",
+   "name": "(F2 - D2) - (F4 - D4)",
+   "d": [
+    0.095,
+    -0.1781,
+    -0.2839,
+    -0.159,
+    -0.0277
+   ],
+   "d_exact": [
+    "19/200",
+    "-1781/10000",
+    "-2839/10000",
+    "-159/1000",
+    "-277/10000"
+   ],
+   "mean_d": -0.11074,
+   "mean_exact": "-5537/50000",
+   "pos": 1,
+   "neg": 4,
+   "bound": 0.0002,
+   "rounding": "stable",
+   "nominal": {
+    "verdict": "no clear difference"
+   },
+   "verdict": "no clear difference",
+   "reading": "not shown",
+   "status": "no clear difference"
+  },
+  "H1": {
+   "kind": "pair",
+   "name": "F4 - Km",
+   "d": [
+    0.2825,
+    0.1072,
+    -0.0617,
+    0.063,
+    -1.213
+   ],
+   "d_exact": [
+    "113/400",
+    "67/625",
+    "-617/10000",
+    "63/1000",
+    "-1213/1000"
+   ],
+   "mean_d": -0.1644,
+   "mean_exact": "-411/2500",
+   "pos": 3,
+   "neg": 2,
+   "energy_x": 0.5508771929824562,
+   "energy_exact": "157/285",
+   "energy_x_corners": [
+    0.5514215514215515,
+    0.5503332164152929
+   ],
+   "bound": 0.0001,
+   "rounding": "stable",
+   "nominal": {
+    "verdict": "no clear difference",
+    "bar": "below",
+    "bar_rev": "below"
+   },
+   "verdict": "no clear difference",
+   "reading": "not shown",
+   "bar": "below",
+   "bar_rev": "below",
+   "status": "no clear difference"
+  },
+  "H2": {
+   "kind": "pair",
+   "name": "Km - Kms",
+   "d": [
+    -0.1273,
+    0.3241,
+    0.104,
+    0.1514,
+    0.5825
+   ],
+   "d_exact": [
+    "-1273/10000",
+    "3241/10000",
+    "13/125",
+    "757/5000",
+    "233/400"
+   ],
+   "mean_d": 0.20694,
+   "mean_exact": "10347/50000",
+   "pos": 4,
+   "neg": 1,
+   "energy_x": 1.013369364244062,
+   "energy_exact": "7125/7031",
+   "energy_x_corners": [
+    1.0140855089990752,
+    1.0126537285846307
+   ],
+   "bound": 0.0001,
+   "rounding": "stable",
+   "nominal": {
+    "verdict": "no clear difference",
+    "bar": "pass",
+    "bar_rev": "below"
+   },
+   "verdict": "no clear difference",
+   "reading": "bar only",
+   "bar": "pass",
+   "bar_rev": "below",
+   "status": "no clear difference"
+  },
+  "H3": {
+   "kind": "pair",
+   "name": "F4 - Kms",
+   "d": [
+    0.1552,
+    0.4313,
+    0.0423,
+    0.2144,
+    -0.6305
+   ],
+   "d_exact": [
+    "97/625",
+    "4313/10000",
+    "423/10000",
+    "134/625",
+    "-1261/2000"
+   ],
+   "mean_d": 0.04254,
+   "mean_exact": "2127/50000",
+   "pos": 4,
+   "neg": 1,
+   "energy_x": 0.5582420708291851,
+   "energy_exact": "3925/7031",
+   "energy_x_corners": [
+    0.5587963292309881,
+    0.5576882064406057
+   ],
+   "bound": 0.0001,
+   "rounding": "stable",
+   "nominal": {
+    "verdict": "no clear difference",
+    "bar": "below",
+    "bar_rev": "below"
+   },
+   "verdict": "no clear difference",
+   "reading": "not shown",
+   "bar": "below",
+   "bar_rev": "below",
+   "status": "no clear difference"
+  },
+  "A9": {
+   "kind": "pair",
+   "name": "F2 - F1",
+   "d": [
+    0.7474,
+    1.3444,
+    1.5744,
+    1.3185,
+    0.7797
+   ],
+   "d_exact": [
+    "3737/5000",
+    "3361/2500",
+    "984/625",
+    "2637/2000",
+    "7797/10000"
+   ],
+   "mean_d": 1.15288,
+   "mean_exact": "14411/12500",
+   "pos": 5,
+   "neg": 0,
+   "energy_x": 1.7793345008756567,
+   "energy_exact": "1016/571",
+   "energy_x_corners": [
+    1.7854322071083808,
+    1.7732634338138926
+   ],
+   "bound": 0.0001,
+   "rounding": "stable",
+   "nominal": {
+    "verdict": "better",
+    "bar": "below",
+    "bar_rev": "below"
+   },
+   "verdict": "better",
+   "reading": "shown",
+   "bar": "below",
+   "bar_rev": "below",
+   "status": "better"
+  },
+  "A10": {
+   "kind": "pair",
+   "name": "D2 - D1",
+   "d": [
+    1.0541,
+    0.8831,
+    0.7169,
+    1.2694,
+    1.8046
+   ],
+   "d_exact": [
+    "10541/10000",
+    "8831/10000",
+    "7169/10000",
+    "6347/5000",
+    "9023/5000"
+   ],
+   "mean_d": 1.14562,
+   "mean_exact": "57281/50000",
+   "pos": 5,
+   "neg": 0,
+   "energy_x": 2.244155844155844,
+   "energy_exact": "864/385",
+   "energy_x_corners": [
+    2.2547231270358306,
+    2.233656957928803
+   ],
+   "bound": 0.0001,
+   "rounding": "stable",
+   "nominal": {
+    "verdict": "better",
+    "bar": "below",
+    "bar_rev": "below"
+   },
+   "verdict": "better",
+   "reading": "shown",
+   "bar": "below",
+   "bar_rev": "below",
+   "status": "better"
+  }
+ },
+ "readings": {
+  "A1": "shown",
+  "A2": "shown",
+  "A3": "shown",
+  "A4": "shown",
+  "A5": "bar only",
+  "A6": "bar only",
+  "A7": "not shown",
+  "A8": "not shown",
+  "H1": "not shown",
+  "H2": "bar only",
+  "H3": "not shown",
+  "A9": "shown",
+  "A10": "shown"
+ },
+ "verdicts": {
+  "A1": "better",
+  "A2": "better",
+  "A3": "better",
+  "A4": "better",
+  "A5": "no clear difference",
+  "A6": "no clear difference",
+  "A7": "no clear difference",
+  "A8": "no clear difference",
+  "H1": "no clear difference",
+  "H2": "no clear difference",
+  "H3": "no clear difference",
+  "A9": "better",
+  "A10": "better"
+ },
+ "labels": {
+  "rep_label": {
+   "result": "shown",
+   "text": "MIT-BIH, 11 tokens, relative position bias off: repetition helps F at the 5-seed rule (F at T_h 4 clearly above T_h 1) [A1 F4 - F1 +1.7798 %p (5 seeds positive, 0 negative of 5), verdict better, reading shown, energy A / B x3.4370, bar A below, bar B below; A2 F4 - F2 +0.6269 %p (4 seeds positive, 1 negative of 5), verdict better, reading shown, energy A / B x1.9316, bar A below, bar B below; A3 D4 - D1 +1.6618 %p (5 seeds positive, 0 negative of 5), verdict better, reading shown, energy A / B x4.8675, bar A below, bar B below; A4 D4 - D2 +0.5162 %p (4 seeds positive, 1 negative of 5), verdict better, reading shown, energy A / B x2.1690, bar A below, bar B below; A9 F2 - F1 +1.1529 %p (5 seeds positive, 0 negative of 5), verdict better, reading shown, energy A / B x1.7793, bar A below, bar B below; A10 D2 - D1 +1.1456 %p (5 seeds positive, 0 negative of 5), verdict better, reading shown, energy A / B x2.2442, bar A below, bar B below; A9 / A10 are readings only (no label)]"
+  },
+  "th1_cost_label": {
+   "result": "not supported (accuracy)",
+   "accuracy_part": "F at T_h 4 is clearly more accurate than at T_h 1",
+   "cost_part": "F at T_h 1 cheaper",
+   "text": "MIT-BIH, 11 tokens, relative position bias off: not supported (accuracy): F at T_h 4 is clearly more accurate than at T_h 1; cost part: F at T_h 1 cheaper [A1 F4 - F1 +1.7798 %p (5 seeds positive, 0 negative of 5), verdict better, reading shown, energy A / B x3.4370, bar A below, bar B below; syops synaptic energy E(F at T_h 1) / E(F at T_h 4) x0.2910 (corners 0.2901 / 0.2918); attention products are not in syops]"
+  },
+  "th2_cost_label": {
+   "result": "not supported (accuracy)",
+   "accuracy_part": "F at T_h 4 is clearly more accurate than at T_h 2",
+   "cost_part": "F at T_h 2 cheaper",
+   "text": "MIT-BIH, 11 tokens, relative position bias off: not supported (accuracy): F at T_h 4 is clearly more accurate than at T_h 2; cost part: F at T_h 2 cheaper [A2 F4 - F2 +0.6269 %p (4 seeds positive, 1 negative of 5), verdict better, reading shown, energy A / B x1.9316, bar A below, bar B below; syops synaptic energy E(F at T_h 2) / E(F at T_h 4) x0.5177 (corners 0.5167 / 0.5187); attention products are not in syops]"
+  },
+  "split_label": {
+   "result": "not shown",
+   "text": "MIT-BIH, 11 tokens, relative position bias off: not shown: no clear change of F's gap over D between T_h 1 and T_h 4 (A7; not an equivalence) [A7 (F1 - D1) - (F4 - D4) -0.1180 %p (2 seeds positive, 3 negative of 5), verdict no clear difference, reading not shown; beside: A5 F1 - D1 +0.4370 %p (3 seeds positive, 2 negative of 5), verdict no clear difference, reading bar only, energy A / B x1.4831, bar A pass, bar B below; A8 (F2 - D2) - (F4 - D4) -0.1107 %p (1 seeds positive, 4 negative of 5), verdict no clear difference, reading not shown]"
+  },
+  "cost_label": {
+   "result": "supported",
+   "accuracy_part": "no clear accuracy loss",
+   "cost_part": "F (keys from the hippocampus spikes) cheaper",
+   "text": "MIT-BIH, 11 tokens, relative position bias off: F (keys from the hippocampus spikes) is cheaper than K_m (graded keys from the Neocortex membrane) in estimated synaptic energy without a clear accuracy loss (not an equivalence, non-inferiority or significance claim; one comparison on one task, a single fixed test set; the observed mean, the seed signs and both bars stand beside) [H1 F4 - Km -0.1644 %p (3 seeds positive, 2 negative of 5), verdict no clear difference, reading not shown, energy A / B x0.5509, bar A below, bar B below; syops synaptic energy E(F (keys from the hippocampus spikes)) / E(K_m (graded keys from the Neocortex membrane)) x0.5509 (corners 0.5514 / 0.5503); attention products are not in syops]"
+  },
+  "key_label": {
+   "result": "bar only",
+   "text": "MIT-BIH, 11 tokens, relative position bias off: no clear difference between the graded membrane key (K_m) and a key current produced the same way through the key LIF (K_ms; separately trained models; not an equivalence) (adoption bar A passed only; no accuracy claim); same parameter count and initial values, trained separately (a key current produced the same way, not a numerically identical current); K_ms key-LIF test firing 10.89 / 10.92 / 11.69 / 8.163 / 10.65 % (neuron_energy.csv + re-evaluation; activity pass) [H2 Km - Kms +0.2069 %p (4 seeds positive, 1 negative of 5), verdict no clear difference, reading bar only, energy A / B x1.0134, bar A pass, bar B below]"
+  },
+  "reference_label": {
+   "result": "not shown",
+   "text": "MIT-BIH, 11 tokens, relative position bias off: no clear difference between F and K_ms (spike keys from two input paths; not an equivalence) [H3 F4 - Kms +0.0425 %p (4 seeds positive, 1 negative of 5), verdict no clear difference, reading not shown, energy A / B x0.5582, bar A below, bar B below; per seed H3 = H1 + H2, not an independent result]"
+  }
+ },
+ "kms_activity": {
+  "result": "pass",
+  "per_seed": {
+   "42": 0.10890225242538226,
+   "7": 0.10924955167980478,
+   "2026": 0.11685869568415093,
+   "123": 0.08162934020326926,
+   "1024": 0.10648952279395546
+  },
+  "per_seed_reeval": {
+   "42": 0.10890225242538226,
+   "7": 0.10924955167980478,
+   "2026": 0.11685869568415093,
+   "123": 0.08162934020326926,
+   "1024": 0.10648952279395546
+  },
+  "sources": "neuron_energy.csv + re-evaluation",
+  "threshold": 0.001
+ },
+ "report_only": {
+  "energy_to_twin": {
+   "F1 / F4": {
+    "energy_x": 0.29095541401273883,
+    "energy_exact": "1142/3925",
+    "corners": [
+     0.2917782026768642,
+     0.29013367281985997
+    ]
+   },
+   "F2 / F4": {
+    "energy_x": 0.5177070063694268,
+    "energy_exact": "2032/3925",
+    "corners": [
+     0.5186743148502231,
+     0.5167409293443667
+    ]
+   },
+   "Km / F4": {
+    "energy_x": 1.8152866242038217,
+    "energy_exact": "285/157",
+    "corners": [
+     1.817080943275972,
+     1.813494589433482
+    ]
+   },
+   "Kms / F4": {
+    "energy_x": 1.7913375796178344,
+    "energy_exact": "7031/3925",
+    "corners": [
+     1.793116634799235,
+     1.7895607893061745
+    ]
+   },
+   "D1 / D4": {
+    "energy_x": 0.20544290288153683,
+    "energy_exact": "385/1874",
+    "corners": [
+     0.20624749699639566,
+     0.20463938141581123
+    ]
+   },
+   "D2 / D4": {
+    "energy_x": 0.4610458911419424,
+    "energy_exact": "432/937",
+    "corners": [
+     0.4620210919770391,
+     0.46007199040127983
+    ]
+   }
+  },
+  "mac": {
+   "F1 seed 42": "0.36",
+   "F1 seed 7": "0.36",
+   "F1 seed 2026": "0.36",
+   "F1 seed 123": "0.36",
+   "F1 seed 1024": "0.36",
+   "F2 seed 42": "0.54",
+   "F2 seed 7": "0.54",
+   "F2 seed 2026": "0.54",
+   "F2 seed 123": "0.54",
+   "F2 seed 1024": "0.54",
+   "D1 seed 42": "0.20",
+   "D1 seed 7": "0.20",
+   "D1 seed 2026": "0.20",
+   "D1 seed 123": "0.20",
+   "D1 seed 1024": "0.20",
+   "D2 seed 42": "0.39",
+   "D2 seed 7": "0.39",
+   "D2 seed 2026": "0.39",
+   "D2 seed 123": "0.39",
+   "D2 seed 1024": "0.39",
+   "Km seed 42": "2.52",
+   "Km seed 7": "2.52",
+   "Km seed 2026": "2.52",
+   "Km seed 123": "2.52",
+   "Km seed 1024": "2.52",
+   "Kms seed 42": "2.52",
+   "Kms seed 7": "2.52",
+   "Kms seed 2026": "2.52",
+   "Kms seed 123": "2.52",
+   "Kms seed 1024": "2.52"
+  },
+  "mac_gates": {
+   "gateF seed 42": "0.92",
+   "gateD seed 42": "0.78"
+  },
+  "mac_registered": {
+   "F4": "0.92",
+   "F1": "0.36",
+   "F2": "0.54",
+   "D4": "0.78",
+   "D1": "0.20",
+   "D2": "0.39",
+   "Km": "2.52",
+   "Kms": "2.52"
+  },
+  "mac_scope": {
+   "th1": true,
+   "th2": true,
+   "cost": true
+  },
+  "k_fire_test": {
+   "Kms": [
+    0.10890225242538226,
+    0.10924955167980478,
+    0.11685869568415093,
+    0.08162934020326926,
+    0.10648952279395546
+   ],
+   "F1": [
+    0.06106556429045426,
+    0.06637355397701315,
+    0.07237643419776296,
+    0.06898869502828363,
+    0.06402453093663157
+   ],
+   "F2": [
+    0.09050053663442822,
+    0.08200820883968366,
+    0.0928983531443328,
+    0.0957557021806405,
+    0.08198935337599182
+   ]
+  },
+  "k_fire_reeval": {
+   "Kms": [
+    0.10890225242538226,
+    0.10924955167980478,
+    0.11685869568415093,
+    0.08162934020326926,
+    0.10648952279395546
+   ],
+   "F1": [
+    0.06106556429045426,
+    0.06637355397701315,
+    0.07237643419776296,
+    0.06898869502828363,
+    0.06402453093663157
+   ],
+   "F2": [
+    0.09050053663442822,
+    0.08200820883968366,
+    0.0928983531443328,
+    0.0957557021806405,
+    0.08198935337599182
+   ]
+  },
+  "seed_concentration": {
+   "H2": {
+    "value": 0.709287716246255,
+    "exact": "7339/10347",
+    "text": "70.9 %",
+    "part": 0.7339,
+    "total": 1.0347
+   },
+   "H3": {
+    "value": -1.9562764456981665,
+    "exact": "-1387/709",
+    "text": "-195.6 %",
+    "part": -0.4161,
+    "total": 0.2127
+   }
+  }
+ },
+ "seeds": [
+  "42",
+  "7",
+  "2026",
+  "123",
+  "1024"
+ ],
+ "cells": {
+  "F4": {
+   "f1_per_seed": [
+    0.91958,
+    0.916718,
+    0.915101,
+    0.918246,
+    0.909957
+   ],
+   "f1": 0.9159204,
+   "syn_energy_uJ_per_seed": [
+    7.71,
+    7.93,
+    7.94,
+    7.86,
+    7.81
+   ],
+   "syn_energy_uJ": 7.85,
+   "rho_hippo_per_seed": [
+    0.104704,
+    0.10599,
+    0.101099,
+    0.102829,
+    0.104896
+   ],
+   "rho_neo": 0.0851574,
+   "params": 1083264,
+   "sha": [
+    "6de61f99b",
+    "ebcf18399"
+   ]
+  },
+  "D4": {
+   "f1_per_seed": [
+    0.914525,
+    0.912604,
+    0.908882,
+    0.908367,
+    0.907474
+   ],
+   "f1": 0.9103704,
+   "syn_energy_uJ_per_seed": [
+    7.44,
+    7.55,
+    7.64,
+    7.56,
+    7.29
+   ],
+   "syn_energy_uJ": 7.4959999999999996,
+   "rho_hippo_per_seed": [
+    0.109827,
+    0.105844,
+    0.106763,
+    0.106153,
+    0.104412
+   ],
+   "rho_neo": null,
+   "params": 904320,
+   "sha": [
+    "546d16ba5",
+    "6de61f99b"
+   ]
+  },
+  "F1": {
+   "f1_per_seed": [
+    0.900551,
+    0.893381,
+    0.894555,
+    0.898733,
+    0.903391
+   ],
+   "f1": 0.8981222,
+   "syn_energy_uJ_per_seed": [
+    2.26,
+    2.3,
+    2.31,
+    2.29,
+    2.26
+   ],
+   "syn_energy_uJ": 2.284,
+   "rho_hippo_per_seed": [
+    0.056468,
+    0.059584,
+    0.060922,
+    0.062009,
+    0.059088
+   ],
+   "rho_neo": 0.06871239999999999,
+   "params": 1083264,
+   "sha": [
+    "f543121da"
+   ]
+  },
+  "F2": {
+   "f1_per_seed": [
+    0.908025,
+    0.906825,
+    0.910299,
+    0.911918,
+    0.911188
+   ],
+   "f1": 0.909651,
+   "syn_energy_uJ_per_seed": [
+    4.07,
+    4.04,
+    4.1,
+    4.13,
+    3.98
+   ],
+   "syn_energy_uJ": 4.064,
+   "rho_hippo_per_seed": [
+    0.085816,
+    0.083797,
+    0.088787,
+    0.090822,
+    0.081255
+   ],
+   "rho_neo": 0.0873828,
+   "params": 1083264,
+   "sha": [
+    "f543121da"
+   ]
+  },
+  "D1": {
+   "f1_per_seed": [
+    0.891479,
+    0.895661,
+    0.89975,
+    0.890935,
+    0.890936
+   ],
+   "f1": 0.8937522,
+   "syn_energy_uJ_per_seed": [
+    1.52,
+    1.53,
+    1.56,
+    1.57,
+    1.52
+   ],
+   "syn_energy_uJ": 1.54,
+   "rho_hippo_per_seed": [
+    0.056623,
+    0.058487,
+    0.055444,
+    0.061634,
+    0.055995
+   ],
+   "rho_neo": null,
+   "params": 904320,
+   "sha": [
+    "f543121da"
+   ]
+  },
+  "D2": {
+   "f1_per_seed": [
+    0.90202,
+    0.904492,
+    0.906919,
+    0.903629,
+    0.908982
+   ],
+   "f1": 0.9052084,
+   "syn_energy_uJ_per_seed": [
+    3.36,
+    3.44,
+    3.56,
+    3.43,
+    3.49
+   ],
+   "syn_energy_uJ": 3.456,
+   "rho_hippo_per_seed": [
+    0.07912,
+    0.076991,
+    0.087811,
+    0.080493,
+    0.08953
+   ],
+   "rho_neo": null,
+   "params": 904320,
+   "sha": [
+    "f543121da"
+   ]
+  },
+  "Km": {
+   "f1_per_seed": [
+    0.916755,
+    0.915646,
+    0.915718,
+    0.917616,
+    0.922087
+   ],
+   "f1": 0.9175644,
+   "syn_energy_uJ_per_seed": [
+    14.09,
+    14.19,
+    14.34,
+    14.44,
+    14.19
+   ],
+   "syn_energy_uJ": 14.25,
+   "rho_hippo_per_seed": [
+    0.105441,
+    0.10338,
+    0.110421,
+    0.110479,
+    0.106181
+   ],
+   "rho_neo": 0.0659968,
+   "params": 1083264,
+   "sha": [
+    "f543121da"
+   ]
+  },
+  "Kms": {
+   "f1_per_seed": [
+    0.918028,
+    0.912405,
+    0.914678,
+    0.916102,
+    0.916262
+   ],
+   "f1": 0.915495,
+   "syn_energy_uJ_per_seed": [
+    14.04,
+    14.06,
+    14.11,
+    14.1,
+    14.0
+   ],
+   "syn_energy_uJ": 14.062,
+   "rho_hippo_per_seed": [
+    0.102629,
+    0.100005,
+    0.101936,
+    0.099635,
+    0.100377
+   ],
+   "rho_neo": 0.0798562,
+   "params": 1083264,
+   "sha": [
+    "f543121da"
+   ]
+  }
+ },
+ "rounding_flags": []
+}
