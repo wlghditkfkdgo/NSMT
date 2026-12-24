@@ -1523,6 +1523,24 @@ class myModel(nn.Module):
                 s.k_mem = self.neo_key_mem
         # MODI 2026-12-24 (qa32) end
 
+        # MODI 2026-12-24 (qa33 / E35; Codex BP C-ii, user approval 12-24 "Codex BP 제안 C-i(0 run) / C-ii(10 run)"): attn_causal = 1
+        #   keeps, in every hippocampus attention block, only key tokens j <= query token i: the existing PPG band (attn_window = -1,
+        #   SSA_rel_scl._band) multiplied into the scores after the optional relative bias (no softmax, so no -inf mask: 0 x -inf = NaN).
+        #   Only an attribute of each attention block is set, after every other module: no new parameter, buffer or RNG use.
+        #   0 (default): no change in construction, RNG use or any output.
+        self.attn_causal = int(kwargs.get('attn_causal', 0) or 0)
+        if self.attn_causal not in (0, 1):
+            raise ValueError(f'attn_causal must be 0 or 1, got {self.attn_causal!r}')
+        if self.attn_causal:
+            if len(self.data_block) == 0:
+                raise NotImplementedError('attn_causal: no attention block')
+            for blk in self.data_block:
+                s = getattr(blk, 'ssa', None)
+                if s is None or not hasattr(s, '_band') or getattr(s, 'attn_window', 0) or s.kv_cat or s.score != 'dot':
+                    raise NotImplementedError('attn_causal: every block needs a dot-score SSA_rel_scl attention without kv_cat or a band')
+                s.attn_window = -1
+        # MODI 2026-12-24 (qa33) end
+
         if ((self.train_mode != 'training') and (self.train_mode != 'pre_training')):
             for module in self.modules():
                 if isinstance(module, nn.BatchNorm1d):

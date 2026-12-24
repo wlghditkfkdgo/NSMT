@@ -32,6 +32,7 @@ def _neo_kwargs(args):
                 neo_key_neo=getattr(args, 'neo_key_neo', 0),                                      # MODI 2026-12-23 (qa29 X1, QKs; raw: model checks int 0 / 1)
                 neo_qform=getattr(args, 'neo_qform', 'none') or 'none',                           # MODI 2026-12-23 (qa31 Q0 / Q1 / Q2)
                 neo_key_mem=getattr(args, 'neo_key_mem', 'none') or 'none',                       # MODI 2026-12-24 (qa32 K_m / K_ms)
+                attn_causal=int(getattr(args, 'attn_causal', 0) or 0),                           # MODI 2026-12-24 (qa33 causal mask)
                 prefix_tokens=int(getattr(args, 'prefix_tokens', 0) or 0),                        # MODI 2026-12-15 (qa17 / E18: set by
                 prefix_attn=int(getattr(args, 'prefix_attn', 0) or 0),                            # train_forecast.py from --prefix_len)
                 neo_init=getattr(args, 'neo_init', 'zero') or 'zero',                              # MODI 2026-12-11 (first-token fill)
@@ -287,6 +288,8 @@ def _refuse_key_mem(fn):
         v = getattr(args, 'neo_key_mem', 'none') or 'none'
         if v != 'none':
             raise NotImplementedError(f'--neo_key_mem {v}: myModel only (not {fn.__name__})')
+        if int(getattr(args, 'attn_causal', 0) or 0):                   # MODI 2026-12-24 (qa33): the causal mask, myModel only
+            raise NotImplementedError(f'--attn_causal 1: myModel only (not {fn.__name__})')
         return fn(args, train)
     load.__name__, load.__doc__, load.__wrapped__ = fn.__name__, fn.__doc__, fn
     return load

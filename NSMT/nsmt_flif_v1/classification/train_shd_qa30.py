@@ -96,8 +96,18 @@ def check_model(args, model, cond, built=True):
     changes (the soma mixing weights 0.5, the position table 0)."""
     if cond not in CONDS:
         stop(f'unknown condition {cond}')
-    if int(model.num_patches) != 100 or int(model.tok_dim) != 700 or int(model.T_h) != 4 or int(model.patch_size) != 1 or int(model.stride) != 1:
-        stop(f'tokens {model.num_patches} tok_dim {model.tok_dim} T_h {model.T_h} patch {model.patch_size} stride {model.stride}')
+    # MODI 2026-12-24 (qa33 / E35): T_h = --hippo_T, 4 (registered default) or 1 / 2 for F and D only; the causal attention mask
+    # (--attn_causal 1, every block's attn_window = -1) for F and D only, without the relative bias; neither otherwise
+    th, cz = int(args.hippo_T), int(getattr(args, 'attn_causal', 0) or 0)
+    if th not in (1, 2, 4) or (th != 4 and cond not in ('F', 'D')):
+        stop(f'{cond}: --hippo_T {th} (4; 1 / 2 for F and D only)')
+    if cz not in (0, 1) or (cz and (cond not in ('F', 'D') or int(args.ssa_pe) != 0 or th != 4)):
+        stop(f'{cond}: --attn_causal {cz} (1 for F and D only, with --ssa_pe 0 and --hippo_T 4)')
+    if int(getattr(model, 'attn_causal', 0) or 0) != cz or any(int(getattr(blk.ssa, 'attn_window', 0) or 0) != (-1 if cz else 0)
+                                                             for blk in model.data_block):
+        stop(f'{cond}: attention band (attn_window) is not {-1 if cz else 0} in every block')
+    if int(model.num_patches) != 100 or int(model.tok_dim) != 700 or int(model.T_h) != th or int(model.patch_size) != 1 or int(model.stride) != 1:
+        stop(f'tokens {model.num_patches} tok_dim {model.tok_dim} T_h {model.T_h} (want {th}) patch {model.patch_size} stride {model.stride}')
     if not isinstance(model.padding_patch_layer, nn.Identity) or bool(model.pos_emb) or getattr(model, 'roll_mode', 'none') != 'none':
         stop('padding / absolute hippocampus position / roll present')
     if bool(model.ssa_pe) != bool(int(args.ssa_pe)):
@@ -390,8 +400,10 @@ def main():
     args.print_info()
     tag = cfg.tag if isinstance(cfg.tag, (list, tuple)) else [cfg.tag]
     cond = str(tag[0]).split('_pe')[0] if tag else ''
-    if cond not in CONDS or str(tag[0]) != f'{cond}_pe{int(args.ssa_pe)}':
-        stop(f'--tag {tag}: want <F|M|S|P|L|D|Q0|Q1|Q2|Km|Kms>_pe<ssa_pe> first')
+    want = f'{cond}_pe{int(args.ssa_pe)}'                             # MODI 2026-12-24 (qa33): + _ht<T_h> (T_h 1 / 2), _cz (causal)
+    want += (f'_ht{int(args.hippo_T)}' if int(args.hippo_T) != 4 else '') + ('_cz' if int(getattr(args, 'attn_causal', 0) or 0) else '')
+    if cond not in CONDS or str(tag[0]) != want:
+        stop(f'--tag {tag}: want <F|M|S|P|L|D|Q0|Q1|Q2|Km|Kms>_pe<ssa_pe>[_ht<1|2>][_cz] first ({want})')
     args.cond = cond
     model = LOAD_MODEL[args.model](args, True).to(args.device)
     functional.reset_net(model)

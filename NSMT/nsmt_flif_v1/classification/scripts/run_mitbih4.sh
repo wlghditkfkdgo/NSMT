@@ -1,4 +1,9 @@
 #!/usr/bin/env bash
+# MODI 2026-12-24 (qa33 / E35; to be pre-registered in docs/MODI_PROJECT_LOG.md): rd_pop_lif_memd also takes the last suffixes _nkm
+#   (--neo_key_mem graded: K_m, keys = BN(k_linear(the soma membrane the query reads)) once per token) and _nkms (--neo_key_mem lif:
+#   K_ms, the same current through the key LIF); rd_pop_lif_memd only (checked before python); folder _nkm / _nkms. HT=1|2 (unset = T_h
+#   4, unchanged) sets --hippo_T for rd_pop_lif_memd (no suffix) and spkall_lif only; the stdout name and run folder carry _ht<T>, the
+#   RESULT line ht=<T>. Every other condition and every command line accepted before: unchanged (check_qa33_cmd.sh).
 # MODI 2026-12-23 (qa31 / E33, dendrite proposal stage 1; to be pre-registered in docs/MODI_PROJECT_LOG.md): rd_pop_lif_memd also takes
 #   the last suffixes _q0 (--neo_qform soma_proj: Q0, q = BN(Linear(D, D)(reset-before soma membrane))), _q1 (--neo_qform branch_proj:
 #   Q1, q = BN(Linear(4D, D)(the last layer's 4 branch states))) and _q2 (--neo_qform branch_proj_lif: Q2 = Q1 + a query LIF over the
@@ -227,6 +232,7 @@ case $COND in
       *_mtqm) RB=${RB%_mtqm}; CX="--neo_mtq member" ;; *_mtqs) RB=${RB%_mtqs}; CX="--neo_mtq soma" ;;   # MODI 2026-12-21 (qa22)
       *_nqk) RB=${RB%_nqk}; CX="--neo_key_neo 1" ;;   # MODI 2026-12-23 (qa29 X1)
       *_q0) RB=${RB%_q0}; CX="--neo_qform soma_proj" ;; *_q1) RB=${RB%_q1}; CX="--neo_qform branch_proj" ;; *_q2) RB=${RB%_q2}; CX="--neo_qform branch_proj_lif" ;;   # MODI 2026-12-23 (qa31)
+      *_nkm) RB=${RB%_nkm}; CX="--neo_key_mem graded" ;; *_nkms) RB=${RB%_nkms}; CX="--neo_key_mem lif" ;;   # MODI 2026-12-24 (qa33)
       *_fill) RB=${RB%_fill}; CX="--neo_init first" ;; *_hq) RB=${RB%_hq}; CX="--neo_from_hippo 1" ;; *_kd) RB=${RB%_kd}; CX="--neo_kd_w ${KDW:-}" ;; esac   # MODI 2026-12-11   # MODI 2026-11-30 (bidirectional / learnable tau)   # MODI 2026-11-30
     [[ $RB == *_acc ]] && { RB=${RB%_acc}; RX="--aux_past rand"; AUX=0.1; }   # base (rd_pop_lif_spk = nsmt4q_pop_lif_msn_sde) with that
     RR=${RB##*_}; RN=${RB%_*}                                         # Neocortex neuron and readout; _acc = accumulation aux, 0.9 CE + 0.1 MSE
@@ -248,11 +254,21 @@ case $COND in
     if [[ $CX == *"--neo_mcal 1" ]] && { [ "$RN" != pop_lif ] || [ "$RR" != memd ] || [ "$RX" != "--neo_readout memd" ]; }; then echo "bad cond $COND: _nmlcal for rd_pop_lif_memd only"; exit 1; fi   # MODI 2026-12-23 (qa27 M_cal)
     if [ "$CX" = "--neo_key_neo 1" ] && { [ "$RN" != pop_lif ] || [ "$RR" != spk ] || [ -n "$RX" ]; }; then echo "bad cond $COND: _nqk for rd_pop_lif_spk only"; exit 1; fi   # MODI 2026-12-23 (qa29 X1)
     if [[ $CX == "--neo_qform "* ]] && { [ "$RN" != pop_lif ] || [ "$RR" != memd ] || [ "$RX" != "--neo_readout memd" ]; }; then echo "bad cond $COND: _q0 / _q1 / _q2 for rd_pop_lif_memd only"; exit 1; fi   # MODI 2026-12-23 (qa31)
+    if [[ $CX == "--neo_key_mem "* ]] && { [ "$RN" != pop_lif ] || [ "$RR" != memd ] || [ "$RX" != "--neo_readout memd" ]; }; then echo "bad cond $COND: _nkm / _nkms for rd_pop_lif_memd only"; exit 1; fi   # MODI 2026-12-24 (qa33)
     if [[ $CX == "--neo_init first" || $CX == "--neo_from_hippo 1" || $CX == --neo_kd_w* ]] && { [ "$RN" != pop_lif ] || [ "$RR" != memd ] || [ "$RX" != "--neo_readout memd" ]; }; then echo "bad cond $COND: _fill / _hq / _kd for rd_pop_lif_memd only"; exit 1; fi   # MODI 2026-12-11
     if [[ $CX == --neo_kd_w* ]]; then [[ ${KDW:-} =~ ^([0-9]+(\.[0-9]+)?|\.[0-9]+)$ ]] && awk -v v="$KDW" 'BEGIN{exit !(v+0>0)}' || { echo "_kd needs KDW, a plain decimal > 0"; exit 1; }; fi   # MODI 2026-12-11
     CF="--model myModel $NF --hippo_T 4 --hippo_xattn --hippo_xattn_mode query --neo_grad 1.0 --neo_res ms --neuron_all lif${RX:+ $RX}${CX:+ $CX}" ;;
   *) echo "bad cond $COND"; exit 1 ;;
 esac
+HT=${HT:-}                              # MODI 2026-12-24 (qa33): unset = unchanged (T_h 4)
+if [ -n "$HT" ]; then
+  [ "$HT" = 1 ] || [ "$HT" = 2 ] || { echo "HT: 1 or 2 (unset = T_h 4)"; exit 1; }
+  [ "$COND" = rd_pop_lif_memd ] || [ "$COND" = spkall_lif ] || { echo "HT: rd_pop_lif_memd and spkall_lif only"; exit 1; }
+  [[ $CF == *"--hippo_T 4 "* ]] || { echo "HT: no --hippo_T 4 in the condition"; exit 1; }
+  [ "$(grep -o -- '--hippo_T [0-9]*' <<< "$CF" | wc -l)" = 1 ] || { echo "HT: --hippo_T not exactly once in the condition"; exit 1; }   # MODI 2026-12-24 (qa33, Codex BV P2)
+  CF="${CF/--hippo_T 4 /--hippo_T $HT }"
+  [ "$(grep -o -- '--hippo_T [0-9]*' <<< "$CF")" = "--hippo_T $HT" ] || { echo "HT: --hippo_T $HT not set exactly once"; exit 1; }
+fi
 LAYERS=${LAYERS:-1}
 PE=${PE:-0}                             # MODI 2026-11-20: default = no relative position bias (user decision 11-20)
 if [ "$PE" != 0 ] && [ "$PE" != 1 ]; then echo "PE: 0 (default, no relative position bias) or 1 (bias on, as before 11-20)"; exit 1; fi
@@ -299,7 +315,7 @@ if [ -n "$ASM" ]; then [[ $ASM =~ ^[0-9]*\.?[0-9]+$ ]] && awk -v v="$ASM" 'BEGIN
   [[ $COND == rd_* ]] || { echo "ASM: rd_* conditions only"; exit 1; }; fi
 if [ -n "$LPAD" ]; then [[ $LPAD =~ ^[1-9][0-9]*$ ]] && [ -n "$PATCH" ] && [ -n "$STRIDE" ] && [ "$LPAD" -lt "$PATCH" ] || { echo "LPAD: a whole number 1 .. PATCH-1, with PATCH and STRIDE set"; exit 1; }; fi
 EX=""; [ "$EPOCHS" != 30 ] && EX="_e$EPOCHS"
-NX="$NX${ASM:+_asm$ASM}${LPAD:+_lp$LPAD}$EX"; NXF="$NXF${ASM:+ --attn_scale_mult $ASM}${LPAD:+ --token_lpad $LPAD}"
+NX="$NX${ASM:+_asm$ASM}${LPAD:+_lp$LPAD}${HT:+_ht$HT}$EX"; NXF="$NXF${ASM:+ --attn_scale_mult $ASM}${LPAD:+ --token_lpad $LPAD}"
 TG=${COND}_lr${LR}_v${VAL}${AUXS:+_s$AUXS}$WXT${BS:+_b$BS}${WU:+_w$WU}$NX
 RES=${RES:-$W/results/$SUITE}; LOG=${LOG:-$W/log/$SUITE}
 DATA=${DATA:-$R/nsmt_base/classification/ECG/data}          # 5class_mitbih_{train_7,test_3}_187.csv (local, not in Git)
@@ -345,4 +361,4 @@ fi
 LRS=$(grep -aoE '^epoch +[0-9]+ \(lr=[0-9.e-]+\)' "$OUT" | grep -oE 'lr=[0-9.e-]+' | cut -d= -f2)
 EP=$(echo "$LRS" | grep -c .); LR_FINAL=$(echo "$LRS" | tail -1)
 PAR=$(grep -a 'number of parameters' "$OUT" | grep -oE '[0-9]+' | tail -1); t1=$(date +%s)
-echo "RESULT exp=nsmt_flif_v1_cls cond=$COND dataset=MITBIH seed=$S lr=$LR val=$VAL $VV $VALS epochs=$EPOCHS epochs_run=$EP lr_final=$LR_FINAL params=$PAR time_s=$((t1-t0)) pe=$PE${AUXS:+ auxs=$AUXS} wdx=$WDX${BS:+ bs=$BS}${WU:+ wu=$WU}${PATCH:+ patch=$PATCH}${STRIDE:+ stride=$STRIDE}${TAULR:+ taulr=$TAULR}${HWD:+ hwd=$HWD}${DROP:+ hdrop=$DROP}${PT:+ pt=$PT}${KDW:+ kdw=$KDW}${ASM:+ asm=$ASM}${LPAD:+ lpad=$LPAD} sha=$SHA alpha=$ALPHA aux=$AUX dir=$D" | tee -a "$RES/raw.txt"
+echo "RESULT exp=nsmt_flif_v1_cls cond=$COND dataset=MITBIH seed=$S lr=$LR val=$VAL $VV $VALS epochs=$EPOCHS epochs_run=$EP lr_final=$LR_FINAL params=$PAR time_s=$((t1-t0)) pe=$PE${AUXS:+ auxs=$AUXS} wdx=$WDX${BS:+ bs=$BS}${WU:+ wu=$WU}${PATCH:+ patch=$PATCH}${STRIDE:+ stride=$STRIDE}${TAULR:+ taulr=$TAULR}${HWD:+ hwd=$HWD}${DROP:+ hdrop=$DROP}${PT:+ pt=$PT}${KDW:+ kdw=$KDW}${ASM:+ asm=$ASM}${HT:+ ht=$HT}${LPAD:+ lpad=$LPAD} sha=$SHA alpha=$ALPHA aux=$AUX dir=$D" | tee -a "$RES/raw.txt"

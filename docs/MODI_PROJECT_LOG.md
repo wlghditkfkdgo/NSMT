@@ -36340,3 +36340,236 @@ SHD(10 ms bin 100개 = 처음 1 s, 상대 위치 bias 끔, 화자 9 validation�
 - **tag:** 사전 등록 `exp/nsmt-flif-neo-20261224-qa34-prereg`(25d08bfb8, SNAPSHOT). 결과 tag `exp/nsmt-flif-neo-20261224-qa34` = 이 항목을 담은 commit(annotated; 완료된 평가 run).
 - **PAPER_DRAFT:** v0.3.62 — §5 E36 행 완료 [N78], §6 N78, §3 C1 · C5 근거 목록에 N78(주장 문장 · 등급 그대로).
 - **순서 메모:** qa33 / E35 사전 등록은 아직 commit 전이다(Codex BV 반영 중). 그 commit은 이 결과 commit 위에 올리고 PAPER_DRAFT v0.3.63이 된다.
+
+## 2026-12-24 12:51 KST — 사전 등록 (qa33 / E35; 사용자 결정 12-24 ~10:4x: qa32 보고의 대기 결정 여섯 항목을 그대로 붙여 넣은 답 = "여섯 항목 모두 진행"; Codex 계획 감사 BV "수정 후 승인" → 수정 반영(§12); 등록 대상 gate 4개와 본실험 70개는 아직 시작하지 않음): 재학습 네 부분 — (A) Hippocampus 반복 T_h 1 / 2 (F · D, MIT-BIH + SHD), (B) SHD relative position bias on F / D, (C) SHD causal attention mask F / D (Codex BP C-ii), (K) MIT-BIH K_m / K_ms — gate 4 + 본 70 = 74 run; C-i(qa34 / E36)와 dendrite 2단계(qa35 / E37)는 따로 등록; contribution 재검토는 Codex BU로 끝남(§9)
+
+### 1. 사용자 결정 (원문)
+12-24 ~10:4x 사용자 메시지 전체 (내 qa32 보고의 "결정이 필요한 것" 여섯 줄을 그대로 붙여 넣음):
+"Hippocampus 반복 횟수 T를 1 또는 2로 줄이는 실험(40 run) / SHD에서 위치 bias를 켠 D / F(10 run) / Codex BP 제안 C-i(0 run) / C-ii(10 run) / K_ms를 MIT-BIH에서 확인하는 실험(새 제안, 미등록) / 2단계 실험 / contribution 재검토를 Codex에 보내기"
+- 내 해석: 여섯 항목을 모두 진행하라는 뜻. 사용자에게 그렇게 알리고 묻지 않고 진행했다.
+- **학습 상태 (Codex BV 권고 문구)**: 등록 대상 gate 4개와 본실험 70개는 아직 시작하지 않았다. 구현 검증을 위한 1-epoch smoke와 일시적인 optimizer step(build 점검의 check step)을 수행했으며 그 결과를 공개한다(§7). 사전 예상은 기존 저장 결과를 알고 작성했다(§8).
+- 나눔:
+  - 재학습 A / B / C-ii / K = 이 batch (qa33 / E35).
+  - C-i (저장 checkpoint 진단, 학습 없음) = qa34 / E36.
+  - 2단계 (dendrite-only Neocortex) = qa35 / E37.
+  - contribution 재검토 = Codex BU (끝남, §9).
+- K는 qa32 보고에서 "새 제안, 미등록"이던 것을 여기서 처음 등록한다.
+- 보류 그대로: memory score, margin 문장. PAPER_DRAFT의 주장 문장과 등급은 바꾸지 않는다(§5 E35 행과 §8 이력만 추가).
+
+### 2. branch · base · 환경
+- branch `exp/nsmt-flif-neo`. 학습 code의 base = **e6169f471** (qa32 / E34 결과 commit; judge의 code 점검 기준). 이 commit의 부모 = **cbaf3f207** (qa34 / E36 결과; e6169f471 뒤에는 기록 · PAPER_DRAFT · `results/flif-v1-qa34*` 만 바뀜 — 학습 code 변경 없음; qa34의 `recompute_qa34.py`는 등록된 비학습 file).
+- 개발 worktree `/dev/shm/claude_scratch_29521dc8/wt-qa31` (detached HEAD). 실행은 tag에서 새로 만든 깨끗한 worktree에서 한다(§11).
+- 환경: conda `snn_recall` (python `-I -B`, `PYTHONDONTWRITEBYTECODE=1`), GPU 4장 (각 48 GB), syops는 driver가 file hash로 기록한다.
+- 실행 환경 고정 (Codex BV P1-5): driver는 호출자가 `PY`를 주면 STOP하고, 모든 자식 process에서 `PYTHONPATH` · `PYTHONHOME` · `PYTHONSTARTUP` · `PYTHONUSERBASE` 등을 지우고 `PYTHONNOUSERSITE=1`로 둔다. trainer가 import하는 module(config · utils · dataloader · layers · neurons · energy · rhythm_data · rhythm_eval · load_model · test · model · torch · syops · spikingjelly · timm · torcheval)을 runner와 같은 조건(cwd = classification, `-I` 없음)에서 stage 1 전과 stage 2 뒤에 불러, 불러온 모든 file이 classification/ 또는 interpreter prefix 안에 있는지, 내용 hash 기록이 두 번 같은지, syops 기록이 `-I` 기록과 같은지 확인한다. 실제 worker process 안에서 불러온 module을 기록하지는 않는다(학습 code를 바꾸지 않기 위해; 같은 환경 · 같은 경로에서 따로 확인).
+- 학습 code 변경 file (`qa33_reg.TRAIN_CHANGED`): `classification/{config.py, load_model.py, model.py, train_shd_qa30.py, scripts/run_shd_qa30.sh, scripts/run_mitbih4.sh}`.
+- 새 file은 모두 학습에 쓰이지 않는다(`qa33_reg.NONTRAIN`). build 점검 b8이 학습 경로가 base commit의 file만 import하는 것을 확인한다(최종 snapshot에서 다시 실행, §7).
+
+### 3. code · config 변경 (기본값에서는 아무것도 바뀌지 않음)
+| file | 변경 |
+|---|---|
+| `config.py` | `--attn_causal {0,1}` 추가(기본 0). 1이면 run 폴더 접미사 `_cz`. |
+| `load_model.py` | myModel에 `attn_causal`을 넘긴다. 다른 loader는 `--attn_causal 1`을 거절한다. |
+| `model.py` | `attn_causal = 1`이면 모든 hippocampus attention block의 `attn_window = -1`. 기존 `SSA_rel_scl._band`(대각 포함 아래 삼각, j ≤ i)를 score에 곱한다. relative bias가 있으면 bias 뒤에 곱한다. softmax가 없으므로 −inf mask가 아니라 0 / 1 곱이다. block이 없거나, band가 이미 있거나, kv_cat이거나, score가 dot이 아니면 거절한다. 새 parameter · buffer · RNG 사용은 없다. |
+| `train_shd_qa30.py` | `check_model`: `--hippo_T` 1 / 2 / 4 (1 / 2는 F · D만), `--attn_causal 1`은 F · D이고 `--ssa_pe 0` · T_h 4일 때만 허용; 모든 block의 attn_window와 model.T_h 확인. tag = `<cond>_pe<p>[_ht<T>][_cz]`. |
+| `run_shd_qa30.sh` | env `HT=1|2` (F · D만; `--hippo_T 4`를 바꿈; 바꾸기 전에 `--hippo_T <n>`이 정확히 한 번 · 값 4, 바꾼 뒤 정확히 한 번 · 값 HT인지 확인 — Codex BV P2), `CAUSAL=1` (F · D, PE=0, HT 없음). 둘 다 자기 SUITE가 필요하다(flif-v1-shd-qa30* / qa31* / qa32* 거절). RES / LOG를 정규화한 경로가 저장 폴더 안이면 거절한다. RESULT · SKIP 줄의 `pe=` 뒤에 `hippo_T=<T>` / `causal=1`. PE=1 주석을 "qa33 부분 B에서 등록"으로 고침(BV P3). |
+| `run_mitbih4.sh` | cond 접미사 `_nkm` / `_nkms` → `--neo_key_mem graded|lif` (rd_pop_lif_memd만). env `HT=1|2` (rd_pop_lif_memd / spkall_lif만; `--hippo_T 4 `를 바꿈; 같은 정확히-한-번 확인). 폴더 · stdout 이름에 `_ht<T>`, RESULT에 `ht=<T>`. |
+
+- 기본 경로가 그대로인지: build b1(SHD F / D, MIT-BIH F / D의 초기 state · group · RNG · eval 출력 · 한 step 뒤 parameter가 base와 bit 단위로 같음), 명령 k0b(기존 명령줄 436개의 argv · stdout 이름이 base runner와 같음), k0c(parser가 attn_causal = 0만 더함).
+- 새 판정 file (학습에 쓰이지 않음): `qa33_reg.py`, `summarize_qa33_shd.py`, `summarize_qa33_mitbih.py`, `summarize_qa33.py` (+ test 세 개), `reeval_qa33_mitbih.py` (BV P1-1, 새), `make_qa33_manifest.py`, `qa33_shd_config_manifest.json`, `qa33_mitbih_config_manifest.json`, `scripts/qa33_driver.sh`, `scripts/check_qa33_cmd.sh`, `check_qa33_build.py`.
+- judge의 split_label 문구에 Codex BU P2-6 경고를 넣었다("supported"는 반복을 줄였을 때 D 대비 F의 우위가 더 크다는 뜻일 뿐, F에 반복이 필요하다는 근거나 두 경로의 기능 분리 근거가 아님).
+
+### 4. 조건 · run
+| 과제 | 조건 | 내용 | run |
+|---|---|---|---|
+| SHD (qa30 protocol, 50 epoch) | F4 / D4 | 저장 qa30 F / D pe0 행 (72a795f44): F = pop LIF (나) memd query, D = Spikformer(DE); T_h 4, bias 끔, mask 없음 | 0 (저장) |
+| | F1 F2 D1 D2 | `HT=1|2` (부분 A) | 20 |
+| | Fb Db | `PE=1` relative position bias on (부분 B) | 10 |
+| | Fc Dc | `CAUSAL=1` causal mask (부분 C) | 10 |
+| MIT-BIH (저장 protocol, VAL=0, 30 epoch, 11 token) | F4 / D4 | 저장: F = flif-v1-mitbih-rd (ebcf18399; 42 / 7 / 2026) + qa15t (6de61f99b; 123 / 1024); D = flif-v1-mitbih-r1 (546d16ba5) + qa15t | 0 (저장) |
+| | F1 F2 D1 D2 | `HT=1|2` (부분 A) | 20 |
+| | Km Kms | `rd_pop_lif_memd_nkm` / `_nkms` (부분 K = qa32를 MIT-BIH에서) | 10 |
+| gate | SHD F / D | seed 42, 1 epoch = commit된 qa30 smoke 행과 35 field 같음 | 2 |
+| | MIT-BIH F / D | seed 42, 30 epoch = 저장 seed 42 행과 time_s / sha / dir 말고 모두 같음 | 2 |
+
+- seed 42 / 7 / 2026 / 123 / 1024. 합계 74 run (gate 4 + 본 70).
+- MIT-BIH spkall_lif는 runner 기본 aux loss α 0.1로 학습한다(저장 D 행과 같음).
+
+### 5. data · split
+- **읽기 전용 입력 snapshot (Codex BV P1-3)**: `/dev/shm/claude_scratch_29521dc8/qa33_data/` (폴더 0555, file 0444). 내용은 main checkout의 원본을 복사한 것이며 sha256이 같다. 실행 worktree의 `classification/dataset`은 `qa33_data/dataset`을 가리키는 link다. driver는 시작 시, 각 stage 전후, MIT-BIH 재평가 뒤, ALL DONE 직전에 link 대상, 폴더 · file mode, file 수, 세 file의 sha256을 다시 확인한다. 한계: 내가 소유자이므로 mode는 보호가 아니라 표시이고, stage 중간에 바뀌었다가 되돌아오는 경우는 잡지 못한다. worker별로 읽은 입력의 sha를 남기지는 않는다(학습 code 무변경).
+- SHD: `dataset/shd/shd_bin10ms_1s.npz` → snapshot (sha256 91b2b096…; 10 ms bin 100개 × 700 channel). train = 공식 train에서 화자 9를 뺀 7,329, validation = 화자 9 (827), checkpoint = validation 정확도가 처음 최고인 epoch, 성능 판정에 쓰는 공식 test 2,264는 한 번(별도 attention 진단은 test를 다시 돈다). 지표 = test 정확도(정답 수 k / 2,264, 정확한 분수).
+- MIT-BIH: `DATA` = manifest root_path = snapshot `qa33_data/mitbih` (driver가 이 값만 허용; judge의 `--data`는 경로 · 두 csv sha256 · 읽기 전용을 확인). train csv sha256 211f0902…, test csv 39a4b250…. VAL=0, 지표 = 마지막 epoch test macro-F1 (소수 6자리).
+
+### 6. 등록 비교 · 규칙 · label (judge docstring이 정본)
+**비교** (d_s = 100 (A_s − B_s) %p)
+- SHD: pair A1 F4 − F1, A2 F4 − F2, A3 D4 − D1, A4 D4 − D2, A5 F1 − D1, A6 F2 − D2, **A9 F2 − F1, A10 D2 − D1** (보조, Codex BV P2: T_h 2 후보를 A1 · A2 두 판정의 비교로 추론하지 않기 위해; 판독만, label 없음), B1 Fb − Db, B2 F4 − Db, B3 Db − D4, B4 Fb − F4, C1 F4 − Dc, C2 Dc − D4, C3 Fc − F4, C4 Fc − Dc; inter A7 (F1 − D1) − (F4 − D4), A8 (F2 − D2) − (F4 − D4), B5 (Fb − Db) − (F4 − D4), C5 (Fc − F4) − (Dc − D4).
+- MIT-BIH: A1–A10 같은 꼴, H1 F4 − Km, H2 Km − Kms, H3 F4 − Kms.
+- 주 질문: A = A1, B = B1, C = C1, K = H1. C1(F4 − Dc)은 "mask 없는 F vs mask 있는 D" 질문이고, 둘 다 mask인 비교는 C4다(BV Q3).
+
+**규칙** (qa30–qa32와 같음)
+- better / worse: |평균| ≥ 0.5 %p이고 5 seed 중 4개 이상이 같은 부호. 그 밖은 no clear difference.
+- bar A: 평균 ≥ +0.1 %p이고 energy A / B ≤ 1.5. bar B(반대): 평균 ≤ −0.1 %p이고 B / A ≤ 1.5.
+- 반올림: SHD는 정답 수라 정확도 경계가 없고 energy만 corner를 본다 — energy 경계에서는 **해당 bar만** withheld이고 정확도 판정은 그대로다. MIT-BIH는 4-corner(F1 · energy 독립) — 경계에서 바뀌면 그 비교 전체가 withheld이며, 표 · json · label 문구 · 예상 채점이 **같은 유효 판정 함수**를 쓴다(withheld이면 bar도 어디서나 withheld; Codex BV P1-7).
+- 판독: shown / reversed / bar only / reverse bar only / bar withheld / withheld / not shown.
+- inter는 5-seed 판정만 낸다(bar · energy 없음). gap이 줄었다는 주장은 등록 interaction(B5 · C5)이 기준을 넘을 때만; pair가 not shown인 것만으로는 주장하지 않는다(BV P2).
+- 등록 판독은 --sha = tag commit = HEAD, code 깨끗, 모든 artifact · gate · weight 목록(329개) · MIT-BIH 재평가 json이 통과할 때만 나온다. 공식 판독 = driver의 ALL DONE이 찍힌 실행의 judge 출력뿐이다(judge 단독 실행의 registered_reading은 공식 판독이 아님; 그 git 점검은 추적 file 중심; BV P2-4).
+- **MIT-BIH 재평가 (BV P1-1)**: stage 2 직후 `reeval_qa33_mitbih.py`가 32개 MIT-BIH run(gate 2 + 본 30) 각각의 config.pt · best+model.pt를 한 번 읽어(읽은 byte의 sha256 기록) 모델을 만들고 test 전체를 평가해, macro-F1 · class별 F1이 final+result.csv와 1e−6 안에서 같아야 통과한다(아니면 STOP). K_ms key LIF test 발화도 재서 기록한다. MIT-BIH judge는 이 json의 sha256이 weight 목록과 같고 F1이 RESULT · CSV와 같을 때만 읽으며, K_ms 활성 gate는 neuron_energy.csv와 재평가 값 둘 다 ≥ 0.001을 요구한다.
+- **MIT-BIH 행 산술 (BV P1-2)**: macro-F1 = class별 F1 평균, average_acc = class별 acc 평균, total − neuron = syn, syn = 0.9 AC + 4.6 MAC(있을 때)을 표시 자릿수의 반올림 허용 범위로 확인; epoch log 값 유한. 어긋나면 STOP.
+- **weight 목록 (BV P1-1 / P1-5)**: SHD 42 run × 4 (.pt · .pth · run_hashes.sha256) = 168 + MIT-BIH 32 run × 5 (config.pt · best+model.pt · best_log_0.csv · final+result.csv · neuron_energy.csv) = 160 + 재평가 json 1 = **329**. 만든 직후 목록 자체의 sha256을 따로 고정하고, ALL DONE 전에 목록 sha256 · 디스크의 정확한 file 집합과 개수 · 각 file sha256을 모두 다시 확인한다.
+
+**label**
+| label | 정의 | 읽는 법의 제한 |
+|---|---|---|
+| rep_label (A1) | shown → "5-seed 규칙에서 반복이 F에 도움"; reversed → T_h 1이 T_h 4보다 뚜렷하게 높음; 그 밖 no clear difference(bar 판독 표기) / withheld | A2 / A3 / A4 / A9 곁에. A1은 이 protocol에서 F의 T_h 4와 1의 성능 차이만 본다 |
+| th1_cost_label / th2_cost_label (A1 / A2) | 비용 규칙의 역할을 바꿈: supported ⇔ A1 (A2)가 better가 아니고(T_h 4가 뚜렷하게 높지 않음) E(F1) / E(F4) < 1 (두 corner 포함)이고 **MAC 수가 등록값: SHD는 F1 (F2) · F4의 모든 행, MIT-BIH는 F1 (F2)의 모든 행과 F4 재현 gate 행(seed 42, MACop 0.92; 저장 F4 RESULT에는 MAC field가 없음)**. 여러 조건이 동시에 걸리면 순서: withheld(반올림) → not supported(정확도) → withheld(MAC) → 비용 (BV P1-8) | 동등성 · 비열등성 아님. 문구에 평균 · seed 부호 · 판독 · 두 bar를 항상 적음 |
+| split_label (A7) | shown → supported(F의 D 대비 gap이 T_h 1에서 더 큼); reversed → against; 그 밖 not shown | BU P2-6 · BV P2: "supported"는 반복을 줄였을 때 D 대비 F의 우위가 더 크다는 뜻일 뿐. A1은 이 protocol에서 F의 T_h 4와 1만 비교하며, 반복이 F에 필요하다는 근거나 두 경로의 기능 분리 근거가 아님 |
+| bias_label (B1) | result ∈ {shown, reversed, not shown, withheld}; 판독(bar only 등)과 두 bar는 따로 field (BV P1-6) | B2 · B3 · B4 · B5 곁에. D가 좋아졌는지 F가 낮아졌는지 구분해 적음 |
+| causal_label (C1) | result ∈ {shown, reversed, not shown, withheld}; 판독 · bar 따로 | C2 · C3 · C4 · C5 곁에 |
+| cost_label (MIT-BIH H1) | supported ⇔ H1이 worse가 아니고 E(F4) / E(Km) < 1 (corner 포함)이고 **Km · Kms 열 run 모두** MAC = 2.52 M (qa32와 같은 범위; BV P1-8). 순서는 위와 같음 | MIT-BIH K_m의 MAC 2.52 M는 F 0.92 M의 2.7배(graded key Linear, D = 384; 구조 추정 +1,622,016 − 25,344 = +1,596,672, BV) → 비용 방향은 대부분 구조로 정해짐 |
+| key_label (H2) · reference_label (H3) | K_ms key LIF test 발화 ≥ 0.001이 모든 seed에서, neuron_energy.csv rho와 재평가 값 둘 다일 때만; 아니면 withheld | H2 문구: "같은 방식으로 만든 key current"(따로 학습한 두 모델; 같은 전류가 아님; BV P2) |
+| joint (summarize_qa33.py) | th1_joint · split_joint = supported인 과제 수(both / one / neither)와 **withheld 수**를 함께; neither는 supported 0개일 때만이며 withheld 수를 병기 (BV P2) | 판정이 아니라 과제 label의 개수 |
+
+- 보고만: 새 조건 각각의 twin 대비 energy 비, rho_hippo / rho_neo, MAC, seed 순 표, attention 곱 추정(attn_ops.csv), **seed 집중도** (MIT-BIH H2 · H3 각각, (d_123 + d_1024) / Σ_s d_s; 분모 0이면 NA; 부호 상쇄로 100 %를 넘을 수 있음; qa32에서 본 두 seed를 미리 고정한 것이며, 결과를 보고 가장 큰 두 seed를 고르는 통계는 따로 탐색으로 표시; BV). **causal mask에서는 q kᵀ 수를 mask 전 전체 N × N 곱으로 센다** — mask가 연산 수를 줄이지 않는다(syops MAC도 그대로; smoke D 36.5670 M = D_cz 36.5670 M).
+- 동등성 기준은 등록하지 않는다. 따라서 결과에서 "≈ / 같다 / 비열등"을 쓰지 않는다(Codex BU 4.1).
+
+### 7. 점검 (모두 tag 전 개발 worktree에서; BV 반영 뒤 최종 snapshot = cbaf3f207 + 이 항목의 변경으로 다시 돌린 값)
+| 점검 | 결과 |
+|---|---|
+| `check_qa33_build.py` (GPU 0, 명령 점검이 만든 실제 runner argv; 27 job) | **119 / 119 PASS** — b1 기본 경로 bit 단위 같음(SHD F / D, MIT-BIH F / D; 시작 state_dict · group · RNG · eval 출력 · step loss · step 뒤 parameter); b2 T_h 1 / 2: 시작 상태 · group · RNG · parameter 수가 T_h 4 twin과 같음(길이 T_h인 상수 buffer `.neuron.b`만 다름, 이름 · 개수 등록: D 8 · F 7), value spike step 수 = T_h, check step의 gradient 모두 유한(F 33개 + 없음 1, D 22개); b3 causal: 모든 block attn_window −1, attention 출력 = 손 계산 ((q kᵀ) · scale · band) v (오차 0), bias(PE=1 두 줄): 손 계산 ((q kᵀ) · scale + b[j − i]) v (오차 0); 학습 mode BN에서 frame 순서 섞기(check step 뒤, train 쪽 16 sample) D 0.00, D + mask 3.98e−3, D + bias 1.17e−3, F 8.67e−3, F + mask 7.50e−3, F + bias 8.93e−3; 학습된 qa30 seed-42 weight(sha256 고정, strict load)의 frozen-BN eval에서 섞기 차이 D 0.00, D + mask 0.373, F 0.662, F + mask 0.587, 같은 weight에서 mask 효과 D 5.96 · F 6.15; 다시 불러온 model의 attn_window · eval logit 같음(차이 0); b4 MIT-BIH Km / Kms: k_linear 한 번 [B, N, D] = query가 읽는 membrane, q_bn 입력 = 같은 membrane, Kms k_lif 발화 5.85 %(train 쪽 16 sample), 손 계산 attention 오차 8.4e−8; b5 폴더 이름; b6 거절 5개; b8 학습 경로 module 12개 = base file, 새 file은 모두 등록된 비학습 file |
+| `scripts/check_qa33_cmd.sh` (가짜 python, `%q` 인자) | **1,953 / 1,953 PASS** — k0a 5 (ignored 포함 untracked 전체; 등록된 비학습 file 예외), k0b 511 (기존 줄 = base runner 그대로), k0c 436, k1 666 (과제별 정확한 key 집합과 값, root_path = snapshot), k2 83 (stage별 정확한 집합: gate 4 + 본 70), k3 70, kn 182 (변조 거절 · runner 거절; MIT-BIH seq_len · num_channels 변조 포함) |
+| judge test | SHD **218 / 0**, MIT-BIH **356 / 0** (CPU) · **364 / 0** (GPU 1 재평가 포함), joint **175 / 0** |
+| precheck (code 점검 끔; tag 전) | SHD PASS (저장 행 10, gate 기준 a9383427…, snapshot npz 91b2b096…, manifest 275149a2…); MIT-BIH PASS (저장 2 조건, 내용 hash, manifest 327c35df…, DATA = manifest root_path = 읽기 전용 snapshot, 두 CSV sha256 등록, 쓰기 bit 없음). code 점검을 켜면 tag가 없어 STOP (예상대로) |
+| `make_qa33_manifest.py --check` (SHD / MIT-BIH, smoke · 저장 seed-42 config에서 다시 만듦) | 둘 다 **CHECK PASS** (MIT-BIH는 root_path만 snapshot으로 바뀜) |
+| SHD gate 판정 (실제 smoke F / D 행) | PASS (BV 반영 전 judge로 확인; 반영 뒤에는 judge test가 gate 경로를 다시 확인) |
+| 1-epoch smoke (seed 42) | SHD 10개, MIT-BIH 8개 모두 rc 0 (아래 표) |
+
+**smoke (1 epoch, seed 42; 성능 판단에 쓰지 않음, 구조 값만 등록)**
+| 과제 · 조건 | acc / f1 | MAC M | syn µJ | params | rho_hippo |
+|---|---|---|---|---|---|
+| SHD F (= qa30 smoke 행) | 0.339664 | 45.5270 | 213.540386 | 390,144 | 0.0900 |
+| SHD F_ht2 | 0.302562 | 27.2947 | 127.589470 | 390,144 | 0.0731 |
+| SHD F_ht1 | 0.276060 | 18.1786 | 84.683560 | 390,144 | 0.0459 |
+| SHD F_pe1 (= qa30 smoke 행) | 0.309187 | 45.5270 | 213.479573 | 391,736 | 0.0885 |
+| SHD F_cz | 0.319346 | 45.5270 | 213.322351 | 390,144 | 0.0813 |
+| SHD D (= qa30 smoke 행) | 0.264576 | 36.5670 | 172.381005 | 192,256 | 0.0778 |
+| SHD D_ht2 | 0.292403 | 18.2835 | 85.781394 | 192,256 | 0.0601 |
+| SHD D_ht1 | 0.237633 | 9.1418 | 42.686946 | 192,256 | 0.0429 |
+| SHD D_pe1 | 0.269435 | 36.5670 | 172.353294 | 193,848 | 0.0756 |
+| SHD D_cz | 0.359541 | 36.5670 | 172.225883 | 192,256 | 0.0731 |
+| MIT-BIH F | 0.609519 | 0.92 | 6.86 | 1,083,264 | 0.0761 |
+| MIT-BIH F_ht2 | 0.578741 | 0.54 | 3.67 | 1,083,264 | 0.0599 |
+| MIT-BIH F_ht1 | 0.708154 | 0.36 | 2.15 | 1,083,264 | 0.0466 |
+| MIT-BIH D | 0.729736 | 0.78 | 6.34 | 904,320 | 0.0675 |
+| MIT-BIH D_ht2 | 0.639977 | 0.39 | 3.03 | 904,320 | 0.0570 |
+| MIT-BIH D_ht1 | 0.674109 | 0.20 | 1.36 | 904,320 | 0.0341 |
+| MIT-BIH K_m | 0.605460 | 2.52 | 13.60 | 1,083,264 | 0.0739 |
+| MIT-BIH K_ms | 0.739697 | 2.52 | 13.31 | 1,083,264 | 0.0616 |
+- MIT-BIH K_ms key LIF (`data_block.0.ssa.k_lif.neuron`) 발화 0.0455.
+- MIT-BIH의 첫 smoke 8개는 DATA가 worktree에 없어 모두 SKIP(rc 1, FileNotFoundError, 3초)였다. 내 실패 scratch 폴더 두 개만 지우고 DATA를 main checkout 경로로 주어 다시 돌렸다. 이 때문에 driver에 DATA sha 고정과 root_path 고정을 넣었다.
+- 시간과 memory (BV P3로 고침): raw time_s SHD 63–130 s · MIT-BIH 22–61 s (4 job 동시), SHD trainer stdout 'total' 28–87 s, 최대 memory SHD 0.57–1.49 GB (stdout peak_mem_GB). 이전 초안의 "59–126 s"는 출처를 찾지 못한 값이었다(내 실수). R20(GPU당 5 slot)으로 등록한다.
+- smoke는 고치기 전 code(BV 반영 전)로 돌렸다. BV 반영은 판정 · 점검 file과 runner의 `--hippo_T` 확인 줄 · 주석뿐이라 smoke 값(구조 값)은 그대로 쓴다; runner 변경 뒤의 argv는 명령 점검 k0b · k1이 다시 확인한다.
+
+**내 실수 (점검 code; 학습 code 아님)**
+- build 점검 첫 판 FAIL 17: (1) T_h 길이의 상수 buffer `.neuron.b`(모두 1)를 시작 상태 차이로 셈, Neocortex의 같은 이름 buffer는 token 길이라 따로 구분해야 했음; (2) 학습 전 eval mode에서는 BN running 통계가 초기값이라 출력이 상수 → 순서 섞기 차이가 모두 0으로 나옴 → check step 뒤 학습 mode BN에서 재고, 반복 차이 0 · 출력 표준편차 > 0을 함께 확인; (3) SHD 폴더 이름을 경로의 다른 층에서 찾음.
+- 명령 점검의 DATA 기본값이 worktree 경로였다(manifest root_path와 다름). k1이 잡았고 root_path로 고쳤다.
+- (BV 반영 중) build 점검 첫 재실행 FAIL 13: 12개는 내가 등록할 buffer 이름 목록(HIPPO_B)을 비워 둔 탓, 1개는 한 step 학습한 model의 frozen-BN eval 순서 섞기 차이가 mask가 있어도 모두 0이라 test가 되지 않음(eval mode의 hippocampus attention이 조용함) → 이름 등록, frozen-BN eval은 학습된 qa30 seed-42 checkpoint(sha256 고정)로 바꾸고 한 step model 결과는 보고만.
+- (BV 반영 중) driver 자원 점검에서 GPU 목록 정렬이 실패하면 GPU를 하나도 확인하지 않고 통과할 수 있었다(fail-open) → 개수 확인 추가, 조회 오류는 STOP.
+- 이전 build 점검 머리말의 "26 case"(실제 25)와 b3의 "eval" 표현이 틀렸다(BV P3).
+
+### 8. 사전 예상 (blind 아님 — 저장 결과를 앎)
+- file: `results/flif-v1-qa33-prereg/predictions_qa33.md` (sha256 6768d24e135d126c73bf54ddd13e3c2fc191a13063a01bd825c7f9156734d8ef; 기준선 줄만 저장 등록값으로 고친 뒤의 값, 그 뒤 변경 없음).
+- 시각의 근거 (Codex BV P3, 분리해서 적음): 예상 file의 최종 mtime 10:55:24 (기준선 줄 수정 뒤의 값 하나만 남음; 원문 작성 시각은 따로 기록되지 않음 — 미확인). Codex BU 실행 10:52–11:00 중에 썼다. 이 batch 첫 code 변경 시각은 기록이 없다(미확인; 내 작업 순서로는 예상 뒤). 첫 smoke: 폴더 `log/scratch-qa33-smoke` 생성 11:00:51. 독립적인 시각 증빙은 없다. 현재 sha256이 현재 내용을 고정한다.
+| ID | 비교 | 예상 판정 | 예상 평균 범위 | 비고 |
+|---|---|---|---|---|
+| PA1 | MIT-BIH A1 F(T4) − F(T1) | no clear difference | [−0.3, +0.8] | |
+| PA2 | SHD A1 F(T4) − F(T1) | no clear difference | [−1.5, +1.5] | |
+| PA3 | MIT-BIH A3 D(T4) − D(T1) | better (T4 높음) | [+0.5, +2.0] | |
+| PA4 | SHD A3 D(T4) − D(T1) | no clear difference | [−1.5, +1.5] | |
+| PA5 | 두 과제 A7 상호작용 (F1 − D1) − (F4 − D4) | no clear difference | MIT-BIH [−0.5, +1.5], SHD [−2, +2] | |
+| PA6 | energy 비 F(T1) / F(T4) | — | MIT-BIH 0.30–0.40, SHD 0.30–0.45; D(T1) / D(T4) 0.22–0.32 | syops |
+| PA7 | 실행 | 40 / 40 RESULT, hippocampus 발화율 T1 < T4 | | |
+| PB1 | SHD B1 F_pe1 − D_pe1 | better (F 높음) | [+2, +6] | |
+| PB2 | SHD B3 D_pe1 − D_pe0 | better | [+2, +7] | |
+| PB3 | SHD B4 F_pe1 − F_pe0 | no clear difference | [−1.5, +1.5] | |
+| PC1 | SHD C1 F − D_C | better (F 높음) | [+2, +6] | |
+| PC2 | SHD C2 D_C − D | better | [+1.5, +6] | |
+| PC3 | SHD C3 F_C − F | no clear difference | [−2, +1] | |
+| PK1 | MIT-BIH H1 F − K_m | no clear difference; cost label supported | [−0.5, +0.5] | |
+| PK2 | MIT-BIH H2 K_m − K_ms | no clear difference | [−0.5, +0.5] | |
+| PK3 | MIT-BIH K_ms key LIF 활성 | pass | | |
+
+**채점표 (결과 전 고정; Codex BV Q5)** — 예상값 자체는 바꾸지 않는다.
+| 예상 | 채점 |
+|---|---|
+| PA1–4, PB1–3, PC1–3 | 등록 verdict 일치와 평균 범위 적중(양 끝 포함)을 **따로** 센다 |
+| PA5 | MIT-BIH · SHD A7을 각각 채점(verdict, 범위) |
+| PA6 | 두 과제 × F · D의 네 비율을 각각; seed별 비의 평균이 아니라 조건별 평균 energy의 비(E(T1) / E(T4)) |
+| PA7 | (i) 40 / 40 유효 RESULT, (ii) 두 과제 × F · D의 평균 rho_hippo(T1) < rho_hippo(T4) 네 개를 따로 |
+| PK1 | H1 정확도 verdict와 cost_label supported를 따로 |
+| PK2 | H2 수치 판정(verdict)으로 채점; 활동 경고 때문에 label만 보류되면 그 사실을 병기 |
+| PK3 | 다섯 seed 모두 rho ≥ 0.001이면 맞음, 실제 저활성이면 틀림 |
+- 반올림으로 보류된 항목은 채점하지 않는다(미채점). 실행이 STOP으로 끝나면 불완전한 batch로 전체 적중률을 내지 않는다. 판정 · 범위 · 실행 · 활성의 분모를 각각 적는다.
+- judge가 같은 규칙으로 채점표를 출력한다(유효 판정 함수 공유).
+- 이 예상은 등록 label 판정에 쓰지 않는다.
+
+### 9. Codex BU (contribution 재검토; 사용자 항목 6) — 판정 "수정 후 사용"
+- 입력: 04:43 항목 §3.6의 「언제 / 무엇」 재정리안, BP 문장, qa32 결과, PAPER_DRAFT C1–C6, SpikeWeave 원문, 비교 보고서. 10:52 시작, 11:00 끝. 원문: `results/flif-v1-qa33-prereg/codex/out_contrib_BU.md` (prompt 같은 폴더).
+- 요지:
+  - **query-only coupling**: F의 구조 정의 · Neocortex readout 단순화로는 유지; "기억을 key에 넣을 필요가 없다" · "query에만 넣으면 정확도가 보전된다"는 **철회**(SHD L > F reversed, qa32 F가 세 조건 중 평균 최저). 상위 설명 후보: "recurrent states condition attention through graded queries, while the source and representation of keys are separate architectural choices."
+  - **「언제 / 무엇」**: 설계 동기로 유지, 배타적 정보 분리 주장은 제외(P1-2). "causal membrane query"는 "inference에서 frozen BN일 때 token 수준 prefix-conditioned query + mask 없는 full-window attention"으로 한정(P1-1; training의 sequence-wide BN은 엄밀한 prefix causality를 깨고, j > i 항도 합에 들어감).
+  - **contribution 권고 3개 + 분석 결과 1개** (BU 자체 A/B/C 분류; 초안 공식 등급과 별개): ① Asymmetric membrane-guided spiking attention (C 설계 기술) ② Pathway-specific temporal processing and conditional order benefits (B 조건부: SHD F − S, F − D, MIT-BIH F − R, F − D shown) ③ Reduced estimated cost of the direct membrane-query interface (A 특정 내부 비용 비교; F vs QKs −147,456 parameter · 0.885×, F vs K_m 0.9755×) + 분석: graded history-dependent changes in attention access (N64 · N72 · N73, 효과 작음).
+  - **철회 · 격하 권고**: C3 withdrawn, C4 → Method, C1의 "linear cost" 삭제(P1-4), T0 전면 교체(P1-3; task-general · Transformer-level accuracy · small fraction of energy 결합 과도). SpikeWeave 대비 우열 · 최초성 주장 금지(SpikeWeave SHD 96.43 % vs F 80.76 %, protocol 미확인). F가 D보다 syops가 MIT-BIH 약 4.7 %, SHD 약 23.0 % 높다는 반대 근거도 함께 적을 것.
+  - **이 batch 해석표 (Q4; 등록 전 권고)**: (A) F₄ − F₁만으로는 반복의 일반 효과와 F 특유 효과를 못 나눔 → interaction G₄ − G₁ 등록 권고(= −A7); "T_h 1에서 F − D가 커지면 시간 분리의 가장 강한 근거"는 과장(P2-6); T_h 1 / 2 energy 0.33 / 0.55×는 이전의 어림값. (B) bias의 둘째 항 Σ b(i−j) v_j는 query에 의존하지 않는 value 혼합 경로 → D 개선의 원인 분리 안 됨. (C-ii) 한 query의 합산 항 수 100 → 평균 50.5(current scale · 발화가 바뀜), mask가 행별 연결 수로 위치 단서를 줌, dense matmul 뒤 mask라 연산 수 안 줄어듦; "D+C ≈ F면 membrane query가 causal mask와 같은 연산"은 금지. (K) MIT-BIH MAC 조건은 그 tensor 크기로 산출할 것, K_ms 활성 검사 · seed 집중도를 사전 지정.
+  - P1 8 / P2 19 / P3 7 (대부분 PAPER_DRAFT 문장 · 기존 기록 대상).
+- **이 batch에 반영한 것**: (1) split_label 문구에 P2-6 경고(§3, §6); (2) 동등성 기준 미등록 → "≈" 금지(§6); (3) MIT-BIH MAC 등록값을 smoke 실측(K_m 2.52, F 0.92 M)으로(§6); (4) K_ms 활성 gate(rho ≥ 0.001, 모든 seed)는 이미 등록; seed 집중도(순차이 중 seed 두 개의 몫)는 결과 항목에서 보고만(qa32와 같게); (5) causal mask의 연산 수 · 위치 단서 · current scale은 한계(§10)에 적음; (6) A7 부호: A7 = G₁ − G₄ (BU의 I₄,₁ = G₄ − G₁의 부호 반대).
+- **반영하지 않은 것 (사용자 결정 대상; BU "사용자에게 물어야 할 결정")**: ① 「언제 / 무엇」을 중심 설명으로 둘지(BU: 유지, 배타 분리 제외) ② F를 기준 모델로 둘지(BU: 지금은 유지, K와 S2 결과 뒤 결정) ③ C3 공식 철회 · C4 Method 이동(BU: 둘 다 권고) ④ contribution을 구조 · 조건부 순서 이득 · 내부 비용 비교 세 항목으로(BU: 권고) ⑤ accuracy 보전을 주장하려면 동등성 / 비열등성 허용 폭을 결과 전에 정할지 ⑥ S2의 「시간 + 메모리」를 채택 기준으로 쓸지(쓰면 latency · peak memory 실측). PAPER_DRAFT 주장 문장 · 등급은 그대로 둔다.
+
+### 10. 한계
+- (A) T_h를 줄이면 반복 횟수와 함께 hippocampus LIF의 token당 발화 기회, BN 입력 분포, firing, gradient 경로, step 합산이 같이 바뀐다. A1은 "반복 횟수 전체 묶음"의 효과이며 내용 표현에 반복이 필요한지를 따로 보여 주지 않는다. F와 D가 같은 방향으로 바뀌어도 기능 분업의 근거가 아니다.
+- (A) MIT-BIH와 SHD에서 T_h의 영향 방향이 다르면 과제별로만 읽는다(보편 최적 T_h 주장 금지).
+- (A, BV Q4) T_h를 바꾸면 LIF의 integration · threshold · reset 기회와 역전파 경로가 함께 달라지고, 일부 BN은 T와 B를 합친 입력을 받는다. F의 direct query는 한 번 계산해 T_h step에 복제하지만 D의 query는 step별 spike다. 같은 parameter 수 · 같은 초기값으로 학습 동역학을 통제했다고 할 수 없다.
+- (F vs D) 두 모델은 parameter 수와 표현 경로가 다르다. MIT-BIH에서는 F의 aux loss α = 0, D의 α = 0.1이다(저장 행과 같은 recipe; train.py 안의 loss 적용 방식은 이 감사에서 미확인).
+- (B) relative position bias는 위치 정보만이 아니라 query와 무관한 value 혼합 경로(Σ_j b(j−i) v_j; code의 table offset은 j − i)를 더한다. Fb / Db의 차이를 "위치 정보 이상의 우위"로 읽지 않는다. parameter도 199 × 8 = 1,592개 늘어난다.
+- (C) causal mask는 대각 포함 아래 삼각(j ≤ i)을 score에 곱한다. 허용 연결은 10,000 → 5,050개(행 평균 50.5)다 — 이는 허용 항 수이며, 실제 0이 아닌 곱의 수와 발화 변화는 입력에 따라 다르다(특정 방향으로 바뀐다고 쓰지 않음; BV Q4). `_op_counter`는 q kᵀ를 mask 전, A v를 mask 뒤의 0이 아닌 곱으로 센다(syops MAC, 0이 아닌 연산 추정, 실제 GPU 시간은 서로 다름). mask는 행별 연결 수로 위치 단서도 준다. F는 signed graded query, D는 비음수 spike score라 같은 mask가 두 모델에 다르게 작용한다. 연산 수는 줄지 않는다(mask가 전체 곱 뒤; syops MAC 같음). training의 BN은 sequence 전체 통계를 쓰므로 학습 중 엄밀한 causality는 아니다. "F의 membrane query가 causal mask와 같은 일을 한다"는 결론 금지. causal 변형의 streaming · online 비용 이점도 보여 주지 않는다.
+- (K) MIT-BIH K_m / K_ms의 MAC은 2.52 M로 F 0.92 M의 2.7배(D = 384 graded key Linear가 MAC; 구조 추정 membrane key projection 11 × 384² = +1,622,016, k_bn 네 copy → 한 copy −25,344, 순 +1,596,672 — smoke 실측 0.92 → 2.52 M와 일관; MIT-BIH의 layer별 syops 표 자체는 확인하지 않음). cost_label의 비용 방향은 대부분 구조로 정해진다 — 학습된 효율 · 정확도 보전의 근거가 아니다. K_ms와 K_m은 따로 학습한다(같은 전류를 공유하는 개입이 아님). H1은 key 출처와 표현 형태가 함께 바뀌고, H2는 LIF integration · threshold · reset · surrogate gradient 효과가 묶이며, H3은 step별 입력 변화와 BN 차이도 포함한다. H3 = H1 + H2 (seed별)라 세 비교는 독립 증거가 아니다. K_m의 dense q kᵀ는 sample당 네 step 기준 185,856, 공유 가능한 한 step 기준 46,464이며, K_ms는 step별 spike가 달라 같은 재사용 가정을 쓸 수 없다(MIT-BIH에서 이 attention 추정을 실제로 내는 경로는 없음; BV).
+- 저장 비교 행(F4 / D4)은 다른 batch · commit에서 왔다(SHD 72a795f44; MIT-BIH ebcf18399 / 546d16ba5 / 6de61f99b). gate는 seed 42만 재현한다(SHD 1 epoch, MIT-BIH 30 epoch). MIT-BIH의 다른 두 seed(123 / 1024)는 별도 qa15t batch다. A5 · A6 · B1 · C4 · H2처럼 같은 batch 안의 비교와 저장 행을 쓰는 비교(A1 · A3 · B2 · B3 · C1 · C2 · H1 · H3)를 구분해 읽는다.
+- 점검의 범위: build b1은 seed 42의 16 sample 입력과 일반 cross-entropy 한 step의 기본 경로 회귀검사다 — 실제 MIT-BIH D의 aux loss를 포함한 전체 학습, scheduler 전 과정, 모든 seed의 불변성은 보여 주지 않는다("검사한 기본 경로에서 같음"으로 한정; BV Q1-5). 명령 k0b는 이제 인자 경계까지 비교한다(%q). trainer는 첫 tag만 검사하므로 seed tag의 정확성은 명령 점검 k1과 사후 폴더 검사에 의존한다. HT와 PE=1을 함께 쓰는 비등록 조합을 runner가 모두 막지는 않는다(등록 queue에는 없음; k2가 queue를 정확히 고정).
+- build 점검의 check step과 smoke는 정식 run과 다른 process · 폴더에서 했고 그 weight를 쓰지 않는다(재사용 없음; 폐기 증빙은 폴더가 scratch-*인 것뿐).
+- seed는 고정 test set 위의 학습 잡음이다. 유의성 · 동등성 · 비열등성 검정이 아니다. 동등성 허용 폭은 등록하지 않았다.
+- syops는 attention 행렬곱을 세지 않는다(attention 곱은 보고 전용 추정). 총 energy · hardware 효율 주장 아님.
+- 예상은 blind가 아니다(저장 결과를 앎). SpikeWeave 재현 · 우열 판단 아님.
+
+### 11. 명령
+- 점검 (개발 worktree, `NSMT/`; python = `/home/yschoi/.conda/envs/snn_recall/bin/python`):
+  - 명령 점검: `env -u LD_LIBRARY_PATH KEEP=1 bash nsmt_flif_v1/classification/scripts/check_qa33_cmd.sh <빈 scratch 폴더>`
+  - build 점검: `cd nsmt_flif_v1/classification && LD_LIBRARY_PATH=<env>/lib CUDA_VISIBLE_DEVICES=0 PYTHONDONTWRITEBYTECODE=1 python -B check_qa33_build.py --argv <명령 점검 run 폴더>/argv.txt --tmp <scratch>`
+  - 판정 test: `python -I -B test_summarize_qa33_shd.py`, `test_summarize_qa33_mitbih.py`, `test_summarize_qa33.py`
+  - precheck: `python -I -B summarize_qa33_shd.py --precheck --sha <sha> --no-code-check --npz <snapshot npz>`, `summarize_qa33_mitbih.py --precheck --sha <sha> --no-code-check --data /dev/shm/claude_scratch_29521dc8/qa33_data/mitbih`
+  - manifest: `python -I -B make_qa33_manifest.py --check`
+- 실행: tag에서 새 run worktree `/dev/shm/claude_scratch_29521dc8/wt-qa33run`을 만들고, `classification/dataset` symlink는 읽기 전용 snapshot `/dev/shm/claude_scratch_29521dc8/qa33_data/dataset`을 가리키게 한다(§5). `NSMT/`에서 `tmux new-session -d -s flif_qa33 "bash nsmt_flif_v1/classification/scripts/qa33_driver.sh 0,1,2,3,0,1,2,3,0,1,2,3,0,1,2,3,0,1,2,3"`(R20; 측정된 자원 부족일 때만 R16 = GPU당 4, 조회 오류는 STOP).
+- driver 순서: 환경 고정(PY 고정, PYTHONPATH 등 해제, user site 끔) → precheck(tag = HEAD, code 깨끗, snapshot sha256 · mode · link, 저장 행 hash, manifest, 출력 폴더 · pool log가 아직 없음) → 환경 · energy code · trainer 환경 module 기록 → stage 1 gate 4 → gate 판정 → stage 2 본 70 → 기록 재확인(trainer 환경 · energy code가 stage 1 전과 같음) → MIT-BIH 32 run 재평가 json → weight 목록 329 + 목록 자체 sha256 → SHD · MIT-BIH judge(MIT-BIH는 `--data` · `--reeval`) → joint → 목록 sha256 · 정확한 file 집합 · 개수 · 각 sha256 재확인 → snapshot 재확인 → ALL DONE. snapshot은 시작, 각 stage 전후, 재평가 뒤, ALL DONE 전에 확인한다. STOP은 stage 단위다(그 stage의 run이 끝난 뒤 멈춤). 자동 재실행은 없고, 재실행에는 새 log 항목이 필요하다. 공식 판독은 ALL DONE 뒤의 출력만이다.
+
+### 12. Codex 계획 감사 BV
+- 입력 32 file (`/home/yschoi/codex_audit_qa16_20261215/BV/in/`: 학습 code 변경분, runner, driver, 판정 · 점검 code와 출력, manifest, smoke raw, 이 항목 초안, qa32 기록, BU 원문), prompt 11:54, 출력 12:04. 원문: `results/flif-v1-qa33-prereg/codex/{prompt_plan_BV.md, out_plan_BV.md}`. read-only, ASSESMENT.md append 금지.
+- 판정 **"수정 후 승인"**: 74 run의 구성과 학습 code의 핵심 변경(causal band = 대각 포함 j ≤ i, bias 뒤에 곱함; T_h 치환; `_nkm` / `_nkms`; check_model · tag)은 타당. 다만 MIT-BIH 판정 자료의 무결성, DATA 고정, 일부 label의 구현과 등록 정의 사이에 판정을 바꿀 수 있는 문제가 있어, 고치기 전에는 tag · 본실험 금지. 조건 · run 수는 늘리지 않고 고침.
+- **P1 (8개, 모두 반영)**
+| # | 지적 | 반영 |
+|---|---|---|
+| 1 | MIT-BIH에서 평가한 weight와 판정 CSV의 연결이 없음(F4 · Km · Kms의 KEYSIG가 같아 weight를 바꿔 끼워도 통과; neuron_energy.csv · final+result.csv가 weight 목록 밖) | `reeval_qa33_mitbih.py`(새): 32 run의 config.pt · best+model.pt를 읽은 byte의 sha256을 남기고 test 전체를 다시 평가해 macro-F1 · class별 F1이 CSV와 1e−6 안에서 같아야 통과, K_ms key LIF 발화도 다시 잼. weight 목록에 MIT-BIH 5 file / run + 재평가 json → 329개. judge가 재평가 json을 요구. test: Km / Kms weight 맞바꿈 → STOP, neuron_energy.csv rho 편집 → STOP |
+| 2 | MIT-BIH 지표 · energy 산술 검사 부족(macro-F1 0.99 · syn 1.00으로 바꿔도 통과) | class별 F1 평균 = macro-F1, acc 평균 = average_acc, total − neuron = syn, syn = 0.9 AC + 4.6 MAC을 표시 자릿수 허용 범위로; epoch log 유한성. test: BV의 예 → STOP |
+| 3 | DATA가 경로만 고정, 실행 중 내용이 바뀔 수 있음 | 읽기 전용 snapshot `qa33_data/`(§5); 시작 · stage 전후 · 재평가 뒤 · ALL DONE 전 sha256 · mode · link 재확인; judge `--data`도 내용 sha256 · 읽기 전용 확인. worker별 입력 sha는 남기지 않음(학습 code 무변경) |
+| 4 | 명령 점검 누락: dataset · ignored 실행 file, 공통 SKIP_K(seq_len · num_channels 포함), stage별 membership, MIT-BIH tag, `$*`의 인자 경계 | ignored 포함 untracked 전체 검사(dataset 포함); 과제별 정확한 key 집합(MAN_ONLY / PAR_ONLY / RUNTIME 등록; MIT-BIH의 seq_len · num_channels는 이제 값 비교, 변조 거절 test 추가); stage별 정확한 집합; MIT-BIH tag 정확한 문자열; 줄 모양 `NAME=value … bash <runner> <seed>`와 조건별 변수 이름 집합; 가짜 python이 `%q`로 인자를 찍고 shlex로 나눔 |
+| 5 | trainer 환경이 격리되지 않음(PYTHONPATH · user site · PY override), 환경 기록 rc가 `say "$(…)"`에 가려짐, 최종 목록 자체 변경 가능 | §2의 환경 고정과 trainer 환경 module 기록(stage 1 전 · stage 2 뒤 같아야 함); 환경 · energy 기록 rc 직접 확인; 목록 생성 직후 목록 sha256 고정, ALL DONE 전 목록 sha256 · 정확한 file 집합 · 개수 · 각 sha256 재확인 |
+| 6 | bias · causal label의 result가 판독 전체(bar only 등) | result ∈ {shown, reversed, not shown, withheld}; 판독 · bar는 따로 field; test: bar only / reverse bar only / bar withheld |
+| 7 | MIT-BIH withheld인데 label 문구에 "bar A pass" | 표 · json · label · 예상 채점이 같은 유효 판정 함수 사용; SHD는 energy 경계에서 그 bar만 보류함을 명시 |
+| 8 | 비용 MAC 조건 범위 불일치(MIT-BIH 단축은 F1/F2만, K 비용은 Km만; "qa32 규칙" 문구 부정확) | MIT-BIH 단축: F1 (F2) 모든 행 + F4 재현 gate 행(MACop 0.92); K: Km · Kms 열 run 모두; 우선순위 withheld(반올림) → not supported → withheld(MAC) → 비용 |
+- **P2 반영**: runner `--hippo_T` 정확히 한 번(§3); build b2 buffer 이름 · 개수 등록과 gradient 유한성, b3 frozen-BN eval(학습된 qa30 seed-42 weight) · reload · bias(PE=1 두 줄의 손 계산), b4 q_bn 입력 = membrane 직접 비교, b8 최종 snapshot 재실행, MIT-BIH · SHD build 입력을 train 쪽 16 sample로(test label로 optimizer step 하지 않음); driver의 R20 조회 오류 STOP 분리, stage 단위 STOP 명시, joint 폴더 · pool log 사전 존재 검사, 공식 판독 = ALL DONE; A9 F2 − F1 · A10 D2 − D1 보조 비교; B1 곁 B2–B5, C1 곁 C2–C5, gap 감소는 interaction으로만; H2 문구; joint withheld 수; seed 집중도 정의 고정; "학습하지 않음" 문구 교체; 채점표(§8); 한계 보완(§10).
+- **P3 반영**: build case 수(27 job; 이전 "26"은 틀림 — 그때 25, X_dtag 두 번 대입); b3 머리말 "eval" → 학습 mode BN; SHD runner PE=1 주석; smoke 시간: 이전 초안의 "59–126 s"는 출처를 찾지 못한 값이었다(내 실수). raw time_s는 SHD 63–130 s · MIT-BIH 22–61 s, SHD trainer stdout의 'total'은 28–87 s(차이는 data 적재 · 진단 등), 최대 memory는 SHD stdout의 peak_mem_GB 0.57–1.49 GB; Kms 발화율은 입력이 다름(build: train 쪽 16 sample, 지금 0.0585 / 이전 test 쪽 16 sample 0.0459; smoke: 1 epoch test 전체 neuron_energy.csv 0.0455); 예상 시각 증빙 분리(§8).
+- **반영하지 않은 것**: worker process 안에서 읽은 입력 · module의 기록(학습 code를 바꾸지 않기 위해; snapshot + stage 경계 재확인 + 같은 환경의 module 기록으로 대신; 한계에 적음); trainer의 seed tag 검사(명령 점검 · 폴더 검사로 대신); HT + PE=1 조합의 runner 거절(등록 queue에 없음).
+
+### 13. commit · tag
+- 한 commit에 넣을 것: 이 항목, PAPER_DRAFT v0.3.63 (§5 E35 행, §8 한 줄, 버전 줄; 주장 문장 · 등급 그대로), 학습 code 변경 6 file(§3), 새 판정 · 점검 file(§3), manifest 2개, `results/flif-v1-qa33-prereg/` (사전 예상 `predictions_qa33.md` — sha256은 `qa33_reg.PRED_SHA`, mtime 10:55:24, 이 commit에서 처음 추적됨; Codex BU · BV prompt · 원문; `checks/` = 1-epoch smoke raw 두 개(`smoke_shd_raw.txt`, `smoke_mitbih_raw.txt`)). §7 점검 출력(`checks/*.out`, `.gitignore`의 `*.out`)은 local에만 둔다(이전 사전 등록과 같음; 요약은 §7).
+- snapshot tag: `exp/nsmt-flif-neo-20261224-qa33-prereg` (사전 등록 snapshot이며 학습 run이 아니다). 이름은 `qa33_reg.TAG`와 driver의 `TAG`가 같은 값을 가진다.
+- commit하지 않는 것: 개발 worktree의 `classification/dataset` symlink, smoke run 폴더(`results/scratch-qa33-smoke*`, `log/scratch-qa33-smoke*`; raw.txt만 `checks/`에 사본), 점검 scratch 폴더, 읽기 전용 data snapshot, checkpoint · TensorBoard event · console.
+- 학습 code 또는 runner를 이 commit 뒤에 바꾸면 `qa33_reg.TRAIN_BLOBS`를 다시 계산하고 새 log 항목이 필요하다.
+- Codex 재감사: 하지 않음(not run). BV 지적은 모두 반영했고 §7 점검을 최종 snapshot에서 다시 돌렸다.
+- commit 이름은 이 commit 안에 넣을 수 없으므로 tag로 가리킨다.

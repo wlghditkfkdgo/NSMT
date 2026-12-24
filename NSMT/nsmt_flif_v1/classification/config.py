@@ -198,6 +198,11 @@ def parse_arguments():
                               'model come from the soma membrane the query reads: graded (K_m) = BN(k_linear(membrane)) once per token, '
                               'copied to the T_h steps; lif (K_ms) = the existing key LIF over those copies (spikes); values stay '
                               'hippocampus; none = unchanged (hippocampus keys)')
+    # MODI 2026-12-24 (qa33 / E35, Codex BP C-ii: causal attention mask; 0 = unchanged)
+    snn_arg.add_argument('--attn_causal', type=int, choices=[0, 1], default=0,
+                         help='MODI 2026-12-24 (qa33): 1 = every hippocampus attention block keeps only key tokens j <= query token i '
+                              '(the existing attn_window = -1 band, multiplied into the scores; no softmax, so no -inf mask); '
+                              'myModel only; 0 = unchanged (no mask)')
     # MODI 2026-12-11 (user requests 12-11 item 3, ideas A and B; pop LIF memd query model only; defaults = unchanged)
     snn_arg.add_argument('--neo_init', choices=['zero', 'first'], default='zero',
                          help='MODI 2026-12-11: first = every Neocortex population neuron starts its branches at its own token-0 input current')
@@ -442,6 +447,8 @@ class Config():
             _iso += {'soma_proj': '_nqf0', 'branch_proj': '_nqf1', 'branch_proj_lif': '_nqf2'}[args.neo_qform]
         if (getattr(args, 'neo_key_mem', 'none') or 'none') != 'none':      # MODI 2026-12-24 (qa32 K_m / K_ms: keys from the membrane)
             _iso += {'graded': '_nkm', 'lif': '_nkms'}[args.neo_key_mem]
+        if int(getattr(args, 'attn_causal', 0) or 0):                       # MODI 2026-12-24 (qa33 causal attention mask)
+            _iso += "_cz"
         if getattr(args, 'neo_init', 'zero') != 'zero':                     # MODI 2026-12-11 (first-token fill)
             _iso += f"_ni{args.neo_init}"
         if int(getattr(args, 'neo_from_hippo', 0) or 0):                    # MODI 2026-12-11 (idea A)
