@@ -37425,3 +37425,266 @@ cd nsmt_flif_v1/classification && CUDA_VISIBLE_DEVICES=<g> DATA=<...> python -I 
 2. 16:27 qa35 driver의 학습 process 검사(`qa35_efficiency.py --host-training`, Codex BX3-01)를 driver 밖에서 먼저 실행 → rc 1. 걸린 것은 PID 1466392, qa31 tmux 세션(`flif_qa31`)의 shell로, qa31 driver 명령줄을 담은 채 `sleep 86400`을 실행 중이었다(qa31 ALL DONE 03:25:31, 화면 마지막 줄 `DRIVER_EXIT 0`). 내 process이므로 내가 그 `sleep`(PID 3120649)을 kill했고 shell과 세션이 끝났다. 다시 실행한 검사는 "no training process alive"(rc 0). 다른 세션의 `shd_tuning_once.py --arm-once`(PID 4005242)는 검사 대상 아님(그 script는 qa33 · qa35 학습과 qa35 EFF가 끝난 뒤에만 GPU를 쓴다고 적혀 있음; 건드리지 않음).
 3. 16:28:19 첫 qa35 driver 실행이 STOP: 같은 검사가 내 도구 shell(PID 706751)을 잡았다. 그 shell의 명령줄에 `tmux new-session … qa35_driver.sh …` 문자열이 들어 있었다(false positive; 실제 학습 process 아님). 이 시도에서 qa35 학습 job은 하나도 시작하지 않았고 pool log에 STOP 줄 하나가 남았다. 그 tmux 세션의 `sleep 600`(PID 706778, 내가 붙인 것)도 같은 검사에 걸릴 것이라 내가 kill했다.
 4. 16:29:58 scratch launcher(`/dev/shm/claude_scratch_29521dc8/qa35/start_qa35.sh`; 명령줄에 driver 이름이 남지 않게 tmux를 띄움, 끝의 sleep 없음)로 다시 시작: 자원 R20, tag = 81f03ddc9, 두 precheck PASS(code check 켬), stage 1 시작 16:30:01. 이 STOP 줄은 qa35 판정 · EFF · 다른 세션의 handoff script가 읽는 줄(`stage 2 start` · `ALL DONE`)과 겹치지 않는다.
+
+## 2026-12-24 18:28 KST — 결과 (qa35 / E37; 사전 등록 81f03ddc9 = tag `exp/nsmt-flif-neo-20261224-qa35-prereg`, 항목 2026-12-24 14:50; 사용자 지시 12-23 late "(가) + query에 spike 넣지 않음 … (왜? : 시간 + 메모리 측면에서)"): soma 없는 Neocortex(S2)는 SHD에서 soma를 유지한 branch-state readout(Q1)보다 test accuracy가 뚜렷하게 낮았다(G1 S2 − Q1 −2.270 %p, 1 / 4) → 공동 label **not supported**(정확도로는 채택하지 않음; 결정은 사용자). MIT-BIH에서는 G1 · G2 · G3 모두 no clear difference(G1 +0.203 bar only). SHD에서 soma 없는 망의 query에 LIF를 넣으면 뚜렷하게 낮았다(G3 S2 − S2q +2.049, 4 / 1, spike_label shown; 1단계와 반대 방향). 시간 + 메모리(공식 EFF attempt 1, 주 비교 E1 S2 / S2q): MIT-BIH 학습 · 추론 시간만 lower(약 6 %), peak memory는 등록 lower 기준 미충족; SHD 네 항목 similar. gate 2 PASS, RESULT 20 / 20, job 22 rc 0, judge rc 0 / 0 / 0, 반올림 경계 · flag 없음; 내 독립 재계산(정확도 + 효율)과 Codex 결과 감사 CB의 별도 재계산 모두 judge와 일치(등록 수치 · 판정 불일치 0); Codex CB "수정 후 사용"(P1 4 / P2 13 / P3 2) → 확인 감사 CB2 "수정 후 사용"(CB 닫힘 14 / 부분 5 / 안 닫힘 0, 새 지적 P1 0 / P2 6 / P3 4); 처리 내역은 §9
+
+### 요약
+
+- 등록 판독(judge 출력 그대로; d = 100 × (A − B) %p, seed 순서 42 / 7 / 2026 / 123 / 1024):
+
+| 비교 | MIT-BIH (마지막 epoch test macro-F1) | SHD (test accuracy, 정답 수 / 2,264) |
+|---|---|---|
+| **G1 S2 − Q1 (주)** | +0.2027 (3 / 2) no clear difference, **bar only**; E 1.0049x | **−2.270 (1 / 4) worse, reversed**; E 1.0023x |
+| G2 S2 − F | +0.0828 (3 / 2) no clear, not shown; E 4.8171x | −0.345 (2 / 3) no clear, **reverse bar only**; E 1.1410x |
+| G3 S2 − S2q (양수 = graded 높음) | +0.0780 (3 / 2) no clear, not shown; E 1.0013x | **+2.049 (4 / 1) better, shown**; E 0.9998x |
+| interaction (S2 − S2q) − (Q1 − Q2) (보고만, 판정 없음) | −0.0594 (3 / 2) | +3.189 (4 / 1) |
+
+- label: MIT-BIH soma not shown · reference not shown · spike not shown; SHD soma **reversed** · reference not shown · spike **shown**. 공동 label(G1): **not supported**(SHD reversed).
+- 활성 검사: 두 과제 S2 · S2q 20 run 모두 pass(세 site + S2q query LIF; pooled 검사라 branch 하나하나의 활성을 보장하지 않는다).
+- 시간 + 메모리(정확도 label과 별개; 주 비교 E1 S2 / S2q): MIT-BIH 학습 시간 lower · 학습 peak similar · 추론 시간 lower · 추론 peak similar; SHD 네 항목 similar. "시간과 메모리를 함께 줄였다"는 보조 비교 E3 S2 / Q1의 MIT-BIH 학습 하나뿐이다.
+- 예상: 13개 중 적중 5(P4, P6, P7, P9, P13; P13은 informed), 오답 8(P1, P2, P3, P5, P8, P10, P11, P12).
+
+### 0. 먼저: 나쁜 결과, 틀린 예상, 내 실수
+
+1. **soma 없는 Neocortex(S2)는 SHD에서 soma를 유지한 1단계 구조(Q1)보다 뚜렷하게 낮다.** G1 −2.270 %p(seed −7.553 / −0.795 / −2.429 / +2.032 / −2.606; 정답 수 −171 / −18 / −55 / +46 / −59), 1 / 4, 공동 label not supported. 보고만 비교 S2 − Q0도 −2.270(0 / 5)이다. S2는 정확도로 채택하지 않는다(등록 규칙: reversed가 하나라도 있으면 not supported; 결정은 사용자). seed 42가 평균 차이를 크게 만든다. seed 42를 뺀 탐색적 평균은 −0.950 %p(1 / 3)다(음의 방향은 남음; 4-seed 결과에 등록 verdict를 붙이지 않는다).
+2. **query LIF를 붙인 S2q는 SHD에서 더 낮다**(보고만): S2q − Q2 −5.459(0 / 5), S2q − Q1 −4.320(0 / 5), S2q − F −2.394(1 / 3, 동률 1). soma 없는 망의 spike query는 SHD에서 비교한 모든 1단계 구조보다 평균이 낮다.
+3. **MIT-BIH에서는 세 비교 모두 no clear difference다**(G1 +0.203 bar only, G2 +0.083, G3 +0.078). "soma를 없애도 같다"는 뜻이 아니다(동등성 기준 없음). MIT-BIH S2 평균 91.675는 저장 MIT-BIH 행 중 최고도 아니다(P 91.844, K_m 91.756이 더 높음).
+4. **query LIF(spike query)의 방향이 1단계와 반대다(SHD).** 1단계(qa31)에서는 Q1 − Q2 −1.140(1 / 4, reversed: spike가 높음)이었고, soma 없는 망에서는 S2 − S2q +2.049(4 / 1, shown: graded가 높음)다. interaction +3.189(4 / 1)는 보고만이며 판정이 없다. 따라서 "구조가 query 효과의 방향을 뒤집었다"는 인과 문장, "graded가 낫다" · "spike가 낫다"는 일반 문장 모두 쓰지 않는다. G3 민감도(탐색적, Codex CB-07): 한 seed씩 뺀 다섯 평균은 모두 양수(+0.795 … +3.975 %p)라 seed 하나가 방향을 만들지는 않는다. 그러나 S2q의 test accuracy가 낮은 seed 2026 · 1024(정답 수 차이 +160 / +109)를 함께 빼면 −0.545 %p(2 / 1)다. 이 두 seed의 낮은 값의 원인은 미확인이다(§8 L2: checkpoint 선택 관찰).
+5. **"시간 + 메모리"라는 사용자 이유는 주 비교 E1에서 MIT-BIH 시간만 약 6 % 줄었다.** E1 S2 / S2q: MIT-BIH 학습 step 0.9391 / 0.9414 / 0.9410(lower), 추론 0.9467 / 0.9321 / 0.9318(lower); 학습 peak는 MIT-BIH 0.9625(3.75 % 작음), SHD 0.9737(2.63 % 작음)이다. 추론 peak는 두 과제 모두 세 반복에서 S2가 S2q보다 1,024 bytes 작아 표시 정밀도에서 1.0000이다. 네 peak 비교 모두 "모든 반복에서 5 % 이상 감소"라는 등록 lower 기준을 충족하지 못했다(similar). SHD는 학습 0.9738 / 0.9764 / 0.8019, 추론 0.9697–0.9863으로 네 항목 모두 similar다.
+6. **syops 추정 synaptic energy는 soma를 없애도 Q1 대비 줄지 않았다.** pooled per-neuron Neocortex test 발화율은 F의 약 1 / 10이다(MIT-BIH rho_neo 0.0080 vs F 0.0852; SHD 0.0167 vs 0.1669; Q1 대비로는 MIT-BIH 1 / 6.0, SHD 1 / 7.8; 기록 unit 수가 모델마다 달라 총 spike 수의 비가 아니다). 그러나 synaptic 추정치는 S2 / Q1 1.0049x(MIT-BIH) · 1.0023x(SHD)로 약간 높고, S2 / F는 4.8171x · 1.1410x다. 두 과제 모두 F 대비 추가 synaptic 비용(MIT-BIH 약 +29.96 µJ, SHD 약 +30.49 µJ)의 대부분은 real-valued branch membrane을 읽는 query projection Linear(4D, D)의 MAC 규모(약 6.5 M, 추정 약 30 µJ)와 대응한다. 이 projection은 MIT-BIH에서는 전체 MAC의 87.0 %(synaptic 추정의 약 78.9 %)를 차지하지만 SHD에서는 12.5 %(약 12.2 %)뿐이고, SHD 전체 MAC은 두 embedding Linear가 85.8 %를 차지한다(Codex CB-03). Q1도 같은 projection을 쓰므로 S2 − Q1의 작은 차이는 이것으로 설명되지 않는다. neuron 항을 넣은 total_fft_uJ는 오히려 S2가 Q1보다 약간 작다(MIT-BIH 39.799 vs 39.985, SHD 252.870 vs 253.478). syops는 attention matmul을 세지 않고, neuron 갱신은 recorder의 neuron energy에만 들어간다. "낮은 발화율이 낮은 syops 추정 synaptic energy를 보장하지 않는다"는 사례다(hardware energy로 확대하지 않는다).
+7. **틀린 예상 8개**(blind 정도는 §4): P1(MIT-BIH G1 평균 ≤ 0 → +0.203), P2(SHD G1 no clear → worse), P3(MIT-BIH G2 평균 ≤ 0 → +0.083), P5(SHD G3 S2q 높음 → S2 높음, better), P8(E2 학습 시간 · peak 'higher' 네 항목 → 1 / 4), P10(E1 여덟 항목 similar → MIT-BIH 시간 두 항목 lower), P11(MIT-BIH E2 세 항목 higher → lower / similar / lower), P12(MIT-BIH E3 학습 시간 · peak higher → 둘 다 lower). 효율 예상 중 적중한 것은 informed인 P13 하나다.
+8. **내 운영 실수(EFF 거짓 STOP, 17:36:44):** log로 확인되는 사실: 17:36:44 STOP "training processes alive on the host (rc 1; nothing reserved): 1838011 /bin/bash -c source …"(잘린 명령줄), 17:37:11 attempt 1 예약. 내 진술: launcher를 heredoc으로 만든 tool 호출 안에서 바로 실행해 내 tool shell(PID 1838011)의 명령줄에 driver 이름이 들어갔고, BX3-01 host 학습 process 검사가 그것을 잡았다. launcher만 실행하는 별도 호출로 17:37:08에 다시 시작했다. driver는 host 검사와 학습 완료 확인 뒤에 attempt를 예약하므로 attempt 번호는 쓰이지 않았다(Codex CB가 log · code로 확인). 학습 시작 때(16:28:19)와 같은 종류의 실수를 반복했다.
+9. **내 실수(Codex CB가 찾음, 모두 고침):**
+   - (CB-01) 초안의 "seed 42 제외 평균 −0.953"은 소수 둘째 자리로 반올림한 seed 값으로 계산한 오류다. 정답 수로는 −0.9496 → −0.950 %p.
+   - (CB-02) 초안의 "G3 paired SD 4.81"은 4.816 → 4.82 %p.
+   - (CB-03) 초안의 "real-valued membrane을 읽는 query Linear의 MAC이 synaptic 추정치를 정한다"는 MIT-BIH에서만 맞다. SHD에서는 전체 MAC의 12.5 %다(위 6).
+   - (CB-04) PAPER_DRAFT N80 계획의 영어 문장 "it cut Neocortex firing by about ten times"는 Q1 대비로 읽혔다. 10배는 F 대비이고 pooled per-neuron 발화율이다.
+   - (CB-12) 내 재계산 출력이 보고만 비교에도 verdict · bar · reading을 찍었다(예: SHD S2 − D에 'shown'). 12-24 qa31 때 남긴 교훈("보고만 비교에서는 verdict를 지운다")을 또 어겼다. v2에서 지웠다(§5).
+   - (CB-13 / CB-14) 내 재계산의 검사가 judge보다 약했다(sha 앞자리 비교, 첫 행 기준 field 집합, query LIF metadata 미검사, SHD 정답 수 허용오차 0.02, 효율은 네 metric과 hash 앞 8자리만 비교, 순서는 출력만). v2에서 강화했다(§5). 입력 행에는 문제가 없었다.
+   - (CB-18) v1 재계산 script의 머리말은 작성 시각을 "~17:3x"라고 적었지만 실제로는 17:28 dry run 전에 썼다(17:2x; 내 진술, 독립 증빙 없음). v1 파일은 그대로 두고 v2 머리말에 바로잡았다.
+   - **CB 반영본에서 내가 새로 만든 오류(확인 감사 CB2가 찾음, 고침):** (CB2-01) v2의 SHD 정답 수 허용오차를 "0.0012 = 0.5e-6 × 2264"라고 적었지만 0.5e-6 × 2264 = 0.001132이고, 0.0012는 judge보다 느슨했다 → 0.001132 × (1 + 1e-6)과 정답 수 범위 [0, 2264]로 고침. (CB2-02) v2의 rho 평균 검사가 NaN을 받아들였다 → 모든 CSV rho와 RESULT rho_neo / rho_hippo가 유한하고 [0, 1] 안인지 먼저 확인. (CB2-03) 효율 v2가 "정수 field type · UUID를 검사한다"고 적었지만 rc · gpu_index를 bool로, device_uuids를 빈 배열로, threads를 4.0으로 바꾼 사본을 통과시켰다 → 고정 GPU index · UUID(모든 행), rc · gpu index의 int type, 정수 field와 shape 원소의 int type, metric 유한 양수를 추가. (CB2-04) "추론 peak는 같았다" → 1,024 bytes 차이. (CB2-05) §7의 "그 경로였더라도 조건을 충족하지 못했다"는 등록에 없는 채택 조건을 만든 문장 → 삭제. (CB2-06) "training minibatch 크기 등 설정 차이는 manifest가 막는다"는 저장 행까지 덮는 과장 → 고침(L3). 고친 v2로 모든 출력이 같았고, 음성 test 7건(worker steps 50.0, NaN rho, 정수가 아닌 SHD 정답 수, rc false, gpu_index false, device_uuids 빈 배열, threads 4.0)이 모두 STOP했다.
+10. **노출 고지:** 정확도 재계산 v1은 SHD run이 아직 돌던 17:2x(17:28:31 dry run 전)에 썼고, 그 전에 MIT-BIH raw.txt 한 줄(S2 seed 1024)과 seed 42 S2 · S2q의 neuron_energy.csv를 형식 확인용으로 보았다. 효율 재계산 v1은 공식 attempt의 summary 표를 본 뒤(~17:48)에 썼다. v2 두 개는 judge 출력과 Codex CB를 본 뒤(18:1x), 다시 CB2를 본 뒤(18:2x) 검사와 출력 형식만 바꾸었다. 어느 script도 judge와 등록 module을 import하지 않는다(효율 v2는 등록 hash 값을 qa35_efficiency.py 본문에서 옮겨 적었다).
+
+### 1. 실행
+
+- 공식 worktree `/dev/shm/claude_scratch_29521dc8/wt-qa35run/NSMT`(tag `exp/nsmt-flif-neo-20261224-qa35-prereg` = 81f03ddc9, detached, clean). 16:28:19 첫 시작은 host 학습 process 검사가 내 tool shell을 찾아 STOP(qa33 결과 entry §11에 기록), 16:29:58 launcher로 다시 시작.
+- precheck PASS(저장 행 45: qa30 sha256 2da96542e1ea / 72a795f44, qa31 4b4f4b18ca94 / a35181d8b; 저장 F attention 0.7238832 µJ; gate 기준 a938342727f3; config manifest 157 base key; code check True).
+- 1단계 gate(16:30:01–16:40:07): MIT-BIH F seed 42 30 epoch = 저장 행(rd_pop_lif_memd f1 0.919580; time_s / sha / dir 말고 모든 field), SHD F seed 42 1 epoch = smoke 행 35 field(12 hashed files). 둘 다 PASS.
+- 2단계(16:40:10–17:34:09): 20 job(MIT-BIH S2 / S2q × 5 seed, SHD S2 / S2q × 5 seed), GPU 0–3 각 5 slot. 22 job 모두 rc 0. RESULT MIT-BIH 10 / 10, SHD 10 / 10, 다른 줄 0.
+- weight list: SHD 44 파일, MIT-BIH 55 파일 = run-end 55 hash, list of lists 3줄; judge 전 · 사이 · 뒤 재확인 통과. judge rc MIT-BIH 0, SHD 0, 공동 0. 17:34:21 "ALL DONE sha 81f03ddc9 (official reading: …)".
+- EFF(§3): 17:36:41 `qa35_efficiency.py --host-training` rc 0, 네 GPU utilization 0 % · 12 MiB → 17:36:44 거짓 STOP(§0.8, 예약 없음) → 17:37:11 attempt 1 예약(GPU 0, RTX A6000, UUID GPU-ff4b2f8e…) → 24 측정 → verify → 17:45:30 OFFICIAL. 효율 공동 보고서 `results/flif-v1-qa35-eff-joint/`(rc 0; 이전 attempt 없음).
+- 명령: 등록 entry §11 그대로(학습 `qa35_driver.sh 0,1,2,3 × 5`, EFF `qa35_driver.sh eff 0`, 공동 보고서 `summarize_qa35.py … --efficiency results --out results/flif-v1-qa35-eff-joint`).
+
+### 2. 결과 (judge 출력)
+
+**MIT-BIH**(11 token, bias 끔, VAL=0, 마지막 epoch test macro-F1, 반올림 4-corner 모두 안정)
+
+| 모델 | macro-F1 % seed별 | 평균 | syn µJ | rho_neo | rho_hippo | params |
+|---|---|---|---|---|---|---|
+| F (저장) | 91.96 / 91.67 / 91.51 / 91.82 / 91.00 | 91.592 | 7.850 | 0.0852 | 0.1039 | 1,083,264 |
+| Q0 (qa31) | 91.40 / 91.36 / 91.07 / 91.23 / 91.27 | 91.266 | 15.300 | 0.0527 | 0.1041 | 1,230,720 |
+| Q1 (qa31) | 91.40 / 91.29 / 91.31 / 91.55 / 91.81 | 91.472 | 37.628 | 0.0480 | 0.1009 | 1,673,088 |
+| Q2 (qa31) | 91.26 / 91.25 / 91.33 / 91.44 / 91.40 | 91.335 | 37.572 | 0.0506 | 0.1152 | 1,673,088 |
+| **S2** | 91.34 / 91.93 / 91.48 / 91.86 / 91.76 | 91.675 | 37.814 | 0.0080 | 0.1029 | 1,673,088 |
+| **S2q** | 91.59 / 91.80 / 91.77 / 91.65 / 91.18 | 91.597 | 37.766 | 0.0088 | 0.1134 | 1,673,088 |
+
+- 보고만(판정 없음): S2 − Q0 +0.409(4 / 1, 2.4715x), S2q − Q2 +0.262(4 / 1, 1.0052x), S2q − F +0.005(3 / 2, 4.8110x), S2q − Q1 +0.125(4 / 1, 1.0037x), Q1 − F −0.120(1 / 4, 4.7934x).
+- 활성(test, 세 site encoding_neo / Mem.0 / Mem.1): S2 0.35–0.46 / 0.65–0.96 / 0.99–1.53 %; S2q 0.42–0.51 / 0.74–0.86 / 1.27–1.54 %, query LIF 17.6–21.2 %. 모두 [0.1, 50] % 안. branch별 발화는 MIT-BIH trainer가 기록하지 않는다.
+- W_q branch block 비중(τ 4 / 8 / 16 / 32; 가중치 크기 기술, 효용 측정 아님): S2는 τ 32 block이 가장 큼(0.302–0.354), S2q는 거의 균등(0.221–0.280).
+
+**SHD**(10 ms bin 100개, 화자 9 validation으로 checkpoint 선택, 공식 test 2,264, bias 끔; energy 반올림에서 bar가 흔들린 비교 없음)
+
+| 모델 | accuracy % seed별 | 평균 | unseen-45 | syn µJ | MAC M | Neocortex 발화 | params (used) | best epoch |
+|---|---|---|---|---|---|---|---|---|
+| F (qa30) | 83.66 / 83.61 / 84.58 / 77.03 / 74.91 | 80.76 | 78.12 | 216.25 | 45.5270 | 0.1669 | 390,144 (300,544) | 42 / 32 / 38 / 19 / 13 |
+| Q0 (qa31) | 79.95 / 83.70 / 83.44 / 83.88 / 82.46 | 82.69 | 80.37 | 223.79 | 47.1654 | 0.1391 | 406,528 (316,928) | 25 / 34 / 49 / 42 / 27 |
+| Q1 (qa31) | 82.69 / 82.86 / 83.79 / 81.76 / 82.33 | 82.69 | 80.52 | 246.18 | 52.0806 | 0.1308 | 455,680 (366,080) | 18 / 34 / 30 / 19 / 22 |
+| Q2 (qa31) | 82.33 / 84.54 / 84.23 / 84.63 / 83.39 | 83.83 | 81.63 | 246.37 | 52.0806 | 0.1263 | 455,680 (366,080) | 22 / 21 / 19 / 42 / 22 |
+| **S2** | 75.13 / 82.07 / 81.36 / 83.79 / 79.73 | 80.42 | 77.93 | 246.74 | 52.2342 | 0.0167 | 455,680 (366,080) | 25 / 26 / 24 / 42 / 28 |
+| **S2q** | 80.79 / 80.61 / 74.29 / 81.23 / 74.91 | 78.37 | 75.70 | 246.80 | 52.2342 | 0.0163 | 455,680 (366,080) | 37 / 23 / 19 / 25 / 12 |
+| L (qa30) | 85.51 / 83.83 / 81.49 / 83.75 / 83.79 | 83.67 | 81.21 | 216.49 | 45.5526 | 0.1386 | 390,400 (300,800) | |
+| D (qa30) | 68.82 / 73.28 / 77.43 / 76.10 / 71.11 | 73.35 | 70.68 | 175.86 | 36.5670 | — | 192,256 | |
+
+- 보고만(판정 없음): S2 − Q0 −2.270(0 / 5), S2q − Q2 −5.459(0 / 5), S2q − F −2.394(1 / 3, 동률 1), S2q − Q1 −4.320(0 / 5), S2 − D +7.067(5 / 0), S2 − L −3.260(1 / 4), Q1 − F +1.926(2 / 3). subset(보고만): S2 − Q1 unseen-45 −2.587, macro-F1 −1.964; S2 − F −0.185 / −0.161; S2 − S2q unseen-45 +2.239, macro-F1 +2.483.
+- 활성(test): S2 2.08–2.71 / 0.85–1.17 / 1.58–1.94 %; S2q 1.93–2.94 / 0.83–1.25 / 1.33–1.67 %, query LIF 14.2–16.0 %. 모두 pass.
+- branch별 발화(SHD S2 / S2q, validation 첫 256 표본의 diag.csv, tested epoch, site별 5-seed 평균, τ 4 / 8 / 16 / 32; 보고만, test 활성이나 MIT-BIH 값이 아님; S2 개별 seed 범위는 τ 32 0.17–0.67 %, 무발화 unit 3.7–17.6 %): S2 encoding 7.49 / 3.36 / 1.41 / 0.489 %, Mem.0 2.43 / 0.827 / 0.373 / 0.224 %, Mem.1 4.47 / 1.49 / 0.769 / 0.438 %; S2q도 같은 모양. 따로, 한 번도 발화하지 않은 unit 비율: S2 encoding 14.8 %, Mem.0 12.5 %, Mem.1 6.09 %; S2q 14.6 / 11.4 / 6.56 %. pooled test 활성 pass와 양립한다(pooled 검사는 branch · unit 단위 활성을 보장하지 않는다).
+- W_q branch block 비중(checkpoint.pth): S2 0.206–0.226 / 0.187–0.195 / 0.243–0.290 / 0.307–0.343, S2q τ 32 block 0.328–0.366. 가중치 크기 기술일 뿐 효용 측정이 아니다.
+- energy 구성(Codex CB-03 / CB2 계산; MAC 구성은 S2 seed 42의 model+info+per+layer 기록, synaptic 비중의 분모는 5-seed 평균): query Linear MAC 6.488 M(MIT-BIH) / 6.554 M(SHD) = 4D²N, 전체 MAC 중 86.985 % / 12.547 %, 추정 약 29.85 / 30.15 µJ(MAC당 4.6 pJ; 5-seed 평균 synaptic 추정의 78.9 % / 12.2 %); SHD는 두 embedding Linear가 전체 MAC의 85.767 %. 즉 query projection은 MIT-BIH에서는 synaptic 추정의 주요 항목이고 SHD에서는 작은 부분이다.
+- attention 곱(보고만, syops 밖): F 0.7239, S2 0.7504, S2q 0.2075 µJ; (syops + attention) / F: S2 1.1406x, S2q 1.1384x.
+
+### 3. 시간 + 메모리 (공식 attempt 1, `results/flif-v1-qa35-eff-a1/`, registered True; code · complete · idle · protocol · consistent 모두 True)
+
+- 조건: RTX A6000 1장(GPU 0, UUID 고정), torch 1.12.0+cu113, OMP 4, 초기화 직후 모델, 고정 batch(MIT-BIH 512 × [1, 187], SHD 32 × [700, 100]; sha256 등록값과 같음), (과제, 모델, 반복)마다 새 process, 3 반복(등록 / 역순 / 반 회전 순서). 추론은 optimizer 상태가 생기기 전에 먼저 잰다. 학습 step 시간은 warm-up 10 step 뒤 trainer 자신의 학습 step(forward · backward · optimizer update) 50회의 평균이다. 24 측정 모두 전후 idle 점검 통과, host 학습 process 0.
+- 3 반복 평균 절대값:
+
+| 과제 | 모델 | 학습 step ms | 학습 peak MiB | 추론 ms | 추론 peak MiB |
+|---|---|---|---|---|---|
+| MIT-BIH | F | 87.93 | 1637.1 | 43.48 | 456.3 |
+| MIT-BIH | Q1 | 91.50 | 1909.1 | 44.91 | 665.1 |
+| MIT-BIH | S2 | 65.52 | 1694.4 | 27.86 | 632.1 |
+| MIT-BIH | S2q | 69.66 | 1760.4 | 29.74 | 632.1 |
+| SHD | F | 141.57 | 378.4 | 62.72 | 194.4 |
+| SHD | Q1 | 142.78 | 422.1 | 66.02 | 235.0 |
+| SHD | S2 | 71.22 | 428.8 | 27.92 | 227.7 |
+| SHD | S2q | 78.30 | 440.4 | 28.56 | 227.7 |
+
+- 비 S2 / B(반복별)와 label:
+
+| 비교 | 과제 | 학습 시간 | 학습 peak | 추론 시간 | 추론 peak |
+|---|---|---|---|---|---|
+| **E1 S2 / S2q (주)** | MIT-BIH | lower (0.9391 / 0.9414 / 0.9410) | similar (0.9625 ×3) | lower (0.9467 / 0.9321 / 0.9318) | similar (1.0000 ×3) |
+| **E1 S2 / S2q (주)** | SHD | similar (0.9738 / 0.9764 / 0.8019) | similar (0.9737 ×3) | similar (0.9697 / 0.9863 / 0.9767) | similar (1.0000 ×3) |
+| E2 S2 / F | MIT-BIH | lower (0.7459 / 0.7439 / 0.7455) | similar (1.0350 ×3) | lower (0.6493 / 0.6351 / 0.6377) | higher (1.3852 ×3) |
+| E2 S2 / F | SHD | lower (0.5339 / 0.5384 / 0.4478) | higher (1.1333 ×3) | lower (0.4434 / 0.4489 / 0.4431) | higher (1.1713 ×3) |
+| E3 S2 / Q1 | MIT-BIH | lower (0.7162 / 0.7157 / 0.7161) | lower (0.8875 ×3) | lower (0.6277 / 0.6153 / 0.6181) | similar (0.9504 ×3; 662,821,376 / 697,407,488 = 0.95041 > 0.95) |
+| E3 S2 / Q1 | SHD | lower (0.5073 / 0.5028 / 0.4868) | similar (1.0159 ×3) | lower (0.4251 / 0.4182 / 0.4253) | similar (0.9690 ×3) |
+
+- "시간과 메모리를 함께 줄였다"(같은 과제 · 같은 실행 종류에서 둘 다 lower)는 E3 MIT-BIH 학습 하나다. 종합 효율 label은 만들지 않는다(등록).
+- 읽기:
+  - E1(사용자 이유의 직접 비교): query LIF 하나(T_h 4 step의 원소별 연산)를 빼는 것은 MIT-BIH에서 시간 약 6 %를 줄였다. SHD에서는 일관된 5 % 차이를 관찰하지 못했다. peak memory는 학습에서 3.75 %(MIT-BIH) · 2.63 %(SHD) 작고 추론에서 1,024 bytes 작았지만(표시 1.0000), 모두 등록 lower 기준(모든 반복 ≤ 0.95)에 미치지 못했다.
+  - SHD E1 학습의 반복 2(0.8019)는 분모 S2q의 시간이 늘어서 생겼다: S2 71.129 / 71.251 / 71.282 ms, S2q 73.041 / 72.974 / 88.890 ms. 같은 반복에서 F도 133.217 / 132.334 → 159.166 ms로 늘었다. 공통 실행 환경의 영향이라는 해석은 추측이고 원인은 미확인이다. 그 반복을 뺄 근거는 없다(label similar 그대로).
+  - E2 · E3의 시간 감소(0.42–0.75)는 구현 경로 차이를 포함한다: MIT-BIH F / Q1은 과거 증분을 매 step 다시 더하는 history 경로(token 수에 대해 이차), SHD F / Q1은 linear recurrence, S2 / S2q는 순차 Euler loop다. 같은 산술을 더 빠르게 구현했다는 뜻도, soma 제거 자체가 본질적으로 빠르다는 뜻도 아니다(등록 한계 L4 · BX-10).
+  - peak memory는 F 대비 같거나 높다(MIT-BIH 추론 1.385x, SHD 학습 1.133x · 추론 1.171x). branch source [T_h, B, N, 4D]의 materialize(MIT-BIH 132 MiB, SHD 25 MiB는 tensor 크기 계산; L7)와 site마다 4 branch의 spike · membrane을 쌓는 비용이 후보이지만, peak 증가의 원인 분해는 미확인이다.
+
+### 4. 예상 채점 (`qa35_predictions.md`; 채점 기준 12:38, 해석 13:55 · 14:32 addendum)
+
+| # | 예상 | 관찰 | 채점 |
+|---|---|---|---|
+| P1 | MIT-BIH G1 no clear, 평균 ≤ 0 | no clear(bar only), +0.2027 | 오답 |
+| P2 | SHD G1 no clear, 평균 ≤ 0 | worse −2.270 | 오답 |
+| P3 | MIT-BIH G2 no clear, 평균 ≤ 0 | no clear, +0.0828 | 오답 |
+| P4 | SHD G2 no clear | no clear −0.345(reverse bar only; verdict 기준 채점) | 적중 |
+| P5 | MIT-BIH G3 no clear AND SHD 평균 < 0(verdict no clear) | MIT-BIH no clear(○), SHD better +2.049(×) | 오답(1 / 2) |
+| P6 | 20 run 활성 pass; τ 32 branch < 1 % | 20 / 20 pass; τ 32 항목 N/A | 적중(τ 32 N/A) |
+| P7 | S2 / Q1 [1.0, 1.5] 두 과제, S2 / F MIT-BIH > 1.5, SHD < 1.5 | [1.0047, 1.0052], [1.002277023, 1.002277031], [4.8134, 4.8208], [1.140989396, 1.140989406] | 적중(4 / 4) |
+| P8 | E2 두 과제 학습 시간 · 학습 peak 네 항목 'higher' | lower / similar / lower / higher | 오답(1 / 4) |
+| P9 | parameter S2 = Q1 | 1,673,088 = 1,673,088; 455,680 = 455,680 | 적중(구조 확인) |
+| P10 | E1 두 과제 × 네 metric 'similar' | 6 / 8 similar(MIT-BIH 학습 · 추론 시간 lower) | 오답 |
+| P11 | MIT-BIH E2 학습 시간 · 학습 peak · 추론 시간 'higher' | lower / similar / lower | 오답(0 / 3) |
+| P12 | MIT-BIH E3 학습 시간 · 학습 peak 'higher' | lower / lower | 오답(0 / 2) |
+| P13 | SHD E2 / E3 학습 · 추론 시간 네 항목 lower, 학습 peak E2 higher, E3 similar | 6 / 6 그대로 | 적중 |
+
+- 합계: 적중 5 / 13(P4, P6, P7, P9, P13), 오답 8. 정확도 예상(P1–P5) 적중 1 / 5.
+- blind 정도(Codex CB-16로 구분을 바로잡음):
+  - 예상 **원문** P1–P9(11:01)는 작성자 진술 기준 blind다(저장 결과에 기댄 예상 포함; P5의 방향은 SHD 1단계 Q2 > Q1에 기댐).
+  - **채점 규칙** 가운데 P8 조작화(E2 두 과제 학습 시간 · peak 네 항목), P5의 AND, P6 τ 32 N/A, P7 구간 보류, P1–P3의 bar 처리(verdict 기준), P9 구조 확인 분류는 12:07 노출 뒤 12:38에 처음 정했다. P12의 'higher' 채점은 11:43 원문에 이미 있었다(14:32 정정).
+  - P10은 일부 informed, P11 · P12는 partially informed, P13은 informed다. P7과 효율 예상은 학습 run의 활성 결과에 기대지 않는다.
+  - 작성 순서의 독립 시각 증빙은 없다(작성자 진술; 예상 파일 sha256 7447f862… = 등록값).
+
+### 5. 점검
+
+- judge 출력: MIT-BIH(`results/flif-v1-qa35-mitbih/`), SHD(`results/flif-v1-shd-qa35/`), 공동(`results/flif-v1-qa35/`)과 효율 공동(`results/flif-v1-qa35-eff-joint/`). 공동 judge는 두 judge를 모든 검사를 켜고 다시 돌려 decision 파일 = 재계산을 확인했다.
+- **내 독립 재계산 v2**(`results/flif-v1-qa35/recompute_qa35.py`, 출력 `recompute_qa35_out.txt`; judge · 등록 module import 없음; v1은 `recompute_qa35_v1.py` / `_out_v1.txt`로 그대로 둠):
+  - 범위: 자체 RESULT parser(중복 key 거부, 파일 안 field 집합 동일, 새 행 field 집합 = 같은 과제 저장 suite의 field 집합), 저장 행 선택(MIT-BIH F = rd 3 seed ebcf18399 + qa15t 2 seed 6de61f99b, Q0 / Q1 / Q2 = qa31t a35181d8b; SHD F / D / L = qa30 72a795f44, Q0 / Q1 / Q2 = shd-qa31 a35181d8b; 새 행 81f03ddc9; sha는 9자리 문자열 일치), variant key(ht / hippo_T / causal) 있는 행 제외, 조건별 5 seed 정확히 하나씩, parameter 수(MIT-BIH 여섯 모델; SHD 여덟 모델의 params · params_used) · SHD 새 행 MAC 등록값, SHD 정답 수 정수(허용오차 0.5e-6 × 2264 = 0.001132, × (1 + 1e-6); 범위 [0, 2264]), MIT-BIH 4 입력 양끝 16 조합(f1 ±0.5e-6, energy ±0.005; 등록 4-corner의 극단 포함), SHD energy corner, 활성(neuron_energy.csv: 모든 rho와 RESULT rho_neo / rho_hippo가 유한하고 [0, 1] 안, neo 세 site와 S2q query LIF와 hippo 행의 kind / path / T / neurons_per_sample, neo 행 = 세 site 정확히, 세 site 평균 = RESULT rho_neo, hippo 행 평균 = rho_hippo, 인쇄 정밀도 안), label · 공동 label. 보고만 비교는 수치와 energy 비만 출력한다(v1은 판정 열까지 출력했다; CB-12).
+  - 결과: G1 / G2 / G3, 보고만 12개, interaction 2개, 활성 20 run, label 6개, 공동 label, P7 구간이 judge와 같다(공통 수치와 등록 판정 기준). "judge와 같다"는 내가 두 출력을 대조한 결론이다(script 자체는 judge decision JSON을 읽어 자동 대조하지 않는다). P7 구간은 출력이 소수 넷째 자리라 SHD의 좁은 구간 양끝이 같은 숫자로 보인다(9자리 값은 judge JSON). MIT-BIH 16 조합은 float 계산이다(judge는 exact Fraction). 반올림 경계 없음. v1과 v2의 수치는 같다.
+- **효율 재계산 v2**(`recompute_qa35_eff.py`, 출력 `recompute_qa35_eff_out.txt`; v1 `_v1`): measurements.jsonl 24행과 worker 파일 24개를 직접 읽어 worker 파일 = jsonl result 전체(정렬한 JSON 문자열, type 포함), 결과의 task / model / repeat = 자리, int type(train / infer peak bytes, steps, warmup, params, batch, threads, gpu_index, shape 원소; bool · float 거부), rc = 0 · jsonl gpu = 0 · gpu_index = 0(int), 고정 UUID(GPU-ff4b2f8e…: uuid_before = uuid_after = cuda_visible = 고정값, device_uuids = [고정값], 모든 행), 네 metric 유한 양수, idle 전후 · 학습 process 목록 비어 있음, protocol(batch, steps 50, warm-up 10, params, LR, torch, GPU 이름), 등록 batch sha256 전체 · shape · dtype, 측정 순서 = 등록 순서(등록 / 역순 / 반 회전)를 확인하고 하나라도 어긋나면 STOP한다. 비 72개와 label 24개를 다시 계산했다: 문제 없음, label 24 / 24 일치(v1과 출력 동일). 음성 test: worker steps 50 → 50.0, rc false, gpu_index false, device_uuids 빈 배열, threads 4.0으로 바꾼 사본에서 각각 STOP했다(정확도 v2도 NaN rho, 정수가 아닌 SHD 정답 수에서 STOP). 검사하지 않는 것: GPU 총 메모리 · 이름 외 software stack, host load(기록만).
+- **Codex CB 별도 재계산**(judge · 내 script import 없음): 저장 행 50, 새 행 20, gate 2, 비교 26개의 per-seed 130 · 평균 26 · 부호 52 · energy 비 18, verdict 6, bar 12, reading 6, 4-corner 12, energy corner 6, label 6 + 공동 1, 활성 70 값 · CSV metadata 210 · rho 평균 40, 평가 epoch 선택 20, EFF worker JSON 24 · idle 48 · 비 72 · label 24 · 동시 lower 12 · 절대값 32, 예상 채점 13 — 모두 일치. 등록 수치 · 판정 불일치 0건.
+- 두 재계산 script(v1, v2 모두)는 결과 worktree(commit tree)에서 다시 돌려 같은 출력을 냈다(byte 비교).
+- run text 사본: `results/flif-v1-qa35/runs/`(22 run 폴더, text 187개; 이진 파일은 local, sha256은 각 폴더 `artifact_sha256.txt`, 원 폴더는 `run_dir.txt`; `copy_runs_qa35.py`).
+- 하지 않은 점검(not run): SHD 2단계 run의 실행 묶음 간 재현(gate는 seed 42 1 epoch smoke만), MIT-BIH S2 / S2q의 branch별 발화(trainer가 기록하지 않음), checkpoint에서 W_q 직접 추출(judge decision의 비중 사용), 이진 checkpoint sha256의 Codex 재검증(미확인).
+
+### 6. 쓸 수 있는 문장과 쓰지 않는 문장 (등록 §6 + CB 반영)
+
+- 쓸 수 있음:
+  - "SHD에서 soma를 없애고 branch가 각자 발화 · reset하게 한 Neocortex(S2)는 soma를 유지한 branch-state readout(Q1)보다 test accuracy가 뚜렷하게 낮았다(−2.27 %p, 5 seed 중 4; 같은 parameter 수 · 같은 query projection 형태). 이 비교에서는 branch reset, branch별 spike stream, branch별 BN, soma와 mixing 제거가 함께 바뀐다."
+  - "MIT-BIH에서는 S2와 Q1 · F의 뚜렷한 차이가 관찰되지 않았다(동등성은 검정하지 않았다)."
+  - "SHD에서 graded − spike query의 차이는 1단계(soma 유지) −1.14 %p, soma 없는 망 +2.05 %p로 관찰 방향이 반대였다(interaction은 보고만)."
+  - "soma 없는 망의 pooled per-neuron Neocortex 발화율은 F의 약 1 / 10이었지만, syops 추정 synaptic energy는 Q1 대비 감소하지 않았다(1.005배 · 1.002배; attention matmul과 neuron 갱신 제외). F 대비 추가 비용의 대부분은 real-valued branch membrane을 읽는 query projection의 MAC 규모와 대응한다."
+  - "이 구현과 GPU(RTX A6000 microbenchmark)에서 S2는 F · Q1보다 학습 · 추론 wall-clock이 짧았다(0.42–0.75배; 구현 경로 차이 포함). query LIF를 뺀 효과(E1)는 MIT-BIH 시간 약 6 %이고, peak memory는 등록 lower 기준을 충족하지 못했다."
+- 쓰지 않음:
+  - "soma가 필요하다 / soma가 성능을 만든다"(단일 요인 검사가 아님; L1).
+  - "soma 없는 망도 비슷하다 · on par"(MIT-BIH no clear difference는 동등성이 아님; SHD는 reversed).
+  - "graded query가 spike query보다 낫다" 또는 그 반대의 일반 문장, "구조가 query 효과를 뒤집었다"(interaction 판정 없음).
+  - "soma를 없애 energy · memory를 줄였다", "발화율이 낮으니 energy가 낮다", "SHD energy는 query projection이 지배한다".
+  - "S2가 더 빠르다"를 구조의 본질적 성질로, 또는 end-to-end 학습 비용 · hardware energy 절감으로.
+  - "query LIF를 빼면 시간과 메모리가 함께 준다"(E1에서 그런 경우 없음).
+  - SHD S2 − D +7.07(보고만)을 S2의 장점으로(F도 D보다 높음, qa30 shown; S2 고유가 아님).
+  - "qa35가 F의 정확도 우월성을 보였다"(G2는 두 과제 no clear difference).
+
+### 7. 함의 (근거만; 결정은 사용자)
+
+- dendrite 제안 2단계(soma 없는 망)는 정확도 기준으로 채택 근거가 없다(공동 label not supported). 등록 규칙의 "not shown이면 시간 + 메모리로 판단" 경로는 not supported에는 적용되지 않는다. E1에서도 시간과 peak가 함께 lower인 경우는 없었다. 시간 + 메모리 결과는 옆에 둘 뿐이다.
+- 기준 모델 F 유지와 부합한다: S2는 G2에서 두 과제 모두 F 대비 정확도 우월성을 보이지 않았고(MIT-BIH +0.083 not shown, SHD −0.345 reverse bar only), syops 추정 synaptic energy는 더 높았다(4.8배 · 1.14배). 이것은 F의 우월성 근거가 아니며, G1과 G2는 같은 S2를 공유하므로 독립 근거 두 개로 세지 않는다(BU 결정 ② 관련).
+- C4(multi-timescale population neuron)에 대해: branch reset · spike stream · BN · soma mixing을 함께 바꾼 대안(soma 없음, branch가 직접 발화 · reset)을 검토했고, 이 대안은 SHD에서 Q1보다 낮았으며 MIT-BIH에서는 차이가 뚜렷하지 않았다. 단일 요인이 아니므로 "soma의 역할"로 쓰지 않고 "검토한 대안" 수준으로 쓴다(BU 결정 ③ 관련; C4 문장 · 등급은 그대로).
+- query 형태: graded / spike의 관찰 방향이 구조에 따라 달랐으므로, 논문에서 query 형태는 설계 선택(reset 전 membrane을 직접 읽음)으로 서술하고 우열 주장은 하지 않는 것이 결과와 맞다.
+- energy 서술: "발화율이 낮다"와 "syops 추정 energy가 낮다"를 분리해 써야 한다는 사례다.
+
+### 8. 한계
+
+- L1 G1은 단일 요인 검사가 아니다(branch reset, spike stream 4개, branch별 BN, soma와 mixing 제거; 같은 parameter 수는 같은 parameter 배치 · weight decay 집합을 뜻하지 않는다). Q1의 마지막 soma는 task-loss 경로 밖이다. SHD params_used는 weak decoder를 뺀 수치이며 task-loss에 관여하는 parameter 전체를 정밀하게 센 값이 아니다.
+- L2 seed는 고정 test set 위의 학습 noise다. SHD는 seed 하나가 5–8 %p 낮은 일이 여러 모델에 있다(F seed 123 / 1024, S2 seed 42, S2q seed 2026 / 1024). G1 SHD의 paired SD 3.49 %p, G3 4.82 %p다. 탐색적 관찰(Codex CB-08, 등록 판정과 무관): G3의 다섯 seed 쌍 모두에서 화자 9 validation의 best epoch가 더 늦게 선택된 쪽의 test accuracy가 높았다(S2 / S2q best epoch 25 / 37, 26 / 23, 24 / 19, 42 / 25, 28 / 12). S2q seed 2026 · 1024는 validation accuracy가 S2q 다섯 seed 중 높은 두 값(약 0.7352 / 0.7328)이지만 test accuracy는 가장 낮은 두 값이다. G3의 화자별 평균 차이는 speaker 4 −2.333, speaker 5 +6.617 %p다. checkpoint 선택과 validation 화자에서 test 화자로의 일반화 차이가 결과에 기여했을 가능성은 추측이고, 크기와 원인은 미확인이다. MIT-BIH는 VAL=0(마지막 epoch)이다.
+- L3 SHD 비교 기준(F, Q0–Q2, L, D)은 저장 행이다. 이번 SHD gate는 seed 42 1 epoch smoke 재현만 했다(MIT-BIH gate는 30 epoch 재현). 실행 묶음(다른 날 · 다른 driver 실행) 간 학습 변동이 저장 행 비교에 섞일 수 있다. qa35 신규 run의 설정은 judge가 config manifest로 확인했다(예: SHD batch_size 32, 10 run logargs). 저장 qa30 · qa31 run과의 실제 설정 차이는 원 행 hash와 field 검사 밖이라 미확인이다. 같은 실행 묶음 안의 비교는 G3와 S2 / S2q 사이뿐이다.
+- L4 시간 · 메모리는 RTX A6000 한 종류와 이 software stack의 microbenchmark다(초기화 직후, 고정 batch, data loading · scheduler 없음). E2 / E3에는 구현 차이가 있다. host load는 기록만 했다(attempt 중 1분 load 0.9–14.4).
+- L5 syops는 attention matmul을 세지 않는다(attention 곱은 보고만). neuron 갱신 energy는 recorder의 neuron energy에만 들어간다.
+- L6 S2q의 query LIF는 k_lif 복사다(spike query의 최선 형태가 아님).
+- L7 MIT-BIH branch별 발화는 기록되지 않았다. SHD branch별 값은 validation 256 표본(diag.csv)의 tested epoch 값이다. pooled 활성 검사는 branch · unit 단위 활성을 보장하지 않는다(S2 무발화 unit: site별 5-seed 평균 6.1–14.8 %, 개별 seed 3.7–17.6 %).
+- L8 S2 / S2q는 qa33의 T_h · causal mask · 위치 bias와 조합하지 않았다.
+- L9 등록 효율 script의 `--verify`는 summary를 type까지 엄격히 비교하지만, worker 결과와 jsonl 결과의 비교는 Python의 일반 `!=`라 `0`과 `false`, `50`과 `50.0` 같은 차이를 놓칠 수 있다(Codex CB-15). 이번 24개에는 type 차이가 없다(Codex CB와 내 효율 재계산 v2가 각자 확인). 공식 판정을 바꿀 사유는 아니다. 다음 효율 측정 code에서 고친다(not run).
+- L10 등록 한계 L9–L15(MIT-BIH MAC 독립 검사 없음, SHD gate macro-F1 문자열 비교, host 검사 범위 등)는 그대로다. L16(등록 때 실제로 돌려 보지 않은 경로) 가운데 학습 mode의 inline host 검사(16:28:19 STOP)와 공식 tag의 RUNWT 진입(precheck · 학습 · EFF)은 이번 실행에서 실제로 동작했다. host lock의 실제 경합은 여전히 미확인이다.
+
+### 9. Codex 결과 감사 CB · 확인 감사 CB2 처리
+
+**CB** ("수정 후 사용", P1 4 / P2 13 / P3 2; CB2 확인 결과 닫힘 14 / 부분 5 / 안 닫힘 0, 부분 5건은 아래 CB2 지적으로 이어서 처리)
+
+| ID | 등급 | 지적 | 처리 |
+|---|---|---|---|
+| CB-01 | P1 | seed 42 제외 G1 평균 −0.953은 계산 오류(−0.9496) | −0.950 %p (1 / 3)로 고침(§0.1, §0.9) |
+| CB-02 | P1 | G3 paired SD 4.81 → 4.816 | 4.82로 고침(§8 L2) |
+| CB-03 | P1 | query projection MAC이 synaptic 추정을 지배한다는 설명은 SHD에서 틀림(12.5 %) | 두 과제 구성을 나누고 "F 대비 추가 비용의 대부분이 projection MAC 규모와 대응"으로 고침(§0.6, §2, §6); N80 영어 문장 교체 |
+| CB-04 | P1 | N80 "ten times"가 Q1 대비로 읽힘 | "relative to F", "pooled per-neuron firing rate" 명시; Q1 대비 6.0 · 7.8배 병기 |
+| CB-05 | P2 | "energy 줄지 않음 · syops 동일" 범위 과대 | "syops 추정 synaptic energy는 Q1 대비 감소하지 않았다"로 한정, total_fft · 제외 항목 병기 |
+| CB-06 | P2 | "memory 차이 관찰 안 됨"은 similar 과장 | "등록 lower 기준 미충족", 실제 3.75 % · 2.63 % 감소 병기 |
+| CB-07 | P2 | G3의 seed 민감도 누락, "붕괴" 단정 | 한 seed 제외 +0.795…+3.975, 두 seed 제외 −0.545 추가; "붕괴" 삭제; S2q − Q2 · S2q − Q1을 나쁜 결과에 올림(§0.2) |
+| CB-08 | P2 | best epoch · 화자별 관찰, "batch 간" 표현 | 탐색적 관찰로 L2에 추가; "실행 묶음 간"으로 명확히(L3) |
+| CB-09 | P2 | τ 32 발화의 측정 범위 불명확 | 과제 · split · 표본 수 · 모델 명시, 무발화 비율 분리(§2, L7, N80) |
+| CB-10 | P2 | SHD E1 반복 2 원인, 학습 시간 정의 | 반복별 절대시간 · F 증가 병기, 원인 추측 · 미확인 표기, 학습 step 정의 추가(§3) |
+| CB-11 | P2 | F 유지 근거 과대, C4 비교 대상 생략 | G2 우월성 미입증 + 추가 비용으로 한정, G1 · G2 비독립 명시, "Q1 대비" 명시(§7) |
+| CB-12 | P2 | 재계산이 보고만 비교에 판정 출력 | v2에서 판정 열 제거, §0.9에 내 반복 실수로 기록 |
+| CB-13 | P2 | 재계산 행 · 활성 검사가 judge보다 약함 | v2에서 sha 일치, field 집합 대조, query LIF metadata, rho 일치, 허용오차 0.0012(CB2-01에서 0.001132로 다시 고침), params_used 추가; §5에 범위 명시 |
+| CB-14 | P2 | 효율 재계산 범위 과장 | v2: worker 전체 JSON · type, 전체 hash, 순서 assert, STOP; 음성 test 1건 |
+| CB-15 | P2 | 등록 verify의 worker 비교가 type-strict 아님 | 한계 L9로 기록(공식 판정 유지, 다음 code에서 수정; not run) |
+| CB-16 | P2 | blind 표기가 채점 규칙까지 덮는 것으로 읽힘 | 원문 blind와 12:38 규칙을 분리(§4) |
+| CB-17 | P2 | baseline 표의 qa35 비교에 S2q − F 두 과제 · interaction 2개 누락 | 네 행 추가, 동률 표기, "F의 평균이 높고"로 고침 |
+| CB-18 | P3 | 운영 기록의 log 사실 / 진술 미분리, script 시각 불일치 | §0.8에서 분리, v1 머리말의 시각 오류를 v2 머리말 · §0.9에 기록 |
+| CB-19 | P3 | 등록은 결과 근거 번호를 N79로 적었는데 계획은 N80 | §11에 이유 한 줄(qa33 결과가 먼저 N79를 씀) |
+
+**CB2** (확인 감사, "수정 후 사용"; CB의 P1 4건 모두 닫힘, 새 수치 55 / 55 일치, 등록 수치 · 판정 불일치 0; 새 지적 P1 0 / P2 6 / P3 4)
+
+| ID | 등급 | 지적 | 처리 |
+|---|---|---|---|
+| CB2-01 | P2 | v2 SHD 허용오차 0.0012는 산술 오류이고 judge보다 느슨 | 0.001132 × (1 + 1e-6), 범위 [0, 2264]; 음성 test STOP |
+| CB2-02 | P2 | v2 rho 검사가 NaN 허용 | 모든 rho 유한 · [0, 1] 먼저 확인; 음성 test STOP |
+| CB2-03 | P2 | 효율 v2 검사 범위 과장(rc · gpu_index bool, device_uuids 빈 배열, threads float, 행간 UUID 변경 통과) | 고정 UUID · GPU index · int type · metric 유한 양수 추가, §5에 검사 목록 열거; 음성 test 4건 STOP |
+| CB2-04 | P2 | E1 추론 peak "같았다" → 1,024 bytes 작음 | §0.5 · §3 고침 |
+| CB2-05 | P2 | "그 경로였더라도 조건 미충족"은 등록에 없는 조건 | 삭제, "시간과 peak가 함께 lower인 경우 없음"만 남김(§7) |
+| CB2-06 | P2 | manifest가 저장 행 설정 차이까지 막는다는 과장 | L3 고침 |
+| CB2-07 | P3 | τ 32 · 무발화 범위가 site별 5-seed 평균임을 안 밝힘 | §2 · L7 · N80에 집계 단위와 개별 seed 범위 추가 |
+| CB2-08 | P3 | energy 구성의 seed 42 기준이 분모에도 걸리는 것처럼 읽힘 | MAC = seed 42 기록, 분모 = 5-seed 평균 명시; "MIT-BIH에서는 주요 항목"으로 |
+| CB2-09 | P3 | L16 미실행 경로 일부가 이번에 실제 동작 | L10에서 구분 |
+| CB2-10 | P3 | "모두 반영" 과함, 운영 이력 독립 증빙 없음 | 머리말 · E37 상태 칸을 "처리 내역 §9"로; §0.8 · §0.9 · §12의 운영 이력은 작성자 진술로 표시 |
+
+- Codex CB의 Q6(논문 contribution 관점) 답은 §6 · §7과 같은 방향이다(soma 없는 대안은 ablation 수준, graded / spike는 설계 선택, 발화율 ≠ syops energy, wall-clock은 구현 경로와 함께). 원문 `results/flif-v1-qa35/codex/out_results_CB.md` §9.
+
+### 10. 결론
+
+- 등록 판독: 공동 label **not supported**. SHD에서 soma 없는 망(S2)은 soma를 유지한 1단계 구조(Q1)보다 뚜렷하게 낮고, MIT-BIH에서는 뚜렷한 차이가 없다. 2단계 S2는 정확도로 채택하지 않는다(결정은 사용자).
+- 사용자 이유(시간 + 메모리, E1): query LIF를 빼면 MIT-BIH 시간만 약 6 % 줄었고, peak memory는 두 과제 모두 등록 lower 기준을 충족하지 못했다. SHD 시간은 일관된 5 % 차이가 없었다.
+- 지금 기준 모델은 F 그대로다. PAPER_DRAFT의 주장 문장과 등급은 바꾸지 않는다.
+
+### 11. 산출물과 식별자
+
+- judge: `NSMT/nsmt_flif_v1/classification/results/flif-v1-qa35-mitbih/{flif-v1-qa35-mitbih-decision.json, flif-v1-qa35-mitbih-summary.md}`, `results/flif-v1-shd-qa35/{decision.json, manifest.json, raw.txt, summary.md}`, `results/flif-v1-qa35/{joint.json, joint_summary.md}`, `results/flif-v1-qa35-eff-joint/{joint.json, joint_summary.md}`.
+- raw: `results/flif-v1-mitbih-qa35t/raw.txt`(10), `results/flif-v1-mitbih-qa35-repro/raw.txt`(gate 1), `results/flif-v1-shd-qa35-gate/raw.txt`(gate 1).
+- EFF: `results/flif-v1-qa35-eff-a1/{OFFICIAL, measurements.jsonl, qa35-efficiency.json, qa35-efficiency.md, workers/*.json(24)}`.
+- hash list: `results/flif-v1-qa35-{shd-weights, mitbih-weights, mitbih-runend, weight-lists}.sha256`; job list `results/flif-v1-qa35-jobs-s{1,2}.txt`.
+- 재계산 · 표: `results/flif-v1-qa35/{recompute_qa35.py, recompute_qa35_out.txt, recompute_qa35_v1.py, recompute_qa35_out_v1.txt, recompute_qa35_eff.py, recompute_qa35_eff_out.txt, recompute_qa35_eff_v1.py, recompute_qa35_eff_out_v1.txt, baseline_table_qa35.py, baseline_table_qa35.md, copy_runs_qa35.py, runs/}`.
+- Codex: `results/flif-v1-qa35/codex/{prompt_results_CB.md, out_results_CB.md, prompt_results_CB2.md, out_results_CB2.md}`(원문 폴더 `/home/yschoi/codex_audit_qa16_20261215/CB/`, `CB2/`; 입력 `in/`은 local).
+- local만(commit 안 함): checkpoint · npz · TensorBoard event, `log/flif-v1-*-qa35*`, pool / stage / EFF console log(`results/flif-v1-qa35-{pool,stage1,stage2,eff}.log`), queue 폴더, EFF attempt의 `qa35-efficiency.md` 외 console 출력.
+- 문서: 이 entry, PAPER_DRAFT v0.3.66(E37 행 완료 [N80], N80 행, C4 · C5 · C6 근거 목록에 N80; 주장 문장 · 등급 그대로). 등록 entry는 결과 근거 번호를 N79로 예정했지만, qa33 결과(16:53)가 먼저 N79를 썼으므로 N80을 쓴다(CB-19).
+- commit: 이 commit(부모 d1dcdf97d = qa33 결과), tag `exp/nsmt-flif-neo-20261224-qa35`.
+
+### 12. 운영 기록 (pool · EFF log로 확인되는 시각 외에는 작성자 진술)
+
+- 17:34:21 ALL DONE → 17:36:41 host 학습 process 검사 rc 0(이 사용자 학습 process 없음), 네 GPU 모두 utilization 0 %, 12 MiB → 17:36:44 EFF 거짓 STOP(§0.8) → 17:37:08 launcher로 다시 시작 → 17:45:30 OFFICIAL.
+- 다른 세션의 `shd_tuning_once.py --arm-once`(PID 4005242)는 17:37 확인 때 이미 없었다(내가 멈추지 않음).
+- 결과 commit은 결과 worktree `/dev/shm/claude_scratch_29521dc8/wt-qa33res`(d1dcdf97d에서 detached)에서 만들었다. 공식 run worktree(wt-qa35run)는 등록 tag 그대로 두었다.

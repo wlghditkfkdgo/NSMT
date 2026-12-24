@@ -1,0 +1,64 @@
+{
+ "sha": "81f03ddc9",
+ "label": "not supported",
+ "text": "the soma-kept branch-state readout (Q1) was clearly better than the soma-free Neocortex (S2) in SHD -> the soma-free network is not adopted on accuracy; the user decides",
+ "g1_input": {
+  "MIT-BIH": "not shown",
+  "SHD": "reversed"
+ },
+ "verdicts": {
+  "MIT-BIH": {
+   "G1": "no clear difference",
+   "G2": "no clear difference",
+   "G3": "no clear difference"
+  },
+  "SHD": {
+   "G1": "worse",
+   "G2": "no clear difference",
+   "G3": "better"
+  }
+ },
+ "readings": {
+  "MIT-BIH": {
+   "G1": "bar only",
+   "G2": "not shown",
+   "G3": "not shown"
+  },
+  "SHD": {
+   "G1": "reversed",
+   "G2": "reverse bar only",
+   "G3": "shown"
+  }
+ },
+ "labels": {
+  "MIT-BIH": {
+   "soma_label": "MIT-BIH, 11 tokens, relative position bias off: no clear difference between the soma-free Neocortex (S2) and the soma-kept branch-state readout (Q1) (not an equivalence) (adoption bar A passed only; no accuracy claim); the same parameter count (1,673,088) and query projection form (BN(Linear(4D, D)), graded); Q1 keeps the non-resetting branches and the soma (its query reads the last site's branch states only), S2 has self-firing, resetting branches: the branch dynamics and reset, the 4 spike streams through the shared W_i, per-branch BN and the removal of the soma and its mixing change together (not a single-factor test) [S2 - Q1 +0.20 %p, energy x1.005; activity S2 pass]",
+   "reference_label": "MIT-BIH, 11 tokens, relative position bias off: no clear difference between the soma-free Neocortex (S2) and the reference F; S2 has +589,824 parameters vs F [S2 - F +0.08 %p, energy x4.817; activity S2 pass]",
+   "spike_label": "MIT-BIH, 11 tokens, relative position bias off: no clear difference between the graded (S2) and the spike (S2q) query on the soma-free Neocortex (not an equivalence); same parameters (the query LIF has none) [S2 - S2q +0.08 %p, energy x1.001; activity S2 pass, S2q pass]"
+  },
+  "SHD": {
+   "soma_label": "SHD, 100 tokens, relative position bias off: the soma-kept branch-state readout (Q1) is clearly better than the soma-free Neocortex (S2); the same parameter count (455,680 / 366,080 used) and query projection form (BN(Linear(4D, D)), graded); Q1 keeps the non-resetting branches and the soma (its query reads the last site's branch states only), S2 has self-firing, resetting branches: the branch dynamics and reset, the 4 spike streams through the shared W_i, per-branch BN and the removal of the soma and its mixing change together (not a single-factor test); S2 runs the sequential loop, Q1 the linear recurrence (an implementation path, not the same arithmetic as S2) [S2 - Q1 -2.270 %p, energy x1.0023, reading reversed; activity S2 pass]",
+   "reference_label": "SHD, 100 tokens, relative position bias off: no clear difference between the soma-free Neocortex (S2) and the reference F (not an equivalence) (reverse adoption bar B passed only; no accuracy claim); S2 has +65,536 parameters vs F [S2 - F -0.345 %p, energy x1.1410, reading reverse bar only; activity S2 pass]",
+   "spike_label": "SHD, 100 tokens, relative position bias off: on the soma-free Neocortex the graded query (S2) is clearly better than the same query through a query LIF (S2q); same parameters (the query LIF has none) [S2 - S2q +2.049 %p, energy x0.9998, reading shown; activity S2 pass, S2q pass]"
+  }
+ },
+ "activity": {
+  "MIT-BIH": {
+   "S2": "pass",
+   "S2q": "pass"
+  },
+  "SHD": {
+   "S2": "pass",
+   "S2q": "pass"
+  }
+ },
+ "shd_bar_withheld": [],
+ "mitbih_g1_rounding": "stable",
+ "efficiency": null,
+ "mitbih_weights_checked": {
+  "listed": 55,
+  "read_by_judge": 11,
+  "run_end": 55,
+  "lists": 3
+ }
+}

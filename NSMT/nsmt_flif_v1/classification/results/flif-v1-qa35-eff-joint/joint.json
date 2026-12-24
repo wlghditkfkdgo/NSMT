@@ -1,0 +1,253 @@
+{
+ "sha": "81f03ddc9",
+ "label": "not supported",
+ "text": "the soma-kept branch-state readout (Q1) was clearly better than the soma-free Neocortex (S2) in SHD -> the soma-free network is not adopted on accuracy; the user decides",
+ "g1_input": {
+  "MIT-BIH": "not shown",
+  "SHD": "reversed"
+ },
+ "verdicts": {
+  "MIT-BIH": {
+   "G1": "no clear difference",
+   "G2": "no clear difference",
+   "G3": "no clear difference"
+  },
+  "SHD": {
+   "G1": "worse",
+   "G2": "no clear difference",
+   "G3": "better"
+  }
+ },
+ "readings": {
+  "MIT-BIH": {
+   "G1": "bar only",
+   "G2": "not shown",
+   "G3": "not shown"
+  },
+  "SHD": {
+   "G1": "reversed",
+   "G2": "reverse bar only",
+   "G3": "shown"
+  }
+ },
+ "labels": {
+  "MIT-BIH": {
+   "soma_label": "MIT-BIH, 11 tokens, relative position bias off: no clear difference between the soma-free Neocortex (S2) and the soma-kept branch-state readout (Q1) (not an equivalence) (adoption bar A passed only; no accuracy claim); the same parameter count (1,673,088) and query projection form (BN(Linear(4D, D)), graded); Q1 keeps the non-resetting branches and the soma (its query reads the last site's branch states only), S2 has self-firing, resetting branches: the branch dynamics and reset, the 4 spike streams through the shared W_i, per-branch BN and the removal of the soma and its mixing change together (not a single-factor test) [S2 - Q1 +0.20 %p, energy x1.005; activity S2 pass]",
+   "reference_label": "MIT-BIH, 11 tokens, relative position bias off: no clear difference between the soma-free Neocortex (S2) and the reference F; S2 has +589,824 parameters vs F [S2 - F +0.08 %p, energy x4.817; activity S2 pass]",
+   "spike_label": "MIT-BIH, 11 tokens, relative position bias off: no clear difference between the graded (S2) and the spike (S2q) query on the soma-free Neocortex (not an equivalence); same parameters (the query LIF has none) [S2 - S2q +0.08 %p, energy x1.001; activity S2 pass, S2q pass]"
+  },
+  "SHD": {
+   "soma_label": "SHD, 100 tokens, relative position bias off: the soma-kept branch-state readout (Q1) is clearly better than the soma-free Neocortex (S2); the same parameter count (455,680 / 366,080 used) and query projection form (BN(Linear(4D, D)), graded); Q1 keeps the non-resetting branches and the soma (its query reads the last site's branch states only), S2 has self-firing, resetting branches: the branch dynamics and reset, the 4 spike streams through the shared W_i, per-branch BN and the removal of the soma and its mixing change together (not a single-factor test); S2 runs the sequential loop, Q1 the linear recurrence (an implementation path, not the same arithmetic as S2) [S2 - Q1 -2.270 %p, energy x1.0023, reading reversed; activity S2 pass]",
+   "reference_label": "SHD, 100 tokens, relative position bias off: no clear difference between the soma-free Neocortex (S2) and the reference F (not an equivalence) (reverse adoption bar B passed only; no accuracy claim); S2 has +65,536 parameters vs F [S2 - F -0.345 %p, energy x1.1410, reading reverse bar only; activity S2 pass]",
+   "spike_label": "SHD, 100 tokens, relative position bias off: on the soma-free Neocortex the graded query (S2) is clearly better than the same query through a query LIF (S2q); same parameters (the query LIF has none) [S2 - S2q +2.049 %p, energy x0.9998, reading shown; activity S2 pass, S2q pass]"
+  }
+ },
+ "activity": {
+  "MIT-BIH": {
+   "S2": "pass",
+   "S2q": "pass"
+  },
+  "SHD": {
+   "S2": "pass",
+   "S2q": "pass"
+  }
+ },
+ "shd_bar_withheld": [],
+ "mitbih_g1_rounding": "stable",
+ "efficiency": {
+  "attempt": 1,
+  "dir": "results/flif-v1-qa35-eff-a1",
+  "labels": {
+   "E1": {
+    "mitbih": {
+     "train_step_s": "lower",
+     "train_peak_bytes": "similar",
+     "infer_s": "lower",
+     "infer_peak_bytes": "similar"
+    },
+    "shd": {
+     "train_step_s": "similar",
+     "train_peak_bytes": "similar",
+     "infer_s": "similar",
+     "infer_peak_bytes": "similar"
+    }
+   },
+   "E2": {
+    "mitbih": {
+     "train_step_s": "lower",
+     "train_peak_bytes": "similar",
+     "infer_s": "lower",
+     "infer_peak_bytes": "higher"
+    },
+    "shd": {
+     "train_step_s": "lower",
+     "train_peak_bytes": "higher",
+     "infer_s": "lower",
+     "infer_peak_bytes": "higher"
+    }
+   },
+   "E3": {
+    "mitbih": {
+     "train_step_s": "lower",
+     "train_peak_bytes": "lower",
+     "infer_s": "lower",
+     "infer_peak_bytes": "similar"
+    },
+    "shd": {
+     "train_step_s": "lower",
+     "train_peak_bytes": "similar",
+     "infer_s": "lower",
+     "infer_peak_bytes": "similar"
+    }
+   }
+  },
+  "ratios": {
+   "E1": {
+    "mitbih": {
+     "train_step_s": [
+      0.939144176033538,
+      0.9413764412450069,
+      0.941025340436774
+     ],
+     "train_peak_bytes": [
+      0.962507631196247,
+      0.962507631196247,
+      0.962507631196247
+     ],
+     "infer_s": [
+      0.94671095754514,
+      0.932071999807183,
+      0.9318031770422559
+     ],
+     "infer_peak_bytes": [
+      0.9999984550914393,
+      0.9999984550914393,
+      0.9999984550914393
+     ]
+    },
+    "shd": {
+     "train_step_s": [
+      0.9738219997106017,
+      0.9763904194256148,
+      0.8019139430813029
+     ],
+     "train_peak_bytes": [
+      0.9737420708970739,
+      0.9737420708970739,
+      0.9737420708970739
+     ],
+     "infer_s": [
+      0.9696940231417364,
+      0.986293486465002,
+      0.9766769825337388
+     ],
+     "infer_peak_bytes": [
+      0.9999957110260941,
+      0.9999957110260941,
+      0.9999957110260941
+     ]
+    }
+   },
+   "E2": {
+    "mitbih": {
+     "train_step_s": [
+      0.7459329087093043,
+      0.7439491494713889,
+      0.7454751086381225
+     ],
+     "train_peak_bytes": [
+      1.0349909627234712,
+      1.0349909627234712,
+      1.0349909627234712
+     ],
+     "infer_s": [
+      0.6493415861753928,
+      0.6350595911720351,
+      0.6376977417511169
+     ],
+     "infer_peak_bytes": [
+      1.3851567080817115,
+      1.3851567080817115,
+      1.3851567080817115
+     ]
+    },
+    "shd": {
+     "train_step_s": [
+      0.5339365789111109,
+      0.5384184695292628,
+      0.44784711451832526
+     ],
+     "train_peak_bytes": [
+      1.1333294618660472,
+      1.1333294618660472,
+      1.1333294618660472
+     ],
+     "infer_s": [
+      0.4433825659838357,
+      0.4488872837431674,
+      0.4431226120666344
+     ],
+     "infer_peak_bytes": [
+      1.1712535384259875,
+      1.1712535384259875,
+      1.1712535384259875
+     ]
+    }
+   },
+   "E3": {
+    "mitbih": {
+     "train_step_s": [
+      0.7162165467094848,
+      0.7156615658035034,
+      0.7161429535794744
+     ],
+     "train_peak_bytes": [
+      0.8875300651996657,
+      0.8875300651996657,
+      0.8875300651996657
+     ],
+     "infer_s": [
+      0.6276810945991288,
+      0.6152631166780292,
+      0.6181061820176585
+     ],
+     "infer_peak_bytes": [
+      0.9504075987208213,
+      0.9504075987208213,
+      0.9504075987208213
+     ]
+    },
+    "shd": {
+     "train_step_s": [
+      0.5073319784033156,
+      0.5028304853413886,
+      0.48676391685328635
+     ],
+     "train_peak_bytes": [
+      1.0159327845412773,
+      1.0159327845412773,
+      1.0159327845412773
+     ],
+     "infer_s": [
+      0.42512823652594955,
+      0.4182335964319823,
+      0.4253129378295082
+     ],
+     "infer_peak_bytes": [
+      0.9689820192545461,
+      0.9689820192545461,
+      0.9689820192545461
+     ]
+    }
+   }
+  },
+  "earlier": [],
+  "earlier_reports": []
+ },
+ "mitbih_weights_checked": {
+  "listed": 55,
+  "read_by_judge": 11,
+  "run_end": 55,
+  "lists": 3
+ }
+}

@@ -1,0 +1,82 @@
+myModel(
+  (padding_patch_layer): Identity()
+  (encoding): Embedding(
+    (emb_linear): Linear(89.6 k, 19.663% Params, 0.0 Ops, 0.000% ACs, 35.84 M Ops, 68.614% MACs, 100.000% Spike Rate)
+    (emb_bn): BatchNorm1d(256, 0.056% Params, 0.0 Ops, 0.000% ACs, 102.4 K Ops, 0.196% MACs, 100.000% Spike Rate)
+    (emb_lif): NeoNeuron(
+      (neuron): LIFNeuron(0, 0.000% Params, 51.2 K Ops, 0.724% ACs, 0.0 Ops, 0.000% MACs, 25.484% Spike Rate)
+    )
+  )
+  (encoding_neo): Embedding(
+    (emb_linear): Linear(89.6 k, 19.663% Params, 0.0 Ops, 0.000% ACs, 8.96 M Ops, 17.153% MACs, 100.000% Spike Rate)
+    (emb_bn): BatchNorm1d(256, 0.056% Params, 0.0 Ops, 0.000% ACs, 25.6 K Ops, 0.049% MACs, 100.000% Spike Rate)
+    (emb_lif): DendriteLIF()
+  )
+  (data_block): ModuleList(
+    (0): Block(
+      (ssa): SSA_rel_scl(
+        (q_linear): Linear(65.54 k, 14.382% Params, 0.0 Ops, 0.000% ACs, 6.55 M Ops, 12.547% MACs, 100.000% Spike Rate)
+        (q_bn): BatchNorm1d(256, 0.056% Params, 0.0 Ops, 0.000% ACs, 25.6 K Ops, 0.049% MACs, 100.000% Spike Rate)
+        (q_lif): None
+        (k_linear): Linear(16.38 k, 3.596% Params, 1.97 M Ops, 27.882% ACs, 0.0 Ops, 0.000% MACs, 30.060% Spike Rate)
+        (k_bn): BatchNorm1d(256, 0.056% Params, 0.0 Ops, 0.000% ACs, 102.4 K Ops, 0.196% MACs, 100.000% Spike Rate)
+        (k_lif): NeoNeuron(
+          (neuron): LIFNeuron(0, 0.000% Params, 51.2 K Ops, 0.724% ACs, 0.0 Ops, 0.000% MACs, 4.511% Spike Rate)
+        )
+        (v_linear): Linear(16.38 k, 3.596% Params, 1.97 M Ops, 27.882% ACs, 0.0 Ops, 0.000% MACs, 30.060% Spike Rate)
+        (v_bn): BatchNorm1d(256, 0.056% Params, 0.0 Ops, 0.000% ACs, 102.4 K Ops, 0.196% MACs, 100.000% Spike Rate)
+        (v_lif): NeoNeuron(
+          (neuron): LIFNeuron(0, 0.000% Params, 51.2 K Ops, 0.724% ACs, 0.0 Ops, 0.000% MACs, 3.420% Spike Rate)
+        )
+        (attn_lif): NeoNeuron(
+          (neuron): LIFNeuron(0, 0.000% Params, 51.2 K Ops, 0.724% ACs, 0.0 Ops, 0.000% MACs, 4.949% Spike Rate)
+        )
+        (proj_linear): SpikLinearLayer(
+          (linear): Linear(16.38 k, 3.596% Params, 641.48 K Ops, 9.077% ACs, 0.0 Ops, 0.000% MACs, 9.783% Spike Rate)
+          (bn): BatchNorm1d(256, 0.056% Params, 0.0 Ops, 0.000% ACs, 102.4 K Ops, 0.196% MACs, 100.000% Spike Rate)
+          (lif): NeoNeuron(
+            (neuron): LIFNeuron(0, 0.000% Params, 51.2 K Ops, 0.724% ACs, 0.0 Ops, 0.000% MACs, 10.851% Spike Rate)
+          )
+        )
+      )
+      (mlp): MLP(
+        (fc1): SpikLinearLayer(
+          (linear): Linear(16.38 k, 3.596% Params, 1.49 M Ops, 21.062% ACs, 0.0 Ops, 0.000% MACs, 22.706% Spike Rate)
+          (bn): BatchNorm1d(256, 0.056% Params, 0.0 Ops, 0.000% ACs, 102.4 K Ops, 0.196% MACs, 100.000% Spike Rate)
+          (lif): NeoNeuron(
+            (neuron): LIFNeuron(0, 0.000% Params, 51.2 K Ops, 0.724% ACs, 0.0 Ops, 0.000% MACs, 3.781% Spike Rate)
+          )
+        )
+        (fc2): SpikLinearLayer(
+          (linear): Linear(16.38 k, 3.596% Params, 404.94 K Ops, 5.730% ACs, 0.0 Ops, 0.000% MACs, 6.178% Spike Rate)
+          (bn): BatchNorm1d(256, 0.056% Params, 0.0 Ops, 0.000% ACs, 102.4 K Ops, 0.196% MACs, 100.000% Spike Rate)
+          (lif): NeoNeuron(
+            (neuron): LIFNeuron(0, 0.000% Params, 51.2 K Ops, 0.724% ACs, 0.0 Ops, 0.000% MACs, 8.602% Spike Rate)
+          )
+        )
+        (dropout): Dropout()
+      )
+      (dropout2): Dropout()
+      (dropout3): Dropout()
+    )
+  )
+  (time_block): TemporalBlock(
+    (Mem): ModuleList(
+      (0): NeoLayer(
+        (w_in): Linear(16.38 k, 3.596% Params, 177.32 K Ops, 2.509% ACs, 0.0 Ops, 0.000% MACs, 2.706% Spike Rate)
+        (bn): BatchNorm1d(1.02 k, 0.225% Params, 0.0 Ops, 0.000% ACs, 102.4 K Ops, 0.196% MACs, 100.000% Spike Rate)
+        (lif): DendriteLIF()
+      )
+      (1): NeoLayer(
+        (w_in): Linear(16.38 k, 3.596% Params, 55.56 K Ops, 0.786% ACs, 0.0 Ops, 0.000% MACs, 0.848% Spike Rate)
+        (bn): BatchNorm1d(1.02 k, 0.225% Params, 0.0 Ops, 0.000% ACs, 102.4 K Ops, 0.196% MACs, 100.000% Spike Rate)
+        (lif): DendriteLIF()
+      )
+    )
+  )
+  (weak_decoder): Decoder(
+    (recon2): Linear(89.6 k, 19.663% Params, 0.0 Ops, 0.000% ACs, 0.0 Ops, 0.000% MACs, 0.000% Spike Rate)
+  )
+  (head): Linear(2.56 k, 0.562% Params, 0.0 Ops, 0.000% ACs, 10.24 K Ops, 0.020% MACs, 100.000% Spike Rate)
+  (dropout): Dropout()
+)

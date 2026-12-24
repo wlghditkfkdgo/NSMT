@@ -1,0 +1,78 @@
+# MIT-BIH (last-epoch test macro-F1 x 100; seeds 42 / 7 / 2026 / 123 / 1024)
+| id | A - B | per seed | mean | + / - | verdict | E ratio [interval] | bar A | bar B | reading | corners |
+|---|---|---|---|---|---|---|---|---|---|---|
+| G1 | S2 - Q1 | -0.0613 / +0.6413 / +0.1747 / +0.3028 / -0.0439 | +0.2027 | 3 / 2 | no clear difference | 1.0049x [1.0047, 1.0052] | pass | below | bar only | stable |
+| G2 | S2 - F | -0.6168 / +0.2606 / -0.0273 / +0.0318 / +0.7658 | +0.0828 | 3 / 2 | no clear difference | 4.8171x [4.8134, 4.8208] | below | below | not shown | stable |
+| G3 | S2 - S2q | -0.2442 / +0.1363 / -0.2892 / +0.2042 / +0.5827 | +0.0780 | 3 / 2 | no clear difference | 1.0013x [1.0010, 1.0015] | below | below | not shown | stable |
+| r S2-Q0 | S2 - Q0 | -0.0543 / +0.5696 / +0.4139 / +0.6241 / +0.4908 | +0.4088 | 4 / 1 | (report only) | 2.4715x [2.4704, 2.4726] |  |  |  |  |
+| r S2q-Q2 | S2q - Q2 | +0.3288 / +0.5440 / +0.4442 / +0.2142 / -0.2204 | +0.2622 | 4 / 1 | (report only) | 1.0052x [1.0049, 1.0054] |  |  |  |  |
+| r S2q-F | S2q - F | -0.3726 / +0.1243 / +0.2619 / -0.1724 / +0.1831 | +0.0049 | 3 / 2 | (report only) | 4.8110x [4.8073, 4.8147] |  |  |  |  |
+| r S2q-Q1 | S2q - Q1 | +0.1829 / +0.5050 / +0.4639 / +0.0986 / -0.6266 | +0.1248 | 4 / 1 | (report only) | 1.0037x [1.0034, 1.0039] |  |  |  |  |
+| r Q1-F | Q1 - F | -0.5555 / -0.3807 / -0.2020 / -0.2710 / +0.8097 | -0.1199 | 1 / 4 | (report only) | 4.7934x [4.7897, 4.7971] |  |  |  |  |
+| inter | (S2 - S2q) - (Q1 - Q2) | -0.3901 / +0.0973 / -0.2695 / +0.0886 / +0.1765 | -0.0594 | 3 / 2 | (report only, no verdict) | | | | | |
+
+| cond | F1 % per seed | mean | mean syn uJ | mean rho_neo | mean rho_hippo | params |
+|---|---|---|---|---|---|---|
+| F | 91.96 / 91.67 / 91.51 / 91.82 / 91.00 | 91.5920 | 7.850 | 0.085157 | 0.103904 | 1083264 |
+| Q0 | 91.40 / 91.36 / 91.07 / 91.23 / 91.27 | 91.2660 | 15.300 | 0.052745 | 0.104149 | 1230720 |
+| Q1 | 91.40 / 91.29 / 91.31 / 91.55 / 91.81 | 91.4721 | 37.628 | 0.048013 | 0.100885 | 1673088 |
+| Q2 | 91.26 / 91.25 / 91.33 / 91.44 / 91.40 | 91.3347 | 37.572 | 0.050604 | 0.115164 | 1673088 |
+| S2 | 91.34 / 91.93 / 91.48 / 91.86 / 91.76 | 91.6749 | 37.814 | 0.008007 | 0.102885 | 1673088 |
+| S2q | 91.59 / 91.80 / 91.77 / 91.65 / 91.18 | 91.5969 | 37.766 | 0.008780 | 0.113446 | 1673088 |
+MIT-BIH activity: S2 pass, S2q pass
+  S2 seed 42: encoding_neo.emb_lif 0.420 %, time_block.Mem.0.lif 0.756 %, time_block.Mem.1.lif 1.415 %
+  S2 seed 7: encoding_neo.emb_lif 0.380 %, time_block.Mem.0.lif 0.960 %, time_block.Mem.1.lif 1.534 %
+  S2 seed 2026: encoding_neo.emb_lif 0.455 %, time_block.Mem.0.lif 0.821 %, time_block.Mem.1.lif 1.023 %
+  S2 seed 123: encoding_neo.emb_lif 0.350 %, time_block.Mem.0.lif 0.648 %, time_block.Mem.1.lif 0.987 %
+  S2 seed 1024: encoding_neo.emb_lif 0.403 %, time_block.Mem.0.lif 0.725 %, time_block.Mem.1.lif 1.133 %
+  S2q seed 42: encoding_neo.emb_lif 0.477 %, time_block.Mem.0.lif 0.816 %, time_block.Mem.1.lif 1.269 %, q_lif 19.061 %
+  S2q seed 7: encoding_neo.emb_lif 0.508 %, time_block.Mem.0.lif 0.864 %, time_block.Mem.1.lif 1.544 %, q_lif 19.437 %
+  S2q seed 2026: encoding_neo.emb_lif 0.442 %, time_block.Mem.0.lif 0.778 %, time_block.Mem.1.lif 1.422 %, q_lif 21.164 %
+  S2q seed 123: encoding_neo.emb_lif 0.424 %, time_block.Mem.0.lif 0.820 %, time_block.Mem.1.lif 1.289 %, q_lif 17.563 %
+  S2q seed 1024: encoding_neo.emb_lif 0.486 %, time_block.Mem.0.lif 0.735 %, time_block.Mem.1.lif 1.297 %, q_lif 19.874 %
+  (three-site mean = RESULT rho_neo and hippo-row mean = rho_hippo within print precision, every run)
+MIT-BIH labels: {'soma': 'not shown', 'reference': 'not shown', 'spike': 'not shown'}
+
+# SHD (exact counts / 2264; seeds 42 / 7 / 2026 / 123 / 1024)
+| id | A - B | per seed | mean | + / - | verdict | E ratio [corners] | bar A | bar B | reading |
+|---|---|---|---|---|---|---|---|---|---|
+| G1 | S2 - Q1 | -7.55 / -0.80 / -2.43 / +2.03 / -2.61 | -2.270 | 1 / 4 | worse | 1.0023x [1.0023, 1.0023] | below | pass | reversed |
+| G2 | S2 - F | -8.52 / -1.55 / -3.22 / +6.76 / +4.81 | -0.345 | 2 / 3 | no clear difference | 1.1410x [1.1410, 1.1410] | below | pass | reverse bar only |
+| G3 | S2 - S2q | -5.65 / +1.46 / +7.07 / +2.56 / +4.81 | +2.049 | 4 / 1 | better | 0.9998x [0.9998, 0.9998] | pass | below | shown |
+| r S2-Q0 | S2 - Q0 | -4.81 / -1.63 / -2.08 / -0.09 / -2.74 | -2.270 | 0 / 5 | (report only) | 1.1026x [1.1026, 1.1026] |  |  |  |
+| r S2q-Q2 | S2q - Q2 | -1.55 / -3.93 / -9.94 / -3.40 / -8.48 | -5.459 | 0 / 5 | (report only) | 1.0017x [1.0017, 1.0017] |  |  |  |
+| r S2q-F | S2q - F | -2.87 / -3.00 / -10.29 / +4.20 / +0.00 | -2.394 | 1 / 3 / tie 1 | (report only) | 1.1412x [1.1412, 1.1412] |  |  |  |
+| r S2q-Q1 | S2q - Q1 | -1.90 / -2.25 / -9.50 / -0.53 / -7.42 | -4.320 | 0 / 5 | (report only) | 1.0025x [1.0025, 1.0025] |  |  |  |
+| r Q1-F | Q1 - F | -0.97 / -0.75 / -0.80 / +4.73 / +7.42 | +1.926 | 2 / 3 | (report only) | 1.1384x [1.1384, 1.1384] |  |  |  |
+| r S2-D | S2 - D | +6.32 / +8.79 / +3.93 / +7.69 / +8.61 | +7.067 | 5 / 0 | (report only) | 1.4030x [1.4030, 1.4030] |  |  |  |
+| r S2-L | S2 - L | -10.38 / -1.77 / -0.13 / +0.04 / -4.06 | -3.260 | 1 / 4 | (report only) | 1.1397x [1.1397, 1.1397] |  |  |  |
+| inter | (S2 - S2q) - (Q1 - Q2) | -6.01 / +3.14 / +7.51 / +5.43 / +5.87 | +3.189 | 4 / 1 | (report only, no verdict) | | | | |
+
+| cond | acc % per seed | mean | mean syn uJ | mean rho_neo | best epoch per seed | params (used) |
+|---|---|---|---|---|---|---|
+| F | 83.66 / 83.61 / 84.58 / 77.03 / 74.91 | 80.76 | 216.25 | 0.166899 | 42 / 32 / 38 / 19 / 13 | 390144 (300544) |
+| D | 68.82 / 73.28 / 77.43 / 76.10 / 71.11 | 73.35 | 175.86 | None | 15 / 31 / 49 / 19 / 18 | 192256 (192256) |
+| L | 85.51 / 83.83 / 81.49 / 83.75 / 83.79 | 83.67 | 216.49 | 0.138591 | 26 / 21 / 19 / 25 / 15 | 390400 (300800) |
+| Q0 | 79.95 / 83.70 / 83.44 / 83.88 / 82.46 | 82.69 | 223.79 | 0.139050 | 25 / 34 / 49 / 42 / 27 | 406528 (316928) |
+| Q1 | 82.69 / 82.86 / 83.79 / 81.76 / 82.33 | 82.69 | 246.18 | 0.130806 | 18 / 34 / 30 / 19 / 22 | 455680 (366080) |
+| Q2 | 82.33 / 84.54 / 84.23 / 84.63 / 83.39 | 83.83 | 246.37 | 0.126288 | 22 / 21 / 19 / 42 / 22 | 455680 (366080) |
+| S2 | 75.13 / 82.07 / 81.36 / 83.79 / 79.73 | 80.42 | 246.74 | 0.016746 | 25 / 26 / 24 / 42 / 28 | 455680 (366080) |
+| S2q | 80.79 / 80.61 / 74.29 / 81.23 / 74.91 | 78.37 | 246.80 | 0.016343 | 37 / 23 / 19 / 25 / 12 | 455680 (366080) |
+SHD activity: S2 pass, S2q pass
+  S2 seed 42: encoding_neo.emb_lif 2.189 %, time_block.Mem.0.lif 1.030 %, time_block.Mem.1.lif 1.582 %
+  S2 seed 7: encoding_neo.emb_lif 2.609 %, time_block.Mem.0.lif 1.173 %, time_block.Mem.1.lif 1.944 %
+  S2 seed 2026: encoding_neo.emb_lif 2.121 %, time_block.Mem.0.lif 0.971 %, time_block.Mem.1.lif 1.663 %
+  S2 seed 123: encoding_neo.emb_lif 2.076 %, time_block.Mem.0.lif 0.952 %, time_block.Mem.1.lif 1.643 %
+  S2 seed 1024: encoding_neo.emb_lif 2.706 %, time_block.Mem.0.lif 0.848 %, time_block.Mem.1.lif 1.612 %
+  S2q seed 42: encoding_neo.emb_lif 2.770 %, time_block.Mem.0.lif 1.233 %, time_block.Mem.1.lif 1.561 %, q_lif 14.161 %
+  S2q seed 7: encoding_neo.emb_lif 2.939 %, time_block.Mem.0.lif 1.250 %, time_block.Mem.1.lif 1.670 %, q_lif 15.567 %
+  S2q seed 2026: encoding_neo.emb_lif 2.144 %, time_block.Mem.0.lif 1.016 %, time_block.Mem.1.lif 1.417 %, q_lif 14.277 %
+  S2q seed 123: encoding_neo.emb_lif 2.139 %, time_block.Mem.0.lif 0.942 %, time_block.Mem.1.lif 1.333 %, q_lif 16.008 %
+  S2q seed 1024: encoding_neo.emb_lif 1.934 %, time_block.Mem.0.lif 0.832 %, time_block.Mem.1.lif 1.333 %, q_lif 14.233 %
+SHD labels: {'soma': 'reversed', 'reference': 'not shown', 'spike': 'shown'}
+
+joint G1 label: not supported (MIT-BIH not shown, SHD reversed)
+P7 energy MIT G1: 1.0049 interval [1.0047, 1.0052]
+P7 energy MIT G2: 4.8171 interval [4.8134, 4.8208]
+P7 energy SHD G1: 1.0023 interval [1.0023, 1.0023]
+P7 energy SHD G2: 1.1410 interval [1.1410, 1.1410]

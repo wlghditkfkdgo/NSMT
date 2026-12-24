@@ -1,0 +1,49 @@
+order per repeat:
+  repeat 0: mitbih:F > mitbih:Q1 > mitbih:S2 > mitbih:S2q > shd:F > shd:Q1 > shd:S2 > shd:S2q
+  repeat 1: shd:S2q > shd:S2 > shd:Q1 > shd:F > mitbih:S2q > mitbih:S2 > mitbih:Q1 > mitbih:F
+  repeat 2: shd:F > shd:Q1 > shd:S2 > shd:S2q > mitbih:F > mitbih:Q1 > mitbih:S2 > mitbih:S2q
+problems: none
+
+| comparison | task | metric | S2 / B per repeat | label | S2 mean | B mean |
+|---|---|---|---|---|---|---|
+| E1 S2 / S2q | mitbih | train_step_s | 0.9391 / 0.9414 / 0.9410 | lower | 65.52 ms | 69.66 ms |
+| E1 S2 / S2q | mitbih | train_peak_bytes | 0.9625 / 0.9625 / 0.9625 | similar | 1694.4 MiB | 1760.4 MiB |
+| E1 S2 / S2q | mitbih | infer_s | 0.9467 / 0.9321 / 0.9318 | lower | 27.86 ms | 29.74 ms |
+| E1 S2 / S2q | mitbih | infer_peak_bytes | 1.0000 / 1.0000 / 1.0000 | similar | 632.1 MiB | 632.1 MiB |
+| E1 S2 / S2q | shd | train_step_s | 0.9738 / 0.9764 / 0.8019 | similar | 71.22 ms | 78.30 ms |
+| E1 S2 / S2q | shd | train_peak_bytes | 0.9737 / 0.9737 / 0.9737 | similar | 428.8 MiB | 440.4 MiB |
+| E1 S2 / S2q | shd | infer_s | 0.9697 / 0.9863 / 0.9767 | similar | 27.92 ms | 28.56 ms |
+| E1 S2 / S2q | shd | infer_peak_bytes | 1.0000 / 1.0000 / 1.0000 | similar | 227.7 MiB | 227.7 MiB |
+| E2 S2 / F | mitbih | train_step_s | 0.7459 / 0.7439 / 0.7455 | lower | 65.52 ms | 87.93 ms |
+| E2 S2 / F | mitbih | train_peak_bytes | 1.0350 / 1.0350 / 1.0350 | similar | 1694.4 MiB | 1637.1 MiB |
+| E2 S2 / F | mitbih | infer_s | 0.6493 / 0.6351 / 0.6377 | lower | 27.86 ms | 43.48 ms |
+| E2 S2 / F | mitbih | infer_peak_bytes | 1.3852 / 1.3852 / 1.3852 | higher | 632.1 MiB | 456.3 MiB |
+| E2 S2 / F | shd | train_step_s | 0.5339 / 0.5384 / 0.4478 | lower | 71.22 ms | 141.57 ms |
+| E2 S2 / F | shd | train_peak_bytes | 1.1333 / 1.1333 / 1.1333 | higher | 428.8 MiB | 378.4 MiB |
+| E2 S2 / F | shd | infer_s | 0.4434 / 0.4489 / 0.4431 | lower | 27.92 ms | 62.72 ms |
+| E2 S2 / F | shd | infer_peak_bytes | 1.1713 / 1.1713 / 1.1713 | higher | 227.7 MiB | 194.4 MiB |
+| E3 S2 / Q1 | mitbih | train_step_s | 0.7162 / 0.7157 / 0.7161 | lower | 65.52 ms | 91.50 ms |
+| E3 S2 / Q1 | mitbih | train_peak_bytes | 0.8875 / 0.8875 / 0.8875 | lower | 1694.4 MiB | 1909.1 MiB |
+| E3 S2 / Q1 | mitbih | infer_s | 0.6277 / 0.6153 / 0.6181 | lower | 27.86 ms | 44.91 ms |
+| E3 S2 / Q1 | mitbih | infer_peak_bytes | 0.9504 / 0.9504 / 0.9504 | similar | 632.1 MiB | 665.1 MiB |
+| E3 S2 / Q1 | shd | train_step_s | 0.5073 / 0.5028 / 0.4868 | lower | 71.22 ms | 142.78 ms |
+| E3 S2 / Q1 | shd | train_peak_bytes | 1.0159 / 1.0159 / 1.0159 | similar | 428.8 MiB | 422.1 MiB |
+| E3 S2 / Q1 | shd | infer_s | 0.4251 / 0.4182 / 0.4253 | lower | 27.92 ms | 66.02 ms |
+| E3 S2 / Q1 | shd | infer_peak_bytes | 0.9690 / 0.9690 / 0.9690 | similar | 227.7 MiB | 235.0 MiB |
+
+E1 mitbih: time and memory both lower in: -
+E1 shd: time and memory both lower in: -
+E2 mitbih: time and memory both lower in: -
+E2 shd: time and memory both lower in: -
+E3 mitbih: time and memory both lower in: training
+E3 shd: time and memory both lower in: -
+
+absolute values per model (mean of 3 repeats):
+  mitbih F: train step 87.93 ms, train peak 1637.1 MiB, infer 43.48 ms, infer peak 456.3 MiB
+  mitbih Q1: train step 91.50 ms, train peak 1909.1 MiB, infer 44.91 ms, infer peak 665.1 MiB
+  mitbih S2: train step 65.52 ms, train peak 1694.4 MiB, infer 27.86 ms, infer peak 632.1 MiB
+  mitbih S2q: train step 69.66 ms, train peak 1760.4 MiB, infer 29.74 ms, infer peak 632.1 MiB
+  shd F: train step 141.57 ms, train peak 378.4 MiB, infer 62.72 ms, infer peak 194.4 MiB
+  shd Q1: train step 142.78 ms, train peak 422.1 MiB, infer 66.02 ms, infer peak 235.0 MiB
+  shd S2: train step 71.22 ms, train peak 428.8 MiB, infer 27.92 ms, infer peak 227.7 MiB
+  shd S2q: train step 78.30 ms, train peak 440.4 MiB, infer 28.56 ms, infer peak 227.7 MiB
