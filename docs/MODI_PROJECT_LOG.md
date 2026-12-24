@@ -35531,3 +35531,505 @@ SHD(10 ms bin 100개 = 처음 1 s, 상대 위치 bias 끔, 화자 9 validation�
 - local(commit 안 함): checkpoint, test_probs.npz, TensorBoard event, pool · stage log, 실행 worktree, Codex 입력 사본(`/home/yschoi/codex_audit_qa16_20261215/BT/`).
 - PAPER_DRAFT v0.3.60: §5 E34 완료 [N77], §6 N77, §3 C5 · C6 근거 목록에 N77(주장 문장 · 등급 그대로).
 - 결과 tag: `exp/nsmt-flif-neo-20261224-qa32`(이 commit).
+
+## 2026-12-24 11:59 KST — 사전 등록 (qa34 / E36, C-i; 사용자 결정 12-24 ~10:4x "Codex BP 제안 C-i(0 run)"; Codex 계획 감사 BW "수정 후 승인", P1 2 / P2 12 / P3 3, 모두 반영, 재감사 BW2는 하지 않음; 학습 없음, 평가 아직 안 함)
+
+### 요약 (coordinator)
+- **나쁜 소식과 내 실수 먼저:**
+  1. Codex BW가 내 초안에서 P1 두 개를 찾았다.
+     - J2 "not shown" 칸에 "connection-count sensitivity"라는 label을 붙였다. 그런데 판정 규칙은 random mask 자체의 효과를 시험하지 않는다. label이 규칙보다 강한 결론을 냈다.
+     - judge가 gate 값과 판정에 쓰는 값이 서로 모순돼도 통과시켰다. test의 정상 fixture도 서로 맞지 않는 값을 갖고 있었다.
+     - 둘 다 고쳤다(§13).
+  2. smoke를 보고 나서야 사전 예상 두 개가 위험하다는 것을 알았다. 예상은 10:58:24에 고정했고, smoke는 그 뒤에 봤다(§10).
+     - P5: MIT-BIH D seed 42의 미래 score 비중이 0.346이다. 기준 0.4545보다 약 10.8 %p 낮다(허용 폭 10 %p).
+     - P6: MIT-BIH F seed 42의 causal prediction flip이 6 / 1,024 = 0.59 %다(예상은 > 1 %).
+  3. MIT-BIH D checkpoint 5개는 이전 sha256 기록이 없다. 이 등록에서 처음 고정한다(§3).
+- **목적:** Codex BP 우선순위 1(C-i)을 학습 없이 실행한다. 저장 checkpoint 20개(MIT-BIH · SHD × F · D × 5 seed, relative position bias 끔)에 평가 시점 개입을 넣는다. 묻는 것은 세 가지다.
+  1. 미래 key를 지우면(lower-triangular mask) 저장 모델의 지표가 떨어지는가(J1).
+  2. 그 하락이 미리 정한 matched random mask 3개보다 큰가(J2). softmax가 없으므로 연결 수만 줄여도 current 크기와 발화가 바뀐다. 그래서 row별 연결 수를 맞춘 random mask와 비교한다. J2가 "not shown"이어도 원인이 연결 수라는 결론은 나오지 않는다.
+  3. 현재 token과 그 위치를 고정하고 앞 token들의 순서만 섞을 때 F의 query가 달라지는가(J4: R_q). D는 구조상 바뀌지 않아야 하며, 이는 gate로 확인한다.
+- **이것은 고정 가중치에 대한 개입이다.** causal mask로 학습한 모델이 어떻게 될지(C-ii), task 기여, streaming 가능성은 보이지 않는다.
+- **branch / 기준:** `exp/nsmt-flif-neo`. 실험 기준 code = `e6169f471`(qa32 결과). 새 파일만 추가했고, 기존 파일은 하나도 고치지 않았다.
+- **등록 tag:** `exp/nsmt-flif-neo-20261224-qa34-prereg`. **SNAPSHOT tag다(사전 등록 시점, 평가 전). 완료된 실행이 아니다.**
+  - eval script, judge, driver가 이 tag 이름을 갖고 있다.
+  - 셋 다 HEAD = 이 tag의 commit(full 40자리 SHA)일 때만 등록 모드로 돈다.
+- **환경:**
+  - conda env `snn_recall`: Python 3.10.18, torch 1.12.0+cu113, CUDA 11.3, cuDNN 8302, NumPy 1.26.4.
+  - NVIDIA RTX A6000 × 4(driver 535.113.01). 실행은 `python -I -B`.
+  - cuDNN deterministic, benchmark 끔, `CUBLAS_WORKSPACE_CONFIG=:16:8`. 둘 다 `causal_eval` import 때 설정되고, driver가 환경 변수를 먼저 지운다.
+  - `torch.use_deterministic_algorithms`는 켜지 않는다(False). 행의 `backend`에 그대로 기록한다.
+- **실행 명령 (등록):**
+  ```
+  git -c gc.auto=0 worktree add --detach /dev/shm/claude_scratch_29521dc8/wt-qa34run exp/nsmt-flif-neo-20261224-qa34-prereg
+  ln -s /home/yschoi/CLS_spiking_transformer/Bio-inspired-Spiking-Memory-Transformer-for-time-series-representation-learning/NSMT/nsmt_flif_v1/classification/dataset \
+        /dev/shm/claude_scratch_29521dc8/wt-qa34run/NSMT/nsmt_flif_v1/classification/dataset
+  cd /dev/shm/claude_scratch_29521dc8/wt-qa34run/NSMT
+  tmux new-session -d -s flif_qa34 "bash nsmt_flif_v1/classification/scripts/qa34_driver.sh 0,1,2,3"
+  ```
+  - G4(`0,1,2,3`)가 첫 선택이다. 자원 점검(§11)이 G4에서 실패할 때만 G1(GPU id 하나)을 쓴다.
+  - 등록 실행에는 `DRY`나 `PY`를 주지 않는다. 주면 driver가 STOP한다.
+- **GPU 시간 추정:** 모두 합쳐 약 25–30분(직렬)이고, G4로는 약 10–15분이다.
+  - smoke(2 batch)에서 늘려 잡은 값이다. 전체 test 시간은 등록 전에 재지 않았다. 본 값을 미리 보지 않기 위해서다.
+  - 할당 메모리 최대 약 1.42 GiB / job(MIT-BIH), 0.40 GiB / job(SHD). CUDA context는 따로다.
+  - job마다 CPU thread 4개를 쓴다.
+
+### 0. 사용자 결정 원문과 해석
+- 사용자는 12-24 ~10:4x에 미결정 6항목 목록을 다른 말 없이 붙여 넣었다. coordinator는 이것을 "여섯 항목 모두 진행"으로 읽었다.
+- 이 항목은 그중 "Codex BP 제안 C-i(0 run)"만 다룬다.
+- C-ii(SHD D + C · F + C, 10 run), T_h 1 / 2, SHD bias 켬 D / F, MIT-BIH K_m / K_ms, 2단계는 qa33과 그 뒤 항목에서 따로 다룬다.
+- 설계 출처:
+  - 2026-12-24 04:43 항목 §4.
+  - Codex BP 출력 `/home/yschoi/codex_audit_qa16_20261215/BP/out_BP.md`: A3-b 520–575행, 우선순위 1 1012–1094행.
+
+### 1. 목적과 질문
+- **J1 (task × model): causal − full.** 저장 모델이 평가 시점의 미래 연결 제거에 민감한가.
+- **J2 (task × model): causal − (matched random mask 3개의 평균).**
+  - 같은 수의 연결을 지울 때보다 미래 연결을 지울 때 지표가 더 떨어지는가.
+  - softmax가 없으므로 F와 D 모두 연결 수만 줄여도 current 크기와 발화가 바뀐다. BP는 이 점 때문에 J2를 필요한 대조로 들었다.
+  - random mask는 **미리 정한 3개**다. random mask 분포 전체를 대표하는 표본이 아니다.
+- **J4 (task):** 위치 d와 그 token을 고정하고 0 … d−1의 순서만 섞을 때 F의 query 상대 변화 R_q.
+  - bias가 없는 한 block을 eval로 돌리면 D의 출력은 token 재배열을 그대로 따라간다(permutation equivariance). mean pooling head라 prediction은 바뀌지 않는다. 이 불변성은 gate로 확인한다.
+- **보고만(판정 아님):**
+  - J3 = mean(random) − full. random mask 자체도 지표를 떨어뜨리는지 본다.
+  - draw별 causal − rand_r, rand_r − full.
+  - draw 하나를 뺀 J2(leave-one-draw-out).
+- 이 실험이 답하지 않는 것:
+  - causal로 학습한 모델의 성능(C-ii).
+  - 미래 정보가 "필요한지". J1 drop은 저장 모델이 학습 분포 밖 입력에 약하다는 뜻일 수도 있다.
+  - F의 query 변화가 task에 기여하는지. J4는 query가 순서에 반응한다는 것만 보인다.
+  - 하락의 원인이 연결 수인지. J2 "not shown"에서도 이 결론은 나오지 않는다.
+
+### 2. branch · 기준 commit · code 변경
+- branch `exp/nsmt-flif-neo`, 기준 `e6169f471`.
+- **등록 commit의 부모가 `e6169f471`이 아닐 때**(예: qa33 등록이 먼저 들어간 경우; Codex BW P2-15). coordinator가 등록 전에 다음을 한다.
+  1. Git 최상위에서 `git diff --stat e6169f471 <부모>`와 path · 내용 diff를 확인한다.
+  2. 다음 파일의 변경을 분류해 여기에 적는다: `model.py`, `layers.py`, `neurons.py`, `load_model.py`, `config.py`, dataset loader, `train_shd_qa30.py`, 기존 평가 helper(`cvp_eval.py`, `causal_eval.py`, `order_eval_rand.py`, `rhythm_eval.py`, `rhythm_data.py`, `utils.py`, `forecasting/summarize_qa16.py`).
+  3. 저장 checkpoint config가 지나는 기본값 경로가 그대로인지 확인한다: `ssa_pe` 0, T_h 4, `q_direct`, `k_mem` none, `attn_window` 0, linrec.
+  4. 변경이 개입 경로(token 생성, q / k / v, `_band`, attention LIF, head)에 닿으면 두 revision을 비교한다. 이미 공개한 smoke 입력(seed 42, 2 batch)에서 token, Q / K / V, Z / S / B, logits, 개입 결과를 대조한다.
+  5. 동일성을 세우기 어렵다면 qa34를 `e6169f471`에서 분기해 등록한다.
+  - full 조건의 재현 gate만으로는 부족하다. plain과 full이 함께 바뀌는 경우나, 개입 경로만 바뀐 경우를 잡지 못하기 때문이다.
+- 새 파일(전부 `NSMT/nsmt_flif_v1/classification/` 아래):
+  - `causal_diag_qa34.py`: 평가. 기존 model · layer code를 고치지 않는다.
+    - 개입은 instance 단위의 hook / override로만 넣는다. `ssa._band`를 조건 mask로 바꾸고, `body._tokens_mc`로 token을 교체 · 재배열한다.
+    - 실행이 끝나면 hook과 override를 지운다. 원래 있던 `attn_window` 값과 `body.org_x`는 복원한다.
+  - `summarize_qa34.py`: 판정. 표준 library만 쓰고 fail-closed다.
+  - `test_summarize_qa34.py`: 판정 test. 저장 기준값과 등록 pin으로 만든 합성 행을 쓴다.
+  - `scripts/qa34_driver.sh`: driver.
+  - `results/flif-v1-qa34/predictions_qa34.md`: 사전 예상(§8).
+  - `results/flif-v1-qa34/ckpt_sha_precheck.json`: checkpoint별 sha256과 그 출처.
+    - 파일 sha256 `1ac00513f61d22381907ad512ba6e755dfe9e2c02565f3684c0e58678af0dbd4`를 eval과 judge에 고정했다.
+  - `results/flif-v1-qa34/codex/{prompt_plan_BW.md, out_plan_BW.md}`: Codex 계획 감사 BW의 prompt와 출력 사본.
+- 기존 파일 변경: 없음.
+
+### 3. checkpoint · 자료 · protocol
+- **MIT-BIH(11 token, patch 32 / stride 16, 오른쪽 replication padding 16):**
+  - F = `rd_pop_lif_memd`, D = `spkall_lif` = Spikformer(DE).
+  - 저장 행은 `summarize_qa16.STORED`의 F0 / D0이다. strict RESULT parsing과 등록된 content hash를 쓴다.
+    - F0: `flif-v1-mitbih-rd`(ebcf18399, seed 42 / 7 / 2026) + `flif-v1-mitbih-qa15t`(6de61f99b, seed 123 / 1024).
+    - D0: `flif-v1-mitbih-r1`(546d16ba5) + `qa15t`.
+  - 가중치는 `model_state/best+model.pt`다. VAL=0 run이므로 시험된 마지막 epoch이다.
+  - 불러오기는 `order_eval_rand.build('mb', dir)`이다. strict=False이며, build가 "missing key 없음, unexpected key는 모두 `weak_decoder` 포함"을 확인한다.
+  - test n = 32,833. `cvp_eval.test_arrays`를 쓴다. test csv sha256 `39a4b250…a81e2`.
+- **SHD(100 token, patch 1 / stride 1, tok_dim 700, embed 128):**
+  - F = `F_pe0`, D = `D_pe0`. 저장 행은 `results/flif-v1-shd-qa30/raw.txt`에 있다(sha256 `2da96542…` 고정; 학습 sha 72a795f44).
+  - 가중치 `model_state/checkpoint.pth`를 `train_shd_qa30.load_selected`(strict)로 불러온다.
+  - test n = 2,264. npz sha256 `91b2b096…909bfc9`, 입력 [B, 700, 100].
+  - 저장 `log/test_probs.npz`와 비교한다(`train_shd_qa30.check_probs`).
+- **checkpoint sha256의 출처** (`ckpt_sha_precheck.json`):
+  - MIT-BIH F 5개: qa19 qint 행의 model_sha256 / config_sha256와 일치.
+  - SHD 10개: 12-23 backup manifest `/data/yschoi/claude_scratch_backup_20261223/wt-qa30run_sha256.txt`(파일 sha256 `9e99933e…fd69`)의 checkpoint.pth · config.pt · test_probs.npz와 일치.
+  - **MIT-BIH D 5개는 이전 기록이 없다.** 이 등록에서 처음 고정한다. 그래서 학습 직후 파일과 같다는 독립 근거는 없다. 저장 지표 재현 gate(≤ 1e-6)가 이를 일부 보완한다.
+  - MIT-BIH seed 42 / 7 / 2026 checkpoint는 /data/yschoi로 옮겨진 원본을 가리키는 symlink다. seed 123 / 1024는 `/dev/shm/claude_scratch_29521dc8/wt-qa15/`에 있다.
+- **eval 상태:**
+  - `model.eval()`. 모든 BatchNorm이 eval이고 running 통계를 쓴다(gate).
+  - batch마다 `functional.reset_net`.
+  - batch 크기는 저장 평가와 같다: MIT-BIH 512, SHD 32.
+  - eval에서 F의 Neocortex query는 token i에서 0 … i token에만 의존한다. suffix gate가 이를 다시 확인한다.
+- **prediction 규칙**(Codex BW P2-6; 모든 조건과 모든 flip에 같은 규칙):
+  - MIT-BIH: `utils.get_pred`(GPU logits의 top-1; `cvp_eval` / `order_eval_rand`와 같다).
+  - SHD: GPU float32 softmax의 argmax(`rhythm_eval.predict`와 같다).
+  - 이 규칙과 logit argmax가 다른 sample 수를 행에 남긴다(보고만).
+
+### 4. 조건과 측정값 (모든 test sample, 같은 batch 순서)
+- **mask 조건:**
+  - `attn_window = −1`로 두고 instance의 `_band`를 조건별 0/1 mask [N, N]로 바꾼다. row는 query token i, column은 key token j다.
+  - score에 곱하는 경로다. `+ mask × −inf` 경로는 쓰지 않는다. softmax가 없으므로 0 × −∞ = NaN이 된다.
+  - `plain`: attn_window 0, 저장 forward 그대로.
+  - `full`: 1로 채운 mask. gate: logits와 모든 capture가 plain과 같아야 한다.
+  - `causal`: 대각 포함 하삼각(j ≤ i).
+  - `rand0`–`rand2`: row i는 i 자신과, 나머지 N − 1개 중 비복원으로 뽑은 i개를 keep한다. row별 개수는 causal과 같다.
+    - token 수 N마다 고정 seed(3400 + 1000·draw + N)로 3번 뽑는다.
+    - task 안의 모든 sample · step · head · checkpoint에 같은 mask를 쓴다.
+    - 세 mask의 canonical JSON sha256을 등록한다(§5).
+- **token 개입:** instance의 `_tokens_mc`를 바꾼다.
+  - 원래 token(hippocampus [T_h, B, N, P], Neocortex [N, B, 1, P])을 만든 뒤 token 축에서 교체 · 재배열한다. 두 경로에 함께 적용한다.
+  - `suffix c`: token 0 … c−1은 그대로 두고, c … N−1은 donor test sample의 token으로 바꾼다.
+    - donor는 test index의 고정 derangement(seed 3499)로 정한다.
+    - full과 causal mask에서 각각 한다. MIT-BIH c = 3 / 6 / 9, SHD c = 25 / 50 / 75.
+  - `perm d`: token 0 … d−1을 고정 derangement(seed 3500 + d)로 재배열하고, d … N−1은 그대로 둔다. full mask에서 한다.
+    - MIT-BIH d = 3 / 6 / 9 / 10, SHD d = 25 / 50 / 75 / 99. J4 등록 판독에 쓴다.
+  - `swap d`(보고만): 같은 d에서 token d−2와 d−1만 맞바꾼다.
+    - smoke 뒤에 추가했다. SHD sample 끝에는 조용한 bin이 많다. 그래서 derangement를 하면 조용한 구간이 순서 안으로 들어오고, 위치 d 직전 내용의 최근성도 바뀐다(§12).
+- **완성된 token 단위의 개입이다**(Codex BW P2-4).
+  - MIT-BIH token은 겹치는 patch(32 sample, stride 16)다. 교체 · 재배열된 이웃 token은 겹치는 sample을 더 이상 공유하지 않는다.
+  - 그래서 "prefix 불변"은 patch가 완성되는 시점의 token 단위 진술이다. raw ECG sample 단위의 인과성이 아니다.
+  - raw ECG에 대해 말하려면 raw suffix 조건이 필요하다. 예: cut 16c + 16 뒤의 raw sample을 바꾸고 token을 다시 만든다. 이번에는 넣지 않았다.
+- **측정값:**
+  - 지표:
+    - MIT-BIH: macro-F1(torcheval)과 accuracy = 정답 수 / n. 주 지표는 macro-F1이다.
+    - SHD: 정답 수 / 2,264의 accuracy(정확한 분수)가 주 지표다. macro-F1(`rhythm_eval.metrics`)은 보고만 한다.
+  - prediction flip: full 대비 prediction이 바뀐 sample 수.
+  - 발화와 spike flip: attention LIF 출력 S와 block 출력 B의 발화율, full 대비 spike flip 비율.
+  - **미래 score 비중**(full):
+    - Σ_{j>i}|A_tij| / Σ_j|A_tij|를 step · head · row · sample에 걸쳐 합한 뒤 비로 낸다.
+    - 대각 비중 Σ_{j=i}|A| / Σ_j|A|와, 대각을 뺀 미래 비중 Σ_{j>i}|A| / Σ_{j≠i}|A|도 남긴다.
+    - 기준값은 **균일 pair 기준** (N − 1) / 2N이다(MIT-BIH 45.45 %, SHD 49.50 %). 모든 |A|가 같다고 가정한 기하학적 값이지, 귀무 분포가 아니다.
+  - **미래 current 비중:** Z_full − Z_causal = Σ_{j>i} A_ij v_j이며, 한 block의 attention LIF 입력에서 정확히 분해된다(BP A3-b).
+    - pooled: ‖Z_fut‖ / (‖Z_causal‖ + ‖Z_fut‖)(Frobenius, 전체 합).
+    - row 평균은 두 norm 중 하나라도 0이 아닌 row에서만 낸다(`nonzero_row_mean`). 전체 row 수, 쓴 row 수, 0인 row의 비율을 함께 남긴다.
+  - suffix:
+    - prefix(t < c)의 attention current 상대 변화와 최대 절대 변화. 분모가 0이면 None('undefined')이다.
+    - prefix attention · block spike flip.
+    - prediction flip. 마지막 출력은 미래 token도 pooling하므로 바뀌는 것이 정상이다.
+    - 실제로 바뀐 양(Codex BW P2-3): 바뀐 sample 비율, 바뀐 token 비율, 원래 / donor suffix의 0이 아닌 token 수 평균, suffix k / v가 바뀐 sample 비율.
+  - perm / swap:
+    - R_q = ‖q_d(X′) − q_d(X)‖ / (‖q_d(X)‖ + 1e-12)를 sample마다 구한다. F는 q_bn 출력 [C]이고, D는 query spike [T_h × C]이다.
+    - 분포 요약: 평균, 중앙값, p10, p90, 0.05 이상 비율, 최대, 최소, 0인 개수.
+    - query norm ‖q_d(X)‖와 절대 변화 ‖Δq‖도 같은 요약으로 남긴다(Codex BW P2-12).
+    - 표본 간 기준 R_q_other: 같은 batch 앞 sample의 같은 위치 query와 비교한다. 서술용이며, 맞춘 귀무 기준이 아니다.
+    - 위치 d의 attention current 상대 변화, spike flip, prediction flip.
+    - 바뀐 sample · token 비율.
+    - 위치 d에서 마지막 0이 아닌 앞 token까지의 거리(개입 전 / 후).
+    - swap: 맞바꾼 두 token이 같은 sample의 비율.
+
+### 5. gate
+- **eval gate.** checkpoint마다 확인한다. 하나라도 실패하면 그 checkpoint는 STOP이고 행을 쓰지 않는다.
+  - **신원:** checkpoint / config sha256이 precheck 파일과 같다. precheck 파일 자체의 sha256은 고정값이다.
+  - **config 사실:**
+    - seed, `ssa_pe` 0. pe · kv_cat · attn_bn · attn_window 없음.
+    - tokenization(patch, stride, padding, tok_dim, embed)이 task 등록값과 같다. token 수, T_h 4, head 8, head pooling mean, neuron_all lif, attn_scale_mult 1.
+    - hippocampus position embedding · roll · shuffle · band 없음.
+    - 꺼져 있어야 할 option: neo_query_u0, neo_trep, neo_bidir, neo_bidir_merge, neo_mtq, neo_qpos, k_from_kv, q_form, k_mem, late_fuse, q_once.
+    - `q_from_kv`는 F에서만 켜져 있다. F는 direct query(`q_direct`, `memd`, `iand`)이고, D는 `hippo_ssa`에 q_lif가 있다.
+    - SHD는 `train_shd_qa30.check_model`도 통과한다.
+    - 모든 BatchNorm이 eval이고 running 통계를 쓴다.
+  - **forward 구조:** forward마다 다음을 확인한다.
+    - q capture 1번, band 호출 1번(plain은 0번), token build 1번. suffix는 donor build 1번이 더 있다.
+    - capture 집합과 shape: F q [B, N, C], D q [T, B, N, C], k / v / Z / S / B [T, B, N, C], logits [B, class 수].
+    - k / v / S / B(D는 q도)가 0/1 spike다.
+    - 모든 capture와 logits가 유한하다.
+  - **full = plain:** 모든 batch에서 logits와 모든 capture가 같다. "같다"는 exact elementwise equality(`torch.equal`)다. byte 비교가 아니다(Codex BW P3-17).
+  - **저장 지표 재현:**
+    - MIT-BIH: full의 macro-F1 · accuracy가 RESULT 행과 ≤ 1e-6.
+    - SHD: 정답 수가 같다. macro-F1이 저장값(소수 6자리)과 ≤ 5e-7. 저장 `test_probs.npz`를 `check_probs`로 확인하고, 다시 계산한 확률과 max abs ≤ 1e-6, argmax가 같다. test_probs sha256이 precheck와 같다.
+  - **mask 조건 사이:** q · k · v가 같다. mask는 score 뒤에만 작동한다.
+  - **suffix(Codex BW P2-9):**
+    - full과 causal 모두 prefix query와 prefix k / v가 같다(eval query causality).
+    - causal에서는 prefix attention current Z가 정확히 같다(최대 절대 변화 0). prefix attention spike S와 block spike B의 flip이 0이다.
+    - 이전 초안의 허용 오차(1e-5 · (1 + max|Z|))는 없앴다. smoke에서 정확히 0이었기 때문이다.
+    - **BP: 이것이 바뀌면 구현 검증 실패다.**
+  - **perm / swap:**
+    - 모든 위치의 k / v가 원래 k / v를 같은 index로 재배열한 것과 같다.
+    - D(Codex BW P2-10):
+      - 위치 d의 query가 같고, 위치 d의 attention current 상대 변화가 1e-5 이하다.
+      - 모든 위치의 q가 원래 q를 재배열한 것과 같다.
+      - 모든 위치의 current가 재배열한 current와 1e-5 · (1 + max|Z|) 안이다. D의 Z는 이 허용 오차로 확인하므로 "정확히 같다"고 쓰지 않는다.
+      - S와 B가 재배열한 것과 같다. prediction flip이 0이다.
+  - **model state:** 평가 전후로 state_dict의 sha256(이름 · dtype · shape · bytes)이 같다. 두 hash를 행에 남긴다.
+    - 일반 Python attribute, nonpersistent buffer, hook 상태는 이 hash에 들어가지 않는다(§12).
+  - **등록된 gate 수:** MIT-BIH F 28, D 76; SHD F 30, D 78.
+    - smoke는 MIT-BIH 전체 지표 재현을 하지 않는다. SHD는 확률 일부만 비교한다(`metric_repro_subset`). 그래서 smoke의 gate 수는 27 / 75 / 28 / 76이다.
+- **judge gate (fail-closed, Codex BW P1-7).** 다음 중 하나라도 있으면 판독을 하나도 내지 않는다.
+  - 행 파일: 20개 중 누락 또는 추가가 있다. 일반 파일이 아니거나 symlink다.
+  - JSON: 중복 key, NaN / Infinity가 있다. 어떤 깊이에서든 field 집합이나 type이 등록된 schema와 다르다. 수가 범위 밖이다.
+  - smoke 행이다. eval commit(full SHA)이 tag commit이 아니다.
+  - weight / config sha256이 고정된 precheck와 다르다.
+  - 저장 dir / commit / 지표가 judge가 따로 읽은 저장 RESULT 행과 다르다. MIT-BIH는 `summarize_qa16.load_stored`로, SHD는 고정된 raw.txt를 strict하게 parsing해 읽는다.
+  - backend가 등록값과 다르다.
+  - gate 집합이 등록 집합과 다르거나, False인 gate가 있다.
+  - gate로 보장되는 값이 그 gate와 모순된다. 예: D의 R_q가 0이 아니다, causal suffix의 prefix 변화가 0이 아니다, full의 자기 자신 대비 flip이 0이 아니다.
+  - accuracy ≠ 정답 수 / n이다. full이 plain과 다르거나 저장 지표를 재현하지 않는다.
+  - mask가 등록과 다르다. 구조 검사: N × N 0/1 정수, row 합 = i + 1, 대각 포함, causal과 다르다, draw끼리 다르다. 그리고 canonical sha256 pin을 확인한다.
+  - permutation index나 donor가 등록과 다르다. permutation은 prefix derangement + identity suffix, swap은 정확한 이웃 교환이어야 한다. pin도 확인한다.
+  - 미래 pair 비율이나 row 수(4 · n · N) 같은 파생값이 다시 계산한 값과 다르다.
+  - 판정 code가 HEAD와 다르다(등록 모드의 clean 검사). `--no-git`으로 기본 rows / out 경로를 쓰려 한다.
+- **등록 pin** (canonical JSON sha256):
+
+  | task | masks | perm index | donor |
+  |---|---|---|---|
+  | MIT-BIH | `bf3883d18644099e57011eaf23d46c699e5d3c54bb37190f87c5f8616ac3914f` | `7fe3fd590178639ed99ab3d7d7ce20b457cf6d863b5a0d26d7dacf71f7671689` | `6366478d23840fa9482468682e6a7b09b45587970f3923b565c786e74591757c` |
+  | SHD | `a12ba97f58cfe23638d273d6356b79b41d0d07b3abcfaf4befdf2d36e3c4e02e` | `d0f7a054ab3ccddf7d23e64f3bda280c0367ef872cff301d7d7bd71fdc501cfb` | `b31db7e6d0bcc14a01e42678b60c17446e76eea32fcee5800c2bf43a0d5baf76` |
+
+  - test file이 numpy로 mask · permutation · donor를 따로 다시 만들어 이 pin과 맞춘다.
+
+### 6. 판정 규칙 (`summarize_qa34.py`; 결과 전에 고정)
+- seed별 d = 100 × (지표_A − 지표_B) %p.
+- **5-seed 규칙:** |평균 d| ≥ 0.5 %p이고, 같은 부호의 seed가 5개 중 4개 이상이다.
+  - MIT-BIH 평균이 임계와 1e-9 안이면 판정을 보류한다(withheld).
+  - SHD는 정확한 분수로 계산한다.
+- **J1**(4칸): causal − full. 'drop shown' / 'rise shown' / 'not shown'.
+- **J2**(4칸): causal − mean(rand0–2). 'causal lower shown' / 'causal higher shown' / 'not shown'.
+- **칸 label**(Codex BW P1-1로 고침; 관찰 label이지 기전 label이 아니다):
+
+  | J1 | J2 | label |
+  |---|---|---|
+  | drop shown | causal lower shown | greater drop under causal than matched random masking |
+  | drop shown | not shown | causal drop shown, selectivity not shown |
+  | drop shown | causal higher shown | causal less harmful than matched random masking |
+  | rise shown | (무관) | causal mask raised the metric |
+  | not shown | (무관) | causal metric effect not shown |
+  | withheld, 또는 drop + J2 withheld | | withheld (boundary) |
+
+  - 이전 초안의 "selective future dependence", "connection-count sensitivity, selectivity not shown", "future dependence not shown"은 쓰지 않는다. J2 "not shown"에서는 연결 수가 원인이라는 결론도, 두 mask가 동등하다는 결론도 나오지 않는다.
+- **J4**(task):
+  - seed s마다 v_s = (등록 위치 4개에 대한 F의 sample 평균 R_q)의 평균.
+  - 5 / 5 seed에서 v_s ≥ 0.05이면 'shown', 아니면 'not shown'이다. 0.05와 1e-12 안이면 보류한다.
+  - D의 불변성은 gate가 fail-closed로 보장한다.
+  - **J4는 미리 정한 "보여 주기" 판독이다**(§10). query의 순서 민감성을 보일 뿐, task 효과가 아니다.
+- **보고만(같은 5-seed 규칙으로 label만 붙인다):**
+  - J3 = mean(rand0–2) − full: 'random drop shown' / 'random rise shown' / 'not shown'.
+  - draw별 causal − rand_r(r = 0, 1, 2)와 rand_r − full.
+  - draw 하나를 뺀 J2(leave-one-draw-out, 3가지).
+  - J1의 F − D. seed 짝은 같은 seed 번호지만, 독립 학습이므로 짝은 관례일 뿐이다.
+  - prediction flip, prediction 규칙과 logit argmax의 차이 수.
+  - 발화와 spike flip.
+  - 미래 score · 대각 · 대각 제외 미래 비중, 미래 current 비중(pooled, nonzero_row_mean, 0인 row 비율).
+  - suffix 결과와 바뀐 token 양, swap, R_q 분위수, query norm 최소값, 거리, R_q와 R_q_other의 비교.
+  - 정의되지 않은 값은 'undefined'로 쓴다. 0으로 바꾸지 않는다.
+- "not shown"을 "차이 없음"이나 동등으로 쓰지 않는다.
+
+### 7. 허용 / 금지 문장 (Codex BW P2-14 표를 그대로 따른다)
+- **허용(결과에 따라):**
+
+  | 결과 | 문장 |
+  |---|---|
+  | J1 drop | "On the stored checkpoints, removing future attention connections at evaluation reduced macro-F1 / accuracy by … percentage points. This intervention also changes the distribution of attention currents and firing rates." |
+  | J2 not shown | "The difference between causal masking and the three prespecified matched random masks did not meet the five-seed criterion." |
+  | J2 lower | "Causal masking produced a greater metric drop than the three prespecified random masks with matched row-wise connection counts." |
+  | J4 shown | "With the current token and its position fixed, reordering preceding tokens changed F's graded queries. This establishes order sensitivity of the query under the tested interventions." |
+  | full suffix에서 prefix 변화 | "Replacing suffix tokens changed prefix attention currents under full attention." |
+  | D 불변성 | "With positional encoding disabled, the full-attention D encoder is token-permutation equivariant, and mean pooling makes its prediction invariant to token permutations." |
+  | F − D(서술만) | "The observed change under causal masking was … percentage points larger in F than in D across the five stored seeds." |
+
+- **함께 적을 것:**
+  - J1 drop에서 미래 내용의 이용과 distribution shift의 영향을 분리할 수 없다.
+  - J2 not shown에서 연결 수가 하락의 원인이라는 결론도, 두 mask가 동등하다는 결론도 나오지 않는다.
+  - J4 shown에서 절대 위치 학습, 장기 기억의 유용성, task 기여는 확인되지 않는다.
+  - D의 불변성은 full attention에서 완성된 token의 순서에 대한 성질이다. raw ECG patch 안의 sample 순서까지 포함하지 않는다.
+  - causal mask 자체가 위치별 연결 구조를 더한다. 그래서 D의 causal 조건에는 full 조건의 permutation 불변성을 그대로 적용할 수 없다.
+- **금지:**
+  - "F does not need future context" / "F is causal".
+  - "F can stream". C-i는 streaming을 시험하지 않는다. attention은 full이고, overlapping patch의 종료 시점도 다루지 않는다.
+  - "causal training would keep accuracy"(C-ii 몫).
+  - "the order-sensitive query contributes to accuracy".
+  - "D cannot use order". D는 bias 끔 · full mask에서 위치 정보가 없다. 이것은 구조에서 나온 사실이지 실험 결과가 아니다.
+  - J2 "not shown"을 "future connections are not special", "about as much as random removal", "connection-count sensitivity"로 쓰는 것.
+  - J1 drop을 "the model uses future information for its decision"으로 쓰는 것. 분포 이동과 구분할 수 없다.
+  - F − D 차이로 "F's memory replaces future attention", "F behaves more causally than D", "F's gain comes from past memory"를 쓰는 것. F와 D는 독립 학습됐고, query의 형태 · 부호 · scale과 발화 특성이 다르다.
+
+### 8. 사전 예상 (2026-12-24 10:58:24 KST에 적음; qa34 code · smoke · 평가 출력을 보기 전; 원문은 `results/flif-v1-qa34/predictions_qa34.md`, 채점은 judge)
+| # | 예상(원문 요약) | 원문의 채점 | 등록 채점 단위 |
+|---|---|---|---|
+| P1 | J1은 네 칸 모두 drop shown | 칸별 + 전체 | 칸 4개 |
+| P2 | J2는 네 칸 모두 not shown(확신 낮음) | 칸별 | 칸 4개 |
+| P3 | J4는 두 과제 모두 shown | 과제별 | 과제 2개 |
+| P4 | D sanity gate 10 / 10 통과 | gate | 채점 안 함(전제 조건) |
+| P5 | D 미래 score 비중이 미래 pair 비율 ± 10 %p 안(10 / 10) | D 10개 | D checkpoint 10개 |
+| P6 | causal prediction flip: MIT-BIH > 1 %, SHD > 10 %(F · D 각 5-seed 평균) | 4칸 | 칸 4개 |
+| P7 | D attention LIF 발화가 causal과 random 조건 모두에서 full보다 낮음(10 / 10). F는 채점하지 않음 | D 10개 | D checkpoint 10개 |
+
+- 예상 원문은 고치지 않았다. 아래는 채점 구현을 Codex BW P2-13에 따라 정한 것이다.
+  - 단위마다 'right' / 'wrong' / 'withheld'를 매긴다. 전체 값은 wrong이 하나라도 있으면 wrong이다. 그렇지 않고 withheld가 있으면 withheld, 둘 다 없으면 right다.
+  - 경계 보류된 판정은 wrong이 아니라 withheld다.
+  - **P4는 채점하지 않는다.** D gate가 하나라도 실패하면 행이 없고, judge가 판독을 하나도 내지 않는다. 판독이 있다는 것 자체가 P4 통과다. 그래서 judge는 P4를 "prerequisite passed (not scored)"로 적는다. 원문의 "bitwise"는 gate에서 exact elementwise equality(`torch.equal`)로 구현했다.
+  - P5의 기준값 (N − 1) / 2N은 행에서 읽지 않고 judge가 다시 계산한다. |차이| = 0.10과 1e-12 안이면 withheld다.
+  - P6은 반올림을 피하려고 정수로 비교한다: 5-seed 평균 flip 비율 > 1 / m ⇔ m × (flip 합) > 5 × n(MIT-BIH m = 100, SHD m = 10).
+  - P7의 "random 조건"은 random mask 3개 각각으로 구현했다. causal과 rand0 · rand1 · rand2 모두에서 D의 attention LIF 발화가 full보다 낮아야 그 checkpoint가 right다.
+- 저장 RESULT 행의 지표(정확도 · macro-F1)는 예상을 쓰기 전에 이미 알던 값이다.
+- smoke 값으로 이미 위험이 보이는 예상(P5 MIT-BIH D, P6 MIT-BIH F)은 §10에 공개한다.
+
+### 9. 점검 (등록 전 작업 tree `/dev/shm/claude_scratch_29521dc8/wt-qa34`, 기준 e6169f471 + 새 파일)
+- **hash:** 20개 checkpoint / config의 sha256을 계산했다.
+  - MIT-BIH F 5 / 5가 qint 행과 일치한다.
+  - SHD 10 / 10이 backup manifest와 일치한다(checkpoint · config · test_probs).
+  - MIT-BIH D는 기록이 없어 이 등록에서 고정한다.
+  - precheck 파일 sha256 `1ac00513…dbd4`. Codex BW도 따로 계산해 같은 값을 얻었다. 20 key가 모두 있고, hash와 dir 중복이 없다.
+- **judge test:**
+  ```
+  cd NSMT/nsmt_flif_v1/classification
+  LD_LIBRARY_PATH=/home/yschoi/.conda/envs/snn_recall/lib PYTHONDONTWRITEBYTECODE=1 \
+    /home/yschoi/.conda/envs/snn_recall/bin/python -I -B test_summarize_qa34.py
+  ```
+  - 결과 **132 PASS / 0 FAIL**(약 37 s). BW 전에는 57개였다.
+  - 정상 fixture는 judge가 따로 읽은 저장 기준값(MIT-BIH F0 / D0, SHD raw.txt)과 numpy로 따로 다시 만든 mask · permutation · donor(pin과 일치)로 만든다.
+  - 각 label에 도달하는 경로, J3 · draw별 · leave-one-draw-out label, 경계 보류, 단위별 예상 채점(P4 전제 조건, P5 경계, P6 정수 비교의 경계 양쪽)을 확인한다.
+  - STOP 변조 약 75종을 확인한다. 예: 행 누락 · 추가, symlink 행, smoke, 다른 eval commit, checkpoint sha, 저장 dir · commit · 지표, backend, gate 누락 · False, gate와 모순되는 값, 중복 key, NaN, 문자열 숫자, 범위 밖 값, acc ≠ correct / n, field 추가 · 누락, mask 구조 · pin, permutation · swap · donor, 파생값, `--no-git` 기본 경로.
+- **smoke:**
+  ```
+  CUDA_VISIBLE_DEVICES=3 OMP_NUM_THREADS=4 MKL_NUM_THREADS=4 \
+    /home/yschoi/.conda/envs/snn_recall/bin/python -I -B causal_diag_qa34.py --smoke
+  ```
+  - seed 42의 4 key, 각 2 batch(MIT-BIH 1,024, SHD 64 sample). 출력 `results/scratch-qa34-smoke/`(commit 안 함).
+  - 마지막 실행은 11:47:56–11:48:11, GPU 3. **smoke에서 켜는 gate는 4 key 모두 통과했다**(27 / 75 / 28 / 76개).
+  - 시간: MIT-BIH F 7.2 s, D 1.3 s, SHD F 3.5 s, D 1.2 s(2 batch, model 생성 포함).
+  - 할당 메모리 최대: MIT-BIH F 1.32 GiB, D 1.42 GiB, SHD F 0.39 GiB, D 0.40 GiB.
+  - D의 query와 attention current는 위치 d와 모든 위치에서 gate 안이었다(R_q = 0). D의 perm · swap prediction flip은 0이었다.
+  - causal suffix의 prefix attention current 최대 변화는 정확히 0이었고, prefix S / B flip도 0이었다.
+  - prediction 규칙과 logit argmax의 차이는 모든 조건에서 0이었다.
+  - SHD smoke 재현(확률 일부): 저장 확률과 max abs 0, argmax 차이 0.
+- **schema 정합 점검:** judge의 `check_row`를 실제 smoke 행 4개에 적용했다. smoke 전용 항목(n, smoke용 gate 집합, 저장 기준값)만 바꾸고 모든 검사를 통과했다. eval 출력과 judge schema가 맞다는 확인이다.
+- **행 게시 점검:** 처음 게시는 성공한다. 같은 key를 다시 돌리면 "exists"로 STOP한다. claim 파일이 있어도 STOP한다.
+- **driver dry check** (scratchpad 임시 repo + tag, 가짜 python, `DRY=1`):
+  - 통과 경로: 20 job, 20 행, hash log, rows.sha256, judge, decision.json 확인, ALL DONE.
+  - STOP 경로:
+    - 기존 행 위에 다시 돌림.
+    - job 하나 실패(`FAIL_KEY`): STOP marker가 생기고, 그 뒤로 새 job이 시작되지 않는다(7 / 20 job만 실행). judge도 돌지 않는다.
+    - `DRY` 없이 `PY`를 줌.
+    - judge가 출력을 쓰지 않음, judge가 행을 바꿈, judge 실패(rc 1).
+    - host lock이 이미 잡혀 있음.
+    - 등록 외 GPU 목록, G4가 통과하는데 G1을 고름.
+    - 추적 code 변경, 추적 안 된 .py, HEAD ≠ tag.
+  - 실제 python은 환경 점검을 통과한다.
+  - QONLY 큐는 20줄이다. `bash -n` 통과.
+
+### 10. 공개 (등록 전에 본 값)
+- smoke 값(seed 42, MIT-BIH 1,024 / SHD 64 sample)은 **예상(10:58:24)을 쓴 뒤**에 봤다.
+  - J1 · J2 임계, J4 임계 0.05, P1–P7은 그보다 먼저 정했다.
+  - smoke를 본 뒤 추가하거나 바꾼 것:
+    - swap(보고만).
+    - Codex BW에 따른 칸 label 문구, J3 · draw별 · leave-one-draw-out 보고, 보조 측정값, gate, 예상 채점 구현, 문장.
+    - 임계, 조건, checkpoint는 바꾸지 않았다.
+- 2 batch 값(등록 판독이 아니다):
+
+  | key | full | causal | rand 0 / 1 / 2 | 미래 score 비중 (기준) | 대각 비중 | 미래 current 비중(pooled) | causal prediction flip | F perm R_q 평균 (d 순) |
+  |---|---|---|---|---|---|---|---|---|
+  | MIT-BIH F | macro-F1 0.953 | 0.926 | 0.889 / 0.901 / 0.883 | 0.244 (0.455) | 0.079 | 0.246 | 6 / 1,024 = 0.59 % | 0.14 / 0.43 / 0.54 / 0.53 |
+  | MIT-BIH D | 0.938 | 0.925 | 0.836 / 0.850 / 0.891 | 0.346 (0.455) | 0.131 | 0.377 | 17 / 1,024 = 1.66 % | (D: 0) |
+  | SHD F | acc 0.922 | 0.688 | 0.734 / 0.703 / 0.719 | 0.304 (0.495) | 0.013 | 0.390 | 18 / 64 = 28 % | 0.40 / 0.80 / 1.66 / 2.80 |
+  | SHD D | 0.750 | 0.531 | 0.547 / 0.531 / 0.531 | 0.405 (0.495) | 0.021 | 0.427 | 29 / 64 = 45 % | (D: 0) |
+
+- **예상에 걸리는 값:**
+  - P5: MIT-BIH D seed 42의 미래 score 비중 0.346은 기준 0.4545보다 약 10.8 %p 낮다. 허용 폭(± 10 %p) 밖이다. 전체 test에서 P5가 맞을지는 확인하지 않았다(Codex BW도 "미확인"으로 적었다). SHD D는 0.405로 기준과 약 9.0 %p 차이다.
+  - P6: MIT-BIH F seed 42의 causal prediction flip은 0.59 %로, 예상 > 1 %보다 작다. MIT-BIH D는 1.66 %다.
+  - P7: smoke에서 D attention LIF 발화는 causal과 random 3개 모두 full보다 낮았다(MIT-BIH full 0.023 → causal 0.013, random 0.007–0.008; SHD full 0.091 → causal 0.061, random 0.040).
+- **J4는 위험이 큰 예상이 아니다.** recurrent state가 순서에 반응한다는 것은 구조에서 거의 확실하다. smoke에서도 F의 R_q가 등록 위치 모두에서 0.05를 넘었다. 그래서 J4는 "보여 주기"용 판독으로 쓰고, 결과에서도 그렇게 적는다.
+- **최근성 · 무음 혼입:**
+  - SHD perm99: 마지막 0이 아닌 앞 token까지의 거리가 평균 26.2 → 2.19로 줄었다. derangement가 내용을 위치 d 가까이로 옮긴 것이다. R_q 2.80이 R_q_other 0.75보다 크다.
+  - SHD swap99: 맞바꾼 두 token이 같은 비율이 1.0이다(끝이 모두 무음). 그래서 R_q = 0이다.
+  - MIT-BIH perm10: 거리 3.58 → 1.54. MIT-BIH swap10은 같은 비율 0.753(끝의 padding).
+- **suffix의 바뀐 양:**
+  - MIT-BIH c = 9: 바뀐 token 비율 0.032, 바뀐 sample 비율 0.233. F causal c = 9의 prediction flip은 0이었다.
+  - SHD c = 75: 바뀐 token 비율 0.061, 바뀐 sample 비율 0.625.
+- J1 · J2는 1,024 / 64 sample, seed 1개의 값만 봤다. 5-seed 판정은 보지 않았다.
+
+### 11. 실행 계획
+- **driver** `scripts/qa34_driver.sh <G4 | G1>`. clean detached worktree의 NSMT/에서 돌리고, dataset symlink가 필요하다.
+- **precheck:**
+  - lock 두 개를 잡는다. worktree lock `scripts/queues/qa34-driver.lock`과 host lock `/dev/shm/qa34-driver-<uid>.lock`이다. 다른 worktree에서 qa34 driver가 돌고 있어도 STOP한다(Codex BW P2-16a).
+  - 다음이 없어야 한다: rows · log folder, summary.md, decision.json, rows.sha256, hash log, STOP marker, jobs 파일, pool-jobs log.
+  - 시작할 때 tag commit의 full SHA를 고정한다. 이후 모든 단계 전후로 HEAD와 tag가 둘 다 이 값과 같아야 한다.
+  - 추적 code가 깨끗하고, `nsmt_flif_v1` · `scripts` 아래에 추적 안 된 code 파일이 없다.
+  - Python은 등록 경로로 고정한다. 등록 실행에는 `PY`를 바꿀 수 없다(`DRY=1` dry check만 허용).
+  - 환경 문자열이 "python 3.10.18 torch 1.12.0+cu113 cuda 11.3 cudnn 8302 numpy 1.26.4"와 같아야 한다.
+  - SHD npz와 MIT-BIH test csv의 sha256을 확인한다.
+  - 자원: GPU마다 free ≥ 3,000 MiB × slot, host MemAvailable ≥ 32 GiB, CPU ≥ 4 × slot.
+    - 측정 자체가 실패하면(nvidia-smi, /proc/meminfo) STOP이다(Codex BW P2-16c).
+    - G1은 G4가 자원 부족일 때만 받는다.
+  - GPU UUID와 driver version을 기록한다.
+  - 큐가 `causal_diag_qa34.py --list`의 20 key와 같다.
+- **pool:**
+  - worker는 slot마다 하나다.
+  - job은 `causal_diag_qa34.py --key <task:model:seed>`이다. `OMP_NUM_THREADS = MKL_NUM_THREADS = 4`로 돈다. stdout은 `log/flif-v1-qa34/<key>.stdout`(local)에 남긴다.
+  - job 줄은 정규식으로 확인한다.
+  - eval은 key마다 배타적 claim 파일(`<row>.claim`)을 잡는다. process별 임시 파일에 쓰고 fsync한 뒤 `os.link`로 게시한다. 덮어쓰지 않는다.
+  - job이 끝나면 곧바로 행 sha256을 hash log(`results/flif-v1-qa34-row-hashes.txt`)에 queue lock 안에서 적는다.
+  - job rc가 0이 아니면 STOP marker(`results/flif-v1-qa34-STOP`)를 만든다. 다음 dequeue는 marker를 먼저 보고 새 job을 시작하지 않는다. 이미 돌고 있는 job은 끝까지 기록한다(Codex BW P2-16b).
+- **뒤처리:**
+  - STOP marker가 있으면 STOP이다. judge는 돌지 않는다.
+  - 20 / 20이 rc 0이고 각 job이 정확히 1번 돌았는지 확인한다.
+  - 행 파일 이름이 등록된 20개와 같고, 모두 일반 파일이다.
+  - hash log가 20줄이고 행 20개와 같다. `sha256sum -c`로 job 직후 hash와 지금 파일이 같은지 확인한다.
+  - hash log를 정렬해 `rows.sha256`을 만들고, 그 sha256을 기억한다.
+- **judge(등록 모드):** 돌린 뒤 다시 확인한다.
+  - clean, HEAD / tag.
+  - 행 집합, `rows.sha256`의 hash, `sha256sum -c`.
+  - summary.md · decision.json이 비어 있지 않다.
+  - decision.json의 eval_sha가 고정한 full SHA이고, tag가 등록 tag다. key 집합이 정확하다.
+  - 이 모두를 통과하면 "ALL DONE"을 찍는다. "ALL DONE"이 공식 판독 조건이다.
+- **실패 규칙(결과 전에 고정):**
+  - STOP이 하나라도 나면 driver가 끝난다. 자동 재실행은 없다.
+  - 재실행에는 이유를 적은 새 날짜 항목이 필요하다. 실패한 실행의 행 · claim 파일은 지우지 않고 손으로 옮겨 둔다. 이미 있는 행이나 claim 파일이 있으면 job과 driver가 STOP한다.
+  - gate 실패는 결과가 아니라 구현 문제로 기록한다.
+- **평가 수:** checkpoint마다 batch당 forward 20번(plain 1, mask 조건 5, suffix 3 cut × 2 mask = 6, perm · swap 4 위치 × 2 = 8). 새 학습은 0 run이다.
+- **결과 순서:** 판정 → 내 독립 재계산 → Codex 결과 감사 **BZ** → 기록 · commit · tag(`exp/nsmt-flif-neo-20261224-qa34`).
+
+### 12. 한계
+1. **평가 시점 개입이고, 재학습이 아니다.** mask나 token 교체를 받은 입력은 학습 분포 밖이다. J1 drop은 "미래 정보를 결정에 쓴다"와 "분포 이동에 약하다"를 구분하지 못한다. J2가 그 일부만 분리한다.
+2. **softmax가 없으므로 mask는 합산 항 수를 바꾼다**(MIT-BIH 평균 6 / 11, SHD 50.5 / 100). matched random mask는 row별 개수만 맞춘다. 남은 차이는 다음과 같다.
+   - 어떤 key가 남는가: 가까운 과거인가, 임의의 위치인가. column별 사용 빈도도 다르다.
+   - score 부호의 분포. F는 signed query다.
+   - random mask는 미리 정한 3개뿐이고, 모든 checkpoint에 같은 mask를 쓴다. draw별 결과와 leave-one-draw-out을 보고하지만, random mask 일반으로 넓히지 않는다.
+3. **SHD sample 끝의 무음과 MIT-BIH padding:**
+   - derangement가 무음 구간을 앞으로 옮긴다. 그래서 위치 d 직전 내용의 최근성이 함께 바뀐다(특히 SHD d = 75 / 99). smoke에서 SHD perm99의 거리는 26.2 → 2.2였다. 이 거리를 함께 보고한다. swap은 보고만 한다.
+   - suffix에서 늦은 cut은 무음을 무음으로 바꾸는 경우가 많다. MIT-BIH beat도 끝이 padding이라 같은 일이 생긴다. 바뀐 token 비율을 함께 보고한다.
+4. **MIT-BIH token은 overlapping patch다**(patch 32 / stride 16). token 단위 교체 · 재배열은 자연스러운 신호에 없는 token 열을 만든다. 이웃 token이 공유하는 sample이 서로 맞지 않게 된다. raw ECG suffix 조건은 넣지 않았다(§4).
+5. **J4는 query가 순서에 반응한다는 것만 보인다.** 그 반응이 task에 쓰이는지는 보이지 않는다. R_q_other는 맞춘 귀무 기준이 아니고 서술용이다.
+6. **D의 불변성 범위:** D가 바뀌지 않는 것은 구조(bias 끔, 한 block, mean pooling)에서 나오는 사실이다. full attention에서 완성된 token의 순서에만 해당한다. causal mask는 위치별 연결 구조를 더하므로 D의 causal 조건에는 적용되지 않는다.
+7. F − D의 seed 짝은 관례다(독립 학습).
+8. **MIT-BIH D의 checkpoint sha256는 이 등록에서 처음 고정된다.** 학습 직후와 같다는 독립 기록이 없다. 지표 재현 gate가 일부를 보완한다. 외부 manifest와 checkpoint bytes의 동일성은 Codex BW도 확인하지 않았다("미확인").
+9. **state hash 범위:** state_dict(parameter와 persistent buffer)만 덮는다. 일반 Python attribute(예: `shift_sched`, `org_x`), nonpersistent buffer, hook 상태는 hash 밖이다. `org_x`는 donor build 뒤 code에서 복원한다.
+10. seed는 고정 test set 위의 학습 잡음만 반영한다. 결과는 bias 끔 checkpoint에만 해당한다. bias 켬과 P(position-only)는 포함하지 않았다. 저장된 MIT-BIH P는 있으나 BP C-i 범위(F, D)를 따랐다.
+11. 연산량 · energy는 재지 않는다. `_op_counter`의 qk는 mask와 무관하게 센다(BP).
+12. smoke 값을 등록 전에 봤다(§10). 그중 P5 · P6에 걸리는 값이 있다.
+13. `torch.use_deterministic_algorithms`는 켜지 않았다. cuDNN deterministic과 cuBLAS workspace만 고정한다. full = plain gate와 저장 지표 재현 gate가 같은 process 안의 재현을 확인한다.
+
+### 13. Codex 계획 감사 BW 처리
+- **실행:** Codex BW(read-only), 12-24 11:20–11:28, `/home/yschoi/codex_audit_qa16_20261215/BW/`.
+  - prompt `prompt_BW.md`("ASSESMENT.md에 append 금지" 포함), 출력 `out_BW.md`(688행), 입력 `in/`(BW 전의 eval · judge · test · driver · 초안 · 예상 · precheck, smoke 행 4개, 관련 model · eval code, BP 출력, 04:43 논의 발췌).
+  - 사본: `results/flif-v1-qa34/codex/{prompt_plan_BW.md, out_plan_BW.md}`.
+- **판정:** "수정 후 승인", P1 2 / P2 12 / P3 3. "C-i의 기본 설계와 핵심 tensor 처리에는 재설계가 필요한 오류를 발견하지 못했다."
+- **처리:** 모두 반영했다.
+- **재감사 BW2는 하지 않았다.**
+  - 두 P1의 수정은 Codex가 제시한 문구를 그대로 쓰고 검사를 더한 것이다.
+  - 실험 설계(checkpoint, 조건, 임계, 예상 원문)는 바꾸지 않았다.
+  - coordinator가 원하면 BW2를 요청할 수 있다.
+
+| # | 등급 | 지적 | 처리 |
+|---|---|---|---|
+| 1 | P1 | J2 not shown에서 connection-count sensitivity를 결론 낼 수 없다. label이 판정 규칙보다 강하다 | 칸 label을 관찰 label로 바꿈(§6). J3 = random − full을 보고만으로 추가. "about as much as" 문장 삭제(§7) |
+| 2 | P2 | random mask 3개로는 random mask 일반을 말할 수 없다 | draw별 결과와 leave-one-draw-out을 보고만으로 추가. "three prespecified" 문구. 선택 사항인 expected-current 조건은 넣지 않음(Codex: 필수 아님) |
+| 3 | P2 | suffix · perm에서 실제로 바뀐 token 양이 없다 | 바뀐 sample · token 비율, 0이 아닌 token 수, suffix k / v 변화, 앞 token 거리, swap 동일 비율 추가 |
+| 4 | P2 | MIT-BIH overlapping patch의 개입 단위와 시간적 의미 | 완성된 token 단위라는 문장(§4 · §7 · §12, eval docstring). raw suffix 조건은 넣지 않고 한계로 적음 |
+| 5 | P2 | 실제 model과 개입 경로를 보증하는 gate 부족 | tokenization · head · option off · SHD `check_model` · BN eval 검사, token / donor build 수, capture 집합 · shape · 0/1 spike, plain = full의 모든 capture, `org_x` 복원 |
+| 6 | P2 | 저장 평가와 prediction 경로가 완전히 같지 않다 | MIT-BIH `get_pred`, SHD GPU float32 softmax argmax로 통일. 규칙 vs logit argmax 차이 기록. SHD `check_probs`와 macro-F1 gate, repro 기록 |
+| 7 | P1 | judge가 gate와 판정값의 모순을 허용한다. 정상 fixture도 모순 | 중첩 schema · 범위 · gate 일관성 검사, judge가 따로 읽는 저장 기준값, 중복 key · NaN 거부. fixture를 저장 기준값과 pin으로 다시 만듦. test 57 → 132 |
+| 8 | P2 | mask · permutation · donor가 등록값과 같은지 검사하지 않는다 | canonical sha256 pin과 구조 검사(§5). test가 numpy로 따로 다시 만들어 확인 |
+| 9 | P2 | causal suffix gate의 허용 오차와 대상이 불충분하다 | prefix Z 정확히 같음, prefix S / B flip 0, prefix k / v 같음, prefix 범위만의 최대값 |
+| 10 | P2 | D의 불변성을 위치 d에서만 본다 | 모든 위치의 q / Z / S / B와 prediction flip 0 gate |
+| 11 | P2 | 미래 score · current 비중의 기준값과 분모 정의 | 대각 · 대각 제외 비중 추가, `nonzero_row_mean`과 row 수, 정의 안 됨은 'undefined', "균일 pair 기준" 문구 |
+| 12 | P2 | R_q의 수치 안정성과 상대 기준 | 분위수, query norm, 절대 변화 추가. J4를 "보여 주기" 판독으로 한정. R_q_other는 서술용. 추가 표본 간 기준은 넣지 않음 |
+| 13 | P2 | P1–P7의 채점 단위, 경계, P4 자동 정답 | 단위별 채점, withheld 상태, P4는 전제 조건(채점 안 함), P6 정수 비교(§8). 예상 원문은 그대로 |
+| 14 | P2 | 허용 문장이 고정 가중치 개입의 식별 범위를 반영하지 않는다 | Codex 문장표를 §7에 그대로 옮김. 함께 적을 것과 금지 문장 추가 |
+| 15 | P2 | 등록 commit과 실행 code의 동일성 확인 | full SHA(eval · judge · driver), judge의 clean 검사, `--no-git` 기본 경로 거부, `PY`는 `DRY=1`에서만, 환경 문자열 검사, judge의 backend 검사. 부모 commit 절차(§2) |
+| 16 | P2 | driver STOP 동작과 결과 파일 무결성 | host lock, claim + `os.link` 게시, STOP marker로 dequeue 중단, 자원 측정 실패는 STOP(rc 2), thread 4, GPU UUID, job 직후 hash log, rows.sha256의 hash, judge 뒤 재확인 |
+| 17 | P3 | state hash, "bitwise" 표현, smoke 수치 | hash에 dtype · shape 포함, before / after 기록, `attn_window` 복원. "bitwise" → "exact elementwise equality(`torch.equal`)". smoke 수치 갱신(MIT-BIH D random 최소 0.836), "smoke에서 켜는 gate". strict=False 문구를 "missing 없음, unexpected는 모두 weak_decoder 포함"으로 고침 |
+
+### 14. 파일
+- **commit 대상(text, 등록):**
+  - `NSMT/nsmt_flif_v1/classification/{causal_diag_qa34.py, summarize_qa34.py, test_summarize_qa34.py, scripts/qa34_driver.sh}`
+  - `NSMT/nsmt_flif_v1/classification/results/flif-v1-qa34/{predictions_qa34.md, ckpt_sha_precheck.json}`
+  - `NSMT/nsmt_flif_v1/classification/results/flif-v1-qa34/codex/{prompt_plan_BW.md, out_plan_BW.md}`
+- **commit 안 함:**
+  - `classification/dataset`(symlink).
+  - `results/scratch-qa34-smoke/`.
+  - 이 초안 파일(`results/flif-v1-qa34/qa34_prereg_entry_draft.md`). 내용은 docs/MODI_PROJECT_LOG.md 항목으로 옮긴다.
+- **결과 뒤 commit 대상:**
+  - `results/flif-v1-qa34/{rows/*.json (20개, MIT-BIH 약 17 KB · SHD 약 78 KB, 모두 약 1 MB), rows.sha256, summary.md, decision.json}`
+  - `results/flif-v1-qa34-{pool.log, jobs.txt, pool-jobs.log, row-hashes.txt}`
+  - local만: `log/flif-v1-qa34/*.stdout`.
+- **절대 commit 안 함:** STOP marker(`results/flif-v1-qa34-STOP`), `.claim` · 임시 파일, `scripts/queues/` 아래 큐 · lock 파일, dataset symlink, smoke 폴더.
+
+### 15. commit · tag (coordinator)
+- 실험 번호 E36 (qa33 = E35는 아직 등록 전; 번호는 제안 순서, commit 순서와 다름). PAPER_DRAFT v0.3.61에 E36 행.
+- 이 항목을 담은 commit = annotated tag `exp/nsmt-flif-neo-20261224-qa34-prereg` (**SNAPSHOT: 사전 등록 시점, 평가 전; 완료된 실행이 아님**). 부모 = e6169f471 (§2의 부모가 다를 때의 절차는 필요 없음).
+- qa33 / E35 사전 등록은 이 commit 위에 올리고, qa34의 새 file을 qa33의 non-training 목록에 넣는다.
