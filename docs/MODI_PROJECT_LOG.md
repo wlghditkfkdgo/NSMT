@@ -36033,3 +36033,310 @@ SHD(10 ms bin 100개 = 처음 1 s, 상대 위치 bias 끔, 화자 9 validation�
 - 실험 번호 E36 (qa33 = E35는 아직 등록 전; 번호는 제안 순서, commit 순서와 다름). PAPER_DRAFT v0.3.61에 E36 행.
 - 이 항목을 담은 commit = annotated tag `exp/nsmt-flif-neo-20261224-qa34-prereg` (**SNAPSHOT: 사전 등록 시점, 평가 전; 완료된 실행이 아님**). 부모 = e6169f471 (§2의 부모가 다를 때의 절차는 필요 없음).
 - qa33 / E35 사전 등록은 이 commit 위에 올리고, qa34의 새 file을 qa33의 non-training 목록에 넣는다.
+
+## 2026-12-24 12:34 KST — 결과 (qa34 / E36, C-i; 사전 등록 25d08bfb8 = tag `exp/nsmt-flif-neo-20261224-qa34-prereg`, 항목 2026-12-24 11:59; 사용자 결정 12-24 ~10:4x "Codex BP 제안 C-i(0 run)"): 저장 checkpoint 20개에서 평가 시점 causal mask가 네 칸 모두 지표를 낮췄다(J1 drop shown). 그러나 같은 row별 연결 수의 matched random mask 3개보다는 세 칸에서 덜 해로웠다(J2 causal higher shown: MIT-BIH F +3.07, MIT-BIH D +11.43, SHD D +3.05 %p; SHD F −0.20 not shown). BP의 "미래 연결의 선택적 중요성" 지지 조건(causal lower shown)은 어느 칸에서도 충족되지 않음; J4(F query의 앞 token 순서 민감성) 두 과제 shown(보여 주기 판독); 채점한 예상 6개 중 3개 틀림(P2 · P5 · P6); 20 / 20 행, gate 1,060개 PASS; 별도 script 재계산 decision.json 비교 582회 · summary 표 비교 660회 불일치 0; Codex 결과 감사 BZ "수정 후 사용"(P1 0 / P2 6 / P3 3, 모두 반영)
+
+### 요약
+- **무엇:** 학습 없이 저장 checkpoint 20개에 평가 시점 개입을 넣었다(MIT-BIH 11 token · SHD 100 token × F(pop LIF (나) memd query) · D(Spikformer(DE)) × seed 42 / 7 / 2026 / 123 / 1024, relative position bias 끔). 고정 가중치 개입이다. causal mask로 학습한 모델(C-ii), task 기여, streaming은 보이지 않는다.
+- **판정(공식 판독, 5-seed 규칙 |평균| ≥ 0.5 %p · 같은 부호 4 / 5):**
+
+  | 칸 | J1 causal − full (%p) | J2 causal − matched random 평균 (%p) | 칸 label |
+  |---|---|---|---|
+  | MIT-BIH F (macro-F1) | −0.865 (+1 / −4) drop shown | +3.069 (5 / 0) causal higher shown | causal less harmful than matched random masking |
+  | MIT-BIH D | −2.305 (0 / 5) drop shown | +11.434 (5 / 0) causal higher shown | causal less harmful than matched random masking |
+  | SHD F (accuracy) | −11.060 (0 / 5) drop shown | −0.203 (2 / 3) not shown | causal drop shown, selectivity not shown |
+  | SHD D | −13.286 (0 / 5) drop shown | +3.051 (4 / 1) causal higher shown | causal less harmful than matched random masking |
+
+  - **J4:** seed별 v_s는 MIT-BIH 0.377–0.478, SHD 1.179–1.456이고, 두 과제 모두 5 / 5 seed에서 0.05 이상이라 **shown**이다.
+    - 미리 정한 보여 주기 판독이고 task 효과가 아니다.
+    - SHD 값에는 최근성과 무음 재배치가 섞여 있다. 각각의 기여량은 확인하지 못했다(§2.4).
+  - D의 순서 불변성은 gate로 10 / 10 확인했다. 고정 위치 d에서 R_q = 0이고 prediction flip이 0이다.
+- **보고만:**
+  - random mask 자체도 네 칸 모두 지표를 낮췄다. J3 random − full은 −3.93 / −13.74 / −10.86 / −16.34 %p이고 모두 0 / 5다.
+  - J2의 5-seed 판정은 draw별 비교 12개와 leave-one-draw-out 비교 12개에서 각각 원래 판정과 같았다.
+  - SHD F의 draw별 평균은 −0.141 / +0.080 / −0.548 %p로 부호가 섞였다.
+- **예상:** P1 맞음, **P2 틀림**(4칸 중 1칸만 맞음), P3 맞음, P4 전제 조건 통과(채점 안 함), **P5 틀림**(D 10개 중 3개가 범위 밖), **P6 틀림**(MIT-BIH F causal flip 0.73 % < 1 %), P7 맞음.
+- **점검:**
+  - 20 / 20 행. gate 1,060개 모두 True이고, 행 hash와 목록이 일치한다.
+  - 별도 script 재계산은 행 · 저장값 · pin 검사 485회를 통과했다. decision.json 비교 582회와 summary.md 세 보고 표 비교 660회에서 불일치가 없었다.
+  - 다만 eval, judge, 재계산의 저자가 같고, 재계산은 judge 출력을 본 뒤 썼다. 일부 code는 judge와 같다(§4).
+  - Codex BZ는 별도 parser로 decision.json 말단 값 710개, gate 이름 집합, mask · permutation · donor 재생성을 대조했고, 불일치는 없었다.
+
+### 0. 먼저: 나쁜 결과, 틀린 예상, 내 실수
+- **BP의 "미래 연결의 선택적 중요성" 지지 조건인 causal lower shown은 네 칸 중 어느 곳에서도 충족되지 않았다.**
+  - MIT-BIH F · D와 SHD D에서는 causal masking의 지표 하락이 미리 정한 matched random mask 3개 평균보다 작았다.
+  - SHD F에서는 causal 지표가 평균 0.203 %p 낮았으나 5-seed 기준을 충족하지 못했다.
+  - 세 칸에서는 row별 연결 수가 같은 두 masking 방식 사이에 지표 차이가 관측됐다. 그러나 남는 key의 위치, column별 사용 빈도, score 분포가 함께 달라진다. 그래서 각 요인의 영향을 분리할 수 없고, 개별 key의 중요성을 식별한 것도 아니다. "미래 연결이 중요하지 않다"는 뜻도 아니다.
+- **P2는 틀렸다(1 / 4).**
+  - 나는 J2가 네 칸 모두 not shown일 것으로 예상했다. not shown은 SHD F 하나였고, 나머지 세 칸은 causal이 덜 해로웠다.
+  - random mask가 이렇게 해로울 것도 예상하지 못했다(J3 −3.9 … −16.3 %p).
+- **P5는 틀렸다(7 / 10).**
+  - 예상: D의 미래 score 비중이 균일 pair 기준 (N − 1) / 2N에서 ± 10 %p 안에 든다.
+  - 실제: 10개 중 3개가 범위를 벗어났다. MIT-BIH D seed 42(−10.95 %p), SHD D seed 7(−10.68), seed 2026(−10.15)이다.
+  - D 10개 모두 기준보다 낮았다(−10.95 … −6.73 %p).
+  - MIT-BIH seed 42 값은 smoke에서 이미 위험이 보였고 등록 항목 §10에 공개했다.
+  - "pair별 |A|가 충분히 비슷할 것"이라는 설명은 예상의 배경에 대한 사후 해석이다. 예상 원문에는 이 가정이 적혀 있지 않다. 편차의 원인은 확인하지 못했다.
+  - F는 기준보다 훨씬 낮다(−23.62 … −18.56 %p; 채점 안 함).
+- **P6은 틀렸다(3 / 4).**
+  - MIT-BIH F의 causal prediction flip 5-seed 평균이 0.729 %(1,197 / (5 × 32,833))로 1 %에 못 미쳤다. seed별로는 0.57–0.90 %다.
+  - smoke 값(0.59 %)으로 위험이 보였고, 등록 항목에 공개했다.
+  - 나머지 칸은 맞았다: MIT-BIH D 1.41 %, SHD F 25.55 %, SHD D 35.22 %.
+- **P3는 맞았지만 무게가 제한적이다.**
+  - P3는 smoke 전에 작성한 예상이고, 두 과제에서 맞았다.
+  - 그러나 recurrent state의 구조에서 예상할 수 있는 반응이다. 등록 때부터 보여 주기 판독으로 한정했다. 그래서 독립적인 기전 증거로서의 무게는 제한적이다.
+- **SHD J4에는 최근성과 무음 재배치가 섞여 있다.**
+  - SHD에서는 앞 token derangement가 token 순서와 함께 마지막 0이 아닌 앞 token까지의 거리와 무음의 위치를 바꿨다.
+  - d = 75 · 99에서 평균 R_q는 1.611 · 2.332로, 같은 위치의 표본 간 기준 R_q_other(1.126 · 0.677)보다 컸다. seed마다 보아도 5 / 5에서 그렇다. 같은 d에서 거리는 7.48 → 1.03, 28.38 → 2.30으로 줄었다.
+  - 바로 앞 두 token만 바꾼 swap에서는 변화가 작았다. 그러나 d = 99에서 sample 98.45 %는 교환한 두 token이 같았다. 그래서 swap의 작은 효과를 최근성의 기여량 근거나 장기 기억이 없다는 근거로 쓸 수 없다.
+  - 최근성과 무음 재배치가 R_q 크기에 각각 얼마나 기여했는지는 확인하지 못했다.
+- **MIT-BIH F의 J1은 가장 작고, 한 seed는 반대 부호다.** −0.865 %p이고 seed 1024가 +0.021이다. 판정은 4 / 5로 drop shown이다.
+- **내 실수:**
+  1. **등록 항목 §5의 pin 표 제목 오류.** 제목에 "canonical JSON sha256"이라고 적었지만 donor pin은 그렇지 않다. mask와 permutation index는 canonical JSON sha256이고, donor는 int64 index 배열의 bytes에 대한 sha256이다(`causal_diag_qa34.py` 760행; Codex BZ P2-6). 값과 검사는 맞다. 설명만 틀렸다. 등록 원문은 고치지 않고 여기서 정정한다.
+  2. **결과 초안의 반올림 오류.** 처음 초안에서 수치 10곳을 이중 반올림하거나 잘못 반올림했다(BZ P2-2). 예: MIT-BIH full F − D +0.55 → +0.56, causal +2.00 → +1.99, J4 최대 0.479 → 0.478. 이 항목의 값은 모두 행의 원래 정밀도에서 한 번만 반올림한 것이다.
+  3. **처음 초안의 J2 서술.** "J2 방향은 draw별 · draw 하나 뺀 비교에서 모두 같았다", "결과는 반대 방향이다", "causal이 더 나쁜 칸은 없다"라고 썼다. 판정과 평균 부호를 섞은 문장이었고, BZ P2-1에 따라 고쳤다. SHD F는 관측 평균상 causal이 낮다.
+  4. **재계산의 독립성 과장.** 처음 초안에서 재계산을 "독립 재계산"이라 부르고, judge를 "복사하지 않았다"고 썼다.
+     - 그러나 5-seed 판정 분기 6행과 칸 label 함수 본문 8행이 judge code와 같다(BZ P2-4). 같은 저자가 같은 규칙을 기억으로 다시 쓴 결과다.
+     - 재계산은 judge 출력(summary.md, decision.json)을 읽은 뒤에 썼다.
+     - 첫 실행은 `KeyError: 'plain'`으로 멈췄다. `pred_flip`에 plain 항목이 있다고 잘못 기억했기 때문이다. 검사 한 줄을 실제 key 집합 검사로 고쳤다.
+     - BZ 뒤에 재계산 머리말과 출력 첫 줄을 고쳤다. 판정 논리는 바꾸지 않았다.
+  5. **내 실행 기록 정정.** 실행 직후 내 작업 기록(사용자 보고 아님)의 "P5 wrong, P6 wrong, P7 right"에는 P2 wrong이 빠져 있었다. judge 출력은 P2 wrong이다.
+
+### 1. 실행
+- **worktree:** `/dev/shm/claude_scratch_29521dc8/wt-qa34run`(detached). HEAD = tag commit 25d08bfb8965d617f2aa20ae47d5516732c14a44. dataset symlink를 추가했다.
+- **명령:** tmux `flif_qa34`에서 `bash nsmt_flif_v1/classification/scripts/qa34_driver.sh 0,1,2,3`.
+- **12:00:35 precheck 통과:**
+  - 자원(G4): GPU free 48,664 / 48,664 / 47,823 / 48,664 MiB, MemAvailable 682 GiB, CPU 112.
+  - 환경 문자열 일치. SHD npz와 MIT-BIH test csv sha256 일치. driver 535.113.01, GPU UUID 기록.
+- **12:00:37–12:06:04 pool(20 job):**
+  - 20 / 20 rc 0, 각 job 1번.
+  - 행 20개가 job 직후 hash log와 같다. `rows.sha256`(sha256 `6bb2d5cd8117c345c921c0c2c84105c63896fd33550a6bd41c5a27b18509eff3`).
+- **12:06:05 judge:** rc 0. 행 집합, 목록 hash, `sha256sum -c`를 다시 확인했다. "ALL DONE (official reading: results/flif-v1-qa34/{decision.json, summary.md})".
+- **job 시간:** MIT-BIH F 67.7–74.8 s, D 43.2–46.9 s, SHD F 95.3–99.5 s, D 18.5–19.4 s. 할당 메모리 최대 1.42 GiB(MIT-BIH D), 0.40 GiB(SHD).
+- **stdout:** job마다 timm의 FutureWarning(import 경로 폐지 예고) 두 종류만 있었다. 내가 확인했고, BZ는 확인하지 않았다.
+- **실행 worktree 상태:** 추적 file은 깨끗하다. 추적 안 된 것은 dataset symlink, 결과 file, `scripts/queues/` 아래 큐 · lock file이다.
+
+### 2. 결과 (판정기 출력; 지표 차이 d = 100 × (A − B) %p, seed 순서 42 / 7 / 2026 / 123 / 1024)
+
+#### 2.1 J1 · J2 · J3
+| 칸 | J1 causal − full | J2 causal − random 평균 | J3 random 평균 − full (보고만) |
+|---|---|---|---|
+| MIT-BIH F | −1.654 / −1.535 / −0.517 / −0.642 / +0.021; 평균 −0.865 | +3.441 / +2.408 / +2.631 / +4.009 / +2.856; +3.069 | −5.095 / −3.942 / −3.148 / −4.650 / −2.835; −3.934 |
+| MIT-BIH D | −2.746 / −2.959 / −2.103 / −1.580 / −2.137; −2.305 | +7.473 / +11.627 / +9.635 / +14.366 / +14.070; +11.434 | −10.219 / −14.586 / −11.738 / −15.946 / −16.207; −13.739 |
+| SHD F | −9.364 / −10.954 / −10.027 / −8.348 / −16.608; −11.060 (정확히 −3130/283) | +0.177 / +2.753 / −1.193 / −1.575 / −1.178; −0.203 (−115/566) | −9.541 / −13.707 / −8.834 / −6.773 / −15.430; −10.857 (−6145/566) |
+| SHD D | −10.512 / −12.809 / −13.383 / −16.784 / −12.942; −13.286 (−3760/283) | +4.991 / −1.413 / +3.843 / +4.829 / +3.004; +3.051 (2590/849) | −15.504 / −11.396 / −17.226 / −21.614 / −15.945; −16.337 (−13870/849) |
+
+- **draw별 causal − rand_r(보고만):**
+  - MIT-BIH F +3.173 / +2.304 / +3.730, MIT-BIH D +12.474 / +12.022 / +9.806, SHD D +2.553 / +4.002 / +2.597. 모두 causal higher shown이다.
+  - SHD F −0.141 / +0.080 / −0.548. 모두 not shown이고 부호가 섞였다. rand2는 정확히 −155/283 %p라 크기 기준은 넘지만 음수 seed가 3개뿐이다.
+- **draw 하나를 뺀 J2(보고만):**
+  - MIT-BIH F +3.017 / +3.451 / +2.739, MIT-BIH D +10.914 / +11.140 / +12.248, SHD D +3.299 / +2.575 / +3.277. 모두 higher shown이다.
+  - SHD F −0.234 / −0.345 / −0.031. 모두 not shown이다.
+  - 판정은 어느 draw 하나에 기대지 않는다. 그래도 mask 3개는 미리 정한 고정 mask이고, random mask 분포의 표본이 아니다.
+- **rand_r − full(보고만):** 12개 모두 random drop shown이다.
+- **J1의 F − D(등록 §6의 보고만 항목):**
+  - MIT-BIH +1.092 / +1.425 / +1.587 / +0.938 / +2.158(평균 +1.440), SHD +1.148 / +1.855 / +3.357 / +8.436 / −3.666(평균 +2.226, 정확히 630/283).
+  - causal mask에 따른 하락의 크기는 관측상 F가 D보다 작았다(MIT-BIH 5 / 5, SHD 4 / 5 seed 짝).
+  - F와 D는 독립 학습됐으므로 seed 짝은 관례다.
+
+#### 2.2 기준 표
+- 5-seed 평균(%)이다. full과 causal에는 seed 간 표본 표준편차를 붙였다.
+- random 평균은 checkpoint별로 고정 mask 3개의 평균을 낸 뒤, 다시 다섯 seed에 걸쳐 평균한 값이다.
+- 같은 checkpoint의 저장 값과, 같은 checkpoint에 평가 시점 개입을 넣은 값을 나란히 보인다.
+
+| 과제 · 지표 | model | 저장 RESULT | full (재평가) | causal | random 0 / 1 / 2 | random 평균 |
+|---|---|---|---|---|---|---|
+| MIT-BIH macro-F1 | F | 91.59 | 91.59 ± 0.37 | 90.73 ± 0.47 | 87.55 / 88.42 / 87.00 | 87.66 |
+| MIT-BIH macro-F1 | D = Spikformer(DE) | 91.04 | 91.04 ± 0.30 | 88.73 ± 0.35 | 76.26 / 76.71 / 78.93 | 77.30 |
+| SHD accuracy | F | 80.76 | 80.76 ± 4.45 | 69.70 ± 6.79 | 69.84 / 69.62 / 70.25 | 69.90 |
+| SHD accuracy | D = Spikformer(DE) | 73.35 | 73.35 ± 3.53 | 60.06 ± 2.41 | 57.51 / 56.06 / 57.46 | 57.01 |
+
+- **보조 지표(보고만):** MIT-BIH accuracy F 98.40 → causal 98.22, D 98.30 → 97.72. SHD macro-F1 F 80.22 → 68.63, D 72.96 → 57.69.
+- **조건별 F − D(보고만, 서술):** 반올림 전 5-seed 평균으로 계산했다.
+
+  | 조건 | MIT-BIH (%p) | SHD (%p) |
+  |---|---|---|
+  | full | +0.56 | +7.41 |
+  | causal | +1.99 | +9.64 |
+  | random 평균 | +10.36 | +12.89 |
+
+  - 독립 학습된 두 model의 관측 지표를 서술한 비교다. 등록된 보고 항목인 J1의 F − D(§2.1)와는 다른 추가 서술이다.
+  - query 형태 · 부호 · scale · 발화가 다르므로 "F가 개입에 더 강하다"는 주장이나 기전을 말하지 않는다.
+
+#### 2.3 prediction flip · 발화 · 미래 비중 (5-seed 평균; 보고만)
+| key | causal flip | random flip 평균 | attention LIF 발화 full / causal / random 평균 | 미래 score 비중 (균일 pair 기준) | 대각 제외 미래 비중 | 대각 비중 | 미래 current 비중 pooled / 0 아닌 row 평균 (0 row 비율) |
+|---|---|---|---|---|---|---|---|
+| MIT-BIH F | 0.73 % | 1.98 % | 0.0319 / 0.0246 / 0.0173 | 0.235 (0.455) | 0.254 | 0.077 | 0.231 / 0.263 (0) |
+| MIT-BIH D | 1.41 % | 4.04 % | 0.0181 / 0.0093 / 0.0050 | 0.371 (0.455) | 0.428 | 0.133 | 0.391 / 0.260 (0.0004) |
+| SHD F | 25.55 % | 28.66 % | 0.0973 / 0.0662 / 0.0496 | 0.293 (0.495) | 0.297 | 0.013 | 0.369 / 0.254 (0) |
+| SHD D | 35.22 % | 39.92 % | 0.0984 / 0.0667 / 0.0450 | 0.407 (0.495) | 0.415 | 0.021 | 0.436 / 0.263 (0.150) |
+
+- **F의 발화와 서술 예상:**
+  - F의 attention LIF 발화도 10 / 10 checkpoint에서 causal과 random 3개가 각각 full보다 낮았다. 비교 40개가 모두 감소였다.
+  - 예상 P7에서 F는 "방향이 섞인다"고 적었다(채점 안 함). 이 서술 예상은 맞지 않았다.
+- **미래 score 비중:**
+  - 모든 checkpoint에서 균일 pair 기준보다 낮았다. 이유는 확인하지 않았다.
+  - 늦은 token의 key spike가 적을 가능성(MIT-BIH padding, SHD 무음)은 **추측**이다.
+- **기타:**
+  - prediction 규칙과 logit argmax의 차이 수는 plain과 다섯 mask 조건에서 모두 0이었다. suffix · perm · swap에서는 이 수를 따로 세지 않았다.
+  - block 발화 · spike flip, suffix의 K / V 변화율, query norm과 절대 변화는 각 행의 `firing`, `suffix`, `perm`에 남겼다.
+
+#### 2.4 suffix 교체와 앞 token 재배열 (5-seed 평균; 보고만)
+- **suffix, 가장 이른 cut(MIT-BIH c = 3, SHD c = 25):**
+  - full mask에서 prefix attention current 상대 변화는 MIT-BIH F 0.633, D 0.539, SHD F 0.580, D 0.588이다.
+  - causal mask에서는 네 칸 모두 정확히 0이고 prefix spike flip도 0이다(gate).
+  - causal에서도 prediction은 바뀐다(MIT-BIH F 7.65 %, SHD F 44.75 %). 마지막 출력이 모든 token을 pooling하기 때문이다.
+- **늦은 cut은 바뀐 양이 작다:** MIT-BIH c = 9는 바뀐 token 비율 0.032(sample 0.233), SHD c = 75는 0.055(sample 0.569)다.
+- **F의 앞 token 재배열(perm d):**
+
+  | 과제 | d | R_q 평균 (중앙값) | R_q_other 평균 | prediction flip | 마지막 0 아닌 앞 token 거리 전 → 후 |
+  |---|---|---|---|---|---|
+  | MIT-BIH | 3 / 6 / 9 / 10 | 0.155 / 0.414 / 0.565 / 0.528 (0.137 / 0.392 / 0.496 / 0.481) | 0.978 / 1.215 / 1.221 / 1.196 | 0.6 / 4.7 / 7.7 / 9.7 % | 1.00 → 1.00 / 1.16 → 1.00 / 2.78 → 1.00 / 3.65 → 1.56 |
+  | SHD | 25 / 50 / 75 / 99 | 0.396 / 0.812 / 1.611 / 2.332 (0.395 / 0.734 / 1.533 / 2.374) | 1.106 / 1.292 / 1.126 / 0.677 | 23.9 / 56.4 / 60.5 / 67.4 % | 1.00 → 1.00 / 1.04 → 1.00 / 7.48 → 1.03 / 28.38 → 2.30 |
+
+- **swap(바로 앞 두 token만 교환):**
+  - R_q 평균: MIT-BIH 0.118 / 0.150 / 0.041 / 0.019, SHD 0.038 / 0.032 / 0.013 / 0.0005.
+  - 교환한 두 token이 같은 sample 비율: MIT-BIH 0.00003 / 0.030 / 0.549 / 0.770, SHD 0 / 0.006 / 0.593 / 0.985.
+- **D:** positional encoding을 끈 full attention에서, 시험한 모든 perm · swap에 대해 고정 위치 d의 R_q와 prediction flip이 0이었다.
+  - 전체 token 출력은 permutation equivariant다. 재배열한 원래 값과 비교한 current 상대 변화는 최대 약 3.9e-7로 허용 오차 안이다.
+  - 이 성질을 causal mask나 raw ECG patch 안의 sample 순서로 넓히지 않는다.
+- R_q_other는 맞춘 귀무 기준이 아니고 서술용이다.
+
+### 3. 예상 채점 (등록 항목 §8; 2026-12-24 10:58:24 작성, judge 채점)
+| # | 예상 | 단위 결과 | 전체 |
+|---|---|---|---|
+| P1 | J1 네 칸 모두 drop shown | 4 / 4 right | 맞음 |
+| P2 | J2 네 칸 모두 not shown(확신 낮음) | SHD F만 right; MIT-BIH F · D, SHD D wrong | **틀림** |
+| P3 | J4 두 과제 모두 shown | 2 / 2 right | 맞음(무게 제한적, §0) |
+| P4 | D sanity gate 10 / 10 | 채점 안 함; 판독이 나왔으므로 전제 조건 통과 | 전제 조건 통과 |
+| P5 | D 미래 score 비중이 기준 ± 10 %p 안(10 / 10) | 7 / 10 right; wrong = MIT-BIH seed 42, SHD seed 7 · 2026 | **틀림** |
+| P6 | causal flip MIT-BIH > 1 %, SHD > 10 % | 3 / 4 right; MIT-BIH F 0.729 % wrong | **틀림** |
+| P7 | D attention LIF 발화가 causal · random 3개 모두 full보다 낮음(10 / 10) | 10 / 10 right | 맞음 |
+
+- 채점한 6개 중 3개가 맞았다. P5와 P6은 smoke로 위험이 공개된 항목이다. 채점 단위 34개 모두 BZ의 별도 계산과 같다.
+- 경계 보류에 걸린 값은 없다. 가장 가까운 것은 다음과 같다.
+  - MIT-BIH F J1: 임계까지 0.365 %p.
+  - J4 MIT-BIH seed 7: 0.327.
+  - P5 SHD D seed 2026: 차이 0.1015로 경계까지 0.0015.
+
+### 4. 점검
+- **실행 정합(BZ도 확인):**
+  - 행 20개가 일반 file이고, 이름이 등록 20개와 같다.
+  - 각 행 sha256 = `rows.sha256` = job 직후 hash log.
+  - 모든 행: smoke False, eval_sha = tag commit, n 32,833 / 2,264, gate 수 28 / 76 / 30 / 78(합 1,060) 모두 True. BZ는 gate 이름 집합까지 대조했다.
+  - model state hash가 평가 전후로 같다.
+  - SHD 재현: 저장 확률과 max abs 0, argmax 차이 0, macro-F1 차이 ≤ 4.88e-7(등록문 기준 ≤ 5e-7 충족; code는 5e-7 + 1e-12를 씀).
+  - full의 저장 RESULT 대비 최대 오차: MIT-BIH macro-F1 4.55e-7, accuracy 4.68e-7, SHD 정답 수 0.
+- **별도 script 재계산** `results/flif-v1-qa34/recompute_qa34.py` → `recompute_qa34_out.txt`:
+  - **방법:**
+    - judge를 import하거나 호출하지 않고, 행에서 판독을 다시 계산했다.
+    - eval, judge, 재계산의 저자가 같으며, judge 출력을 본 뒤 작성했다.
+    - 5-seed 판정 분기와 칸 label 함수 본문에는 judge와 같은 code가 있다. 그래서 공통 구현 오류를 놓칠 수 있다.
+    - 저장 기준값: MIT-BIH는 suite RESULT와 개별 run의 `final+result.csv`를 대조했다. SHD는 judge와 같은 qa30 `raw.txt`를 별도 code로 parsing했다.
+  - **mask · permutation · donor:**
+    - mask와 permutation index는 task 안의 모든 행에서 같았다. 구조 검사와 canonical JSON sha256 pin 검사를 통과했다.
+    - donor pin은 int64 index 배열의 bytes에 대한 sha256이다. 재계산은 행의 donor hash를 pin과 대조만 했다.
+    - gate는 재계산에서 개수와 True 여부만 확인했다. 등록 이름 집합과 donor 재생성 결과는 BZ가 따로 대조했다.
+  - **결과:**
+    - 행 · 저장값 · pin 검사 485회 통과, 실패 0.
+    - decision.json 비교 582회와 summary.md 세 보고 표(5-seed 평균, suffix, 재배열) 비교 660회에서 불일치 0.
+    - 비교 횟수에는 key 집합 · 배열 · 위치 label · 개수 검사가 들어 있다. 예상 문구와 JSON 전체 구조는 이 script의 대조 범위에 들어 있지 않다.
+  - **시각표(KST):**
+
+    | 시각 | 작업 |
+    |---|---|
+    | 12:06:05 | judge 완료(driver) |
+    | ~12:08 | pool log, summary.md, decision.json 열람 |
+    | ~12:11 | `recompute_qa34.py` 작성 |
+    | ~12:12 | 첫 실행 `KeyError: 'plain'` → 검사 한 줄 수정 |
+    | 12:12:26 | 재실행, 불일치 0 |
+    | 12:17–12:27 | Codex BZ |
+    | 12:27–12:28:13 | BZ에 따라 재계산 머리말 · 출력 첫 줄 수정, 재실행(같은 수, 불일치 0) |
+
+- **Codex BZ의 별도 계산:**
+  - judge와 저자 재계산을 실행하거나 import하지 않았다.
+  - decision.json 말단 값 710개를 대조했다. 판정 · 채점 불일치 0이고, 수치 불일치(허용 오차 1e-12)도 0이다. SHD 분수 문자열 120개도 모두 일치했다.
+  - float 완전 동일성까지 보면 SHD F − D 5개만 1e-15 수준으로 다르다. judge가 분수를 float로 바꾼 뒤 빼기 때문이다.
+  - random mask 6개, derangement 8개, swap 8개, donor 2개를 표준 library로 다시 만들어 행과 같음을 확인했다.
+
+### 5. 쓸 수 있는 문장과 쓰지 않는 문장 (등록 §7 + BZ 반영)
+- **쓸 수 있는 문장:**
+  - "On the stored checkpoints (relative position bias off, five seeds), removing future attention connections at evaluation reduced MIT-BIH macro-F1 by 0.87 (F) and 2.31 (D) percentage points and SHD accuracy by 11.06 (F) and 13.29 (D) percentage points. This intervention also changes the distribution of attention currents and firing rates."
+  - "In three of the four cells, causal masking produced a smaller metric drop than the three prespecified random masks with matched row-wise connection counts (MIT-BIH F +3.07, MIT-BIH D +11.43, SHD D +3.05 percentage points); for SHD F the difference did not meet the five-seed criterion."
+  - "With the current token and its position fixed, reordering preceding tokens changed F's graded queries (seed-level mean relative change 0.38–0.48 on MIT-BIH, 1.18–1.46 on SHD). This establishes order sensitivity of the query under the tested interventions."
+  - "Replacing suffix tokens changed prefix attention currents under full attention; under the causal mask the prefix currents were unchanged."
+  - "With positional encoding disabled, the full-attention D encoder is token-permutation equivariant, and mean pooling makes its prediction invariant to token permutations; in all tested reorderings the query and prediction at the fixed position were unchanged."
+  - "Across the five stored seeds, the mean metric drop under causal masking was 1.44 percentage points smaller in F than in D on MIT-BIH and 2.23 percentage points smaller on SHD."
+- **함께 적을 것:**
+  - J1 drop은 미래 내용의 이용과 distribution shift를 분리하지 못한다.
+  - J2 higher는 미리 정한 random mask 3개와의 비교다. 남는 key의 위치 · column 사용 빈도 · score 분포가 함께 바뀐다. 미래 연결의 중요성이 작다는 뜻이 아니다.
+  - SHD J4 크기에는 최근성 · 무음 재배치가 섞여 있고, 각 기여량은 확인하지 못했다.
+  - D의 불변성은 full attention에서 완성된 token 순서에 대한 성질이다. causal mask나 raw ECG patch 안의 sample 순서에는 적용하지 않는다.
+- **쓰지 않는 문장:**
+  - "F does not need future context", "F is causal", "F can stream", "causal training would keep accuracy".
+  - "future connections are not important / not special", "the drop is due to connection count", "causal and random masking are equivalent", "causal was never worse than random"(SHD F는 관측 평균상 causal이 낮음).
+  - "F is more robust to masking than D", "F's memory replaces future attention", "F behaves more causally than D".
+  - "the order-sensitive query contributes to accuracy". J4를 장기 기억 · 절대 위치 학습의 근거로 쓰는 것.
+  - SHD swap의 작은 R_q를 최근성 기여량이나 장기 기억 부재의 근거로 쓰는 것.
+  - 고정 가중치 하락을 C-ii(causal 학습) 결과의 상한이나 하한으로 쓰는 것.
+
+### 6. 함의 (근거만; 결정은 사용자)
+- C-i는 저장 가중치에 대한 평가 시점 개입이다. C-ii의 재학습 결과를 예측하거나 제한하지 않는다.
+- J4는 한 가지 관측을 더한다. 같은 위치와 같은 현재 token에서, 앞 token 순서에 따라 F의 graded query가 달라진다. 이 결과만으로 기억의 task 기여나 정확도 이득에 관한 기존 등급을 바꾸지 않는다. C1 · C5의 주장 문장과 등급은 그대로다.
+- BP의 선택적 중요성 지지 조건이 나오지 않았다. 그래서 C-i만으로 "full attention이 미래 내용을 써서 성능을 낸다"는 서술을 세울 근거는 없다. 반대로 "미래 연결이 필요 없다"는 근거도 아니다.
+- C-ii(SHD D + C · F + C, 10 run)는 qa33 / E35에서 따로 다룬다.
+
+### 7. 한계
+1. 평가 시점 개입이고 재학습이 아니다. 개입 입력은 학습 분포 밖이다.
+2. softmax가 없어 mask가 합산 항 수를 바꾼다. matched random mask는 row별 개수만 맞추고, 남는 key의 위치 · column 사용 빈도 · score 부호 분포는 다르다. mask는 미리 정한 3개뿐이다.
+3. SHD 끝의 무음과 MIT-BIH padding 때문에 재배열이 최근성을 함께 바꾼다(§2.4 거리). 늦은 suffix cut은 바뀐 양이 작다. swap은 교환한 두 token이 같은 sample이 많아(SHD d = 99에서 98.45 %) 대조로 약하다.
+4. MIT-BIH token은 overlapping patch다. token 단위 개입이라 raw ECG sample 단위의 인과성 진술이 아니다.
+5. J4는 query의 순서 민감성만 보인다. R_q_other는 맞춘 귀무 기준이 아니다.
+6. F − D는 독립 학습된 두 model의 서술 비교다. seed 짝은 관례다.
+7. MIT-BIH D checkpoint sha256는 등록 때 처음 고정됐다(지표 재현 gate만 보완). 원래 `test_probs.npz`와 checkpoint bytes는 BZ에 주지 않아 BZ가 직접 비교하지 않았다.
+8. state hash는 state_dict만 덮는다.
+9. 재현성 설정:
+   - cuDNN deterministic과 cuBLAS workspace를 고정했고, `torch.use_deterministic_algorithms`는 False였다.
+   - 등록 전 smoke에서 seed 42의 일부 test sample을 확인했다. 그 뒤 추가된 보고용 분석과 gate의 범위는 등록 §10에 공개했다.
+10. seed는 고정 test set 위의 학습 잡음만 반영한다. 결과는 bias 끔 F · D checkpoint에만 해당한다.
+11. 연산량 · energy는 재지 않았다.
+12. 재계산의 독립성은 제한적이다(§4). 외부 점검은 BZ의 별도 parser다.
+
+### 8. Codex 결과 감사 BZ 처리 ("수정 후 사용", P1 0 / P2 6 / P3 3; 모두 반영)
+- **실행:** Codex BZ(read-only), 12-24 12:17:28–12:27:13, `/home/yschoi/codex_audit_qa16_20261215/BZ/`.
+  - prompt `prompt_BZ.md`("ASSESMENT.md에 append 금지" 포함), 출력 `out_BZ.md`(453행), 입력 `in/`.
+  - 입력: 행 20개, decision · summary · hash · pool log, 등록 항목 발췌, code, 저장 기준값, 재계산, 이 초안, BP · BW 출력.
+  - 사본: `results/flif-v1-qa34/codex/{prompt_results_BZ.md, out_results_BZ.md}`.
+- **판정:** "공식 판정과 예상 채점을 모두 재현했다. 실행 실패나 판정을 뒤집는 오류는 발견하지 못했다." 재학습 · 재평가 없이 기록만 고치면 된다.
+
+| # | 등급 | 지적 | 처리 |
+|---|---|---|---|
+| 1 | P2 | J2의 평균 부호와 판정을 섞었다("draw별 방향 모두 같음", "반대 방향", "causal이 더 나쁜 칸 없음") | 요약 · §0 · §2.1 · §9를 BZ 문장으로 교체. SHD F의 음수 평균과 draw별 부호 혼합 명시. "어떤 key가 남는지" 문장은 요인 분리 불가로 한정 |
+| 2 | P2 | 수치 10곳의 반올림 오류(J4 최대 0.479, D 부족분 −11.0, SHD F lodo −0.35, F − D +0.55 / +2.00, SHD D suffix 0.589, perm25 / 50 0.397 / 0.813, swap50 0.033, MIT-BIH swap3 동일 비율 0) | 원래 정밀도에서 한 번만 반올림해 모두 고침(0.478, −10.95, −0.34, +0.56 / +1.99, 0.588, 0.396 / 0.812, 0.032, 0.00003). §0 내 실수 2에 기록 |
+| 3 | P2 | SHD J4에서 최근성 · 무음의 "상당 부분" 기여를 단정 | 기여량 미확인으로 고침. swap 동일 입력 비율(98.45 %)과 함께 적음 |
+| 4 | P2 | 재계산 독립성 문장이 근거보다 강함(복사 안 함, 다른 출처) | judge와 같은 code 구간, SHD 공통 출처, 같은 저자 · 사후 작성 공개. "독립 재계산" → "별도 script 재계산". 재계산 머리말 · 출력 첫 줄도 고침(논리 변경 없음) |
+| 5 | P2 | 582개 · 660개를 모두 독립 수치 대조처럼 씀 | "비교 582회 · 660회"로 고치고 범위(key 집합 · label · 개수 포함, 예상 문구 · JSON 구조 제외) 명시 |
+| 6 | P2 | donor hash 방식(int64 bytes)과 재계산의 gate 검사 범위 | mask / permutation(canonical JSON)과 donor(int64 bytes) 구분. 등록 §5 표 제목 오류를 §0 내 실수 1로 정정. 재계산과 BZ의 검사 범위 분리 |
+| 7 | P3 | P3 · P5 · P7 해석과 채점 분리 | P3 문장(smoke 전 작성 + 보여 주기 한정), P5 문장(가정은 사후 해석) 교체. P7 F 서술 유지 |
+| 8 | P3 | F − D 비교 대상, D 불변성 범위, 영어 문장 방향 | F − D 영어 문장("drop … smaller"), D 문장(고정 위치 query · prediction 불변, 전체는 equivariant), §2.2 표제 교체. 조건별 F − D를 등록 J1 F − D와 구분 |
+| 9 | P3 | 검증 한계와 보고값 위치 누락 | §7에 deterministic algorithms False와 smoke 공개, §2.3에 prediction 규칙 차이 범위와 행 field 위치, 대각 제외 미래 비중 추가. §6을 BZ 문장으로 교체 |
+
+- **BZ의 추가 확인:** 등록문의 SHD macro-F1 gate는 ≤ 5e-7인데, code는 5e-7 + 1e-12를 쓴다. 10개 행은 모두 더 엄격한 등록문 기준을 충족한다(§4).
+- **BZ가 확인하지 못한 것("미확인"):** 실제 Git tag 객체와 실행 당시 worktree 상태, 외부 checkpoint · 확률 file bytes, stdout warning 종류, 내 재계산 이력 · 시각표, C1 · C5 등급 정의, qa33 진행 상태. 모두 내 기록과 실행 log에 근거한 사항이다.
+
+### 9. 결론
+- 저장 F · D는 평가 시점 미래 연결 제거에 민감하다(네 칸 drop shown).
+- 그러나 BP의 선택적 중요성 지지 조건(causal lower shown)은 네 칸 중 어디에서도 충족되지 않았다. 세 칸에서는 causal의 하락이 matched random mask 3개 평균보다 작았다. SHD F에서는 causal 지표가 평균 0.203 %p 낮았지만 5-seed 기준을 충족하지 못했다.
+- F의 graded query는 같은 위치 · 같은 현재 token에서 앞 token 순서에 반응한다(J4 shown; SHD 크기에는 최근성 · 무음 재배치가 섞여 있고 기여량은 미확인). D는 구조상 반응하지 않는다.
+- 주장 문장과 등급은 바꾸지 않는다.
+
+### 10. 산출물과 식별자
+- **결과(commit 대상, `NSMT/nsmt_flif_v1/classification/` 아래):**
+  - `results/flif-v1-qa34/{rows/*.json (20), rows.sha256, summary.md, decision.json, recompute_qa34.py, recompute_qa34_out.txt}`
+  - `results/flif-v1-qa34-{jobs.txt, row-hashes.txt}`
+  - `results/flif-v1-qa34/codex/{prompt_results_BZ.md, out_results_BZ.md}`
+- **local만:**
+  - `results/flif-v1-qa34-{pool.log, pool-jobs.log}`. `.gitignore`의 `*.log`에 걸리고, qa30–32도 pool log를 commit하지 않았다. 등록 항목 §14는 이 두 file을 결과 뒤 commit 대상으로 적었는데, 이것은 내 실수다(`.gitignore`를 확인하지 않음). 사본은 `/home/yschoi/codex_audit_qa16_20261215/BZ/in/results/`에 있다.
+  - `log/flif-v1-qa34/*.stdout`, `scripts/queues/qa34-*`, dataset symlink.
+- **tag:** 사전 등록 `exp/nsmt-flif-neo-20261224-qa34-prereg`(25d08bfb8, SNAPSHOT). 결과 tag `exp/nsmt-flif-neo-20261224-qa34` = 이 항목을 담은 commit(annotated; 완료된 평가 run).
+- **PAPER_DRAFT:** v0.3.62 — §5 E36 행 완료 [N78], §6 N78, §3 C1 · C5 근거 목록에 N78(주장 문장 · 등급 그대로).
+- **순서 메모:** qa33 / E35 사전 등록은 아직 commit 전이다(Codex BV 반영 중). 그 commit은 이 결과 commit 위에 올리고 PAPER_DRAFT v0.3.63이 된다.

@@ -1,0 +1,44 @@
+# qa34 separate-script recompute (recompute_qa34.py; does not import or call summarize_qa34.py; same author as the judge, written after reading its output; the 5-seed branch lines and the cell-label body are identical to the judge code)
+tag exp/nsmt-flif-neo-20261224-qa34-prereg = 25d08bfb8965d617f2aa20ae47d5516732c14a44; HEAD = 25d08bfb8965d617f2aa20ae47d5516732c14a44
+row / stored / pin checks: 485 pass, 0 fail
+decision.json comparisons (incl. key-set / array checks; prediction texts not compared): 582 match, 0 mismatch
+summary.md comparisons, three report tables at the printed precision (incl. position-label / count checks): 660 match, 0 mismatch
+
+## Recomputed readings (d = 100 (A - B) %p; seeds 42 / 7 / 2026 / 123 / 1024)
+mb:F J1: -1.654 / -1.535 / -0.517 / -0.642 / +0.021  mean -0.865  +1 / -4  drop shown
+mb:F J2: +3.441 / +2.408 / +2.631 / +4.009 / +2.856  mean +3.069  +5 / -0  causal higher shown
+mb:F J3: -5.095 / -3.942 / -3.148 / -4.650 / -2.835  mean -3.934  +0 / -5  random drop shown
+mb:F cell: causal less harmful than matched random masking
+mb:D J1: -2.746 / -2.959 / -2.103 / -1.580 / -2.137  mean -2.305  +0 / -5  drop shown
+mb:D J2: +7.473 / +11.627 / +9.635 / +14.366 / +14.070  mean +11.434  +5 / -0  causal higher shown
+mb:D J3: -10.219 / -14.586 / -11.738 / -15.946 / -16.207  mean -13.739  +0 / -5  random drop shown
+mb:D cell: causal less harmful than matched random masking
+shd:F J1: -9.364 / -10.954 / -10.027 / -8.348 / -16.608  mean -11.060 (-3130/283)  +0 / -5  drop shown
+shd:F J2: +0.177 / +2.753 / -1.193 / -1.575 / -1.178  mean -0.203 (-115/566)  +2 / -3  not shown
+shd:F J3: -9.541 / -13.707 / -8.834 / -6.773 / -15.430  mean -10.857 (-6145/566)  +0 / -5  random drop shown
+shd:F cell: causal drop shown, selectivity not shown
+shd:D J1: -10.512 / -12.809 / -13.383 / -16.784 / -12.942  mean -13.286 (-3760/283)  +0 / -5  drop shown
+shd:D J2: +4.991 / -1.413 / +3.843 / +4.829 / +3.004  mean +3.051 (2590/849)  +4 / -1  causal higher shown
+shd:D J3: -15.504 / -11.396 / -17.226 / -21.614 / -15.945  mean -16.337 (-13870/849)  +0 / -5  random drop shown
+shd:D cell: causal less harmful than matched random masking
+mb J4: 0.4179 / 0.3771 / 0.4181 / 0.4785 / 0.3870  5 / 5  shown
+mb F - D of J1: +1.092 / +1.425 / +1.587 / +0.938 / +2.158
+shd J4: 1.4560 / 1.1838 / 1.2943 / 1.3269 / 1.1790  5 / 5  shown
+shd F - D of J1: +1.148 / +1.855 / +3.357 / +8.436 / -3.666
+P1: right  {"mb:D": "right", "mb:F": "right", "shd:D": "right", "shd:F": "right"}
+P2: wrong  {"mb:D": "wrong", "mb:F": "wrong", "shd:D": "wrong", "shd:F": "right"}
+P3: right  {"mb": "right", "shd": "right"}
+P4: prerequisite passed (not scored)  {}
+P5: wrong  {"mb:D:1024": "right", "mb:D:123": "right", "mb:D:2026": "right", "mb:D:42": "wrong", "mb:D:7": "right", "shd:D:1024": "right", "shd:D:123": "right", "shd:D:2026": "wrong", "shd:D:42": "right", "shd:D:7": "wrong"}
+P6: wrong  {"mb:D": "right", "mb:F": "wrong", "shd:D": "right", "shd:F": "right"}
+P7: right  {"mb:D:1024": "right", "mb:D:123": "right", "mb:D:2026": "right", "mb:D:42": "right", "mb:D:7": "right", "shd:D:1024": "right", "shd:D:123": "right", "shd:D:2026": "right", "shd:D:42": "right", "shd:D:7": "right"}
+
+## Baseline table data (5-seed mean +- sample SD of the primary metric; MIT-BIH macro-F1, SHD accuracy)
+mb:F  stored 91.59  full 91.59 +- 0.37  causal 90.73 +- 0.47  rand0 87.55 +- 0.84  rand1 88.42 +- 0.77  rand2 87.00 +- 1.04
+mb:F  accuracy (report) full 98.40  causal 98.22
+mb:D  stored 91.04  full 91.04 +- 0.30  causal 88.73 +- 0.35  rand0 76.26 +- 3.11  rand1 76.71 +- 3.15  rand2 78.93 +- 2.86
+mb:D  accuracy (report) full 98.30  causal 97.72
+shd:F  stored 80.76  full 80.76 +- 4.45  causal 69.70 +- 6.79  rand0 69.84 +- 6.45  rand1 69.62 +- 6.15  rand2 70.25 +- 6.43
+shd:F  macro-F1 (report) full 80.22  causal 68.63
+shd:D  stored 73.35  full 73.35 +- 3.53  causal 60.06 +- 2.41  rand0 57.51 +- 3.95  rand1 56.06 +- 3.83  rand2 57.46 +- 3.65
+shd:D  macro-F1 (report) full 72.96  causal 57.69
