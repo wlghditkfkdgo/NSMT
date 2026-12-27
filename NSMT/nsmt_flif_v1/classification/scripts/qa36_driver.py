@@ -55,6 +55,13 @@ bc4aa3939; this version is used by the judge (check_attempt on the raw files) an
     (also those that ended while no driver ran), and STOP is re-checked before each launch.
   - CE-09: SIGTERM exits 143 (was 0). CE-12: a failed git status / ls-files is not a clean checkout.
   - the last logged MIT-BIH val_f1 must be a 6-decimal string (the rounding half-width of the judge assumes it).
+v4 (2026-12-28, correction 3 after Codex audit CF; third correction entry). Used by the judge and by any later driver run; the two
+running drivers (29956f7e8, bc4aa3939) are not restarted:
+  - CF-04: a gate whose attempts are used up without DONE / FAILED (possible for a gate outside --only) stops new launches; STOP is
+    read again after the GPU query, right before each launch; gate_early.json / check.json that are not JSON objects -> STOP / FAILED
+    instead of an exception.
+  - CF-05: event controls: no applied key -> zero applied mass; for B (every event is applied) the applied mass = the total mass
+    (same 1e-3 tolerance as total = restored); the total mass is non-negative.
 """
 import argparse
 import csv
@@ -253,7 +260,7 @@ class Driver:
             g, n = part.split(':')
             self.slots += [int(g)] * int(n)
         self.running = {}                                             # job id -> (attempt folder, gpu, Popen or None)
-        self.log(f'driver v2 start pid {os.getpid()} manifest {os.path.abspath(a.manifest)} (sha256 {self.msha[:12]}) source {self.source} '
+        self.log(f'driver v4 start pid {os.getpid()} manifest {os.path.abspath(a.manifest)} (sha256 {self.msha[:12]}) source {self.source} '
                  f'eval {self.esha[:12]} slots {a.slots} smoke {a.smoke} jobs {len(self.jobs)}')
 
     def log(self, msg):
@@ -403,7 +410,10 @@ class Driver:
                 ge = os.path.join(self.att(j, k), 'gate_early.json')
                 if os.path.exists(ge):
                     try:
-                        if json.load(open(ge)).get('ok') is not True:
+                        rec = json.load(open(ge))
+                        if not isinstance(rec, dict):                  # v4 (CF-04)
+                            why = f'gate early record not an object {j["id"]} a{k}'
+                        elif rec.get('ok') is not True:
                             why = f'gate early fail {j["id"]} a{k}'
                     except (OSError, ValueError):
                         why = f'gate early record unreadable {j["id"]} a{k}'
@@ -414,10 +424,14 @@ class Driver:
                 try:
                     att = os.path.join(jd, json.load(open(os.path.join(jd, 'DONE')))['attempt'])
                     res = json.load(open(os.path.join(att, 'check.json')))
-                    if not (res.get('ok') is True and res.get('stored_identical') is True):
+                    if not (isinstance(res, dict) and res.get('ok') is True and res.get('stored_identical') is True):
                         why = f'gate fail {j["id"]}'
                 except (OSError, ValueError, KeyError, TypeError):
                     why = f'gate record unreadable {j["id"]}'
+            if why is None and not self.decided(j):                    # v4 (CF-04): attempts used up without DONE / FAILED (a gate
+                ks = self.attempts(j)                                  # outside --only is never given FAILED by the launch loop)
+                if len(ks) >= self.a.max_attempts and os.path.exists(os.path.join(self.att(j, ks[-1]), 'check.json')):
+                    why = f'gate {j["id"]} undecided with its attempts used up'
             if why:
                 self.stop(why)
 
@@ -475,7 +489,13 @@ class Driver:
                 continue
             att = self.att(j, ks[-1])
             if os.path.exists(os.path.join(att, 'check.json')):
-                self.decide(j, att, json.load(open(os.path.join(att, 'check.json'))))
+                try:
+                    res = json.load(open(os.path.join(att, 'check.json')))
+                except (OSError, ValueError):
+                    res = None
+                if not isinstance(res, dict):                          # v4 (CF-04)
+                    res = dict(ok=False, retry=False, why='check.json unreadable / not an object')
+                self.decide(j, att, res)
             elif self.finished(att):
                 self.settle(j, att)
             else:
@@ -531,6 +551,9 @@ class Driver:
                     free = [g for g in sorted(cap, key=lambda g: (used.get(g, 0) - cap[g], g)) if used.get(g, 0) < cap[g]]
                     free = [g for g in free if self.gpu_free(g) >= (self.a.min_free_mib if j['task'] == 'mitbih' else 3000)]
                     if not free:
+                        break
+                    self.gate_guard()                                  # v4 (CF-04): the GPU query may take up to 30 s per GPU
+                    if os.path.exists(os.path.join(self.state, 'STOP')):
                         break
                     self.launch(j, free[0], tab)
             time.sleep(POLL)
@@ -913,9 +936,14 @@ def events_problems(e, c):
                 P.append(f'events {kd}: control mass fields not JSON integers / finite numbers')
                 continue
             for m in ms:
-                if not (int(m['total_n']) == n and 0 <= int(m['applied_n']) <= int(m['total_n'])
+                if not (int(m['total_n']) == n and 0 <= int(m['applied_n']) <= int(m['total_n']) and float(m['total_abs']) >= 0.
                         and 0. <= float(m['applied_abs']) <= float(m['total_abs']) * (1 + 1e-6) + 1e-9):
                     P.append(f'events {kd}: control mass {m} (events {n})')
+                if int(m['applied_n']) == 0 and float(m['applied_abs']) != 0.:   # v4 (CF-05): nothing applied -> exactly 0
+                    P.append(f'events {kd}: no control key applied, but an applied mass {m["applied_abs"]}')
+                if kd == 'B' and abs(float(m['applied_abs']) - float(m['total_abs'])) > 1e-3 * max(1., float(m['total_abs'])):
+                    P.append(f'events B: applied control mass {m["applied_abs"]} != the total mass {m["total_abs"]} (every B event is '
+                             'applied)')
             # correction 2 (CE-04): matched_perturbation applies min(events, non-event eligible keys) per row, a number that does not
             # depend on the draw; for B it is every event (a row has at most ceil(n / 4) B events and n >= 2, so at least as many
             # non-event eligible keys); with no event of the kind every mass entry is exactly 0

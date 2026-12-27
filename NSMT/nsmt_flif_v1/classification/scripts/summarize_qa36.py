@@ -57,11 +57,25 @@ v3 (2026-12-27, correction 2 after Codex audit CE; second correction entry in do
   - CE-05: a zero denominator (an ETT MSE ratio) -> 'withheld (zero denominator)' instead of an exception.
   - CE-10: the provenance of the 33 reproduction lines carries the stored run folder and the sha256 of both byte streams.
   - the completion-check flags (a firing rate above 1) are listed per job.
+
+v4 (2026-12-28, correction 3 after Codex audit CF; third correction entry). usage and sources.json as in v3, with eval_source /
+judge_source = the correction 3 commit (the re-evaluation checkout and this one):
+  - CF-12: the training sources are pinned: MIT-BIH 29956f7e8 (the registered commit), ETT bc4aa3939 (correction 1).
+  - CF-12: ETT re-certification also needs the energy items named in the v2b FAILED reason ('energy' / 'energy_r0') to be exactly
+    the items whose firing rate the corrected checks flag above 1 (for intact v2b records this always holds).
+  - CF-01: the re-evaluation folder is judged with the attempt (every try settled, no final evidence in any try; qa36_reeval v4).
+  - CF-07: the reported dependency means (drop_pp / score_rel / attn_rel / mem_rel) are exact until one final rounding: the mean over
+    the seeds of the exact per-seed means over the 5 permutations (before: per-seed means rounded to float, then averaged). A
+    reporting change of at most the last float digit; no label or verdict used the rounded values.
+  - --check_only 1 (blind certification, run before the first judgement, after all 93 jobs are decided and re-evaluated): only the
+    number of certified jobs per task and, for every other job, the reason with all digits masked; no comparison is computed and
+    nothing is written, so a false rejection of a normal record can be found before any result is seen.
 """
 import argparse
 import json
 import math
 import os
+import re
 import subprocess
 import sys
 from fractions import Fraction as Fr
@@ -221,6 +235,21 @@ def rate_flagged(chk):
     return any(str(x).startswith(('energy: syops firing rate', 'energy_r0: syops firing rate')) for x in chk.get('flags', []))
 
 
+def energy_items(why):
+    """v4 (CF-12): the energy items a v2b energy-only FAILED reason names, e.g. {'energy', 'energy_r0'}."""
+    return {p.split(':', 1)[0] for p in why[len('evaluation: '):].split('; ')} if energy_only_failure(why) else set()
+
+
+def flag_items(chk):
+    """v4 (CF-12): the energy items whose firing rate the corrected checks flag above 1."""
+    return {str(x).split(':', 1)[0] for x in chk.get('flags', []) if str(x).startswith(('energy: syops firing rate',
+                                                                                       'energy_r0: syops firing rate'))}
+
+
+# v4 (CF-12): the training commits of the registered plan: MIT-BIH = the pre-registration, ETT = correction 1
+REG_TRAIN_SOURCE = dict(mitbih='29956f7e8ed1656d6bea3824987c20a0bca099f4', ett='bc4aa3939bd9059bd216665a25864281b537575e')
+
+
 class Data:
     def __init__(self, manifest, sources):
         self.man = json.load(open(manifest))
@@ -233,6 +262,8 @@ class Data:
             raise SystemExit(f'this checkout eval_qa36.py {self.esha} != the registered {drv.REG_EVAL_SHA}')
         self.rec, self.missing, self.bad, self.prov, self.recert = {}, [], {}, {}, []
         for t in ('mitbih', 'ett'):
+            if self.src[t]['train_source'] != REG_TRAIN_SOURCE[t]:     # v4 (CF-12)
+                raise SystemExit(f'{t}: train source {self.src[t]["train_source"]} != the registered {REG_TRAIN_SOURCE[t]}')
             head, clean = git_head(self.src[t]['nsmt'])
             if head != self.src[t]['train_source'] or not clean:
                 raise SystemExit(f'{t}: checkout {self.src[t]["nsmt"]} at {head} (clean {clean}) != train source {self.src[t]["train_source"]}')
@@ -285,9 +316,9 @@ class Data:
                 if not os.path.exists(erc1) or open(erc1).read().strip() != '0':   # CD-03: the first evaluation itself succeeded
                     self.bad[j['id']] = 'first evaluation eval.rc != 0'
                     continue
-                rdir = rv.latest_ok(S['reeval'], j['id'])
+                rdir = rv.latest_ok(S['reeval'], j['id'], att)         # v4 (CF-01): with the attempt (first evaluation)
                 if rdir is None:
-                    fp_ = rv.final_problem(S['reeval'], j['id'])
+                    fp_ = rv.final_problem(S['reeval'], j['id'], att)
                     self.bad[j['id']] = 'no identical re-evaluation' + (f' ({fp_})' if fp_ else '')
                     continue
                 eval_path = os.path.join(rdir, 'eval.json')
@@ -307,6 +338,11 @@ class Data:
             if recert is not None and not rate_flagged(chk):
                 self.missing.append(j['id'])
                 self.bad[j['id']] = 'FAILED (energy check of the v2b driver), but the corrected checks find no firing rate above 1: not re-certified'
+                continue
+            if recert is not None and energy_items(recert['why']) != flag_items(chk):   # v4 (CF-12)
+                self.missing.append(j['id'])
+                self.bad[j['id']] = (f'FAILED (energy check of the v2b driver) for {sorted(energy_items(recert["why"]))}, but the corrected '
+                                     f'checks flag a firing rate above 1 for {sorted(flag_items(chk))}: not re-certified')
                 continue
             ev = json.load(open(eval_path))
             if t == 'mitbih':                                         # CD-03: the first evaluation (registered driver) = the
@@ -505,20 +541,21 @@ def dep_vals(D, c, k, what):
 
 
 def dep_summary(A):
-    rows = []
+    """v4 (CF-07): exact per-seed means (Fractions) over the permutations; every reported float is rounded once, at the end."""
+    rows, exact = [], []
     for r in A:
         dp = r['ev']['dep']
         drops = [100 * (fr(dp['base']['f1']) - fr(p['metric']['f1'])) for p in dp['perms']]
-        rows.append(dict(seed=r['job']['seed'], n_pre=dp['n_pre'], base_f1=dp['base']['f1'], drop_pp=float(mean(drops)),
-                         drop_pp_each=[float(x) for x in drops], mem_rel=float(mean([p['mem_rel'] for p in dp['perms']])),
-                         score_rel=float(mean([p['score_rel'] for p in dp['perms']])), attn_rel=float(mean([p['attn_rel'] for p in dp['perms']])),
-                         flip=float(mean([p['flip'] for p in dp['perms']]))))
+        ex = dict(drop_pp=mean(drops), **{k: mean([p[k] for p in dp['perms']]) for k in ('mem_rel', 'score_rel', 'attn_rel', 'flip')})
+        exact.append(ex)
+        rows.append(dict(seed=r['job']['seed'], n_pre=dp['n_pre'], base_f1=dp['base']['f1'], drop_pp=float(ex['drop_pp']),
+                         drop_pp_each=[float(x) for x in drops], mem_rel=float(ex['mem_rel']), score_rel=float(ex['score_rel']),
+                         attn_rel=float(ex['attn_rel']), flip=float(ex['flip'])))
     if A[0]['job']['cond'] == 'M':
-        nz = [x for x in rows if x['drop_pp'] != 0 or x['mem_rel'] != 0 or x['score_rel'] != 0 or x['attn_rel'] != 0 or x['flip'] != 0]
+        nz = [x for x in exact if any(x[k] != 0 for k in ('drop_pp', 'mem_rel', 'score_rel', 'attn_rel', 'flip'))]
         if nz:
-            raise SystemExit(f'sanity: the memoryless model M changed under a prefix permutation: {nz}')
-    return dict(rows=rows, drop_pp_mean=float(mean([x['drop_pp'] for x in rows])), score_rel_mean=float(mean([x['score_rel'] for x in rows])),
-                attn_rel_mean=float(mean([x['attn_rel'] for x in rows])), mem_rel_mean=float(mean([x['mem_rel'] for x in rows])))
+            raise SystemExit(f'sanity: the memoryless model M changed under a prefix permutation: {[{k: float(v) for k, v in x.items()} for x in nz]}')
+    return dict(rows=rows, **{f'{k}_mean': float(mean([x[k] for x in exact])) for k in ('drop_pp', 'score_rel', 'attn_rel', 'mem_rel')})
 
 
 def mean_neuron(A):
@@ -581,7 +618,7 @@ def events(A, task):
 
 # ------------------------------------------------------------------------------------------------------------ text
 def text(o):
-    L = [f"qa36 judge (v2): {o['n_used']} / {o['n_jobs']} jobs used; missing {len(o['missing'])}, failed {len(o['failed'])}"]
+    L = [f"qa36 judge (v4): {o['n_used']} / {o['n_jobs']} jobs used; missing {len(o['missing'])}, failed {len(o['failed'])}"]
     if o.get('verdicts_withheld'):
         L.append(f"ALL VERDICTS WITHHELD: {o['verdicts_withheld']}")
     if o['failed']:
@@ -660,12 +697,28 @@ def text(o):
     return '\n'.join(L) + '\n'
 
 
+def cert_text(D):
+    """v4: the certification alone, without any value: counts per task, and the reasons of the other jobs with all digits masked."""
+    L = []
+    for t in ('mitbih', 'ett'):
+        ids = [j['id'] for j in D.man['jobs'] if (j['task'] == 'mitbih') == (t == 'mitbih')]
+        L.append(f'{t}: certified {sum(1 for i in ids if i in D.rec)} / {len(ids)}')
+        L += [f'  {i}: ' + re.sub(r'\d', '#', str(D.bad.get(i, 'no DONE / FAILED record')))[:300] for i in ids if i not in D.rec]
+    return '\n'.join(L)
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument('--manifest', required=True)
     ap.add_argument('--sources', required=True)
-    ap.add_argument('--out', required=True)
+    ap.add_argument('--out', default=None)
+    ap.add_argument('--check_only', type=int, choices=[0, 1], default=0, help='1: blind certification only (nothing computed or written)')
     a = ap.parse_args()
+    if a.check_only:
+        print(cert_text(Data(a.manifest, a.sources)))
+        return
+    if not a.out:
+        raise SystemExit('--out is required')
     os.makedirs(a.out, exist_ok=True)
     for x in ('summary.txt', 'decision.json'):
         if os.path.exists(os.path.join(a.out, x)):

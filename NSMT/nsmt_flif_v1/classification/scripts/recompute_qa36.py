@@ -21,8 +21,25 @@ the correction text (docs/MODI_PROJECT_LOG.md 2026-12-28 00:00 section 2), not f
     most once), naming the job's last attempt, is used when my own record checks pass and a raw syops firing rate in energy or
     energy_r0 is above 1; the set is compared with the judge's 'recertified'.
 
+v4 (after correction 3 = Codex audit CF, before any registered validation value was read; written from the third correction entry
+of docs/MODI_PROJECT_LOG.md, not from the judge's code):
+  - CF-02: the first evaluation and the re-evaluation are compared field by field in both directions; only time_s and the output
+    fields that the second version of eval_qa36.py added (my reading of its diff 29956f7e8 -> bc4aa3939: 10 top-level fields,
+    events.counts.A_nz / B_nz, events.current) may differ. Before, any fb / nou job was excluded (its events object always differs).
+  - CF-01: a re-evaluation is used only when every try of the job is settled, no try holds final evidence (also after another exit
+    code: 3 / 4 left in eval.rc.tmp, the exit-4 message in eval.stdout, a complete eval.json that records 'differs' or differs from
+    the first evaluation), and the last try succeeded (eval.rc 0, compare.json ok).
+  - CF-06: a zero ETT denominator -> 'withheld (zero denominator)' (no exception); the ETT evaluation MSE must lie within 1e-4 of
+    the stopped-epoch MSE (absolute form, also for 0); when the 33 reproduction lines are not all identical, every verdict / bar /
+    label of mine is withheld as the judge's are; any difference from the judge -> exit code 1 and no prediction score.
+  - CF-12: the used jobs, their attempts and evaluation folders are compared with the judge's provenance per job id; a
+    re-certified job needs the energy items of its FAILED reason to be exactly the items whose raw firing rate is above 1.
+  - --check_only (blind, before the first judgement): the number of jobs my record checks use and, for every other job, the reason
+    with all digits masked; no comparison is computed.
+
 usage (from NSMT/ of any checkout; reads only):
   python -I -B nsmt_flif_v1/classification/scripts/recompute_qa36.py --manifest M --sources sources.json --decision D --out TXT
+  python -I -B nsmt_flif_v1/classification/scripts/recompute_qa36.py --manifest M --sources sources.json --check_only
   python -I -B nsmt_flif_v1/classification/scripts/recompute_qa36.py --selftest
 """
 import argparse
@@ -30,6 +47,7 @@ import itertools
 import json
 import math
 import os
+import re
 import sys
 from fractions import Fraction as Q
 
@@ -95,6 +113,8 @@ def mit_rule(d, w=Q(0), ex=None, labels=('better', 'worse')):
 
 
 def ett_rule(a, b, need=4, labels=('better', 'worse')):
+    if any(q(y) == 0 for y in b):                                     # v4 (CF-06): no ratio to a zero MSE
+        return dict(verdict='withheld (zero denominator)', zero_denominators=sum(1 for y in b if q(y) == 0))
     r = [q(x) / q(y) - 1 for x, y in zip(a, b)]
     R = avg(r)
     lo, hi = sum(1 for x in r if x < 0), sum(1 for x in r if x > 0)
@@ -168,8 +188,51 @@ def macro_f1(conf):
     return sum(per, Q(0)) / k
 
 
+def obj(p):
+    """a JSON object file -> dict; no file -> None; unreadable / not an object -> False."""
+    if not os.path.isfile(p):
+        return None
+    try:
+        v = jload(p)
+    except ValueError:
+        return False
+    return v if isinstance(v, dict) else False
+
+
+def leaves(o, pre=''):
+    """every value of a nested JSON object by its path ('/a/b'); lists and empty objects are values."""
+    if isinstance(o, dict) and o:
+        out = {}
+        for k, v in o.items():
+            out.update(leaves(v, f'{pre}/{k}'))
+        return out
+    return {pre: o}
+
+
+# v4 (CF-02): the output fields only the second version of eval_qa36.py writes (my reading of git diff 29956f7e8 bc4aa3939)
+SECOND_ONLY = {'/eval_version', '/job', '/source', '/manifest_sha', '/eval_sha', '/trained_depth', '/seed', '/data_read',
+               '/val_result_files', '/reeval', '/events/counts/A_nz', '/events/counts/B_nz'}
+
+
+def second_only(p):
+    return p in SECOND_ONLY or p == '/events/current' or p.startswith('/events/current/')
+
+
+def eval_diff(ev1, ev2):
+    """v4 (CF-02): the paths on which the first evaluation and the re-evaluation disagree (both directions; time_s aside)."""
+    a, b = leaves(ev1), leaves(ev2)
+    d = [p for p, v in a.items() if p != '/time_s' and (second_only(p) or p not in b or json.dumps(b[p]) != json.dumps(v))]
+    d += [p for p in b if p not in a and p != '/time_s' and not second_only(p)]
+    return sorted(d)
+
+
 ENERGY_MSG = ('energy: missing fields / samples / non-finite / non-positive / params',      # the v2b driver's messages (bc4aa3939)
               'energy_r0: missing fields / samples / non-finite / non-positive / params')
+
+
+def energy_items_of(why):
+    """v4 (CF-12): the energy items an energy-only FAILED reason names."""
+    return {x.split(':', 1)[0] for x in why[len('evaluation: '):].split('; ')} if energy_only(why) else set()
 
 
 def energy_only(why):
@@ -178,6 +241,10 @@ def energy_only(why):
         return False
     parts = why[len('evaluation: '):].split('; ')
     return 1 <= len(parts) <= 2 and len(set(parts)) == len(parts) and set(parts) <= set(ENERGY_MSG)
+
+
+def above_one(x):
+    return isinstance(x, (int, float)) and not isinstance(x, bool) and math.isfinite(x) and x > 1
 
 
 def done_attempt(state, jid, task='mitbih'):
@@ -197,29 +264,62 @@ def done_attempt(state, jid, task='mitbih'):
     return os.path.join(d, jload(os.path.join(d, 'DONE'))['attempt']), None
 
 
-def reeval_dir(root, jid):
+# the two exit-4 messages of eval_qa36.py (--reeval 1 with a stored result file missing), my reading of its code
+EXIT4 = (r'--reeval 1 but the stored \[[^\]]*\] missing', r'--reeval 1: .+: the stored \[[^\]]*\] missing \(nothing evaluated\)')
+
+
+def final_mark(p, ev1):
+    """v4 (CF-01): why the try folder p is a final failure whatever its exit code, or None."""
+    rc = txt(os.path.join(p, 'eval.rc')).strip() if os.path.isfile(os.path.join(p, 'eval.rc')) else None
+    tmp = txt(os.path.join(p, 'eval.rc.tmp')).strip() if os.path.isfile(os.path.join(p, 'eval.rc.tmp')) else None
+    if rc in ('3', '4'):
+        return f'eval.rc {rc}'
+    if rc is None and tmp in ('3', '4'):
+        return f'eval.rc.tmp {tmp} (never renamed)'
+    c, dead = obj(os.path.join(p, 'compare.json')), obj(os.path.join(p, 'dead.json'))
+    if c is not None and (c is False or c.get('ok') is not True):
+        return 'compare.json not ok / unreadable'
+    if dead is not None and (dead is False or dead.get('final') is not False):
+        return 'dead.json final / unreadable'
+    if os.path.isfile(os.path.join(p, 'eval.stdout')):
+        with open(os.path.join(p, 'eval.stdout'), errors='replace') as f:
+            out = f.read()
+        if any(re.search(x, out) for x in EXIT4):
+            return 'the exit-4 message (stored result file missing) in eval.stdout'
+    ev = obj(os.path.join(p, 'eval.json'))
+    if isinstance(ev, dict) and ev.get('eval_version') == 'v2' and ev.get('reeval') == 1 and 'time_s' in ev:
+        if ev.get('val_result_files') == 'differs':
+            return "eval.json records 'differs'"
+        if ev1 is not None and eval_diff(ev1, ev):
+            return f'eval.json differs from the first evaluation in {len(eval_diff(ev1, ev))} fields'
+    return None
+
+
+def reeval_dir(root, jid, ev1=None):
+    """(the re-evaluation folder used, None) or (None, why)."""
     d = os.path.join(root, jid)
     if not os.path.isdir(d):
         return None, 'no re-evaluation folder'
     if os.path.exists(os.path.join(d, 'PRECHECK_FAILED')):
         return None, 'PRECHECK_FAILED'
-    good = []
-    for k, x in sorted((int(x[1:]), x) for x in os.listdir(d) if x[:1] == 'r' and x[1:].isdigit()):
-        p = os.path.join(d, x)
+    ks = sorted(int(x[1:]) for x in os.listdir(d) if re.fullmatch(r'r\d+', x))
+    if not ks:
+        return None, 'no re-evaluation try'
+    for k in ks:
+        why = final_mark(os.path.join(d, f'r{k}'), ev1)
+        if why:
+            return None, f'r{k}: final ({why})'
+    for k in ks:                                                      # v4: every try settled
+        p = os.path.join(d, f'r{k}')
         rc = txt(os.path.join(p, 'eval.rc')).strip() if os.path.isfile(os.path.join(p, 'eval.rc')) else None
-        try:
-            ok = jload(os.path.join(p, 'compare.json')).get('ok') if os.path.isfile(os.path.join(p, 'compare.json')) else None
-        except ValueError:
-            ok = False                                                 # v3: an unreadable compare.json is final
-        try:
-            dead = jload(os.path.join(p, 'dead.json')) if os.path.isfile(os.path.join(p, 'dead.json')) else None
-        except ValueError:
-            dead = dict(final=True)                                    # v3: an unreadable dead.json is final
-        if rc in ('3', '4') or ok is False or (rc == '0' and ok is not True) or (dead is not None and dead.get('final') is not False):
-            return None, f'{x}: final (eval.rc {rc}, compare ok {ok}, dead {dead is not None})'
-        if rc == '0' and ok is True:
-            good.append(p)
-    return (good[-1], None) if good else (None, 'no successful re-evaluation')
+        if (rc is None and obj(os.path.join(p, 'dead.json')) is None) or (rc == '0' and obj(os.path.join(p, 'compare.json')) is None):
+            return None, f'r{k}: not settled'
+    p = os.path.join(d, f'r{ks[-1]}')
+    c = obj(os.path.join(p, 'compare.json'))
+    rc = txt(os.path.join(p, 'eval.rc')).strip() if os.path.isfile(os.path.join(p, 'eval.rc')) else None
+    if rc == '0' and isinstance(c, dict) and c.get('ok') is True:
+        return p, None
+    return None, f'the last try r{ks[-1]} did not succeed (eval.rc {rc})'
 
 
 def stored_run(j):
@@ -271,9 +371,9 @@ def mit_record(j, att, rdir, notes):
     ev1, ev2 = jload(os.path.join(att, 'eval.json')), jload(os.path.join(rdir, 'eval.json'))
     if ev2.get('run') != run or ev2.get('val_result_files') != 'identical' or ev2.get('reeval') != 1 or ev2.get('job') != j['id']:
         raise ValueError('re-evaluation run / val_result_files / reeval / job')
-    for k in ev1:                                                    # every first-evaluation value is in the re-evaluation, unchanged
-        if k != 'time_s' and ev2.get(k, '<absent>') != ev1[k]:
-            raise ValueError(f're-evaluation differs from the first evaluation in {k}')
+    df = eval_diff(ev1, ev2)                                          # v4 (CF-02): both directions, field by field
+    if df:
+        raise ValueError(f're-evaluation differs from the first evaluation in {len(df)} fields {df[:6]}')
     fh, fr_ = table(os.path.join(run, 'log', 'final+result.csv'))
     dfin = abs(q(fr_[0][fh.index('f1')]) - q(f1s))
     if q(ev1['base']['f1']) != macro_f1(ev1['base']['conf']) and abs(q(ev1['base']['f1']) - macro_f1(ev1['base']['conf'])) > Q(1, 10 ** 12):
@@ -302,14 +402,18 @@ def ett_record(j, att, notes):
     ev = jload(os.path.join(att, 'eval.json'))
     if ev.get('run') != run or ev.get('job') != j['id']:
         raise ValueError('eval run / job')
-    dm = abs(q(ev['base']['mse']) / q(last['mse']) - 1)
-    notes['ett_eval_vs_last_rel_max'] = max(notes.get('ett_eval_vs_last_rel_max', Q(0)), dm)
+    dm = abs(q(ev['base']['mse']) - q(last['mse']))                   # v4 (CF-06): absolute form (also for a zero MSE)
+    if dm > Q(1, 10000) * q(last['mse']):
+        raise ValueError(f'evaluation MSE differs from the stopped-epoch MSE by {float(dm):.3e}')
+    if q(last['mse']) != 0:
+        notes['ett_eval_vs_last_rel_max'] = max(notes.get('ett_eval_vs_last_rel_max', Q(0)), dm / q(last['mse']))
     return dict(id=j['id'], run=run, mse=q(last['mse']), mae=q(last['mae']), mse_best=q(best['mse']), ev=ev,
                 energy=q(ev['energy']['syn_energy_uJ']), stop=(mb, mrun))
 
 
 # ------------------------------------------------------------------------------------------------------------ computation
-def compute(man, src):
+def load(man, src):
+    """the records my own checks accept: (records, notes, {other job id: reason})."""
     notes, R, excluded = {}, {}, {}
     for j in man['jobs']:
         t = 'mitbih' if j['task'] == 'mitbih' else 'ett'
@@ -319,22 +423,30 @@ def compute(man, src):
             continue
         try:
             if t == 'mitbih':
-                rd, why = reeval_dir(src['mitbih']['reeval'], j['id'])
+                rd, why = reeval_dir(src['mitbih']['reeval'], j['id'], obj(os.path.join(att, 'eval.json')) or None)
                 if rd is None:
                     excluded[j['id']] = why
                     continue
                 R[j['id']] = mit_record(j, att, rd, notes)
+                R[j['id']].update(attempt=os.path.basename(att), eval_dir=rd)
             else:
                 r_ = ett_record(j, att, notes)
                 if why == 'recert':                                   # v3: a raw firing rate above 1 (energy or energy_r0)
-                    rates = [r_['ev'].get(k, {}).get('syops_firing_rate') for k in ('energy', 'energy_r0')]
-                    if not any(isinstance(x, (int, float)) and not isinstance(x, bool) and math.isfinite(x) and x > 1 for x in rates):
-                        excluded[j['id']] = 'FAILED (v2b energy check) and no firing rate above 1: not re-certified'
+                    over = {k for k in ('energy', 'energy_r0') if isinstance(r_['ev'].get(k), dict) and above_one(r_['ev'][k].get('syops_firing_rate'))}
+                    named = energy_items_of(jload(os.path.join(src['ett']['state'], 'jobs', j['id'], 'FAILED')).get('why'))
+                    if not over or over != named:                     # v4 (CF-12): exactly the items the v2b driver refused
+                        excluded[j['id']] = f'FAILED (v2b energy check {sorted(named)}), firing rate above 1 in {sorted(over)}: not re-certified'
                         continue
                     r_['recertified'] = True
+                r_.update(attempt=os.path.basename(att), eval_dir=att)
                 R[j['id']] = r_
         except (ValueError, KeyError, OSError, TypeError) as e:
             excluded[j['id']] = f'{type(e).__name__}: {e}'
+    return R, notes, excluded
+
+
+def compute(man, src):
+    R, notes, excluded = load(man, src)
     # stored identity (my lookup and byte comparison)
     ov = [j for j in man['jobs'] if j.get('qa15_same') or j.get('qa21_same')]
     ident = {}
@@ -348,7 +460,8 @@ def compute(man, src):
                              open(os.path.join(hits[0], 'log', nm), 'rb').read() for nm in names)
     all_ident = len(ov) == 33 and all(v is True for v in ident.values())
     recert = sorted(k for k, v in R.items() if v.get('recertified'))
-    out = dict(n_used=len(R), excluded=excluded, recertified=recert, stored_identity=dict(lines=len(ov), identical=sum(1 for v in ident.values() if v is True),
+    out = dict(n_used=len(R), excluded=excluded, recertified=recert, used={k: (v['attempt'], v['eval_dir']) for k, v in R.items()},
+               stored_identity=dict(lines=len(ov), identical=sum(1 for v in ident.values() if v is True),
                                                                        per=ident, all_identical=all_ident), notes=notes)
 
     def mit(cell, c):
@@ -446,7 +559,23 @@ def compute(man, src):
         lab[name] = None if any(v is None for v in V.values()) else label_set(V, w)
     s2['stride-8 labels'] = lab
     out['study2_mitbih'] = s2
+    if not all_ident:                                                 # v4 (CF-06): registered: no verdict without the reproduction
+        out['withheld'] = f'reproduction lines identical {out["stored_identity"]["identical"]} / {len(ov)}'
+        withhold({k: out[k] for k in ('study1_mitbih', 'study1_ett', 'study2_mitbih')}, out['withheld'])
     return out
+
+
+def withhold(o, why):
+    """v4 (CF-06): every verdict / bar / label string -> withheld; the numbers stay."""
+    if isinstance(o, dict):
+        for k in list(o):
+            if k in ('verdict', 'bar', 'largest_at_8', 'monotone', 'mean_8_positive') and isinstance(o[k], str):
+                o[k] = f'withheld ({why})'
+            else:
+                withhold(o[k], why)
+    elif isinstance(o, list):
+        for x in o:
+            withhold(x, why)
 
 
 def gap(mit, c, a, b):
@@ -554,6 +683,9 @@ def compare(mine, J):
     put('stored identity all', str(mine['stored_identity']['all_identical']), str(si.get('all_identical')), True)
     put('jobs used', mine['n_used'], J.get('n_used'))
     put('re-certified ETT jobs (v3)', ','.join(mine['recertified']) or '-', ','.join(sorted(J.get('recertified', []))) or '-', True)
+    jp = {k: (v.get('attempt'), os.path.dirname(v.get('eval_path') or '')) for k, v in (J.get('provenance') or {}).items()}
+    odd = sorted(k for k in set(mine['used']) | set(jp) if mine['used'].get(k) != jp.get(k))   # v4 (CF-12): per job id
+    put('used jobs, attempts and evaluation folders (per id)', f'{len(odd)} different: {odd[:12]}' if odd else 'same', 'same', True)
     for sec in ('study1_mitbih', 'study1_ett'):
         m, j = mine[sec], J.get(sec, {})
         for a, b in PAIRS1:
@@ -778,6 +910,47 @@ def selftest():
     t('v3 done_attempt ETT recert candidate', done_attempt(st, 'ett-x', 'ett')[1], 'recert')
     t('v3 done_attempt not the last attempt', done_attempt(st, 'ett-y', 'ett'), (None, 'FAILED'))
     t('v3 done_attempt MIT-BIH never recert', done_attempt(st, 'mit-z', 'mitbih'), (None, 'FAILED'))
+    # v4 (correction 3): CF-06 zero denominators / withholding, CF-02 the two versions, CF-12 items, CF-01 evidence in every try
+    t('v4 zero ETT denominator', ett_rule([Q(1)] * 6, [Q(1)] * 5 + [Q(0)])['verdict'], 'withheld (zero denominator)')
+    o = dict(a=dict(verdict='better', bar='pass', mean=1), b=[dict(monotone='yes', largest_at_8='no', mean_8_positive='yes')])
+    withhold(o, 'x')
+    t('v4 withhold', o, dict(a=dict(verdict='withheld (x)', bar='withheld (x)', mean=1),
+                             b=[dict(monotone='withheld (x)', largest_at_8='withheld (x)', mean_8_positive='withheld (x)')]))
+    v1 = dict(run='r', base=dict(f1=0.9, conf=[[1, 2]]), events=dict(counts=dict(A=1, B=2), change=dict(U_rms=1.0)), time_s=1.0)
+    v2 = dict(run='r', base=dict(f1=0.9, conf=[[1, 2]]), events=dict(counts=dict(A=1, B=2, A_nz=1, B_nz=2), change=dict(U_rms=1.0),
+              current=dict(A=dict(restore_abs=1.0, ctl_rel={'0': 0.1}))), time_s=2.0, eval_version='v2', job='j', source='s', manifest_sha='m',
+              eval_sha='e', trained_depth=1, seed=42, data_read=None, val_result_files='identical', reeval=1)
+    t('v4 a normal pair (events with the added fields)', eval_diff(v1, v2), [])
+    t('v4 a changed event count', eval_diff(v1, dict(v2, events=dict(v2['events'], counts=dict(A=1, B=3, A_nz=1, B_nz=2)))), ['/events/counts/B'])
+    t('v4 a field only in the second evaluation', eval_diff(dict(v1, base=dict(f1=0.9)), v2), ['/base/conf'])
+    t('v4 a field only in the first evaluation', eval_diff(dict(v1, extra=1), v2), ['/extra'])
+    t('v4 the first evaluation holds a second-version field', eval_diff(dict(v1, seed=42), v2), ['/seed'])
+    t('v4 a changed list', eval_diff(v1, dict(v2, base=dict(f1=0.9, conf=[[1, 3]]))), ['/base/conf'])
+    t('v4 items', (energy_items_of('evaluation: ' + ENERGY_MSG[1]), energy_items_of(f'evaluation: {ENERGY_MSG[0]}; {ENERGY_MSG[1]}'), energy_items_of('x')),
+      ({'energy_r0'}, {'energy', 'energy_r0'}, set()))
+    t('v4 above one', (above_one(1.2), above_one(1), above_one(True), above_one('2'), above_one(float('inf'))), (True, False, False, False, False))
+
+    def mk4(jid, *tr):
+        for k, files in enumerate(tr, 1):
+            p_ = os.path.join(root, jid, f'r{k}')
+            os.makedirs(p_)
+            for nm, v in files.items():
+                with open(os.path.join(p_, {'rc': 'eval.rc', 'tmp': 'eval.rc.tmp', 'cmp': 'compare.json', 'dead': 'dead.json', 'out': 'eval.stdout',
+                                            'ev': 'eval.json'}[nm]), 'w') as f:
+                    f.write(v if isinstance(v, str) else json.dumps(v))
+        d_, _ = reeval_dir(root, jid, v1)
+        return d_ and os.path.basename(d_)
+    good = dict(rc='0', cmp=OK, ev=v2)
+    for i, (name, tr, want) in enumerate((
+            ('good', [good], 'r1'), ("rc 137 with 'differs'", [dict(rc='137', ev=dict(v2, val_result_files='differs')), good], None),
+            ('rc 1 with another value', [dict(rc='1', ev=dict(v2, run='q')), good], None), ('rc 137 identical', [dict(rc='137', ev=v2), good], 'r2'),
+            ('3 in eval.rc.tmp', [dict(tmp='3', dead=dict(final=False)), good], None), ('4 in eval.rc.tmp', [dict(tmp='4'), good], None),
+            ('exit-4 message 1', [dict(rc='1', out="/r: --reeval 1 but the stored ['x'] missing"), good], None),
+            ('exit-4 message 2', [dict(rc='1', out="--reeval 1: /r: the stored ['x'] missing (nothing evaluated)"), good], None),
+            ('an unsettled earlier try', [dict(), good], None), ('an uncompared earlier try', [dict(rc='0', ev=v2), good], None),
+            ('interrupted, then good', [dict(dead=dict(final=False)), good], 'r2'), ('good, then interrupted', [good, dict(dead=dict(final=False))], None),
+            ('dead.json a list', [dict(dead='[1]'), good], None), ('compare.json a list', [dict(rc='0', cmp='[1]')], None))):
+        t(f'v4 reeval {name}', mk4(f'k{i}', *tr), want)
     print('\n'.join(bad) if bad else 'SELFTEST ALL PASS')
     return 1 if bad else 0
 
@@ -789,19 +962,40 @@ def main():
     ap.add_argument('--decision')
     ap.add_argument('--out')
     ap.add_argument('--selftest', action='store_true')
+    ap.add_argument('--check_only', action='store_true')
     a = ap.parse_args()
     if a.selftest:
-        sys.exit(selftest())
+        return selftest()
+    if a.check_only:
+        man = jload(a.manifest)
+        R, _, excluded = load(man, jload(a.sources))
+        for t in ('mitbih', 'ett'):
+            ids = [j['id'] for j in man['jobs'] if (j['task'] == 'mitbih') == (t == 'mitbih')]
+            print(f'{t}: used {sum(1 for i in ids if i in R)} / {len(ids)}')
+            for i in ids:
+                if i not in R:
+                    print(f'  {i}: ' + re.sub(r'\d', '#', str(excluded[i]))[:300])
+        return 0
     if os.path.exists(a.out):
         raise SystemExit(f'{a.out} exists')
     man, src, J = jload(a.manifest), jload(a.sources), jload(a.decision)
     mine = compute(man, src)
     L, bad, n = compare(mine, J)
-    head = [f'my recomputation (recompute_qa36.py v3): jobs used {mine["n_used"]} / {len(man["jobs"])}; excluded {len(mine["excluded"])} '
+    head = [f'my recomputation (recompute_qa36.py v4): jobs used {mine["n_used"]} / {len(man["jobs"])}; excluded {len(mine["excluded"])} '
             f'{sorted(mine["excluded"].items())[:10]}; re-certified {mine["recertified"]}',
             f'stored identity (my walk + byte comparison): {mine["stored_identity"]["identical"]} / {mine["stored_identity"]["lines"]} '
             f'identical; all {mine["stored_identity"]["all_identical"]}',
             'notes: ' + ', '.join(f'{k} {float(v):.3e}' for k, v in sorted(mine['notes'].items()))]
+    if mine.get('withheld'):
+        head.append(f'ALL VERDICTS WITHHELD: {mine["withheld"]}')
+    tail = [f'compared values {n[0]}, readings {n[1]}', f'DIFFERENCES {len(bad)}: {bad}' if bad else 'ALL SAME (my recomputation = the judge)']
+    if bad or mine.get('withheld'):                                   # v4 (CF-06): no prediction score from an unsettled comparison
+        why = f'{len(bad)} differences from the judge' if bad else mine['withheld']
+        text = '\n'.join(head + L + tail + ['', f'prediction scoring: WITHHELD ({why})']) + '\n'
+        with open(a.out, 'w') as f:
+            f.write(text)
+        print('\n'.join(head + tail + [f'prediction scoring: WITHHELD ({why})']))
+        return 1
     U = score(mine)
     sc = ['', 'prediction scoring (58 units; None = withheld / unpredicted estimation impossible, outside the denominator):']
     items = sorted({u[0] for u in U}, key=lambda x: int(x[1:]))
@@ -816,12 +1010,12 @@ def main():
         for u in us:
             sc.append(f'    {"right" if u[2] is True else ("wrong" if u[2] is False else "n/a  ")} {u[1]} -> {u[3]}')
     sc.append(f'  total: {tot[0]} / {tot[1]} (+{tot[2]} outside), units {len(U)}')
-    tail = [f'compared values {n[0]}, readings {n[1]}', f'DIFFERENCES {len(bad)}: {bad}' if bad else 'ALL SAME (my recomputation = the judge)']
     text = '\n'.join(head + L + tail + sc) + '\n'
     with open(a.out, 'w') as f:
         f.write(text)
     print('\n'.join(head + tail + sc))
+    return 0
 
 
 if __name__ == '__main__':
-    main()
+    sys.exit(main())

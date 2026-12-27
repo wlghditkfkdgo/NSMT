@@ -30,6 +30,17 @@ v3 (2026-12-27, correction 2 after Codex audit CE-01 / CE-12):
   - the pre-check (CE-12) runs before every try (the first one and a retry) and also requires: eval.json lists the job's
     analyses, holds every registered v1 analysis field (energy_r0 for fb / nou), a valid base metric for the job, the run folder
     of run_dir.txt, and both stored result files parse (a csv with a header and a row; a non-empty json object).
+v4 (2026-12-28, correction 3 after Codex audit CF; third correction entry in docs/MODI_PROJECT_LOG.md):
+  - CF-01: final evidence counts whatever the exit code (evidence()): a complete eval.json (eval_version v2, reeval 1, time_s) that
+    records 'differs' or differs from the first evaluation (also after rc 137 / 1: the evaluation wrote it and was killed before
+    its exit 3); the evaluation's own 'stored ... missing' message (exit 4) in eval.stdout; an exit 3 / 4 left in eval.rc.tmp when
+    the wrapper ended before the rename. A dict eval.json without those markers is not a complete re-evaluation (CF-11): not final.
+  - CF-01: latest_ok() needs every try of the job settled (rc 0 + compare.json, a dead.json, or another recorded rc) and the last
+    try rc 0 with compare.json ok; an unsettled earlier try blocks a later success. The judge passes the attempt folder, so both
+    functions also compare every complete eval.json with the first evaluation.
+  - CF-03: the tries of every job that is not running are settled at the start of each round, before any decision: a restarted
+    manager retries an interrupted last try in the same run instead of finishing without it.
+  - CF-11: compare.json / dead.json / check.json that are readable JSON but not objects are treated like unreadable ones.
 """
 import argparse
 import csv
@@ -48,6 +59,8 @@ import qa36_driver as drv                                             # noqa: E4
 
 MAX_TRIES = 2
 FINAL_RC = ('3', '4')
+EXIT4_MSG = (re.compile(r'--reeval 1 but the stored \[[^\]]*\] missing'),                 # eval_qa36.py write_val_result
+             re.compile(r'--reeval 1: .+: the stored \[[^\]]*\] missing \(nothing evaluated\)'))   # eval_qa36.py main
 V1_FIELD = {'base': 'base', 'energy': 'energy', 'rsweep': 'rsweep', 'zeroshot': 'zeroshot_fb', 'events': 'events', 'dep': 'dep'}
 
 
@@ -60,25 +73,72 @@ def rc_of(d):
     return open(p).read().strip() if os.path.exists(p) else None
 
 
-def _json_or(p, bad):
+def _json_obj(p, bad):
+    """v4 (CF-11): a JSON object file -> its dict; no file -> None; unreadable or not an object -> bad."""
     try:
-        return json.load(open(p)) if os.path.exists(p) else None
-    except ValueError:
+        if not os.path.exists(p):
+            return None
+        with open(p) as f:
+            v = json.load(f)
+    except (OSError, ValueError):
         return bad
+    return v if isinstance(v, dict) else bad
 
 
 def compared(d):
-    """the compare.json of a try folder (dict) or None (an unreadable file counts as a difference)."""
-    return _json_or(os.path.join(d, 'compare.json'), dict(ok=False, problems=['compare.json unreadable']))
+    """the compare.json of a try folder (dict) or None (an unreadable / non-object file counts as a difference)."""
+    return _json_obj(os.path.join(d, 'compare.json'), dict(ok=False, problems=['compare.json unreadable / not an object']))
 
 
 def dead_of(d):
     """v3 (CE-01): the dead.json of a try that ended without eval.rc (written once by the manager), or None."""
-    return _json_or(os.path.join(d, 'dead.json'), dict(final=True, reason='dead.json unreadable'))
+    return _json_obj(os.path.join(d, 'dead.json'), dict(final=True, reason='dead.json unreadable / not an object'))
 
 
-def try_final(f):
-    """v3 (CE-01): the final problem of one try folder, or None."""
+def first_eval(att):
+    """the first evaluation (the registered driver's attempt) as a dict, or None."""
+    return _json_obj(os.path.join(att, 'eval.json'), None) if att else None
+
+
+def complete_eval(ev):
+    """v4 (CF-11): an eval.json that this evaluation code wrote at its very end (atomically): an object with eval_version 'v2',
+    reeval 1 and time_s."""
+    return isinstance(ev, dict) and ev.get('eval_version') == 'v2' and ev.get('reeval') == 1 and 'time_s' in ev
+
+
+def evidence(d, ev1=None):
+    """v4 (CF-01): the final evidence a try folder holds whatever its exit code, or None: an exit 3 / 4 left in eval.rc.tmp (no
+    eval.rc: the wrapper ended before the rename), the exit-4 message in eval.stdout, or a complete eval.json that records 'differs'
+    or (ev1 = the first evaluation) differs from it. Never a success."""
+    t = os.path.join(d, 'eval.rc.tmp')
+    if rc_of(d) is None and os.path.exists(t):
+        v = open(t).read().strip()
+        if v in FINAL_RC:
+            return f'exit {v} left in eval.rc.tmp (the wrapper ended before the rename)'
+    so = os.path.join(d, 'eval.stdout')
+    if os.path.exists(so):
+        with open(so, errors='replace') as f:
+            txt = f.read()
+        if any(m.search(txt) for m in EXIT4_MSG):
+            return "the evaluation's 'stored result files missing' message (exit 4) in eval.stdout"
+    ev = _json_obj(os.path.join(d, 'eval.json'), None)
+    if complete_eval(ev):
+        if ev.get('val_result_files') == 'differs':
+            return "eval.json records 'differs' from the stored result files"
+        P = drv.v1_v2_problem(ev1, ev) if ev1 is not None else []
+        if P:
+            return f'eval.json differs from the first evaluation ({len(P)} fields: {P[:3]})'
+    return None
+
+
+def unsettled(f):
+    """v4 (CF-01): a try without a settled outcome: no eval.rc and no dead.json, or eval.rc 0 and no compare.json."""
+    rc = rc_of(f)
+    return (rc is None and dead_of(f) is None) or (rc == '0' and compared(f) is None)
+
+
+def try_final(f, ev1=None):
+    """v3 (CE-01) / v4 (CF-01): the final problem of one try folder, or None."""
     rc = rc_of(f)
     if rc in FINAL_RC:
         return f'exit {rc} (' + ('differs from the stored result files' if rc == '3' else 'stored result files missing') + ')'
@@ -88,39 +148,45 @@ def try_final(f):
     dd = dead_of(f)
     if dd is not None and dd.get('final') is not False:
         return f'ended without eval.rc: {dd.get("reason")}'
-    return None
+    e = evidence(f, ev1)                                              # v4 (CF-01): also after another rc or an interrupted try
+    return (f'rc {rc}, ' if rc is not None else '') + e if e else None
 
 
-def final_problem(out, jid):
-    """CD-03 / v3: the reason this job is not evaluated again and not used (pre-check failed, a final problem of any try), or None."""
+def final_problem(out, jid, att=None):
+    """CD-03 / v3: the reason this job is not evaluated again and not used (pre-check failed, a final problem of any try), or None.
+    v4 (CF-01): with att (the attempt folder) every complete eval.json is also compared with the first evaluation."""
     d = os.path.join(out, jid)
     if os.path.exists(os.path.join(d, 'PRECHECK_FAILED')):
         return 'pre-check failed: ' + open(os.path.join(d, 'PRECHECK_FAILED')).read().strip()
+    ev1 = first_eval(att)
     for k in tries(d):
-        p = try_final(os.path.join(d, f'r{k}'))
+        p = try_final(os.path.join(d, f'r{k}'), ev1)
         if p:
             return f'r{k}: {p}'
     return None
 
 
-def latest_ok(out, jid):
-    """the r<k> folder of job jid with eval.rc 0 and compare.json ok (the last one), or None; v3 (CE-01): None whenever the job has
-    a final problem (a final failure of any try or PRECHECK_FAILED takes priority over a success)."""
-    if final_problem(out, jid):
+def latest_ok(out, jid, att=None):
+    """the last r<k> folder of job jid when it has eval.rc 0 and an ok compare.json, or None. v3 (CE-01): None whenever the job has a
+    final problem (a final failure of any try or PRECHECK_FAILED takes priority over a success); v4 (CF-01): None while any try of
+    the job is unsettled."""
+    if final_problem(out, jid, att):
         return None
     d = os.path.join(out, jid)
-    for k in reversed(tries(d)):
-        f = os.path.join(d, f'r{k}')
-        c = compared(f)
-        if rc_of(f) == '0' and c is not None and c.get('ok') is True:
-            return f
-    return None
+    ks = tries(d)
+    if not ks or any(unsettled(os.path.join(d, f'r{k}')) for k in ks):
+        return None
+    f = os.path.join(d, f'r{ks[-1]}')
+    c = compared(f)
+    return f if rc_of(f) == '0' and c is not None and c.get('ok') is True else None
 
 
 def precheck(att, j=None):
     """CD-03 / v3 (CE-12): the first evaluation of a DONE attempt is complete -> (run folder, None) or (None, reason)."""
     try:
         chk = json.load(open(os.path.join(att, 'check.json')))
+        if not isinstance(chk, dict):                                  # v4 (CF-11)
+            return None, 'check.json not an object'
         if chk.get('ok') is not True:
             return None, 'check.json not ok'
         if open(os.path.join(att, 'eval.rc')).read().strip() != '0':
@@ -173,19 +239,14 @@ def do_compare(att, d):
 
 
 def inspect_dead(att, d):
-    """v3 (CE-01): a try that ended without eval.rc -> dead.json (final or not); never an rc, never a success."""
-    try:
-        ev = json.load(open(os.path.join(d, 'eval.json')))
-    except (OSError, ValueError):
-        ev = None
-    if not isinstance(ev, dict):
-        rec = dict(final=False, reason='no eval.rc and no readable eval.json (interrupted)')
-    elif ev.get('val_result_files') == 'differs':
-        rec = dict(final=True, reason="eval.json records 'differs' from the stored result files")
+    """v3 (CE-01) / v4 (CF-01): a try that ended without eval.rc -> dead.json (final or not); never an rc, never a success."""
+    e = evidence(d, first_eval(att))
+    if e:
+        rec = dict(final=True, reason=e)
+    elif complete_eval(_json_obj(os.path.join(d, 'eval.json'), None)):
+        rec = dict(final=False, reason='a complete eval.json without eval.rc: not used (no success without an rc)')
     else:
-        P = drv.v1_v2_problem(json.load(open(os.path.join(att, 'eval.json'))), ev)
-        rec = dict(final=True, reason=f'eval.json differs from the first evaluation ({len(P)} fields)', problems=P) if P else \
-            dict(final=False, reason='a complete eval.json without eval.rc: not used (no success without an rc)')
+        rec = dict(final=False, reason='no eval.rc and no complete eval.json (interrupted)')
     rec['time'] = drv.now()
     drv.put(os.path.join(d, 'dead.json'), json.dumps(rec, indent=1))
     return rec
@@ -246,7 +307,7 @@ def main():
         print(line, flush=True)
         with open(os.path.join(out, 'events.log'), 'a') as f:
             f.write(line + '\n')
-    log(f'reeval v3 start pid {os.getpid()} source {source} manifest sha256 {msha[:12]} eval {drv.sha256(drv.EVAL)[:12]} jobs {len(jobs)}')
+    log(f'reeval v4 start pid {os.getpid()} source {source} manifest sha256 {msha[:12]} eval {drv.sha256(drv.EVAL)[:12]} jobs {len(jobs)}')
     running = {}                                                      # id -> (folder, gpu, Popen or None, attempt)
 
     def att_of(jid):
@@ -267,8 +328,10 @@ def main():
         elif rc in FINAL_RC:
             log(f'MISMATCH {jid} {os.path.basename(d)} rc {rc} (final, no retry): '
                 + ('differs from the stored result files' if rc == '3' else 'stored result files missing'))
-        else:
-            log(f'FAILED {jid} {os.path.basename(d)} rc {rc}')
+        else:                                                         # v4 (CF-01): another rc may still carry final evidence
+            e = evidence(d, first_eval(att))
+            log(f'MISMATCH {jid} {os.path.basename(d)} rc {rc} (final evidence, no retry): {e}' if e else
+                f'FAILED {jid} {os.path.basename(d)} rc {rc}')
 
     tab = drv.proc_table()                                            # v3: adopt live tries of an earlier manager
     for j in jobs:
@@ -288,25 +351,26 @@ def main():
             if (p is None or p.poll() is not None) and not alive(tab, d):
                 del running[jid]
                 settle(jid, d, att)
-        todo = []
-        for j in jobs:
+        for j in jobs:                                                # v4 (CF-03): settle first, then decide in the same round
             jid = j['id']
-            if jid in running or latest_ok(out, jid) or final_problem(out, jid):
-                continue
-            jd = os.path.join(a.state, 'jobs', jid)
-            if not os.path.exists(os.path.join(jd, 'DONE')):
-                continue                                              # not trained (yet) or failed: nothing to evaluate
-            att = att_of(jid)
-            ks = tries(os.path.join(out, jid))
+            ks = tries(os.path.join(out, jid)) if jid not in running else []
             if any(alive(tab, os.path.join(out, jid, f'r{k}')) for k in ks):
                 raise SystemExit(f'{jid}: an evaluation process / lock of a try is alive and not adopted (another run of this script?)')
-            unsettled = [k for k in ks if (rc_of(os.path.join(out, jid, f'r{k}')) is None and dead_of(os.path.join(out, jid, f'r{k}')) is None)
-                         or (rc_of(os.path.join(out, jid, f'r{k}')) == '0' and compared(os.path.join(out, jid, f'r{k}')) is None)]
-            if unsettled:                                             # restarted between the end of a try and its settle
-                for k in unsettled:
-                    settle(jid, os.path.join(out, jid, f'r{k}'), att)
-                continue                                              # decided again in the next round
-            if len(ks) >= MAX_TRIES:
+            for k in ks:
+                if unsettled(os.path.join(out, jid, f'r{k}')):        # restarted between the end of a try and its settle
+                    settle(jid, os.path.join(out, jid, f'r{k}'), att_of(jid))
+        todo, waiting = [], []
+        for j in jobs:
+            jid = j['id']
+            if jid in running:
+                continue
+            jd = os.path.join(a.state, 'jobs', jid)
+            if not os.path.exists(os.path.join(jd, 'DONE')):          # not trained (yet) or failed: nothing to evaluate
+                if not os.path.exists(os.path.join(jd, 'FAILED')) and not final_problem(out, jid):
+                    waiting.append(j)
+                continue
+            att = att_of(jid)
+            if final_problem(out, jid, att) or latest_ok(out, jid, att) or len(tries(os.path.join(out, jid))) >= MAX_TRIES:
                 continue
             run, why = precheck(att, j)                               # v3 (CE-12): before every try
             if why:
@@ -315,14 +379,11 @@ def main():
                 log(f'PRECHECK FAILED {jid}: {why}')
                 continue
             todo.append(j)
-        pending = [j for j in jobs if not latest_ok(out, j['id']) and not final_problem(out, j['id'])
-                   and len(tries(os.path.join(out, j['id']))) < MAX_TRIES and j['id'] not in running]
-        waiting = [j for j in pending if not os.path.exists(os.path.join(a.state, 'jobs', j['id'], 'DONE'))
-                   and not os.path.exists(os.path.join(a.state, 'jobs', j['id'], 'FAILED'))]
         if not running and not todo and not waiting:
-            okn = sum(1 for j in jobs if latest_ok(out, j['id']))
-            fin = {j['id']: final_problem(out, j['id']) for j in jobs if final_problem(out, j['id'])}
-            other = [j['id'] for j in jobs if not latest_ok(out, j['id']) and j['id'] not in fin]
+            atts = {j['id']: att_of(j['id']) if os.path.exists(os.path.join(a.state, 'jobs', j['id'], 'DONE')) else None for j in jobs}
+            fin = {x: final_problem(out, x, atts[x]) for x in atts if final_problem(out, x, atts[x])}
+            okn = sum(1 for x in atts if latest_ok(out, x, atts[x]))
+            other = [x for x in atts if x not in fin and not latest_ok(out, x, atts[x])]
             log(f'REEVAL FINISHED: {okn} / {len(jobs)} evaluated and identical' + ('' if okn == len(jobs) else
                 f' (final problems {len(fin)}: {sorted(fin)}; not evaluated / tries used up {len(other)}: {other}; see the lines above)'))
             return 0 if okn == len(jobs) else 2

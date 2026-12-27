@@ -38395,3 +38395,133 @@ cd nsmt_flif_v1/classification && CUDA_VISIBLE_DEVICES=<g> DATA=<...> python -I 
   - test_qa36_checks.py 97130e0bce93…, test_summarize_qa36.py ef806fbfcb23…, check_qa36_cmd.py fba909666d30….
   - data_loader.py c8e2188435c6…, check_qa36_build.py 41451d7cbdba…, recompute_qa36.py af8ebb066623….
   - 변경 없음: eval_qa36.py 8e7005a96ac8…, retrieval.py ef9d1b650e99…, train_forecast.py 6235b6e2f3b9…, data_factory.py e5e84457b17e….
+
+## 2026-12-28 00:37 KST — qa36 / E38 정정 3 등록 (정정 2 = 1022a9a81 = tag `exp/nsmt-flif-neo-20261228-qa36-prereg3`의 정정; 결과 전): Codex 감사 CF "수정 후 승인" 반영 (P1 2 / P2 6 / P3 5), 재평가의 최종 증거 규칙, 내 재계산기의 비교 오류 수정, 값을 보지 않는 인증 점검
+
+### 0. 먼저: 나쁜 소식과 내 실수
+
+- **CF-02 (P1, 내 잘못): 내 독립 재계산기가 정상 job 6개를 모두 뺐을 것이다.**
+  - `recompute_qa36.py` v3는 첫 평가와 재평가를 최상위 key 단위로 비교했다. 사건 분석이 있는 재평가의 `events`에는 정정 1에서 더한 필드(`counts.A_nz` / `B_nz`, `current`)가 있다. 그래서 값이 모두 같아도 '다름'이 된다.
+  - 해당 job은 MIT-BIH 16/8의 fb 3개와 nou 3개, 곧 연구 질문 1의 MIT-BIH 비교 전부다.
+  - 정정 2의 selftest에는 정상 첫 평가 / 재평가 쌍이 없었다. 함수별 시험만으로는 드러나지 않았다. 이번에 93개 job 전체를 심은 원자료로 판정기와 재계산기를 함께 돌리는 시험을 만들었다(§4). 이 시험은 v3 재계산기에서 같은 오류를 그대로 보여 준다(6개 제외, 차이 13개).
+- **CF-01 (P1): 재평가의 최종 실패가 다른 종료 코드에 가려질 수 있었다.**
+  - 평가가 '저장 결과와 다름'을 기록한 뒤 exit 3 전에 강제 종료되면 rc가 137로 남는다. v3 관리자는 이것을 일반 실패로 보고 r2를 돌릴 수 있었다.
+  - exit 4(저장 파일 없음)가 `eval.rc.tmp`에만 남은 경우와, 정리되지 않은 앞선 시도가 남은 경우도 r2의 성공이 쓰일 수 있었다.
+  - 공식 재평가는 아직 시작하지 않았다. 실제로 쓰인 경로는 없다.
+- **CF-03 (P2):** 관리자와 마지막 시도가 함께 죽은 뒤 다시 시작한 관리자는, 재시도가 남아 있어도 r2 없이 끝날 수 있었다.
+- **CF-04 – CF-07 (P2):**
+  - CF-04: `--only` 밖 gate가 시도를 다 쓰고 결정되지 않은 상태를 STOP으로 처리하지 않았다. GPU 조회(최대 30초) 중에 생긴 STOP을 launch 전에 다시 보지 않았다.
+  - CF-05: 사건 대조에서 '적용 0개인데 적용 질량 > 0'이 통과했다. B의 적용 질량 = 전체 질량도 보지 않았다.
+  - CF-06: 재계산기가 0 분모에서 예외로 멈췄다. 재현 33줄이 모두 같지 않을 때의 전체 보류를 적용하지 않았다. 판정기와 차이가 있어도 예상 채점을 냈다.
+  - CF-07: 판정기의 의존도 평균은 반올림을 두 번 했다. 정상 입력에서도 재계산기와 마지막 자리가 다를 수 있었다. 판정과 label은 이 값을 쓰지 않는다.
+- **정정 2 항목(00:00)의 틀린 서술 (CF-13; 고치지 않고 여기서 정정):**
+  - §1 "MIT-BIH run1 DONE 43": 43번째 DONE은 00:00:03.854에 생겼다. 00:00:00에는 42였다.
+  - §2 "각 checkout의 eval_qa36.py는 등록본(8e7005a9…)이어야 한다": MIT-BIH 학습 checkout(run1)에는 맞지 않는다. 그 checkout의 평가 code는 v1(a69df3331e94…)이다. 판정기 code는 재평가 checkout과 ETT checkout만 이 sha로 본다.
+  - §4 "energy_problem 6개": 직접 시험은 5개다. 나머지 하나는 `num / jint` 시험이다.
+  - §5 "그 attempt들에 check.json(interrupted)을 쓴다"는 조건부다. 결정되지 않았고, 살아 있지 않고, check.json과 완료 rc가 없는 attempt에만 쓴다.
+  - driver의 시작 줄과 판정기 요약 제목은 v3에서도 'v2'였다. 지금은 v4다.
+
+### 1. 범위 · 고정 시점 · 노출
+
+- 등록 §6의 규칙(판정 기준, 사건 기준, stride-8 label, 해석 규칙, 예상 E1–E12의 58단위)은 그대로다. 바뀌는 것은 재평가의 최종성, 완료 검사, 출처 고정, 재계산기, 보고값 하나의 반올림 순서다.
+- 이 항목을 쓰는 시점(00:37 KST): MIT-BIH run1 DONE 51 / 69, FAILED 0. ETT run2 DONE 12 / 24, FAILED 0. STOP 없음.
+- 노출: 등록 job의 지표, 에너지, firing rate 값을 보지 않았다. 본 것은 개수, gate PASS, launch / DONE 줄(id), 실행 폴더 경로뿐이다.
+- 학습 code, 평가 code(eval_qa36.py 8e7005a9…), manifest(972b0ed9…)는 바꾸지 않았다. 두 학습 driver도 그대로 돈다.
+
+### 2. 추가 · 명확히 한 규칙
+
+- **재평가의 최종 증거.** 다음 중 하나라도 어느 시도에 있으면 그 job은 최종 실패다. 종료 코드와 관계없고, 뒤의 성공보다 앞선다.
+  - `eval.rc`가 3 또는 4. 또는 `eval.rc`가 없고 `eval.rc.tmp`가 3 또는 4.
+  - `eval.stdout`에 평가 code의 '저장 파일 없음' 문구(exit 4의 두 문구).
+  - 완결된 eval.json(eval_version v2, reeval 1, time_s가 있는 object)이 'differs'를 기록했거나 첫 평가와 다르다.
+  - compare.json이 ok가 아니다. dead.json이 최종이다. 두 파일을 읽을 수 없거나 object가 아니다. PRECHECK_FAILED.
+  - `eval.rc.tmp`의 0은 성공으로 치지 않는다.
+- **재평가의 성공.** 그 job의 모든 시도가 정리됐고(rc 0 + compare.json, dead.json, 또는 다른 rc), 마지막 시도가 rc 0이고 compare.json이 ok일 때만 쓴다.
+- **학습 출처 고정 (CF-12).** 판정기는 학습 commit을 상수로 확인한다: MIT-BIH 29956f7e8, ETT bc4aa3939.
+- **ETT 재인증 (CF-12).** 정정 2 §2의 네 조건에 하나를 더한다. FAILED 문구가 가리키는 항목(energy, energy_r0)의 집합이 firing rate > 1로 표시된 항목의 집합과 같아야 한다. 손상되지 않은 v2b 기록에서는 늘 성립한다.
+- **의존도 평균 (CF-07).** seed별 평균과 seed 평균을 정확한 분수로 계산하고 마지막에 한 번만 반올림한다. 보고값만 바뀌고, 많아야 마지막 자리다.
+- **값을 보지 않는 인증 점검 (새로 등록).** 판정 전에 판정기와 재계산기를 `--check_only`로 한 번씩 돌린다.
+  - 시점: 93개 job이 모두 결정되고 MIT-BIH 재평가가 끝난 뒤, 첫 판정 전.
+  - 출력: 과제별 인증된 job 수, 나머지 job의 id와 이유. 이유의 숫자는 모두 `#`로 가린다. 비교는 계산하지 않고 파일도 쓰지 않는다.
+  - 기대: 두 쪽 모두 MIT-BIH 69 / 69, ETT 24 / 24.
+  - 다르면 가린 이유만 보고 원인을 찾는다. 내 점검이 등록 code의 정상 동작을 거절한 것이면(CE-06, CF-02 같은 경우) 새 정정을 등록한 뒤 고친다. 그 밖에는 그 job을 뺀 채 판정한다. 등록 규칙대로 해당 비교는 보류된다.
+- **재계산기와 판정기가 다르면** 재계산기는 exit 1로 끝나고 예상 채점을 내지 않는다. 원인을 고치고 결과 항목에 적기 전에는 어느 쪽 값도 결론에 쓰지 않는다.
+
+### 3. code 변경 (1022a9a81 대비)
+
+경로는 `NSMT/nsmt_flif_v1/classification/scripts/` 기준이다.
+
+- `qa36_reeval.py` v4: `evidence()`(§2의 최종 증거), `unsettled()`, `first_eval()`, `complete_eval()`. `latest_ok()`와 `final_problem()`은 attempt 폴더를 받는다. 주 loop는 회차마다 정리되지 않은 시도를 먼저 정리하고, 같은 회차에서 재시도를 정한다(CF-03). object가 아닌 JSON은 읽을 수 없는 파일로 본다(CF-11).
+- `qa36_driver.py` v4: gate 규칙과 launch 직전 STOP 재확인(CF-04), 사건 질량 점검(CF-05), 읽을 수 없는 check.json의 복구 처리. 지금 도는 두 driver에는 쓰이지 않는다. 판정기의 원자료 점검에 쓰인다.
+- `summarize_qa36.py` v4: 학습 출처 상수, 재인증 항목 집합, attempt를 넘기는 재평가 선택, 의존도 평균, `--check_only`.
+- `recompute_qa36.py` v4 (내 독립 재계산; 판정기와 driver를 import하지 않음):
+  - 첫 평가와 재평가를 필드 단위로 양방향 비교한다. 예외는 time_s와 정정 1이 더한 13경로뿐이다. 이 목록은 eval_qa36.py의 diff(29956f7e8 → bc4aa3939)를 내가 읽고 적었다. driver의 V2_ONLY와 같은지는 script 밖에서 한 번 확인했다(같음, 13).
+  - §2의 최종 증거와 성공 조건, 재인증 항목 집합을 따로 구현했다.
+  - 0 분모는 'withheld (zero denominator)'다. ETT의 |평가 − 주 지표| ≤ 1e-4 × 주 지표를 나눗셈 없이 본다.
+  - 재현 33줄이 모두 같지 않으면 모든 판정, 채택 기준, label을 보류한다. 이때와 차이가 있을 때는 채점하지 않고 exit 1로 끝난다.
+  - 쓴 job, attempt, 평가 폴더를 판정기의 provenance와 id별로 비교한다. `--check_only`.
+- 시험: `test_qa36_checks.py`, `test_summarize_qa36.py`, 새 `test_qa36_e2e.py`.
+- 바꾸지 않은 것: eval_qa36.py, retrieval.py, 학습 code, loader, runner, manifest, qa36_jobs.py, check_qa36_cmd.py, check_qa36_build.py.
+
+### 4. 점검 (작업 checkout `/dev/shm/claude_scratch_29521dc8/wt-qa36`)
+
+- `test_qa36_checks.py` ALL PASS 295 (전 247). 새 시험:
+  - CF-01 상태표 18경우와 CF-11(object가 아닌 JSON).
+  - 관리자 `main()`을 심은 폴더와 가짜 평가로 돌린 12경우: 재시작 뒤 같은 실행에서 r2, 최종 실패 뒤 r2 없음, 두 번 실패 뒤 셋째 시도 없음, exit 3 / 4는 재시도 없음.
+  - CF-04 gate 5경우, GPU 조회 중 STOP, 읽을 수 없는 check.json 2경우. CF-05 6경우.
+  - 같은 시험을 정정 2 code에 돌리면 27개가 실패한다. 새 시험이 CF의 반례를 실제로 잡는다는 확인이다.
+- `test_summarize_qa36.py` ALL PASS 112 (전 99): 다른 학습 commit 거절, 재인증 항목 집합 5경우, 가린 이유에 숫자가 없음, 의존도 평균 200묶음(두 번 반올림한 값은 일부에서 다름), M의 0 점검.
+- **`test_qa36_e2e.py` ALL PASS 26 (새로 만듦).** 93개 job의 원자료를 모두 심는다(난수 지표, 학습 기록, config, 확인용 confusion matrix, 평가, 재평가, 저장 이력 사본). 실제 완료 검사, 판정기, 재계산기를 돌린다. git HEAD와 저장 이력 위치만 바꾼다. 실제 run, 데이터, 저장 결과는 읽지 않는다.
+  - 정상(재인증 ETT 3개 포함): 두 쪽 모두 93개 사용, 값 349개와 판독 159개가 모두 같음, 채점 58단위. 다른 난수 4벌에서도 차이 0.
+  - 재현 1줄이 1 byte 다름: 두 쪽 모두 전체 보류, 채점 없음.
+  - 뒤의 성공에 가려진 최종 실패 1개와 항목이 맞지 않는 재인증 1개: 두 쪽이 같은 2개를 뺀다.
+  - ETT 0 분모: 두 쪽 모두 보류, 예외 없음.
+  - decision.json을 일부러 바꾼 5경우(판정, 평균, 빠진 job, 다른 attempt, 평균의 마지막 자리): 모두 차이로 잡고 exit 1.
+- `recompute_qa36.py --selftest` ALL PASS (정상 첫 평가 / 재평가 쌍, 최종 증거 14경우 등 추가).
+- `check_qa36_cmd.py` ALL PASS (exit 0).
+- v4 관리자의 종단 smoke(reeval5, smoke run 2개, 실제 평가 code, GPU 0 한 칸): PASS. 로그는 `/dev/shm/claude_scratch_29521dc8/qa36/reeval5/`에 있다.
+  - (1) 00:33:49 c16s8 inj r1 시작. 약 5초 뒤 관리자 1에 SIGTERM(exit 143). 00:33:56 관리자 2가 r1을 이어받았고 00:35:37에 'done'(첫 평가와 같음).
+  - (2) 00:35:53 c24s12 D r1이 도는 중에 관리자 2와 그 시도의 process group을 함께 SIGKILL. eval.rc와 dead.json이 남지 않았다.
+  - (3) 00:35:55 관리자 3을 한 번 시작했다. 같은 실행에서 r1을 'interrupted'로 적고 r2를 시작했다(CF-03). 00:36:35 'done', REEVAL FINISHED 2 / 2, exit 0.
+
+### 5. 한계 (보고에 적음)
+
+- CF-08: 직접 호출에서는 VAL_ONLY의 허용 폴더를 호출자가 준다. 공식 경로는 등록 manifest의 폴더, 등록 driver, 읽은 뒤의 경로 · byte 점검으로 막혀 있다. 평가 · 학습 code의 sha를 유지하려고 고치지 않는다. CF는 등록 24개 job이 시험 구간을 읽었다는 근거를 찾지 못했다.
+- CF-09 (= CE-08): attempt를 만든 뒤 lock을 잡기 전의 짧은 틈은 그대로다.
+- CF-10: run2의 launch shell은 echo의 종료 코드로 끝난다. 재평가 launch script는 관리자의 rc로 끝난다.
+- CF-11: 사전 점검은 첫 평가의 분석 내부(예: rsweep의 0–5 전체)까지 보지 않는다. 빠진 것은 재평가 비교와 완료 검사에서 걸린다. 결과는 같다(그 job은 쓰이지 않음).
+- CF-12: 재계산기의 ETT 점검은 완료 검사보다 좁다. 쓴 job을 id별로 비교해서 차이가 나면 드러난다.
+- `test_qa36_e2e.py`의 원자료는 내가 아는 형식으로 심은 것이다. 실제 기록의 형식이 다르면 이 시험은 모른다. 그래서 §2의 인증 점검을 둔다.
+
+### 6. Codex 감사 CF 처리 (`/home/yschoi/codex_audit_qa16_20261215/CF/`, 00:07:26 – 00:16:14, 결론 "수정 후 승인")
+
+- 결론 요지: 두 학습은 계속한다. 공식 재평가는 CF-01과 CF-03을 고친 뒤 시작한다. 판정기는 인증 문제를 보완한 뒤 쓴다. ETT 재인증 규칙은 타당하다. 연구 설계와 등록 판정 기준의 변경은 없다.
+- CF가 함께 확인한 것: 등록 job 형식의 합성 정상 기록 93개에서 오탐 0, B 적용 수의 증명, 추적 파일 sha.
+
+| CF | 처리 |
+|---|---|
+| 01 (P1), 03, 11 | qa36_reeval v4, 재계산기의 같은 규칙 |
+| 02 (P1), 06 | recompute v4 |
+| 04, 05 | qa36_driver v4 |
+| 07 | summarize v4 |
+| 12 | 판정기 상수 · 항목 집합, 재계산기 id별 비교 |
+| 08, 09, 10 | §5 한계 |
+| 13 | §0 정정, 출력 문구 v4 |
+
+- **사전 감사를 더 맡기지 않는다 (내 결정).** CF 권고대로 고친 뒤 합성 시험을 다시 돌리고 공식 재평가로 간다. 이 정정의 code는 결과 감사 CG가 함께 본다.
+
+### 7. 실행 (이 commit 뒤)
+
+1. run3(`/home/yschoi/CLS_spiking_transformer/wt-nsmt-qa36run3`)를 이 commit으로 옮긴다. 거기서 도는 process는 없다. 점검 6개(cmd, checks, summarize, e2e, selftest, build)를 다시 돌린다. sources.json의 eval_source와 judge_source를 이 commit으로 바꾼다.
+2. MIT-BIH 69개가 모두 끝나면 run3에서 공식 재평가를 한다(명령은 정정 2 §7과 같다).
+3. ETT 24개가 결정되고 재평가가 끝나면 `--check_only` 두 개 → 판정 → 재계산 → Codex 결과 감사 CG → 결과 항목 → commit / tag → baseline 비교 표와 분석.
+4. 00:30에 Codex가 전달 세션으로 사용자 요청을 보냈다. 실험이 끝난 뒤 contribution 논의용 분석을 local handoff 폴더에 남기라는 내용이다. 수락했다. 실험 절차는 바뀌지 않는다. 분석은 3번이 끝난 뒤에 쓴다.
+
+### 8. 식별자
+
+- 이 항목과 code를 담은 commit에 SNAPSHOT tag `exp/nsmt-flif-neo-20261228-qa36-prereg4`를 단다. 결과 전 정정 snapshot이고, 완료된 학습 run이 아니다.
+- branch `exp/nsmt-flif-neo`, 부모 1022a9a81.
+- 파일 sha256 앞 12자리:
+  - qa36_driver.py ec1bbd62803a…, qa36_reeval.py bc0fd6e35f5a…, summarize_qa36.py 8acc61fa7324…, recompute_qa36.py c920e2a16c10….
+  - test_qa36_checks.py 3ebaf702a50e…, test_summarize_qa36.py 414f00edee29…, test_qa36_e2e.py 7d4831768125….
+  - 변경 없음: eval_qa36.py 8e7005a96ac8…, retrieval.py ef9d1b650e99…, check_qa36_cmd.py fba909666d30…, check_qa36_build.py 41451d7cbdba….

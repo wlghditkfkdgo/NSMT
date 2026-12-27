@@ -9,6 +9,9 @@ v3 (correction 2, after Codex audit CE): the planted records satisfy the new inv
   row count and change fields, the registered ETT file and bytes, the new config keys); CE-06 a firing rate above 1 is a flag, not a
   failure; CE-04 / CE-05 / CE-07 / CE-02 / CE-12 counterexamples; CE-03 the restore / gate scan / STOP before each launch; CE-01 the
   re-evaluation wrapper writes eval.rc itself, dead tries, and final failures before successes; CE-12 the stricter pre-check.
+v4 (correction 3, after Codex audit CF): CF-01 final evidence whatever the exit code, unsettled tries; CF-03 the manager's main() on
+  planted folders with a fake evaluation (a restarted manager retries an interrupted try in the same run; final failures are not
+  retried); CF-04 the gate rules and STOP during the GPU query; CF-05 the event control masses; CF-11 JSON files that are no objects.
 usage: python -I -B nsmt_flif_v1/classification/scripts/test_qa36_checks.py   -> 'ALL PASS n' (exit 0) or 'FAILED n'"""
 import copy
 import json
@@ -289,7 +292,7 @@ import types                                                          # noqa: E4
 
 def fake_driver(state, jobs, smoke=0, all_jobs=None):
     d = object.__new__(drv.Driver)
-    d.a = types.SimpleNamespace(smoke=smoke)
+    d.a = types.SimpleNamespace(smoke=smoke, max_attempts=2, min_free_mib=0)
     d.state, d.jobs, d.all_jobs = state, jobs, (all_jobs if all_jobs is not None else jobs)
     os.makedirs(os.path.join(state, 'jobs'), exist_ok=True)
     return d
@@ -324,6 +327,21 @@ scen('DONE gate, identical', lambda jd: (w(os.path.join(jd, 'DONE'), dict(attemp
                                          w(os.path.join(jd, 'a1', 'gate_early.json'), dict(ok=True)),
                                          w(os.path.join(jd, 'a1', 'check.json'), dict(ok=True, stored_identical=True))), False)
 scen('FAILED gate', lambda jd: w(os.path.join(jd, 'FAILED'), dict(why='x')), True)
+# v4 (CF-04): records that are JSON but not objects; a gate whose attempts are used up without a decision
+scen('CF-04 early gate record is a list', lambda jd: w(os.path.join(jd, 'a1', 'gate_early.json'), [1]), True)
+scen('CF-04 DONE gate, check.json is a list', lambda jd: (w(os.path.join(jd, 'DONE'), dict(attempt='a1')), w(os.path.join(jd, 'a1', 'check.json'), [1])), True)
+
+
+def two_attempts(jd, second_check):
+    os.makedirs(os.path.join(jd, 'a2'))
+    w(os.path.join(jd, 'a1', 'check.json'), dict(ok=False, retry=True))
+    if second_check:
+        w(os.path.join(jd, 'a2', 'check.json'), dict(ok=False, retry=True))
+
+
+scen('CF-04 gate: both attempts ended without a decision', lambda jd: two_attempts(jd, True), True)
+scen('CF-04 gate: the second attempt is still running', lambda jd: two_attempts(jd, False), False)
+scen('CF-04 gate: one attempt ended, a retry is left', lambda jd: w(os.path.join(jd, 'a1', 'check.json'), dict(ok=False, retry=True)), False)
 scen('smoke: no gate', lambda jd: w(os.path.join(jd, 'FAILED'), dict(why='x')), False, smoke=1)
 # decide(): STOP is written before DONE (a gate that is not identical) and before FAILED (a gate job)
 for name, res, last in (('not identical', dict(ok=True, stored_identical=False), 'DONE'), ('failed', dict(ok=False, why='x'), 'FAILED')):
@@ -657,10 +675,11 @@ t('CE-01 the old interrupted rc (v2b) is not final', rv.latest_ok(out3, 'old_int
 attI, runI = fake_v1(tempfile.mkdtemp(prefix='qa36rvI.'), ev=dict(run='/r', base=mres(), energy=energy(drv.VAL_N), analyses=['base', 'energy']))
 ev1I = json.load(open(os.path.join(attI, 'eval.json')))
 v2same = dict(ev1I, eval_version='v2', job='x', source='s', manifest_sha='m', eval_sha='e', trained_depth=0, seed=42, data_read=None,
-              val_result_files='identical', reeval=1)
+              val_result_files='identical', reeval=1, time_s=2.0)
 for name, evj, want_final in (('no eval.json', None, False), ("eval.json 'differs'", dict(v2same, val_result_files='differs'), True),
                               ('eval.json differs from the first evaluation', dict(v2same, base=mres(3)), True),
-                              ('a complete identical eval.json', v2same, False), ('an unreadable eval.json', '{', False)):
+                              ('a complete identical eval.json', v2same, False), ('an unreadable eval.json', '{', False),
+                              ('CF-11 a list', '[1]', False), ('CF-11 an object without the end markers', dict(ev1I, base=mres(3)), False)):
     dI = try3('insp', len(rv.tries(os.path.join(out3, 'insp'))) + 1, evj=evj)
     rec_ = rv.inspect_dead(attI, dI)
     t(f'CE-01 inspect_dead: {name}', (rec_['final'], os.path.exists(os.path.join(dI, 'eval.rc')), rv.latest_ok(out3, 'insp') is None),
@@ -708,5 +727,190 @@ for name, mut, files in (('analyses differ', lambda e: e.__setitem__('analyses',
     if files == 'json':
         w(os.path.join(rQ, 'log', 'full_precision.json'), '[1]')
     t(f'CE-12 precheck refuses: {name}', rv.precheck(aQ, jP)[1] is not None, True)
+
+# ---------------------------------------------------------------- v4 (correction 3): CF-05 event control masses
+def ev_A(applied_n, applied_abs, total_abs=0.5, n=2):
+    """the planted fb evaluation with n events of kind A in one row."""
+    e = copy.deepcopy(ev)
+    E_ = e['events']
+    E_['counts'].update(A=n, rows_with_A=1, A_nz=n)
+    E_['restore_A'] = mres(1)
+    E_['ctl_A'] = {str(g): mres(0) for g in range(3)}
+    for g in range(3):
+        E_['ctl_mass'][f'A{g}'] = dict(applied_abs=applied_abs, total_abs=total_abs, applied_n=applied_n, total_n=n)
+    E_['current']['A'] = dict(restore_abs=total_abs, restore_rel=0.01, ctl_rel={str(g): 0.0 for g in range(3)})
+    return e
+
+
+def ev_B(**ch):
+    e = copy.deepcopy(ev)
+    for g in range(3):
+        e['events']['ctl_mass'][f'B{g}'].update(ch)
+    return e
+
+
+t('CF-05 A: 2 events, nothing applied, applied mass 0: valid', drv.crosscheck_eval(j, ev_A(0, 0.), RUN, EXP), [])
+t('CF-05 A: 2 events, one applied (partial): valid', drv.crosscheck_eval(j, ev_A(1, 0.2), RUN, EXP), [])
+t('CF-05 A: nothing applied but an applied mass', len(drv.crosscheck_eval(j, ev_A(0, 0.1), RUN, EXP)) > 0, True)
+t('CF-05 B: applied mass below the total mass', len(drv.crosscheck_eval(j, ev_B(applied_abs=2.0), RUN, EXP)) > 0, True)
+t('CF-05 B: applied mass = total within the float tolerance: valid', drv.crosscheck_eval(j, ev_B(applied_abs=2.5 - 1e-6), RUN, EXP), [])
+t('CF-05 a negative total mass', len(drv.crosscheck_eval(j, ev_A(0, 0., total_abs=-0.5), RUN, EXP)) > 0, True)
+
+# ---------------------------------------------------------------- v4: CF-04 STOP during the GPU query; an unreadable check.json at restore
+st = tempfile.mkdtemp(prefix='qa36cf04.')
+d = fake_driver(st, [o, o2], smoke=1)
+d.running, d.slots = {}, [0, 0]
+launched = []
+
+
+def gpu_then_stop(gg):
+    w(os.path.join(st, 'STOP'), 'written during the GPU query')
+    return 10 ** 6
+
+
+d.launch, d.gpu_free = (lambda jj, gg, tab: launched.append(jj['id'])), gpu_then_stop
+drv.POLL = 0
+try:
+    t('CF-04 STOP written during the GPU query: nothing launched', (d.run(), launched), (3, []))
+finally:
+    drv.POLL = poll0
+for nm, txt_ in (('unreadable', '{'), ('a list', '[1]')):
+    st = tempfile.mkdtemp(prefix='qa36cf04.')
+    d = fake_driver(st, [o], smoke=1)
+    d.running, d.slots = {}, [0]
+    os.makedirs(os.path.join(st, 'jobs', o['id'], 'a1'))
+    w(os.path.join(st, 'jobs', o['id'], 'a1', 'check.json'), txt_)
+    d.launch, d.gpu_free = (lambda jj, gg, tab: launched.append(jj['id'])), (lambda gg: 10 ** 6)
+    t(f'CF-04 restore with check.json {nm}: FAILED, no exception, no relaunch',
+      (d.run(), os.path.exists(os.path.join(st, 'jobs', o['id'], 'FAILED')), launched), (2, True, []))
+
+# ---------------------------------------------------------------- v4: CF-01 final evidence whatever the exit code; unsettled tries
+MSG4 = '/x/run: --reeval 1 but the stored [\'/x/run/log/final+result.csv\'] missing\n'
+MSG4b = "--reeval 1: /x/run: the stored ['full_precision.json'] missing (nothing evaluated)\n"
+differs, other_val = dict(v2same, val_result_files='differs'), dict(v2same, base=mres(3))
+
+
+def case(jid, *tr):
+    """planted tries r1, r2 ... of a job: dict(rc, tmp, out, ev, cmp, dead)."""
+    for k_, c_ in enumerate(tr, 1):
+        dd_ = try3(jid, k_, c_.get('rc'), c_.get('cmp'), c_.get('dead'), c_.get('ev'))
+        if 'tmp' in c_:
+            w(os.path.join(dd_, 'eval.rc.tmp'), c_['tmp'] + '\n')
+        if 'out' in c_:
+            w(os.path.join(dd_, 'eval.stdout'), c_['out'])
+    f_ = rv.latest_ok(out3, jid, attI)
+    return (os.path.basename(f_) if f_ else None), rv.final_problem(out3, jid, attI) is not None
+
+
+GOOD = dict(rc='0', cmp=OKC, ev=v2same)
+for i, (name, tr, want) in enumerate((
+        ('one good try', [GOOD], ('r1', False)),
+        ("rc 137 with a complete 'differs', then a success", [dict(rc='137', ev=differs), GOOD], (None, True)),
+        ('rc 1 with a complete eval.json that differs from the first evaluation, then a success', [dict(rc='1', ev=other_val), GOOD], (None, True)),
+        ('rc 137 with a complete identical eval.json, then a success', [dict(rc='137', ev=v2same), GOOD], ('r2', False)),
+        ('rc 1 with an unreadable eval.json, then a success', [dict(rc='1', ev='{'), GOOD], ('r2', False)),
+        ('exit 3 left in eval.rc.tmp, interrupted, then a success', [dict(tmp='3', dead=dict(final=False)), GOOD], (None, True)),
+        ('exit 4 left in eval.rc.tmp, then a success', [dict(tmp='4', dead=dict(final=False)), GOOD], (None, True)),
+        ('exit 137 left in eval.rc.tmp, interrupted, then a success', [dict(tmp='137', dead=dict(final=False)), GOOD], ('r2', False)),
+        ('the exit-4 message (write), rc 1, then a success', [dict(rc='1', out='x\n' + MSG4), GOOD], (None, True)),
+        ('the exit-4 message (main), interrupted, then a success', [dict(dead=dict(final=False), out=MSG4b), GOOD], (None, True)),
+        ('another message with the word missing, then a success', [dict(rc='1', out='KeyError: missing key\n'), GOOD], ('r2', False)),
+        ('r1 not settled (no rc, no dead.json), then a success', [dict(), GOOD], (None, False)),
+        ('r1 rc 0 not compared yet, then a success', [dict(rc='0', ev=v2same), GOOD], (None, False)),
+        ('a success, then an interrupted try', [GOOD, dict(dead=dict(final=False))], (None, False)),
+        ('a success, then a try that is not settled', [GOOD, dict()], (None, False)),
+        ("a success whose eval.json records 'differs' (tampered compare)", [dict(rc='0', cmp=OKC, ev=differs)], (None, True)),
+        ('CF-11 compare.json is a list', [dict(rc='0', cmp=[1], ev=v2same)], (None, True)),
+        ('CF-11 dead.json is a list', [dict(dead=[1]), GOOD], (None, True))), 1):
+    t(f'CF-01 {name}', case(f'cf{i}', *tr), want)
+t('CF-01 without the attempt a value difference after rc 1 is not seen (the judge passes the attempt)', rv.final_problem(out3, 'cf3'), None)
+a_, _ = fake_v1(tempfile.mkdtemp(prefix='qa36rv.'), check=[1])
+t('CF-11 precheck: check.json is a list -> refused without an exception', rv.precheck(a_), (None, 'check.json not an object'))
+
+# ---------------------------------------------------------------- v4: CF-03 the manager's main() on planted folders, a fake evaluation
+FAKE = """import json, os, sys, time
+a = sys.argv
+o = a[a.index('--out') + 1]
+run = a[a.index('--run') + 1]
+mode = open(os.path.join(os.path.dirname(os.path.abspath(__file__)), 'mode')).read().split()
+k = int(os.path.basename(os.path.dirname(o))[1:])
+m = mode[min(k, len(mode)) - 1]
+ev = json.load(open(os.path.join(run, 'v1.json')))
+ev.update(eval_version='v2', job=a[a.index('--job') + 1], source=a[a.index('--source') + 1], manifest_sha=a[a.index('--manifest_sha') + 1],
+          eval_sha='e', trained_depth=1, seed=42, data_read=None, val_result_files='identical', reeval=int(a[a.index('--reeval') + 1]), time_s=1.0)
+if m == 'crash':
+    sys.exit(1)
+if m == 'differs':
+    ev['val_result_files'] = 'differs'
+if m == 'missing':
+    print(f"--reeval 1: {run}: the stored ['full_precision.json'] missing (nothing evaluated)", file=sys.stderr)
+    sys.exit(4)
+json.dump(ev, open(o, 'w'))
+sys.exit(3 if m == 'differs' else 0)
+"""
+
+
+def manager(mode, before=None, done=True):
+    """one MIT-BIH job with a DONE attempt, planted earlier tries, the manager's main() -> (exit code, tries, used try, final?)."""
+    root = tempfile.mkdtemp(prefix='qa36mgr.')
+    jj = J['mit-c16s8-fb-s42']
+    sd, od, fd = os.path.join(root, 'state', 'jobs', jj['id']), os.path.join(root, 'out'), os.path.join(root, 'fake')
+    os.makedirs(sd); os.makedirs(fd); os.makedirs(od)
+    e1 = dict(copy.deepcopy(good), run=os.path.realpath(os.path.join(sd, 'run')))
+    at_, run_ = fake_v1(sd, ev=e1)
+    w(os.path.join(run_, 'v1.json'), e1)
+    if done:
+        w(os.path.join(sd, 'DONE'), dict(attempt='a1'))
+    w(os.path.join(fd, 'eval_fake.py'), FAKE)
+    w(os.path.join(fd, 'mode'), mode)
+    mp_ = os.path.join(root, 'manifest.json')
+    w(mp_, dict(man, jobs=[jj]))
+    if before:
+        before(os.path.join(od, jj['id']), e1)
+    argv0, eval0, sleep0 = sys.argv, drv.EVAL, rv.time.sleep
+    sys.argv = ['qa36_reeval.py', '--manifest', mp_, '--state', os.path.join(root, 'state'), '--out', od, '--slots', '0:1', '--min_free_mib', '0', '--smoke', '1']
+    drv.EVAL = os.path.join(fd, 'eval_fake.py')
+    rv.time.sleep = lambda x: sleep0(0.05)
+    try:
+        with open(os.devnull, 'w') as nul:
+            so0, sys.stdout = sys.stdout, nul
+            try:
+                rc_ = rv.main()
+            finally:
+                sys.stdout = so0
+    finally:
+        sys.argv, drv.EVAL, rv.time.sleep = argv0, eval0, sleep0
+    f_ = rv.latest_ok(od, jj['id'], at_)
+    return rc_, rv.tries(os.path.join(od, jj['id'])), (os.path.basename(f_) if f_ else None), rv.final_problem(od, jj['id'], at_) is not None
+
+
+def r1(**files):
+    def fn(jobdir, e1):
+        os.makedirs(os.path.join(jobdir, 'r1'))
+        for nm, v in files.items():
+            nm = {'rc': 'eval.rc', 'ev': 'eval.json', 'cmp': 'compare.json', 'dead': 'dead.json', 'tmp': 'eval.rc.tmp'}[nm]
+            w(os.path.join(jobdir, 'r1', nm), v(e1) if callable(v) else v)
+    return fn
+
+
+def full2(**ch):
+    return lambda e1: dict(e1, **dict(dict(eval_version='v2', job='x', source='s', manifest_sha='m', eval_sha='e', trained_depth=1, seed=42,
+                                           data_read=None, val_result_files='identical', reeval=1, time_s=1.0), **ch))
+
+
+for name, mode, before, want in (
+        ('a fresh job', 'ok', None, (0, [1], 'r1', False)),
+        ('CF-03 restart: r1 interrupted (no rc, no dead.json) -> r2 in the same run', 'ok', r1(), (0, [1, 2], 'r2', False)),
+        ('CF-03 restart: r1 rc 137, no result -> r2 in the same run', 'ok', r1(rc='137\n'), (0, [1, 2], 'r2', False)),
+        ('CF-03 restart: r1 rc 0 not compared -> compared, no r2', 'ok', r1(rc='0\n', ev=full2()), (0, [1], 'r1', False)),
+        ("CF-01 restart: r1 rc 137 with a complete 'differs' -> final, no r2", 'ok', r1(rc='137\n', ev=full2(val_result_files='differs')), (2, [1], None, True)),
+        ('CF-01 restart: r1 without rc, a complete eval.json with another value -> final, no r2', 'ok', r1(ev=full2(params=1)), (2, [1], None, True)),
+        ('CF-01 restart: r1 without rc, exit 3 in eval.rc.tmp -> final, no r2', 'ok', r1(tmp='3\n'), (2, [1], None, True)),
+        ('the first try crashes, the second succeeds', 'crash ok', None, (0, [1, 2], 'r2', False)),
+        ('two crashes: no third try', 'crash crash', None, (2, [1, 2], None, False)),
+        ('CF-03 restart after an interrupted r1, r2 crashes: no third try', 'crash crash', r1(), (2, [1, 2], None, False)),
+        ('exit 3 (differs): final, no retry', 'differs ok', None, (2, [1], None, True)),
+        ('exit 4 (stored file missing): final, no retry', 'missing ok', None, (2, [1], None, True))):
+    t(f'manager: {name}', manager(mode, before), want)
 print(f'ALL PASS {N[0]}' if N[1] == 0 else f'FAILED {N[1]} (passed {N[0]})')
 sys.exit(0 if N[1] == 0 else 1)

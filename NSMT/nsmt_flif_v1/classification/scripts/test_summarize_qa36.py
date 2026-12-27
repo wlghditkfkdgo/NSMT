@@ -8,6 +8,8 @@ CD-03 the first evaluation against its re-evaluation (qa36_driver.v1_v2_problem)
 v3 (correction 2, after Codex audit CE): the ETT re-certification rule (the v2b energy-only FAILED reason, the last attempt, the v3
 checks and their firing-rate flag) and the per-task sources on planted states (git, sha256 and check_attempt replaced); CE-05 zero
 denominators; CE-12 the registered manifest.
+v4 (correction 3, after Codex audit CF): CF-12 the pinned training commits and the energy item sets; CF-07 the dependency means exact
+until one rounding; the blind certification text. The whole judge against the recomputation: test_qa36_e2e.py.
 usage: python -I -B nsmt_flif_v1/classification/scripts/test_summarize_qa36.py   -> 'ALL PASS n' (exit 0) or 'FAILED n'"""
 import json
 import os
@@ -254,7 +256,11 @@ def w(path, obj):
         f.write(obj if isinstance(obj, str) else json.dumps(obj))
 
 
-def data_case(failed_why, attempts=('a1',), named='a1', chk=None, jid='ett-ETTh1-fb-s42', ett_eval_source='T', msha_ok=True):
+TM, TT = '29956f7e8ed1656d6bea3824987c20a0bca099f4', 'bc4aa3939bd9059bd216665a25864281b537575e'   # the registered training commits
+
+
+def data_case(failed_why, attempts=('a1',), named='a1', chk=None, jid='ett-ETTh1-fb-s42', ett_eval_source=TT, msha_ok=True, mit_train=TM,
+              ett_train=TT):
     root = tempfile.mkdtemp(prefix='qa36judge.')
     P = {k: os.path.join(root, k) for k in ('nsmt_m', 'nsmt_e', 'nsmt_r', 'judge', 'state_m', 'state_e', 'reeval')}
     for v in P.values():
@@ -270,16 +276,16 @@ def data_case(failed_why, attempts=('a1',), named='a1', chk=None, jid='ett-ETTh1
     w(os.path.join(run, 'log', 'full_precision.json'), dict(mse=0.41, mae=0.41))
     for a in attempts:
         w(os.path.join(jd, a, 'cmd.json'), dict(cwd=os.path.join(P['nsmt_e' if task == 'ett' else 'nsmt_m'], 'nsmt_flif_v1', 'classification'),
-                                               source='T'))
-        w(os.path.join(jd, a, 'eval.json'), dict(energy=dict(syn_energy_uJ=1.0), source='T', eval_sha=J.drv.REG_EVAL_SHA,
+                                               source=ett_train))
+        w(os.path.join(jd, a, 'eval.json'), dict(energy=dict(syn_energy_uJ=1.0), source=ett_train, eval_sha=J.drv.REG_EVAL_SHA,
                                                  manifest_sha=J.drv.REG_MANIFEST_SHA, trained_depth=1))
     if failed_why is not None:
         w(os.path.join(jd, 'FAILED'), dict(attempt=named, why=failed_why, time='t'))
-    src = dict(mitbih=dict(state=P['state_m'], nsmt=P['nsmt_m'], train_source='M', reeval=P['reeval'], reeval_nsmt=P['nsmt_r'], eval_source='C3'),
-               ett=dict(state=P['state_e'], nsmt=P['nsmt_e'], train_source='T', eval_source=ett_eval_source), judge_source='C3')
+    src = dict(mitbih=dict(state=P['state_m'], nsmt=P['nsmt_m'], train_source=mit_train, reeval=P['reeval'], reeval_nsmt=P['nsmt_r'], eval_source='C4'),
+               ett=dict(state=P['state_e'], nsmt=P['nsmt_e'], train_source=ett_train, eval_source=ett_eval_source), judge_source='C4')
     sp = os.path.join(root, 'sources.json')
     w(sp, src)
-    heads = {P['nsmt_m']: 'M', P['nsmt_e']: 'T', P['nsmt_r']: 'C3', J.drv.NSMT: 'C3'}
+    heads = {P['nsmt_m']: mit_train, P['nsmt_e']: ett_train, P['nsmt_r']: 'C4', J.drv.NSMT: 'C4'}
     saved = (J.git_head, J.drv.sha256, J.drv.check_attempt)
     J.git_head = lambda path: (heads.get(path), True)
     J.drv.sha256 = lambda path: (J.drv.REG_MANIFEST_SHA if msha_ok else 'x' * 64) if path == mp else \
@@ -314,9 +320,53 @@ D, _ = data_case('max attempts', named=None, chk=dict(ok=True, flags=FLAG))
 t('v3 not re-certified: max attempts', sorted(D.rec), [])
 D, _ = data_case('evaluation: ' + EW[0], jid='mit-c16s8-fb-s42', chk=dict(ok=True, flags=FLAG))
 t('v3 not re-certified: a MIT-BIH job (ETT only)', (sorted(D.rec), D.bad['mit-c16s8-fb-s42'].startswith('FAILED: ')), ([], True))
-_, err = data_case('evaluation: ' + EW[0], ett_eval_source='C3')
+_, err = data_case('evaluation: ' + EW[0], ett_eval_source='C4')
 t('v3 sources: ETT eval_source != train_source refused', err is not None and 'eval_source must equal train_source' in err, True)
 _, err = data_case('evaluation: ' + EW[0], msha_ok=False)
 t('CE-12 the judge refuses another manifest', err is not None and 'registered' in err, True)
+
+# ---------------------------------------------------------------- v4 (correction 3, Codex audit CF)
+t('CF-12 the pinned commits', J.REG_TRAIN_SOURCE, dict(mitbih=TM, ett=TT))
+for name, kw in (('MIT-BIH', dict(mit_train='f' * 40)), ('ETT', dict(ett_train='f' * 40, ett_eval_source='f' * 40))):
+    _, err = data_case('evaluation: ' + EW[0], chk=dict(ok=True, flags=FLAG), **kw)
+    t(f'CF-12 another {name} training commit refused', err is not None and 'train source' in err and 'registered' in err, True)
+FLAG0 = ['energy_r0: syops firing rate 1.100000 > 1 (counted over repeated module calls)']
+for name, why, flags, ok in (('energy_r0 named and flagged', EW[1], FLAG0, True), ('both named, both flagged', f'{EW[1]}; {EW[0]}', FLAG + FLAG0, True),
+                             ('energy named, energy_r0 flagged', EW[0], FLAG0, False), ('both named, only energy flagged', f'{EW[0]}; {EW[1]}', FLAG, False),
+                             ('energy named, both flagged', EW[0], FLAG + FLAG0, False)):
+    D, _ = data_case('evaluation: ' + why, chk=dict(ok=True, flags=flags))
+    t(f'CF-12 energy items: {name}', (sorted(D.rec), D.recert, sorted(D.missing)),
+      ((['ett-ETTh1-fb-s42'],) * 2 + ([],)) if ok else ([], [], ['ett-ETTh1-fb-s42']))
+# the blind certification text: the count, the reason without any digit
+D, _ = data_case('evaluation: ' + EW[0], chk=dict(ok=False, why='evaluation F1 0.912345 vs logged 0.812345 (> 1e-3)'))
+c = J.cert_text(D)
+t('blind certification: masked reason', ('certified 0 / 1' in c, '0.91' in c, 'evaluation F# #.###### vs logged #.######' in c), (True, False, True))
+D, _ = data_case('evaluation: ' + EW[0], chk=dict(ok=True, flags=FLAG))
+t('blind certification: a certified job', J.cert_text(D), 'mitbih: certified 0 / 0\nett: certified 1 / 1')
+# CF-07: the means over seeds of the exact per-seed means, rounded once (independent: all terms over the common denominator)
+import random                                                         # noqa: E402
+rg, ndiff, nbad = random.Random(36), 0, 0
+for _ in range(200):
+    A = [dict(job=dict(seed=s_, cond='F'), ev=dict(dep=dict(n_pre=5, base=dict(f1=rg.random()), perms=[
+        dict(metric=dict(f1=rg.random()), mem_rel=rg.random(), score_rel=rg.random(), attn_rel=rg.random(), flip=rg.random())
+        for _ in range(5)]))) for s_ in (42, 7, 2026)]
+    o = J.dep_summary(A)
+    for k in ('mem_rel', 'score_rel', 'attn_rel'):
+        want = float(sum(Fr(p[k]) for a_ in A for p in a_['ev']['dep']['perms']) / 15)
+        nbad += o[f'{k}_mean'] != want
+        ndiff += float(sum(Fr(float(sum(Fr(p[k]) for p in a_['ev']['dep']['perms']) / 5)) for a_ in A) / 3) != want
+    want = float(sum(100 * (Fr(a_['ev']['dep']['base']['f1']) - Fr(p['metric']['f1'])) for a_ in A for p in a_['ev']['dep']['perms']) / 15)
+    nbad += o['drop_pp_mean'] != want
+t('CF-07 exact dependency means (200 planted groups; the twice-rounded means differ in some)', (nbad, ndiff > 0), (0, True))
+zero = [dict(metric=dict(f1=0.9), mem_rel=0., score_rel=0., attn_rel=0., flip=0.) for _ in range(5)]
+A = [dict(job=dict(seed=s_, cond='M'), ev=dict(dep=dict(n_pre=5, base=dict(f1=0.9), perms=zero))) for s_ in (42, 7, 2026)]
+t('CF-07 M exactly zero passes the sanity check', J.dep_summary(A)['drop_pp_mean'], 0.0)
+A[1]['ev']['dep']['perms'] = zero[:4] + [dict(zero[0], mem_rel=1e-300)]
+try:
+    J.dep_summary(A)
+    got = 'accepted'
+except SystemExit:
+    got = 'refused'
+t('CF-07 M with any nonzero change is refused', got, 'refused')
 print(f'ALL PASS {N[0]}' if N[1] == 0 else f'FAILED {N[1]} (passed {N[0]})')
 sys.exit(0 if N[1] == 0 else 1)
