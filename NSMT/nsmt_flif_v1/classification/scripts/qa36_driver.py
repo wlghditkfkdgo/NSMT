@@ -6,19 +6,43 @@ usage (from NSMT/ of the run checkout):
 
 Each job runs as attempts <state>/jobs/<id>/a<k>/ (k = 1, 2, ...); an attempt folder is never reused. One attempt = a detached
 wrapper (its own session) that trains (the manifest argv, {LOG} = the attempt's log root under <model>/<task>/log/<suite>/<id>/a<k>), writes
-train.rc, runs eval_qa36.py on the run folder (its registered analyses) and writes eval.rc. The driver only launches and polls, so
-attempts survive a driver restart: on start, a job with DONE is skipped, an attempt whose wrapper is alive is adopted (polled), an
-attempt that ended without both rc files or with rc != 0 counts as failed (a new attempt, at most --max_attempts per job). A finished
-attempt is checked (check_attempt: start / end records with mode val_only and the same argv, the whole validation history finite, the
-epochs contiguous from 0 and the stop the first one the rule gives, the confusion-matrix F1 = the logged F1, the evaluation's
-self-check, the gates); pass -> <id>/DONE, fail -> <id>/FAILED (not retried; reported). Gate jobs: the epoch-0 row is compared with
-the stored run as soon as it is written; a mismatch writes <state>/STOP (no new launches). <state>/STOP also stops launching by hand.
-Free GPU memory is checked before each launch (other users' jobs are left alone; the slot waits).
+train.rc, runs eval_qa36.py on the run folder (its registered analyses) and writes eval.rc. A finished attempt is checked
+(check_attempt); pass -> <id>/DONE, fail -> <id>/FAILED (not retried; reported); training rc != 0 or an interrupted attempt -> a new
+attempt (at most --max_attempts per job). Gate jobs: the epoch-0 row is compared with the stored run as soon as it is written; a
+mismatch writes <state>/STOP (no new launches); at completion the whole history must be identical, else STOP. <state>/STOP also stops
+launching by hand. Free GPU memory is checked before each launch (other users' jobs are left alone; the slot waits).
 --smoke E: epochs replaced by E, log roots under <state>/smoke_log (never the registered folders), gates and stored comparisons skipped.
+
+v2 (2026-12-27, after Codex audit CC; correction entry in docs/MODI_PROJECT_LOG.md):
+  - ETT runs go to the new suite flif-v1-ett-qa36w (the validation-only data path: no test-period row is read, CC-01).
+  - check_attempt replays the ETT stop from the full-precision validation history log/qa36_val_hist.json (CC-03) and cross-checks the
+    manifest, the start / end records, the saved config (model_state/config.pt) and the evaluation (job id, run path, task, rr mode /
+    r / alpha / trained depth, seed, analyses, sample counts, MIT-BIH confusion matrices 5 x 5 with the fixed validation class counts,
+    rsweep at the trained depth = events base = dep base = the base evaluation, ETT data reads; CC-05). eval_path: the evaluation to
+    check (default <attempt>/eval.json; a re-evaluation for the MIT-BIH attempts of the registered driver).
+  - CC-06: an intent record is written before each launch; the processes of an attempt are found by their command lines (the
+    wrapper's 'qa36:<attempt>' argument, any argument under <attempt>/ or under the attempt's log root: training, evaluation, loader
+    workers); a job is never launched while a process of one of its attempts is alive; every marker is written atomically; after a
+    restart a decision is restored from check.json; 'ALL DONE' only when every job is DONE ('FINISHED WITH FAILURES' otherwise).
+  - CC-14: the evaluation records the job id, the source commit of the checkout and the manifest sha256.
+v2b (2026-12-27, after Codex audit CD; same correction entry):
+  - CD-01: the registered manifest sha256 is required (smoke aside); the data folders must exist.
+  - CD-02: STOP is restored from the gate records before every launch round (a failed early gate, a decided gate job whose check is
+    missing / failed / not identical to the stored run, a FAILED gate job) and written before DONE / FAILED / gate_early.json.
+  - CD-05: the stored-run identity compares raw bytes (best_log_0.csv; ETT also best_epoch.txt) and records both sha256.
+  - CD-07: an attempt lock <attempt>/run.lock is taken by the wrapper (flock on fd 9, inherited by the training / evaluation processes
+    and their loader workers) and counts as 'alive' while held; train.rc / eval.rc / run_dir.txt are written by rename (atomic); exit
+    code 0 = ALL DONE, 2 = FINISHED WITH FAILURES, 3 = STOPPED.
+  - the loop ends with STOP once no attempt is running (before: it kept polling while undecided jobs were left; exit code 3).
+  - CD-04 / CD-11: more completion checks (the saved config's task / data / patch / stride / control flags; per-class MIT-BIH metrics
+    from the confusion matrix; the bases of rsweep / events / dep equal to the base metric in every field; event counts, control
+    masses and intervention sizes consistent; the registered prefix permutations; energies positive; ETT: best L1 in best_epoch.txt,
+    every printed epoch line (lr, train / val / best L1), finite lr, the registered cap 50 and patience 3, n of full_precision.json).
 """
 import argparse
 import csv
 import fcntl
+import hashlib
 import json
 import math
 import os
@@ -33,14 +57,121 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 NSMT = os.path.abspath(os.path.join(HERE, '..', '..', '..'))
 PY = '/home/yschoi/.conda/envs/snn_recall/bin/python'
 ENVLIB = '/home/yschoi/.conda/envs/snn_recall/lib'
-SUITE = {'mitbih': 'nsmt_flif_v1/classification/log/flif-v1-mitbih-qa36v', 'ett': 'nsmt_flif_v1/forecasting/log/flif-v1-ett-qa36v'}
+SUITE = {'mitbih': 'nsmt_flif_v1/classification/log/flif-v1-mitbih-qa36v', 'ett': 'nsmt_flif_v1/forecasting/log/flif-v1-ett-qa36w'}
 QA15_LOG = '/dev/shm/claude_scratch_29521dc8/wt-qa15/NSMT/nsmt_flif_v1/classification/log/flif-v1-mitbih-qa15v/MITBIH'
 QA21_LOG = '/dev/shm/claude_scratch_29521dc8/wt-qa21/NSMT/nsmt_flif_v1/forecasting/log/flif-v1-ett-qa21orig'
 POLL = 20
+REG_MANIFEST_SHA = '972b0ed9b370702a7edb5e121debdaff7934e0febe75dd1b4b16e7741b3736ba'   # CD-01: the registered manifest (29956f7e8)
+REG_EPOCHS = {'mitbih': 30, 'ett': 50}                                # CD-11: the registered schedule, independent of the argv
+REG_PATIENCE = 3
+EVAL = os.path.join(NSMT, 'nsmt_flif_v1', 'classification', 'eval_qa36.py')
+# fixed validation facts (CC-05): MIT-BIH fold 0 of StratifiedKFold(5, shuffle, rs 42) of 5class_mitbih_train_7_187.csv; ETT windows
+# of the val border (seq 96, pred 96, 7 variables); the rows each split's dataset reads under VAL_ONLY (train end, val end) with the
+# expected first / last dates (2016-07-01 00:00 start; hourly / 15-minute rows)
+VAL_N = 15323
+VAL_CLASS_COUNTS = [12683, 389, 1013, 113, 1125]
+ETT_WINDOWS = {'ETTh1': 2785, 'ETTm1': 11425}
+ETT_READS = {'ETTh1': [(8640, '2016-07-01 00:00:00', '2017-06-25 23:00:00'), (11520, '2016-07-01 00:00:00', '2017-10-23 23:00:00')],
+             'ETTm1': [(34560, '2016-07-01 00:00:00', '2017-06-25 23:45:00'), (46080, '2016-07-01 00:00:00', '2017-10-23 23:45:00')]}
 
 
 def now():
     return time.strftime('%Y-%m-%d %H:%M:%S')
+
+
+def clean_problem(path):
+    """CD-13: None for a clean commit checkout (no change to a tracked file, no untracked .py file below path), else the reason."""
+    h = subprocess.run(['git', '-C', path, 'rev-parse', 'HEAD'], stdout=subprocess.PIPE, text=True)
+    if h.returncode:
+        return 'no commit'
+    d = subprocess.run(['git', '-C', path, 'status', '--porcelain', '--untracked-files=no'], stdout=subprocess.PIPE, text=True).stdout.strip()
+    u = subprocess.run(['git', '-C', path, 'ls-files', '--others', '--', '*.py'], stdout=subprocess.PIPE, text=True).stdout.strip()
+    if d or u:
+        return f'tracked changes {d[:200]!r}; untracked .py {u[:200]!r}'
+    return None
+
+
+# CD-03: the fields the v2 evaluation adds to the registered v1 one (eval_qa36.py at 29956f7e8; the metric fields are unchanged)
+V2_ONLY = ('/eval_version', '/job', '/source', '/manifest_sha', '/eval_sha', '/trained_depth', '/seed', '/data_read', '/val_result_files',
+           '/reeval', '/events/counts/A_nz', '/events/counts/B_nz', '/events/current')
+
+
+def flat(d, path=''):
+    """{field path: value} of nested dicts (lists and empty dicts are values)."""
+    if isinstance(d, dict) and d:
+        out = {}
+        for k, v in d.items():
+            out.update(flat(v, f'{path}/{k}'))
+        return out
+    return {path or '/': d}
+
+
+def v1_v2_problem(ev1, ev2):
+    """CD-03: the first evaluation (registered v1 code) against its re-evaluation (v2): exactly the same fields apart from V2_ONLY and
+    time_s, every value equal. Returns the problem field paths (no values)."""
+    if not isinstance(ev1, dict) or not isinstance(ev2, dict) or not ev1:
+        return ['/ (an evaluation is empty or not a dict)']
+    f1, f2 = flat(ev1), flat(ev2)
+
+    def v2only(p):
+        return any(p == q or p.startswith(q + '/') for q in V2_ONLY)
+    k1 = {p for p in f1 if p != '/time_s'}
+    k2 = {p for p in f2 if p != '/time_s' and not v2only(p)}
+    P = [f'{p} missing in the first evaluation' for p in sorted(k2 - k1)] + [f'{p} not in the re-evaluation' for p in sorted(k1 - k2)]
+    P += [f'{p} differs' for p in sorted(k1 & k2) if f1[p] != f2[p]]
+    if ev2.get('eval_version') != 'v2' or ev2.get('reeval') != 1 or ev2.get('val_result_files') != 'identical':
+        P.append('the re-evaluation is not a v2 --reeval 1 run with identical stored result files')
+    return P
+
+
+def put(path, text):
+    """atomic write (CC-06)."""
+    with open(path + '.tmp', 'w') as f:
+        f.write(text)
+        f.flush()
+        os.fsync(f.fileno())
+    os.replace(path + '.tmp', path)
+
+
+def sha256(path):
+    return hashlib.sha256(open(path, 'rb').read()).hexdigest()
+
+
+def proc_table():
+    """[(pid, [args])] of this user's processes (zombies have no arguments and are left out)."""
+    me, pid0, out = os.getuid(), os.getpid(), []
+    for d in os.listdir('/proc'):
+        if not d.isdigit() or int(d) == pid0:
+            continue
+        try:
+            if os.stat(f'/proc/{d}').st_uid != me:
+                continue
+            raw = open(f'/proc/{d}/cmdline', 'rb').read()
+        except OSError:
+            continue
+        if raw:
+            out.append((int(d), [x.decode(errors='replace') for x in raw.split(b'\0') if x]))
+    return out
+
+
+def procs_of(tab, att, lr):
+    """pids of the attempt: the wrapper (argument 'qa36:<att>') and every process with an argument under <att>/ or <lr>/."""
+    a1, l1, mark = att.rstrip('/') + '/', lr.rstrip('/') + '/', f'qa36:{att}'
+    return [pid for pid, args in tab if any(x == mark or x.startswith(a1) or x.startswith(l1) for x in args)]
+
+
+def lock_held(att):
+    """CD-07: True while a process holds the attempt lock (the wrapper and every process it started keep fd 9 open)."""
+    p = os.path.join(att, 'run.lock')
+    if not os.path.exists(p):
+        return False
+    with open(p, 'a') as f:
+        try:
+            fcntl.flock(f, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except OSError:
+            return True
+        fcntl.flock(f, fcntl.LOCK_UN)
+    return False
 
 
 class Driver:
@@ -55,6 +186,18 @@ class Driver:
             raise SystemExit('another driver holds the lock of this state folder')
         self.lockf.write(f'{os.getpid()}\n'); self.lockf.flush()
         self.man = json.load(open(a.manifest))
+        self.msha = sha256(a.manifest)
+        if not a.smoke and self.msha != REG_MANIFEST_SHA:
+            raise SystemExit(f'manifest sha256 {self.msha} != the registered {REG_MANIFEST_SHA}')
+        for ph in ('{MITDATA}', '{ETTDATA}'):
+            if not os.path.isdir(os.path.realpath(self.man['placeholders'][ph])):
+                raise SystemExit(f'data folder {ph} missing')
+        self.esha = sha256(EVAL)
+        git = subprocess.run(['git', '-C', NSMT, 'rev-parse', 'HEAD'], stdout=subprocess.PIPE, text=True)
+        self.source = git.stdout.strip() if git.returncode == 0 else None
+        cp = clean_problem(NSMT)
+        if not a.smoke and cp:
+            raise SystemExit(f'the checkout must be a clean commit (source {self.source}): {cp}')
         self.jobs = sorted(self.man['jobs'], key=lambda j: j['order'])
         if a.only:
             want = set(a.only.split(','))
@@ -65,8 +208,9 @@ class Driver:
         for part in a.slots.split(','):
             g, n = part.split(':')
             self.slots += [int(g)] * int(n)
-        self.running = {}                                             # job id -> (attempt folder, gpu)
-        self.log(f'driver start pid {os.getpid()} manifest {os.path.abspath(a.manifest)} slots {a.slots} smoke {a.smoke} jobs {len(self.jobs)}')
+        self.running = {}                                             # job id -> (attempt folder, gpu, Popen or None)
+        self.log(f'driver v2 start pid {os.getpid()} manifest {os.path.abspath(a.manifest)} (sha256 {self.msha[:12]}) source {self.source} '
+                 f'eval {self.esha[:12]} slots {a.slots} smoke {a.smoke} jobs {len(self.jobs)}')
 
     def log(self, msg):
         line = f'{now()} {msg}'
@@ -78,11 +222,17 @@ class Driver:
     def jdir(self, j):
         return os.path.join(self.state, 'jobs', j['id'])
 
+    def att(self, j, k):
+        return os.path.join(self.jdir(j), f'a{k}')
+
     def attempts(self, j):
         d = self.jdir(j)
         if not os.path.isdir(d):
             return []
         return sorted((int(x[1:]) for x in os.listdir(d) if re.fullmatch(r'a\d+', x)))
+
+    def decided(self, j):
+        return os.path.exists(os.path.join(self.jdir(j), 'DONE')) or os.path.exists(os.path.join(self.jdir(j), 'FAILED'))
 
     def log_root(self, j, k):
         if self.a.smoke:
@@ -90,32 +240,22 @@ class Driver:
         return os.path.join(NSMT, SUITE[j['task']], j['id'], f'a{k}')
 
     def argv_of(self, j, k):
-        ph = self.man['placeholders']
-        out = []
-        for x in j['argv']:
-            x = x.replace('{LOG}', self.log_root(j, k)).replace('{MITDATA}', ph['{MITDATA}']).replace('{ETTDATA}', ph['{ETTDATA}'])
-            out.append(x)
-        if self.a.smoke:
-            i = out.index('-e')
-            out[i + 1] = str(self.a.smoke)
+        return fill_argv(self.man, j, self.log_root(j, k), smoke=self.a.smoke)
+
+    def live(self, tab, j):
+        """{k: pids} of the attempts of job j with a live process."""
+        out = {}
+        for k in self.attempts(j):
+            p = procs_of(tab, self.att(j, k), self.log_root(j, k))
+            if p or lock_held(self.att(j, k)):
+                out[k] = p or ['run.lock held']
         return out
 
-    def alive(self, att):
-        try:
-            st = json.load(open(os.path.join(att, 'launch.json')))
-        except (OSError, ValueError):
-            return False
-        pid = st.get('pid')
-        try:
-            with open(f'/proc/{pid}/cmdline', 'rb') as f:
-                cmd = f.read().decode(errors='replace')
-        except OSError:
-            return False
-        return att in cmd
-
-    def launch(self, j, gpu):
+    def launch(self, j, gpu, tab):
+        if self.live(tab, j):
+            raise RuntimeError(f'{j["id"]}: a process of an earlier attempt is alive (no second launch)')
         k = (self.attempts(j) or [0])[-1] + 1
-        att = os.path.join(self.jdir(j), f'a{k}')
+        att = self.att(j, k)
         os.makedirs(att)
         lr = self.log_root(j, k)
         if os.path.exists(lr):
@@ -127,29 +267,31 @@ class Driver:
         data = self.man['placeholders']['{MITDATA}' if task == 'mitbih' else '{ETTDATA}']
         cwd = os.path.join(NSMT, j['cwd'])
         train_cmd = ' '.join(shlex.quote(x) for x in [PY] + argv)
-        ev = os.path.join(NSMT, 'nsmt_flif_v1', 'classification', 'eval_qa36.py')
         # the run folder = the one folder under the log root holding log/qa36_run.json
         find = f'RUN=$(find {shlex.quote(lr)} -name qa36_run.json -path "*/log/qa36_run.json" | sed "s#/log/qa36_run.json##"); ' \
-               f'[ "$(echo "$RUN" | grep -c .)" = 1 ] || {{ echo "run folder not unique: $RUN"; echo 97 > eval.rc; exit 0; }}; echo "$RUN" > run_dir.txt; '
-        eval_cmd = (f'{shlex.quote(PY)} -I -B {shlex.quote(ev)} --run "$RUN" --task {task} --out {shlex.quote(os.path.join(att, "eval.json"))} '
-                    f'--data {shlex.quote(data)} --analyses {an}')
-        script = (f'cd {shlex.quote(att)}; '
-                  f'(cd {shlex.quote(cwd)} && {train_cmd}) > train.stdout 2>&1; echo $? > train.rc; '
-                  f'if [ "$(cat train.rc)" = 0 ]; then {find}{eval_cmd} > eval.stdout 2>&1; echo $? > eval.rc; fi')
+               f'[ "$(echo "$RUN" | grep -c .)" = 1 ] || {{ echo "run folder not unique: $RUN"; echo 97 > eval.rc.tmp; mv -f eval.rc.tmp eval.rc; exit 0; }}; ' \
+               f'echo "$RUN" > run_dir.txt.tmp; mv -f run_dir.txt.tmp run_dir.txt; '
+        eval_cmd = (f'{shlex.quote(PY)} -I -B {shlex.quote(EVAL)} --run "$RUN" --task {task} --out {shlex.quote(os.path.join(att, "eval.json"))} '
+                    f'--data {shlex.quote(data)} --analyses {an} --job {shlex.quote(j["id"])} --source {shlex.quote(str(self.source))} '
+                    f'--manifest_sha {self.msha}')
+        script = (f'cd {shlex.quote(att)}; exec 9>>run.lock; flock -w 60 9 || {{ echo "attempt lock busy"; exit 98; }}; '   # CD-07
+                  f'(cd {shlex.quote(cwd)} && {train_cmd}) > train.stdout 2>&1; echo $? > train.rc.tmp; mv -f train.rc.tmp train.rc; '
+                  f'if [ "$(cat train.rc)" = 0 ]; then {find}{eval_cmd} > eval.stdout 2>&1; echo $? > eval.rc.tmp; mv -f eval.rc.tmp eval.rc; fi')
         env = {'PATH': '/usr/bin:/bin', 'HOME': os.environ.get('HOME', '/home/yschoi'), 'CUDA_VISIBLE_DEVICES': str(gpu),
                'OMP_NUM_THREADS': '4', 'LD_LIBRARY_PATH': ENVLIB, 'LANG': 'C.UTF-8'}
-        with open(os.path.join(att, 'cmd.json'), 'w') as f:
-            json.dump(dict(id=j['id'], attempt=k, gpu=gpu, cwd=cwd, argv=[PY] + argv, eval=eval_cmd, env=env, script=script,
-                           time=now(), smoke=self.a.smoke), f, indent=1)
+        put(os.path.join(att, 'cmd.json'), json.dumps(dict(id=j['id'], attempt=k, gpu=gpu, cwd=cwd, argv=[PY] + argv, eval=eval_cmd, env=env,
+                                                           script=script, source=self.source, manifest_sha=self.msha, eval_sha=self.esha,
+                                                           time=now(), smoke=self.a.smoke), indent=1))
+        put(os.path.join(att, 'intent.json'), json.dumps(dict(id=j['id'], attempt=k, gpu=gpu, log_root=lr, time=now())))   # CC-06
         p = subprocess.Popen(['bash', '-c', script, f'qa36:{att}'], cwd=att, env=env, stdin=subprocess.DEVNULL,   # own session (no setsid fork)
                              stdout=open(os.path.join(att, 'wrapper.out'), 'w'), stderr=subprocess.STDOUT, start_new_session=True)
-        with open(os.path.join(att, 'launch.json'), 'w') as f:
-            json.dump(dict(pid=p.pid, gpu=gpu, time=now()), f)
+        put(os.path.join(att, 'launch.json'), json.dumps(dict(pid=p.pid, gpu=gpu, time=now())))
         self.running[j['id']] = (att, gpu, p)
         self.log(f'launch {j["id"]} a{k} gpu {gpu} pid {p.pid}')
 
     # ---------------------------------------------------------------- checks
-    def finished(self, att):
+    @staticmethod
+    def finished(att):
         tr = os.path.join(att, 'train.rc')
         if not os.path.exists(tr):
             return False
@@ -169,32 +311,85 @@ class Driver:
         if len(rows) < 2:
             return
         ref = stored_csv(j)
-        ok = ref is not None and len(ref) >= 2 and rows[0] == ref[0] and rows[1] == ref[1]
-        with open(os.path.join(att, 'gate_early.json'), 'w') as f:
-            json.dump(dict(ok=ok, new=rows[:2], stored=(ref or [])[:2], time=now()), f, indent=1)
+        nb = open(csvs[0], 'rb').read().split(b'\n')                  # CD-05: the first two lines as bytes
+        if len(nb) < 3:                                                # the second line is not complete yet
+            return
+        sb = stored_bytes(j)
+        sb = sb.split(b'\n') if sb is not None else None
+        ok = sb is not None and len(sb) >= 3 and nb[:2] == sb[:2]
+        if not ok:                                                     # CD-02: STOP before the record
+            self.stop(f'gate early fail {j["id"]}')
+        put(os.path.join(att, 'gate_early.json'), json.dumps(dict(ok=ok, new=rows[:2], stored=(ref or [])[:2], time=now()), indent=1))
         self.log(f'gate early {j["id"]}: {"PASS" if ok else "FAIL"}')
-        if not ok:
-            open(os.path.join(self.state, 'STOP'), 'w').write(f'gate early fail {j["id"]} {now()}\n')
-            self.log('STOP written (gate early)')
 
-    def settle(self, j, att):
-        res = check_attempt(j, att, self.log_root(j, int(os.path.basename(att)[1:])), self.argv_of(j, int(os.path.basename(att)[1:])),
-                            smoke=self.a.smoke)
-        with open(os.path.join(att, 'check.json'), 'w') as f:
-            json.dump(res, f, indent=1)
+    def decide(self, j, att, res):
+        """DONE / FAILED / nothing (retry) from a check result; idempotent (used after settle and after a restart)."""
         jd = self.jdir(j)
-        if res['ok']:
-            open(os.path.join(jd, 'DONE'), 'w').write(json.dumps(dict(attempt=os.path.basename(att), time=now())) + '\n')
-            self.log(f'DONE {j["id"]} {os.path.basename(att)}' + (f' (stored history identical: {res.get("stored_identical")})'
-                                                                if 'stored_identical' in res else ''))
-            if j.get('gate') and not self.a.smoke and not res.get('stored_identical'):
-                open(os.path.join(self.state, 'STOP'), 'w').write(f'gate fail {j["id"]} {now()}\n')
-                self.log('STOP written (gate)')
+        gate = j.get('gate') and not self.a.smoke
+        if res.get('ok'):
+            if gate and res.get('stored_identical') is not True:        # CD-02: STOP before DONE
+                self.stop(f'gate fail {j["id"]}')
+            if not os.path.exists(os.path.join(jd, 'DONE')):
+                put(os.path.join(jd, 'DONE'), json.dumps(dict(attempt=os.path.basename(att), time=now())) + '\n')
+                self.log(f'DONE {j["id"]} {os.path.basename(att)}' + (f' (stored history identical: {res.get("stored_identical")})'
+                                                                    if 'stored_identical' in res else ''))
         elif res.get('retry'):
             self.log(f'attempt failed {j["id"]} {os.path.basename(att)}: {res["why"]}')
-        else:
-            open(os.path.join(jd, 'FAILED'), 'w').write(json.dumps(dict(attempt=os.path.basename(att), why=res['why'], time=now())) + '\n')
+        elif not os.path.exists(os.path.join(jd, 'FAILED')):
+            if gate:                                                   # CD-02: a gate that cannot be certified stops new launches
+                self.stop(f'gate job failed {j["id"]}')
+            put(os.path.join(jd, 'FAILED'), json.dumps(dict(attempt=os.path.basename(att), why=res['why'], time=now())) + '\n')
             self.log(f'FAILED {j["id"]} {os.path.basename(att)}: {res["why"]}')
+
+    def stop(self, why):
+        if not os.path.exists(os.path.join(self.state, 'STOP')):
+            put(os.path.join(self.state, 'STOP'), f'{why} {now()}\n')
+            self.log(f'STOP written ({why})')
+
+    def gate_guard(self):
+        """CD-02: STOP from the gate records (also after a restart): a failed early gate; a FAILED gate job; a DONE gate job whose
+        check.json is missing / not ok / not identical to the stored run."""
+        if self.a.smoke:
+            return
+        for j in self.jobs:
+            if not j.get('gate'):
+                continue
+            why = None
+            for k in self.attempts(j):
+                ge = os.path.join(self.att(j, k), 'gate_early.json')
+                if os.path.exists(ge):
+                    try:
+                        if json.load(open(ge)).get('ok') is not True:
+                            why = f'gate early fail {j["id"]} a{k}'
+                    except (OSError, ValueError):
+                        why = f'gate early record unreadable {j["id"]} a{k}'
+            jd = self.jdir(j)
+            if why is None and os.path.exists(os.path.join(jd, 'FAILED')):
+                why = f'gate job failed {j["id"]}'
+            if why is None and os.path.exists(os.path.join(jd, 'DONE')):
+                try:
+                    att = os.path.join(jd, json.load(open(os.path.join(jd, 'DONE')))['attempt'])
+                    res = json.load(open(os.path.join(att, 'check.json')))
+                    if not (res.get('ok') is True and res.get('stored_identical') is True):
+                        why = f'gate fail {j["id"]}'
+                except (OSError, ValueError, KeyError, TypeError):
+                    why = f'gate record unreadable {j["id"]}'
+            if why:
+                self.stop(why)
+
+    def settle(self, j, att):
+        k = int(os.path.basename(att)[1:])
+        try:
+            res = check_attempt(j, att, self.log_root(j, k), self.argv_of(j, k), smoke=self.a.smoke,
+                                expect=dict(source=self.source, manifest_sha=self.msha, eval_sha=self.esha))
+        except Exception as e:                                         # a missing / unreadable file = a failed check
+            res = dict(ok=False, retry=False, why=f'check error {type(e).__name__}: {e}')
+        put(os.path.join(att, 'check.json'), json.dumps(res, indent=1, default=str))
+        self.decide(j, att, res)
+
+    def interrupted(self, j, att):
+        put(os.path.join(att, 'check.json'), json.dumps(dict(ok=False, retry=True, why='attempt ended without the rc files')))
+        self.log(f'attempt interrupted {j["id"]} {os.path.basename(att)}')
 
     # ---------------------------------------------------------------- loop
     def gpu_free(self, gpu):
@@ -209,46 +404,71 @@ class Driver:
             return 0
         return 0
 
+    def gpu_of(self, att):
+        for f in ('launch.json', 'intent.json'):
+            try:
+                return int(json.load(open(os.path.join(att, f)))['gpu'])
+            except (OSError, ValueError, KeyError):
+                continue
+        return -1
+
     def run(self):
-        for j in self.jobs:                                           # adopt live attempts of an earlier driver
-            if os.path.exists(os.path.join(self.jdir(j), 'DONE')) or os.path.exists(os.path.join(self.jdir(j), 'FAILED')):
+        tab = proc_table()
+        for j in self.jobs:                                           # adopt / restore after a restart (CC-06)
+            if self.decided(j):
+                continue
+            lv = self.live(tab, j)
+            if len(lv) > 1:
+                raise SystemExit(f'{j["id"]}: processes of attempts {sorted(lv)} alive at once')
+            if lv:
+                k = next(iter(lv))
+                att = self.att(j, k)
+                self.running[j['id']] = (att, self.gpu_of(att), None)
+                self.log(f'adopt {j["id"]} a{k} gpu {self.gpu_of(att)} pids {lv[k]}')
                 continue
             ks = self.attempts(j)
-            if ks:
-                att = os.path.join(self.jdir(j), f'a{ks[-1]}')
-                if self.alive(att):
-                    gpu = json.load(open(os.path.join(att, 'launch.json')))['gpu']
-                    self.running[j['id']] = (att, gpu, None)
-                    self.log(f'adopt {j["id"]} a{ks[-1]} gpu {gpu}')
-                elif self.finished(att) and not os.path.exists(os.path.join(att, 'check.json')):
-                    self.settle(j, att)
+            if not ks:
+                continue
+            att = self.att(j, ks[-1])
+            if os.path.exists(os.path.join(att, 'check.json')):
+                self.decide(j, att, json.load(open(os.path.join(att, 'check.json'))))
+            elif self.finished(att):
+                self.settle(j, att)
+            else:
+                self.interrupted(j, att)
+        self.gate_guard()
         while True:
+            tab = proc_table()
             for jid, (att, gpu, p) in list(self.running.items()):
                 j = [x for x in self.jobs if x['id'] == jid][0]
                 self.gate_early(j, att)
-                done = (p.poll() is not None) if p is not None else not self.alive(att)
+                k = int(os.path.basename(att)[1:])
+                done = (p is None or p.poll() is not None) and not procs_of(tab, att, self.log_root(j, k)) and not lock_held(att)
                 if done:
                     del self.running[jid]
                     if self.finished(att):
                         self.settle(j, att)
                     else:
-                        with open(os.path.join(att, 'check.json'), 'w') as f:
-                            json.dump(dict(ok=False, retry=True, why='wrapper ended without the rc files'), f)
-                        self.log(f'attempt interrupted {jid} {os.path.basename(att)}')
+                        self.interrupted(j, att)
             stop = os.path.exists(os.path.join(self.state, 'STOP'))
             todo = []
             for j in self.jobs:
-                jd = self.jdir(j)
-                if j['id'] in self.running or os.path.exists(os.path.join(jd, 'DONE')) or os.path.exists(os.path.join(jd, 'FAILED')):
+                if j['id'] in self.running or self.decided(j):
                     continue
                 if len(self.attempts(j)) >= self.a.max_attempts:
-                    open(os.path.join(jd, 'FAILED'), 'w').write(json.dumps(dict(why='max attempts', time=now())) + '\n')
+                    if j.get('gate') and not self.a.smoke:
+                        self.stop(f'gate job failed {j["id"]} (max attempts)')
+                    put(os.path.join(self.jdir(j), 'FAILED'), json.dumps(dict(why='max attempts', time=now())) + '\n')
                     self.log(f'FAILED {j["id"]}: max attempts')
                     continue
                 todo.append(j)
-            if not todo and not self.running:
-                self.log('ALL DONE' if not stop else 'STOPPED (no running jobs)')
-                break
+            self.gate_guard()                                          # CD-02: before any launch of this round
+            stop = os.path.exists(os.path.join(self.state, 'STOP'))
+            if not self.running and (not todo or stop):                 # v2b: with STOP, exit once the running attempts are settled
+                failed = [j['id'] for j in self.jobs if not os.path.exists(os.path.join(self.jdir(j), 'DONE'))]
+                self.log('ALL DONE' if not failed and not stop else
+                         ('STOPPED (no running jobs)' if stop else f'FINISHED WITH FAILURES {len(failed)}: {",".join(failed)}'))
+                return 0 if not failed and not stop else (3 if stop else 2)
             if not stop:
                 for j in todo:
                     used = {}
@@ -261,8 +481,16 @@ class Driver:
                     free = [g for g in free if self.gpu_free(g) >= (self.a.min_free_mib if j['task'] == 'mitbih' else 3000)]
                     if not free:
                         break
-                    self.launch(j, free[0])
+                    self.launch(j, free[0], tab)
             time.sleep(POLL)
+
+
+def fill_argv(man, j, log_root, smoke=0):
+    ph = man['placeholders']
+    out = [x.replace('{LOG}', log_root).replace('{MITDATA}', ph['{MITDATA}']).replace('{ETTDATA}', ph['{ETTDATA}']) for x in j['argv']]
+    if smoke:
+        out[out.index('-e') + 1] = str(smoke)
+    return out
 
 
 # -------------------------------------------------------------------------------------------------------- stored runs
@@ -288,6 +516,15 @@ def stored_csv(j):
         return None
     p = os.path.join(d, 'log', 'best_log_0.csv')                     # validation history only (never final+result.csv)
     return open(p).read().splitlines() if os.path.exists(p) else None
+
+
+def stored_bytes(j, name='best_log_0.csv'):
+    """CD-05: the raw bytes of a stored run's log file (validation history / best_epoch.txt), or None."""
+    d = stored_dir(j)
+    if d in (None, 'AMBIGUOUS'):
+        return None
+    p = os.path.join(d, 'log', name)
+    return open(p, 'rb').read() if os.path.exists(p) else None
 
 
 # -------------------------------------------------------------------------------------------------------- checks
@@ -316,16 +553,292 @@ def f1_from_conf(conf):
     return sum(f1) / n
 
 
-def check_attempt(j, att, log_root, argv, smoke=False):
-    """The registered completion checks of one attempt (judge = summarize_qa36.py repeats them from the raw files)."""
+def per_class(conf):
+    """per-class F1 and accuracy (recall) of a 5 x 5 confusion matrix (rows = true classes)."""
+    n = len(conf)
+    f1, acc = [], []
+    for c in range(n):
+        tp = conf[c][c]
+        fp = sum(conf[r][c] for r in range(n)) - tp
+        fn = sum(conf[c]) - tp
+        f1.append(2 * tp / (2 * tp + fp + fn) if (2 * tp + fp + fn) else 0.)
+        acc.append(tp / sum(conf[c]) if sum(conf[c]) else 0.)
+    return f1, acc
+
+
+def same_metric(a, b):
+    """CD-04: two metric dicts of the same forward agree in every common field (the self-check flag aside)."""
+    ka = set(a) - {'self_check_equal'}
+    return ka == set(b) - {'self_check_equal'} and all(a[k] == b[k] for k in ka)
+
+
+def reg_perms(n_pre, k=5):
+    """CD-04: the registered prefix permutations (numpy default_rng(2000 + j), the identity skipped), recomputed here."""
+    import numpy as np
+    out = []
+    for jj in range(k):
+        g = np.random.default_rng(2000 + jj)
+        while True:
+            pp = g.permutation(n_pre)
+            if any(int(x) != i for i, x in enumerate(pp)):
+                break
+        out.append([int(x) for x in pp])
+    return out
+
+
+def conf_problem(conf):
+    """CC-05: a 5 x 5 matrix of non-negative integers whose row sums are the fixed validation class counts; None = fine."""
+    if not (isinstance(conf, list) and len(conf) == 5 and all(isinstance(r, list) and len(r) == 5 for r in conf)):
+        return 'confusion matrix not 5 x 5'
+    if not all(isinstance(x, int) and not isinstance(x, bool) and x >= 0 for r in conf for x in r):
+        return 'confusion matrix entries not non-negative integers'
+    if [sum(r) for r in conf] != VAL_CLASS_COUNTS:
+        return f'confusion row sums {[sum(r) for r in conf]} != validation class counts {VAL_CLASS_COUNTS}'
+    return None
+
+
+def replay_stop(vals, patience, max_epochs):
+    """CC-03: the stopping rule on full-precision validation L1 values (one per epoch, in order): strictly below the best -> new best,
+    wait 0; else wait + 1; the run stops after the first epoch with wait >= patience, at the latest after max_epochs epochs.
+    Returns (epochs the rule runs, best epoch, stopped early, [(best epoch, wait) after each epoch]) over the given values; a history
+    that ends before the rule stops gives epochs = len(vals) < max_epochs and stopped False (an incomplete run)."""
+    best, be, wait, tr = math.inf, -1, 0, []
+    for e, v in enumerate(vals):
+        if v < best:
+            best, be, wait = v, e, 0
+        else:
+            wait += 1
+        tr.append((be, wait))
+        if wait >= patience:
+            return e + 1, be, True, tr
+        if e + 1 >= max_epochs:
+            return e + 1, be, False, tr
+    return len(vals), be, False, tr
+
+
+def rr_expect(j):
+    """(rr_mode, rr_r, rr_alpha, trained extra searches) of the job from its argv (the defaults when the options are absent)."""
+    a = j['argv']
+
+    def opt(k, d):
+        return a[a.index(k) + 1] if k in a else d
+    mode, r, al = opt('--rr_mode', 'none'), int(opt('--rr_r', '1')), float(opt('--rr_alpha', '0.25'))
+    want = {'F': 'none', 'S': 'none', 'M': 'none', 'D': 'none', 'fb': 'fb', 'nou': 'nou', 'inj': 'inj'}[j['cond']]
+    if mode != want:
+        raise ValueError(f'{j["id"]}: argv rr_mode {mode} for condition {j["cond"]}')
+    return mode, r, al, (r if mode in ('fb', 'nou') else 0)
+
+
+def metric_problem(j, res, where):
+    """CC-05: one metric result of the evaluation (keys, finiteness, sample counts, confusion matrix)."""
+    if not isinstance(res, dict):
+        return f'{where}: missing'
+    try:
+        if j['task'] == 'mitbih':
+            if int(res.get('n', -1)) != VAL_N:
+                return f'{where}: n {res.get("n")} != {VAL_N}'
+            p = conf_problem(res.get('conf'))
+            if p:
+                return f'{where}: {p}'
+            if not all(math.isfinite(float(x)) for x in [res['f1'], res['tot_acc']] + list(res['f1_c']) + list(res['acc_c'])):
+                return f'{where}: non-finite metric'
+            if abs(f1_from_conf(res['conf']) - float(res['f1'])) > 1e-12:
+                return f'{where}: F1 != the F1 of its confusion matrix'
+            cf = res['conf']                                           # CD-04: per-class F1 / accuracy and the total accuracy
+            f1c, accc = per_class(cf)
+            if len(res['f1_c']) != 5 or len(res['acc_c']) != 5 or any(abs(a - float(b)) > 1e-12 for a, b in zip(f1c + accc, list(res['f1_c']) + list(res['acc_c']))):
+                return f'{where}: per-class F1 / accuracy != the confusion matrix'
+            if abs(sum(cf[i][i] for i in range(5)) / VAL_N - float(res['tot_acc'])) > 1e-12:
+                return f'{where}: total accuracy != the confusion matrix'
+        else:
+            want = ETT_WINDOWS[j['dataset']] * 96 * 7
+            if int(res.get('n', -1)) != want:
+                return f'{where}: n {res.get("n")} != {want} elements'
+            if not all(math.isfinite(float(res[k])) and float(res[k]) >= 0 for k in ('mse', 'mae')):
+                return f'{where}: mse / mae not finite non-negative'
+    except (KeyError, TypeError, ValueError) as e:
+        return f'{where}: {type(e).__name__} {e}'
+    return None
+
+
+def key(j, res):
+    return res['f1'] if j['task'] == 'mitbih' else res['mse']
+
+
+def reads_problem(j, reads, which):
+    """CC-01: the ETT reads of a process: (train, val) for the training, (val,) for the evaluation; exactly the registered rows, and
+    the process read exactly the bytes of those rows in the reading loop."""
+    want = ETT_READS[j['dataset']] if which == 'train' else ETT_READS[j['dataset']][1:]
+    if not isinstance(reads, list) or len(reads) != len(want):
+        return f'ETT data reads {reads!r} (want {len(want)})'
+    for r, (rows, d0, d1) in zip(reads, want):
+        if (int(r.get('rows', -1)), r.get('first_date'), r.get('last_date')) != (rows, d0, d1):
+            return f'ETT data read {r} != rows {rows} {d0} .. {d1}'
+        if not str(r.get('path', '')).endswith('/' + j['dataset'] + '.csv'):
+            return f'ETT data read path {r.get("path")}'
+        if r.get('rchar') is None or int(r['rchar']) != int(r['bytes']):
+            return f'ETT data read: bytes read by the process {r.get("rchar")} != the rows read {r.get("bytes")}'
+    return None
+
+
+def crosscheck_eval(j, ev, run, expect=None):
+    """CC-05 / CC-14: the evaluation of job j on run folder `run`: provenance, settings, registered analyses with their required fields
+    and sample counts, and the consistency of the analyses with the base evaluation. Returns a list of problems (empty = pass)."""
+    P = []
+    mode, r, al, depth = rr_expect(j)
+    task = 'mitbih' if j['task'] == 'mitbih' else 'ett'
+    if ev.get('eval_version') != 'v2':
+        P.append(f'eval_version {ev.get("eval_version")}')
+    if ev.get('job') != j['id']:
+        P.append(f'job {ev.get("job")}')
+    for k in ('source', 'manifest_sha', 'eval_sha'):
+        if expect and expect.get(k) is not None and ev.get(k) != expect[k]:
+            P.append(f'{k} {ev.get(k)} != {expect[k]}')
+    if ev.get('run') != os.path.realpath(run):
+        P.append('run path')
+    if ev.get('task') != task:
+        P.append(f'task {ev.get("task")}')
+    got = (ev.get('rr_mode'), int(ev.get('rr_r', -9)), float(ev.get('rr_alpha', -9.)), int(ev.get('trained_depth', -9)))
+    if got != (mode, r, al, depth):
+        P.append(f'rr settings {got} != {(mode, r, al, depth)}')
+    if int(ev.get('seed', -1)) != int(j['seed']) or int(ev.get('n_tokens', -1)) != int(j['n_tokens']):
+        P.append(f'seed / tokens {ev.get("seed")} / {ev.get("n_tokens")}')
+    want = j['analyses'].split(',')
+    if ev.get('analyses') != want:
+        P.append(f'analyses {ev.get("analyses")} != {want}')
+    base = ev.get('base')
+    p = metric_problem(j, base, 'base')
+    if p:
+        return P + [p]
+    want_sc = None if j['cond'] == 'D' else True
+    if base.get('self_check_equal') is not want_sc:
+        P.append(f'self-check {base.get("self_check_equal")} (registered {want_sc})')
+    nsamp = VAL_N if task == 'mitbih' else ETT_WINDOWS[j['dataset']]
+    for k in (['energy'] + (['energy_r0'] if mode in ('fb', 'nou') else [])) if 'energy' in want else []:
+        e = ev.get(k)
+        try:
+            ok = isinstance(e, dict) and int(e.get('n_samples', -1)) == nsamp and \
+                all(math.isfinite(float(e[q])) for q in ('total_op', 'ac_op', 'mac_op', 'params', 'syops_firing_rate', 'syn_energy_uJ')) and \
+                all(float(e[q]) > 0 for q in ('total_op', 'ac_op', 'params', 'syn_energy_uJ')) and float(e['mac_op']) >= 0 and \
+                0 <= float(e['syops_firing_rate']) <= 1 and isinstance(e.get('neuron'), dict) and \
+                int(round(float(e['params']))) == int(ev.get('params', -1))                       # CD-04
+        except (KeyError, TypeError, ValueError):
+            ok = False
+        if not ok:
+            P.append(f'{k}: missing fields / samples / non-finite / non-positive / params')
+    if 'rsweep' in want:
+        sw = ev.get('rsweep') or {}
+        if sorted(sw) != [str(x) for x in range(6)]:
+            P.append(f'rsweep keys {sorted(sw)}')
+        else:
+            P += [q for q in (metric_problem(j, sw[x], f'rsweep {x}') for x in sorted(sw)) if q]
+            if not metric_problem(j, sw[str(depth)], 'rsweep') and not same_metric(sw[str(depth)], base):
+                P.append('rsweep at the trained depth != base')
+    if 'zeroshot' in want:
+        zs = ev.get('zeroshot_fb') or {}
+        if sorted(zs) != [str(x) for x in range(1, 6)]:
+            P.append(f'zeroshot keys {sorted(zs)}')
+        else:
+            P += [q for q in (metric_problem(j, zs[x], f'zeroshot {x}') for x in sorted(zs)) if q]
+    if 'events' in want:
+        e = ev.get('events') or {}
+        c = e.get('counts') or {}
+        need = ('rows', 'eligible', 'A', 'B', 'rows_with_A', 'rows_with_B', 'A_nz', 'B_nz')
+        if not all(isinstance(c.get(q), int) and c[q] >= 0 for q in need) or c['A_nz'] > c['A'] or c['B_nz'] > c['B']:
+            P.append(f'events counts {c}')
+        P += [q for q in (metric_problem(j, e.get(w), f'events {w}') for w in ('base', 'restore_A', 'restore_B')) if q]
+        P += [q for q in (metric_problem(j, (e.get(f'ctl_{kd}') or {}).get(str(g)), f'events ctl_{kd} {g}') for kd in 'AB' for g in range(3)) if q]
+        if sorted(e.get('ctl_mass') or {}) != sorted(f'{kd}{g}' for kd in 'AB' for g in range(3)) or sorted(e.get('current') or {}) != ['A', 'B']:
+            P.append('events ctl_mass / current fields')
+        else:
+            P += events_problems(e, c)
+        if not metric_problem(j, e.get('base'), 'events base') and not same_metric(e['base'], base):
+            P.append('events base != base')
+    if 'dep' in want:
+        d = ev.get('dep') or {}
+        if int(d.get('n_tokens', -1)) != int(j['n_tokens']) or int(d.get('n_pre', -1)) != int(j['n_tokens']) // 2 or len(d.get('perms', [])) != 5:
+            P.append('dep tokens / n_pre / permutations')
+        else:
+            P += [q for q in (metric_problem(j, x.get('metric'), f'dep perm {i}') for i, x in enumerate(d['perms'])) if q]
+            try:
+                if not all(math.isfinite(float(x[q])) and float(x[q]) >= 0 for x in d['perms'] for q in ('mem_rel', 'score_rel', 'attn_rel')):
+                    P.append('dep: non-finite / negative relative changes')
+                if [x.get('perm') for x in d['perms']] != reg_perms(int(j['n_tokens']) // 2):          # CD-04
+                    P.append('dep: permutations != the registered ones')
+                if task == 'mitbih' and not all(0. <= float(x['flip']) <= 1. for x in d['perms']):
+                    P.append('dep: flip missing / outside [0, 1]')
+            except (KeyError, TypeError, ValueError) as ex:
+                P.append(f'dep fields {type(ex).__name__} {ex}')
+        if metric_problem(j, d.get('base'), 'dep base') or not same_metric(d['base'], base):
+            P.append('dep base != base')
+    if task == 'mitbih' and 'energy' in want and ev.get('val_result_files') not in (expect or {}).get('val_result_files', ('written', 'identical')):
+        P.append(f'val_result_files {ev.get("val_result_files")}')
+    if task == 'ett':
+        q = reads_problem(j, ev.get('data_read'), 'eval')
+        if q:
+            P.append(q)
+    return P
+
+
+def events_problems(e, c):
+    """CD-04: internal consistency of the event analysis: control masses (3 draws: the same events and total |delta|; applied <= total;
+    total count = the event count), intervention sizes (finite, non-negative; total |delta| = the restored score mass), and with no event
+    of a kind: restore / controls = the base metric and zero sizes."""
+    P = []
+    try:
+        for kd in 'AB':
+            n = int(c[kd])
+            if not (c[kd] <= c['eligible'] and c[f'rows_with_{kd}'] <= c['rows'] and c[f'rows_with_{kd}'] <= c[kd]):
+                P.append(f'events {kd}: counts not consistent')
+            ms = [e['ctl_mass'][f'{kd}{g}'] for g in range(3)]
+            cur = e['current'][kd]
+            vals = [float(cur['restore_abs']), float(cur['restore_rel'])] + [float(cur['ctl_rel'][str(g)]) for g in range(3)]
+            if sorted(cur['ctl_rel']) != ['0', '1', '2'] or not all(math.isfinite(v) and v >= 0 for v in vals):
+                P.append(f'events {kd}: intervention sizes missing / non-finite / negative')
+            for m in ms:
+                if not (int(m['total_n']) == n and 0 <= int(m['applied_n']) <= int(m['total_n'])
+                        and 0. <= float(m['applied_abs']) <= float(m['total_abs']) * (1 + 1e-6) + 1e-9):
+                    P.append(f'events {kd}: control mass {m} (events {n})')
+            if len({float(m['total_abs']) for m in ms}) != 1:
+                P.append(f'events {kd}: total |delta| differs between the control draws')
+            if abs(float(ms[0]['total_abs']) - float(cur['restore_abs'])) > 1e-3 * max(1., float(cur['restore_abs'])):
+                P.append(f'events {kd}: total |delta| {ms[0]["total_abs"]} != restored score mass {cur["restore_abs"]}')
+            if n == 0 and (any(v != 0 for v in vals) or not same_metric(e[f'restore_{kd}'], e['base'])
+                           or not all(same_metric(e[f'ctl_{kd}'][str(g)], e['base']) for g in range(3))):
+                P.append(f'events {kd}: no event, but the restore / controls differ from the base or the sizes are not 0')
+    except (KeyError, TypeError, ValueError) as ex:
+        P.append(f'events fields {type(ex).__name__} {ex}')
+    return P
+
+
+def cfg_problem(j, cfg, argv):
+    """CD-04: the saved configuration against the job: task data, patch / stride / padding, the control flags of the condition."""
+    def opt(k):
+        return argv[argv.index(k) + 1] if k in argv else None
+    want = dict(patch_size=int(j['patch']), neo_shuffle=(j['cond'] == 'S'), neo_memoryless=(j['cond'] == 'M'), hippo_ssa=(j['cond'] == 'D'),
+                neo_dh=0)
+    if j['task'] == 'mitbih':
+        want.update(token_step=int(j['stride']), token_lpad=int(j['lpad'] or 0), token_pad=1, data='UEA', data_path='ECG', seq_len=187)
+    else:
+        want.update(data=j['dataset'], data_path=f'{j["dataset"]}.csv', seq_len=96, pred_len=96)
+    bad = {k: (cfg.get(k), v) for k, v in want.items() if (bool(cfg.get(k)) if isinstance(v, bool) else cfg.get(k)) != v}
+    if os.path.realpath(str(cfg.get('root_path'))) != os.path.realpath(str(opt('--root_path'))):
+        bad['root_path'] = (cfg.get('root_path'), opt('--root_path'))
+    return f'config.pt != the job: {bad}' if bad else None
+
+
+def check_attempt(j, att, log_root, argv, smoke=False, eval_path=None, expect=None):
+    """The completion checks of one attempt (the judge, summarize_qa36.py, repeats them from the raw files). v2: CC-03 / CC-05."""
     def bad(why, retry=False):
         return dict(ok=False, retry=retry, why=why)
     tr = open(os.path.join(att, 'train.rc')).read().strip()
     if tr != '0':
         return bad(f'train rc {tr}', retry=True)
-    er = open(os.path.join(att, 'eval.rc')).read().strip() if os.path.exists(os.path.join(att, 'eval.rc')) else 'missing'
+    eval_path = eval_path or os.path.join(att, 'eval.json')
+    erc = os.path.join(os.path.dirname(eval_path), 'eval.rc')
+    er = open(erc).read().strip() if os.path.exists(erc) else 'missing'
     if er != '0':
-        return bad(f'eval rc {er}', retry=False)
+        return bad(f'eval rc {er} ({erc})', retry=False)
     run = open(os.path.join(att, 'run_dir.txt')).read().strip()
     if not run.startswith(log_root + '/'):
         return bad('run folder outside the attempt log root')
@@ -335,13 +848,31 @@ def check_attempt(j, att, log_root, argv, smoke=False):
     if mk['start'].get('argv') != argv:
         return bad('start record argv != the manifest argv')
     E = int(argv[argv.index('-e') + 1])
+    if int(mk['start'].get('seed', -1)) != int(j['seed']) or int(mk['start'].get('epochs', -1)) != E:
+        return bad(f'start record seed / epochs {mk["start"].get("seed")} / {mk["start"].get("epochs")}')
+    if os.path.realpath(str(mk['end'].get('weights'))) != os.path.realpath(os.path.join(run, 'model_state', 'best+model.pt')) \
+            or not os.path.exists(os.path.join(run, 'model_state', 'best+model.pt')):
+        return bad(f'end record weights {mk["end"].get("weights")}')
+    import torch                                                       # the saved configuration (what the evaluation loads)
+    cfg = torch.load(os.path.join(run, 'model_state', 'config.pt'), map_location='cpu')
+    mode, r, al, depth = rr_expect(j)
+    if (int(cfg.get('seed', -1)), int(cfg.get('val_only', 0) or 0), str(cfg.get('rr_mode', 'none') or 'none'), int(cfg.get('rr_r', 1)),
+            float(cfg.get('rr_alpha', 0.25))) != (int(j['seed']), 1, mode, r, al):
+        return bad('config.pt seed / val_only / rr settings != the job')
+    if j['task'] == 'mitbih' and (not cfg.get('mitbih_val') or cfg.get('test')):
+        return bad('config.pt: MIT-BIH without --mitbih_val or with --test')
+    q = cfg_problem(j, cfg, argv)
+    if q:
+        return bad(q)
+    if not smoke and E != REG_EPOCHS['mitbih' if j['task'] == 'mitbih' else 'ett']:       # CD-11: the registered cap
+        return bad(f'{E} epochs in the argv != the registered {REG_EPOCHS}')
     rows = list(csv.DictReader(open(os.path.join(run, 'log', 'best_log_0.csv'))))
-    ep = [int(r['epoch']) for r in rows]
+    ep = [int(x['epoch']) for x in rows]
     if ep != list(range(len(ep))) or not ep:
         return bad(f'epochs not contiguous from 0: {ep[:5]}...')
     if not finite_rows(rows):
         return bad('a non-finite value in the validation history')
-    out = dict(ok=True, run=run, epochs_logged=len(ep))
+    out = dict(ok=True, run=run, epochs_logged=len(ep), eval_path=eval_path)
     if j['task'] == 'mitbih':
         if len(ep) != E or int(mk['end'].get('epochs_run', -1)) != E:
             return bad(f'MIT-BIH: {len(ep)} epochs logged, end record {mk["end"].get("epochs_run")}, registered {E}')
@@ -350,51 +881,68 @@ def check_attempt(j, att, log_root, argv, smoke=False):
         if len(confs) != E:
             return bad(f'{len(confs)} confusion lines for {E} epochs')
         conf = [[int(x) for x in row.split()] for row in confs[-1].split(' | ')]
+        p = conf_problem(conf)
+        if p:
+            return bad(f'last training confusion matrix: {p}')
         f1c = f1_from_conf(conf)
         if abs(f1c - float(rows[-1]['val_f1'])) > 1e-6:
             return bad(f'confusion-matrix F1 {f1c:.6f} != logged {rows[-1]["val_f1"]}')
-        out.update(val_f1_csv=float(rows[-1]['val_f1']), val_f1_conf=f1c, conf_last=conf)
+        out.update(val_f1_csv=float(rows[-1]['val_f1']), val_f1_str=rows[-1]['val_f1'], val_f1_conf=f1c, conf_last=conf)
     else:
+        q = reads_problem(j, mk['start'].get('data_read'), 'train')
+        if q:
+            return bad(q)
         be = open(os.path.join(run, 'log', 'best_epoch.txt')).read().split()
         n_run, best_ep = int(be[2]), int(be[0])
         if n_run != len(ep) or n_run != int(mk['end'].get('epochs_run', -1)) or best_ep != int(mk['end'].get('best_epoch', -2)):
             return bad('ETT: epochs_run / best_epoch disagree between best_epoch.txt, the history and the end record')
         P = int(argv[argv.index('--patience') + 1])
+        if P != REG_PATIENCE:                                          # CD-11
+            return bad(f'patience {P} != the registered {REG_PATIENCE}')
+        hist = json.load(open(os.path.join(run, 'log', 'qa36_val_hist.json')))
+        H = hist['epochs']
+        if [int(h['epoch']) for h in H] != ep or int(hist.get('patience', -1)) != P or int(hist.get('max_epochs', -1)) != E:
+            return bad('ETT: the full-precision history epochs / patience / cap != the run')
+        if not all(math.isfinite(float(h[q])) for h in H for q in ('val_l1', 'val_mse', 'val_mae', 'train_l1', 'lr')):
+            return bad('ETT: a non-finite value in the full-precision history')
+        vals = [float(h['val_l1']) for h in H]
+        n_rule, be_rule, stopped, trace = replay_stop(vals, P, E)       # CC-03: the stop from the values, not from the printed lines
+        if n_rule != n_run or not (stopped or n_run == E):
+            return bad(f'ETT: the rule (patience {P}, at most {E} epochs) stops after {n_rule} epochs '
+                       f'({"early" if stopped else "cap / incomplete"}), the run ran {n_run}')
+        if be_rule != best_ep:
+            return bad(f'ETT: best epoch {best_ep} != the rule {be_rule}')
+        if be[1] != f'{vals[be_rule]:.6f}':                             # CD-11: the best L1 of best_epoch.txt
+            return bad(f'ETT: best_epoch.txt best L1 {be[1]} != {vals[be_rule]:.6f}')
+        for e, h in enumerate(H):
+            if (int(h['best_epoch']), int(h['wait']), bool(h['stop'])) != (trace[e][0], trace[e][1], stopped and e == n_rule - 1):
+                return bad(f'ETT: epoch {e} best / wait / stop {h["best_epoch"]} / {h["wait"]} / {h["stop"]} != the rule {trace[e]}')
+            if [rows[e]['train_loss'], rows[e]['val_loss'], rows[e]['val_mse'], rows[e]['val_mae']] != \
+                    [f'{h["train_l1"]:.6f}', f'{h["val_l1"]:.6f}', f'{h["val_mse"]:.6f}', f'{h["val_mae"]:.6f}']:
+                return bad(f'ETT: epoch {e} csv row != the full-precision history')
+        if (mk['end'].get('stop'), int(mk['end'].get('wait', -1)), int(mk['end'].get('patience', -1))) != \
+                ('early' if stopped else 'cap', trace[-1][1], P):
+            return bad('ETT: end record stop / wait / patience != the rule')
         so = open(os.path.join(att, 'train.stdout'), errors='replace').read()
-        pb = [(int(e), int(b)) for e, b in re.findall(r'^epoch (\d+) \(lr=\S+\) train L1 \S+ val L1 \S+ \(best \S+ @ (-?\d+)\)', so, flags=re.M)]
-        if [e for e, _ in pb] != ep:
-            return bad('ETT: the epoch lines of the stdout != the logged epochs')
-        stop_at = next((e for e, b in pb if e - b >= P), None)       # the full-precision decisions, as the code printed them
-        want = (stop_at + 1) if stop_at is not None else E
-        if n_run != want:
-            return bad(f'ETT: stopped after {n_run} epochs, the first stop of the rule (patience {P}) is after {want}')
-        if pb[-1][1] != best_ep or (stop_at is not None and 'Early stopping' not in so):
-            return bad('ETT: the printed best epoch / early-stopping line disagree with best_epoch.txt')
-        best, wait, stop6, ties = float('inf'), 0, None, 0                # the same rule on the 6-decimal history (report only)
-        for i, r in enumerate(rows):
-            v = float(r['val_loss'])
-            if v < best:
-                best, wait = v, 0
-            else:
-                ties += int(v == best)
-                wait += 1
-            if wait >= P and stop6 is None:
-                stop6 = i
+        pl = re.findall(r'^epoch (\d+) \(lr=(\S+)\) train L1 (\S+) val L1 (\S+) \(best (\S+) @ (-?\d+)\)', so, flags=re.M)
+        want_pl = [(str(e), f'{H[e]["lr"]:.3e}', f'{H[e]["train_l1"]:.5f}', f'{H[e]["val_l1"]:.5f}', f'{vals[trace[e][0]]:.5f}', str(trace[e][0]))
+                   for e in range(n_rule)]                             # CD-11: every printed field of every epoch line
+        if pl != want_pl or (('Early stopping' in so) != stopped):
+            return bad('ETT: the printed epoch lines (lr / train / val / best L1, best epoch) or early-stopping line disagree with the rule')
         for sub, w in (('last', 'last'), ('', 'best')):
             fp = json.load(open(os.path.join(run, 'log', sub, 'full_precision.json')))
-            if fp.get('split') != 'val' or fp.get('weights') != w or not all(math.isfinite(float(fp[k])) for k in ('mse', 'mae')):
-                return bad(f'ETT: {sub or "best"} full_precision.json split / weights / finiteness')
-        out.update(epochs_run=n_run, best_epoch=best_ep, rounding_ties=ties, stop_6dec_agrees=((stop6 + 1) if stop6 is not None else E) == n_run)
-    ev = json.load(open(os.path.join(att, 'eval.json')))
-    want_sc = None if j['cond'] == 'D' else True                     # Spikformer(DE): its own forward only (no re-implementation)
-    if ev['base'].get('self_check_equal') is not want_sc:
-        return bad(f'evaluation self-check {ev["base"].get("self_check_equal")} (registered {want_sc})')
-    if int(ev['n_tokens']) != int(j['n_tokens']):
-        return bad(f'tokens {ev["n_tokens"]} != registered {j["n_tokens"]}')
+            if fp.get('split') != 'val' or fp.get('weights') != w or not all(math.isfinite(float(fp[k])) for k in ('mse', 'mae')) \
+                    or int(fp.get('n', -1)) != ETT_WINDOWS[j['dataset']] * 96 * 7:            # CD-04: n
+                return bad(f'ETT: {sub or "best"} full_precision.json split / weights / finiteness / n')
+        out.update(epochs_run=n_run, best_epoch=best_ep, stopped_early=stopped)
+    ev = json.load(open(eval_path))
+    probs = crosscheck_eval(j, ev, run, expect)
+    if probs:
+        return bad('evaluation: ' + '; '.join(probs[:6]))
     if j['task'] == 'mitbih':
-        d = abs(ev['base']['f1'] - out['val_f1_csv'])
         out['eval_minus_csv_f1'] = ev['base']['f1'] - out['val_f1_csv']
-        if d > 1e-3:
+        out['eval_conf_equals_training_last'] = ev['base']['conf'] == out['conf_last']
+        if abs(out['eval_minus_csv_f1']) > 1e-3:
             return bad(f'evaluation F1 {ev["base"]["f1"]:.6f} vs logged {out["val_f1_csv"]:.6f} (> 1e-3)')
     else:
         fp = json.load(open(os.path.join(run, 'log', 'last', 'full_precision.json')))
@@ -402,13 +950,15 @@ def check_attempt(j, att, log_root, argv, smoke=False):
         if abs(out['eval_minus_final_mse']) > 1e-4 * float(fp['mse']):
             return bad(f'evaluation MSE {ev["base"]["mse"]:.6f} vs final_test {fp["mse"]:.6f}')
     if not smoke and (j.get('qa15_same') or j.get('qa21_same')):
-        ref = stored_csv(j)
-        new = open(os.path.join(run, 'log', 'best_log_0.csv')).read().splitlines()
         out['stored_dir'] = stored_dir(j)
-        out['stored_identical'] = ref is not None and ref == new
-        if j['task'] == 'ett' and out['stored_identical']:
-            sb = open(os.path.join(stored_dir(j), 'log', 'best_epoch.txt')).read()
-            out['stored_identical'] = sb == open(os.path.join(run, 'log', 'best_epoch.txt')).read()
+        same = True
+        for name in ('best_log_0.csv',) + (('best_epoch.txt',) if j['task'] != 'mitbih' else ()):
+            ref = stored_bytes(j, name)                                  # CD-05: raw bytes
+            new = open(os.path.join(run, 'log', name), 'rb').read()
+            out[f'stored_sha256 {name}'] = hashlib.sha256(ref).hexdigest() if ref is not None else None
+            out[f'new_sha256 {name}'] = hashlib.sha256(new).hexdigest()
+            same = same and ref is not None and ref == new
+        out['stored_identical'] = same
     return out
 
 
@@ -423,7 +973,7 @@ def main():
     ap.add_argument('--max_attempts', type=int, default=2)
     a = ap.parse_args()
     signal.signal(signal.SIGTERM, lambda *_: sys.exit(0))
-    Driver(a).run()
+    sys.exit(Driver(a).run())
 
 
 if __name__ == '__main__':

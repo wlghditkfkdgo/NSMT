@@ -290,6 +290,22 @@ def _qa36_mark(args, stage, **kw):
     os.replace(p + '.tmp', p)
 
 
+_QA36_HIST = []
+
+
+def _qa36_hist(args, row, **meta):
+    """MODI 2026-12-27 (qa36 / E38, Codex CC-03): log/qa36_val_hist.json = every epoch's full-precision validation L1 / MSE / MAE (the
+    values the stopping rule used; json floats round-trip exactly) with the best epoch, the wait and the stop flag after the epoch,
+    rewritten atomically after each epoch; --val_only 1 only."""
+    import json
+    _QA36_HIST.append(row)
+    p = os.path.join(args.save_log_path, 'qa36_val_hist.json')
+    with open(p + '.tmp', 'w') as f:
+        json.dump(dict(rule='val L1 strictly below the best resets the wait; stop when wait >= patience; at most max_epochs',
+                       epochs=_QA36_HIST, **meta), f, indent=1, allow_nan=False)
+    os.replace(p + '.tmp', p)
+
+
 def main():
     fc = split_args()
     cfg = parse_arguments()
@@ -300,15 +316,22 @@ def main():
     set_random_seed(args.seed)
     t0 = time.time()
     da = data_args(args, fc)
+    vo = int(getattr(args, 'val_only', 0) or 0)                       # MODI 2026-12-27 (qa36 / E38): --val_only 1 builds no test split
+    if vo:                                                             # MODI 2026-12-27 (qa36, Codex CC-01): ... and reads no test row
+        import data_provider.data_loader as _ettdl
+        _ettdl.VAL_ONLY = True
+        if args.data not in ('ETTh1', 'ETTm1') or args.data_path != f'{args.data}.csv':       # CD-01: the registered pairs only
+            raise RuntimeError(f'--val_only 1: data {args.data} / {args.data_path} is not a registered pair (nothing opened)')
+        _ettdl.VAL_ONLY_ROOT = os.path.realpath(da.root_path)
     _, train_dl = data_provider(da, 'train')
     _, val_dl = data_provider(da, 'val')
-    vo = int(getattr(args, 'val_only', 0) or 0)                       # MODI 2026-12-27 (qa36 / E38): --val_only 1 builds no test split
     if vo:
         test_dl = None
         _left = [p for p in (args.save_log_path, args.save_model_state_path) if os.listdir(p)]
         if _left:
             raise RuntimeError(f'--val_only 1: the run folder is not new ({_left}); every attempt needs its own --log_dir')
-        _qa36_mark(args, 'start', argv=list(_QA36_ARGV), epochs=int(args.epoch), seed=int(args.seed))
+        _qa36_mark(args, 'start', argv=list(_QA36_ARGV), epochs=int(args.epoch), seed=int(args.seed),
+                   data_read=[dict(r) for r in _ettdl.READS])
     else:
         _, test_dl = data_provider(da, 'test')
     args.print_info()
@@ -439,6 +462,10 @@ def main():
             wait += 1
         print(f"epoch {epoch} (lr={opt.param_groups[0]['lr']:.3e}) train L1 {tr['loss']:.5f} val L1 {va['loss']:.5f} "
               f"(best {best:.5f} @ {best_epoch}) {time.time() - t0:.0f}s", flush=True)
+        if vo:                                                         # MODI 2026-12-27 (qa36, Codex CC-03): full-precision history
+            _qa36_hist(args, dict(epoch=epoch, val_l1=float(va['loss']), val_mse=float(va['mse']), val_mae=float(va['mae']),
+                                  train_l1=float(tr['loss']), lr=float(opt.param_groups[0]['lr']), best_epoch=int(best_epoch),
+                                  wait=int(wait), stop=bool(wait >= fc.patience)), patience=int(fc.patience), max_epochs=int(args.epoch))
         if wait >= fc.patience:
             print('Early stopping', flush=True)
             break
@@ -457,7 +484,8 @@ def main():
         model.load_state_dict(torch.load(ckpt, map_location=args.device))
         final_test(args, model, val_dl, args.save_log_path, fc.pred_len, 'best', split='val')
         _qa36_mark(args, 'end', epochs_run=int(epochs_run), best_epoch=int(best_epoch),
-                   weights=os.path.join(args.save_model_state_path, 'best+model.pt'))
+                   weights=os.path.join(args.save_model_state_path, 'best+model.pt'),
+                   stop=('early' if wait >= fc.patience else 'cap'), wait=int(wait), patience=int(fc.patience))   # MODI (qa36, CC-03)
     else:
         final_test(args, model, test_dl, os.path.join(args.save_log_path, 'last'), fc.pred_len, 'last')
         model.load_state_dict(torch.load(ckpt, map_location=args.device))

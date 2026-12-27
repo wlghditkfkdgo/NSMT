@@ -62,6 +62,22 @@ def check_model(m):
             bad.append(f'{k} {want}')
     if float(getattr(m, 'neo_kd_w', 0.) or 0.) != 0.:
         bad.append('neo_kd_w 0')
+    # MODI 2026-12-27 (Codex audit CC-13): the reads start from the zero neuron state only with these neurons
+    if getattr(m, 'neo_init', 'zero') != 'zero':
+        bad.append('neo_init zero')
+    if getattr(m, 'neuron_all', 'sj_lif') != 'lif':
+        bad.append('neuron_all lif (spikeDE hippocampus neurons: no state kept between calls)')
+    if getattr(m, 'neo_neuron', '') != 'pop_lif' or getattr(m, 'neo_where', '') != 'both':
+        bad.append('pop LIF Neocortex (neo_neuron pop_lif, neo_where both)')
+    if getattr(m, 'neo_learn_tau', False) or (getattr(m, 'neo_tau_eps', 'none') or 'none') != 'none':
+        bad.append('fixed Neocortex time constants (no neo_learn_tau / neo_tau_eps)')
+    # MODI 2026-12-27 (Codex audit CD-12): no DH-SNN Neocortex; the Neocortex layers are the pop LIF NeoLayer modules
+    if getattr(m, 'neo_dh', False) or any(type(x).__name__ == 'DHNeoLayer' for x in m.modules()):
+        bad.append('no DH-SNN Neocortex (neo_dh 0)')
+    if not hasattr(m.time_block, 'Mem') or not all(type(x).__name__ == 'NeoLayer' and x.spikede and not x.recurrent
+                                                   and any(type(y).__name__ == 'PopulationFLIF' for y in x.lif.modules())
+                                                   for x in m.time_block.Mem):
+        bad.append('pop LIF Neocortex layers (time_block.Mem: passive NeoLayer with a PopulationFLIF neuron)')
     if getattr(m.encoding_neo, 'pos', None) is not None or getattr(m.encoding, 'pos', None) is not None:
         bad.append('no position embedding')
     if m.encoding_neo.embed_dim != m.encoding.embed_dim:

@@ -15,6 +15,77 @@ from data_provider.augmentation import run_augmentation_single
 
 warnings.filterwarnings('ignore')
 
+# MODI 2026-12-27 (qa36 / E38, Codex audit CC-01): validation-only reading of the ETT files. VAL_ONLY = True (set by
+# train_forecast.py --val_only 1 and eval_qa36.py before any dataset is built) makes Dataset_ETT_hour / Dataset_ETT_minute parse only
+# the header and the rows of the split's own end border (train: border2s[0], val: border2s[1]); no byte after that row's newline is
+# read from the file (read_head), so the test-period rows are never read, parsed or standardised, and flag 'test' is refused. The
+# parsed rows, the scaler (fit on the train rows), the standardised values (StandardScaler.transform is element-wise) and the train /
+# val windows are the ones of the full-file path. READS records every read (path, rows, bytes, the bytes the process read in the
+# reading loop (/proc/self/io rchar), first / last date). False (default): unchanged.
+VAL_ONLY = False
+READS = []
+# MODI 2026-12-27 (qa36, Codex audit CD-01): under VAL_ONLY only these class / file pairs are read (checked before any file is opened);
+# VAL_ONLY_ROOT (if set) = the only data folder (realpath); every other dataset class of this module refuses to be built (no file opened).
+VAL_ONLY_FILES = {'Dataset_ETT_hour': 'ETTh1.csv', 'Dataset_ETT_minute': 'ETTm1.csv'}
+VAL_ONLY_ROOT = None
+
+
+def _rchar():
+    """(rchar of this process before this call's own read, bytes this call read): one raw read of /proc/self/io."""
+    try:
+        fd = os.open('/proc/self/io', os.O_RDONLY)
+        try:
+            raw = os.read(fd, 4096)
+        finally:
+            os.close(fd)
+        for line in raw.decode().splitlines():
+            if line.startswith('rchar:'):
+                return int(line.split()[1]), len(raw)
+    except (OSError, ValueError):
+        pass
+    return None, None
+
+
+def read_head(path, n_rows):
+    """The header and the first n_rows data rows of a CSV file as a DataFrame. Unbuffered reads of at most as many bytes as newlines
+    are still needed (every line holds at least its newline), so no byte after the n_rows-th data row's newline is read."""
+    import io
+    need = n_rows + 1
+    buf = bytearray()
+    seen = 0
+    r0, n0 = _rchar()
+    with open(path, 'rb', buffering=0) as f:
+        while seen < need:
+            b = f.read(need - seen)
+            if not b:
+                break
+            buf += b
+            seen += b.count(b'\n')
+    r1, _ = _rchar()
+    if seen != need or not buf.endswith(b'\n'):
+        raise RuntimeError(f'read_head {path}: {seen} lines, {need} needed')
+    df = pd.read_csv(io.BytesIO(bytes(buf)))
+    if len(df) != n_rows:
+        raise RuntimeError(f'read_head {path}: {len(df)} rows parsed, {n_rows} wanted')
+    READS.append(dict(path=os.path.realpath(path), rows=int(n_rows), bytes=len(buf),
+                      rchar=(r1 - r0 - n0) if (r0 is not None and r1 is not None) else None,
+                      first_date=str(df['date'].iloc[0]), last_date=str(df['date'].iloc[-1])))
+    return df
+
+
+def _ett_raw(ds, border2s):
+    """the raw DataFrame of an ETT dataset object: the whole file (default) or, with VAL_ONLY, the rows up to its split's end."""
+    path = os.path.join(ds.root_path, ds.data_path)
+    if not VAL_ONLY:
+        return pd.read_csv(path)
+    if VAL_ONLY_FILES.get(type(ds).__name__) != ds.data_path:          # CD-01: before any open
+        raise RuntimeError(f'VAL_ONLY: {type(ds).__name__} with {ds.data_path} is not a registered class / file pair (nothing opened)')
+    if VAL_ONLY_ROOT is not None and os.path.realpath(ds.root_path) != VAL_ONLY_ROOT:
+        raise RuntimeError(f'VAL_ONLY: data folder {ds.root_path} != the registered {VAL_ONLY_ROOT} (nothing opened)')
+    if ds.set_type == 2:
+        raise RuntimeError('VAL_ONLY: the ETT test split is never opened (nothing opened)')
+    return read_head(path, border2s[ds.set_type])
+
 
 class Dataset_ETT_hour(Dataset):
     def __init__(self, args, root_path, flag='train', size=None,
@@ -48,11 +119,10 @@ class Dataset_ETT_hour(Dataset):
 
     def __read_data__(self):
         self.scaler = StandardScaler()
-        df_raw = pd.read_csv(os.path.join(self.root_path,
-                                          self.data_path))
-
         border1s = [0, 12 * 30 * 24 - self.seq_len, 12 * 30 * 24 + 4 * 30 * 24 - self.seq_len]
         border2s = [12 * 30 * 24, 12 * 30 * 24 + 4 * 30 * 24, 12 * 30 * 24 + 8 * 30 * 24]
+        df_raw = _ett_raw(self, border2s)                              # MODI 2026-12-27 (qa36, CC-01): pd.read_csv unless VAL_ONLY
+
         border1 = border1s[self.set_type]
         border2 = border2s[self.set_type]
 
@@ -141,11 +211,10 @@ class Dataset_ETT_minute(Dataset):
 
     def __read_data__(self):
         self.scaler = StandardScaler()
-        df_raw = pd.read_csv(os.path.join(self.root_path,
-                                          self.data_path))
-
         border1s = [0, 12 * 30 * 24 * 4 - self.seq_len, 12 * 30 * 24 * 4 + 4 * 30 * 24 * 4 - self.seq_len]
         border2s = [12 * 30 * 24 * 4, 12 * 30 * 24 * 4 + 4 * 30 * 24 * 4, 12 * 30 * 24 * 4 + 8 * 30 * 24 * 4]
+        df_raw = _ett_raw(self, border2s)                              # MODI 2026-12-27 (qa36, CC-01): pd.read_csv unless VAL_ONLY
+
         border1 = border1s[self.set_type]
         border2 = border2s[self.set_type]
 
@@ -842,3 +911,19 @@ class Dataset_Pred(Dataset):
 
     def inverse_transform(self, data):
         return self.scaler.inverse_transform(data)
+
+
+def _refuse_under_val_only(cls):
+    """MODI 2026-12-27 (qa36, Codex audit CD-01): with VAL_ONLY the class refuses to be built (before its __init__ opens a file)."""
+    init = cls.__init__
+
+    def __init__(self, *a, **k):
+        if VAL_ONLY:
+            raise RuntimeError(f'VAL_ONLY: {cls.__name__} is not a registered validation-only dataset (nothing opened)')
+        return init(self, *a, **k)
+    cls.__init__ = __init__
+    return cls
+
+
+for _c in (Dataset_Custom, Dataset_M4, PSMSegLoader, MSLSegLoader, SMAPSegLoader, SMDSegLoader, SWATSegLoader, UEAloader, Dataset_Pred):
+    _refuse_under_val_only(_c)

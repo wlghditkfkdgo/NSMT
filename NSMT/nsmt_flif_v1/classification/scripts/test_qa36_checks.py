@@ -1,0 +1,449 @@
+"""MODI 2026-12-27 (qa36 / E38, after Codex audit CC): tests of the v2 completion checks of qa36_driver.py with planted records.
+  CC-03: replay_stop (Codex's two counterexamples must not pass), CC-05: crosscheck_eval (a valid planted evaluation passes; Codex's
+  counterexample -- an fb run whose evaluation names another run folder and rr_mode inj -- and other single-field changes fail),
+  conf_problem, reads_problem (CC-01), procs_of (CC-06: an attempt's processes, a10 is not a1).
+v2b (after Codex audit CD): CD-04 malformed evaluations and saved configurations; CD-02 the gate state transitions (STOP restored
+  from the records after a restart; STOP written before DONE / FAILED); CD-07 the attempt lock; CD-01 the validation-only data guards
+  (the class / file pairs and the data folder refused before any file is opened).
+usage: python -I -B nsmt_flif_v1/classification/scripts/test_qa36_checks.py   -> 'ALL PASS n' (exit 0) or 'FAILED n'"""
+import copy
+import json
+import os
+import sys
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+sys.path.insert(0, HERE)
+import qa36_driver as drv                                             # noqa: E402
+
+N = [0, 0]
+
+
+def t(name, got, want):
+    ok = got == want
+    N[0 if ok else 1] += 1
+    if not ok:
+        print(f'FAIL {name}: got {got!r}, want {want!r}')
+
+
+# ---------------------------------------------------------------- CC-03 replay_stop
+n, be, st, tr = drv.replay_stop([1.0, 0.9, 0.8, 0.7], 3, 50)
+t('replay improving: not stopped, incomplete', (n, be, st), (4, 3, False))
+t('replay improving: trace', tr, [(0, 0), (1, 0), (2, 0), (3, 0)])
+n, be, st, tr = drv.replay_stop([1.0, 1.1, 1.2, 1.3, 1.4], 3, 50)
+t('replay worsening: stops after 4 epochs', (n, be, st), (4, 0, True))
+n, be, st, _ = drv.replay_stop([1.0, 1.0, 1.0, 1.0], 3, 50)
+t('replay tie is not an improvement', (n, be, st), (4, 0, True))
+n, be, st, _ = drv.replay_stop([1.0, 0.9, 0.95, 0.85, 0.9, 0.9, 0.9], 3, 50)
+t('replay reset', (n, be, st), (7, 3, True))
+n, be, st, _ = drv.replay_stop([1.0 - 0.01 * i for i in range(50)], 3, 50)
+t('replay cap', (n, be, st), (50, 49, False))
+
+
+def hist_check(vals, printed_best, P=3, E=50):
+    """the v2 rule check of check_attempt on a planted history: run length / best epoch / per-epoch best as the code recorded."""
+    n, be, st, tr = drv.replay_stop(vals, P, E)
+    return n == len(vals) and (st or n == E) and all(printed_best[e] == tr[e][0] for e in range(len(vals)))
+
+
+t('CC-03 counterexample 1 (improving, stopped, recorded best 0)', hist_check([1.0, 0.9, 0.8, 0.7], [0, 0, 0, 0]), False)
+t('CC-03 counterexample 2 (one epoch late)', hist_check([1.0, 1.1, 1.2, 1.3, 1.4], [0, 0, 1, 1, 1]), False)
+t('CC-03 valid early stop', hist_check([1.0, 1.1, 1.2, 1.3], [0, 0, 0, 0]), True)
+
+# ---------------------------------------------------------------- CC-05 conf_problem / metric
+C = drv.VAL_CLASS_COUNTS
+
+
+def conf(k=0):
+    m = [[C[i] if i == j else 0 for j in range(5)] for i in range(5)]
+    m[0][0] -= k; m[0][1] += k
+    return m
+
+
+def mres(k=0):
+    cf = conf(k)
+    import numpy as np
+    a = np.array(cf, dtype=float)
+    tp = np.diag(a); fp = a.sum(0) - tp; fn = a.sum(1) - tp
+    f1c = [float(2 * x / (2 * x + y + z)) if (2 * x + y + z) else 0. for x, y, z in zip(tp, fp, fn)]
+    return dict(f1=drv.f1_from_conf(cf), f1_c=f1c, acc_c=[float(x / n) for x, n in zip(tp, a.sum(1))], tot_acc=float(tp.sum() / a.sum()),
+                n=drv.VAL_N, conf=cf)
+
+
+t('conf ok', drv.conf_problem(conf(3)), None)
+t('conf shape', drv.conf_problem([r[:4] for r in conf()]) is not None, True)
+bad = conf(); bad[2][2] -= 1
+t('conf row sums', drv.conf_problem(bad) is not None, True)
+bad = conf(); bad[1][1] = -1; bad[1][0] = 1 + C[1]
+t('conf negative', drv.conf_problem(bad) is not None, True)
+bad = conf(); bad[0][0] = float(bad[0][0])
+t('conf float entry', drv.conf_problem(bad) is not None, True)
+
+# ---------------------------------------------------------------- CC-05 crosscheck_eval
+man = json.load(open(os.path.join(HERE, '..', 'results', 'flif-v1-qa36', 'qa36_manifest.json')))
+J = {j['id']: j for j in man['jobs']}
+RUN = '/x/log/flif-v1-mitbih-qa36v/mit-c16s8-fb-s42/a1/MITBIH/run'
+EXP = dict(source='c0ffee', manifest_sha='m' * 64, eval_sha='e' * 64)
+
+
+def energy(n):
+    return dict(total_op=1., ac_op=1., mac_op=0., params=1000., syops_firing_rate=0.1, syn_energy_uJ=1., n_samples=n, neuron={})
+
+
+def my_perms(n_pre):
+    """the registered prefix permutations, written out here independently (numpy default_rng(2000 + j), identity skipped)."""
+    import numpy as np
+    out = []
+    for jj in range(5):
+        g = np.random.default_rng(2000 + jj)
+        pp = g.permutation(n_pre)
+        while (pp == np.arange(n_pre)).all():
+            pp = g.permutation(n_pre)
+        out.append(pp.tolist())
+    return out
+
+
+def ett_m(ds, k=0.):
+    return dict(mse=0.4 + k, mae=0.4 + k, n=drv.ETT_WINDOWS[ds] * 96 * 7)
+
+
+def planted(jid, run):
+    j = J[jid]
+    mode, r, al, depth = drv.rr_expect(j)
+    mit = j['task'] == 'mitbih'
+    m = (lambda k=0: mres(int(k * 10))) if mit else (lambda k=0: ett_m(j['dataset'], k))
+    base = dict(m(), self_check_equal=(None if j['cond'] == 'D' else True))
+    ev = dict(eval_version='v2', job=jid, run=os.path.realpath(run), task='mitbih' if mit else 'ett', rr_mode=mode, rr_r=r, rr_alpha=al,
+              trained_depth=depth, seed=j['seed'], n_tokens=j['n_tokens'], analyses=j['analyses'].split(','), base=base, params=1000, **EXP)
+    an = ev['analyses']
+    ns = drv.VAL_N if mit else drv.ETT_WINDOWS[j['dataset']]
+    if 'energy' in an:
+        ev['energy'] = energy(ns)
+        if mode in ('fb', 'nou'):
+            ev['energy_r0'] = energy(ns)
+    if 'rsweep' in an:
+        ev['rsweep'] = {str(q): (dict(base) if q == depth else m(q)) for q in range(6)}
+    if 'zeroshot' in an:
+        ev['zeroshot_fb'] = {str(q): m(q) for q in range(1, 6)}
+    if 'events' in an:                                                 # no event of kind A (restore / controls = base), 5 of kind B
+        ev['events'] = dict(counts=dict(rows=10, eligible=50, A=0, B=5, rows_with_A=0, rows_with_B=3, A_nz=0, B_nz=5), base=m(),
+                            restore_A=m(), restore_B=m(1), ctl_A={str(g): m() for g in range(3)}, ctl_B={str(g): m(2) for g in range(3)},
+                            ctl_mass={**{f'A{g}': dict(applied_abs=0., total_abs=0., applied_n=0, total_n=0) for g in range(3)},
+                                      **{f'B{g}': dict(applied_abs=2.5, total_abs=2.5, applied_n=5, total_n=5) for g in range(3)}},
+                            change={}, current=dict(A=dict(restore_abs=0., restore_rel=0., ctl_rel={str(g): 0. for g in range(3)}),
+                                                    B=dict(restore_abs=2.5, restore_rel=0.01, ctl_rel={str(g): 0.02 for g in range(3)})))
+    if 'dep' in an:
+        ev['dep'] = dict(n_tokens=j['n_tokens'], n_pre=j['n_tokens'] // 2, base=m(),
+                         perms=[dict(perm=pp, metric=m(1), mem_rel=0.1, score_rel=0.1, attn_rel=0.1, **({'flip': 0.01} if mit else {}))
+                                for pp in my_perms(j['n_tokens'] // 2)])
+    if mit and 'energy' in an:
+        ev['val_result_files'] = 'identical'
+    if not mit:
+        rows, d0, d1 = drv.ETT_READS[j['dataset']][1]
+        ev['data_read'] = [dict(path=f'/d/{j["dataset"]}.csv', rows=rows, bytes=10, rchar=10, first_date=d0, last_date=d1)]
+    return ev
+
+
+for jid in ('mit-c16s8-fb-s42', 'mit-c16s8-F-s7', 'mit-c8s8-M-s42', 'mit-c8s8-D-s2026', 'mit-c16s8-inj-s42', 'ett-ETTh1-fb-s42',
+            'ett-ETTm1-F-s7', 'ett-ETTm1-inj-s2026', 'ett-ETTh1-nou-s7'):
+    t(f'crosscheck valid {jid}', drv.crosscheck_eval(J[jid], planted(jid, RUN), RUN, EXP), [])
+j = J['mit-c16s8-fb-s42']
+ev = planted('mit-c16s8-fb-s42', RUN)
+bad = copy.deepcopy(ev); bad['run'] = '/other/run'; bad['rr_mode'] = 'inj'          # Codex CC-05 counterexample
+t('CC-05 counterexample (other run, rr_mode inj)', len(drv.crosscheck_eval(j, bad, RUN, EXP)) >= 2, True)
+for name, mut in (('job id', lambda e: e.__setitem__('job', 'mit-c16s8-nou-s42')),
+                  ('task', lambda e: e.__setitem__('task', 'ett')),
+                  ('rr_r', lambda e: e.__setitem__('rr_r', 2)),
+                  ('alpha', lambda e: e.__setitem__('rr_alpha', 0.5)),
+                  ('depth', lambda e: e.__setitem__('trained_depth', 0)),
+                  ('seed', lambda e: e.__setitem__('seed', 7)),
+                  ('analyses', lambda e: e.__setitem__('analyses', ['base', 'energy'])),
+                  ('source', lambda e: e.__setitem__('source', 'deadbeef')),
+                  ('manifest sha', lambda e: e.__setitem__('manifest_sha', 'x')),
+                  ('eval version', lambda e: e.__setitem__('eval_version', None)),
+                  ('base n', lambda e: e['base'].__setitem__('n', 15322)),
+                  ('base conf sums', lambda e: e['base']['conf'][0].__setitem__(0, e['base']['conf'][0][0] - 1)),
+                  ('base f1 vs conf', lambda e: e['base'].__setitem__('f1', 0.5)),
+                  ('self-check', lambda e: e['base'].__setitem__('self_check_equal', None)),
+                  ('rsweep at depth', lambda e: e['rsweep'].__setitem__('1', mres(7))),
+                  ('rsweep keys', lambda e: e['rsweep'].pop('5')),
+                  ('events base', lambda e: e['events'].__setitem__('base', mres(9))),
+                  ('events nz > n', lambda e: e['events']['counts'].__setitem__('B_nz', 6)),
+                  ('events ctl missing', lambda e: e['events']['ctl_B'].pop('2')),
+                  ('energy samples', lambda e: e['energy'].__setitem__('n_samples', 100)),
+                  ('energy r0 missing', lambda e: e.pop('energy_r0')),
+                  ('val result files', lambda e: e.__setitem__('val_result_files', None))):
+    bad = copy.deepcopy(ev); mut(bad)
+    t(f'CC-05 {name}', len(drv.crosscheck_eval(j, bad, RUN, EXP)) > 0, True)
+# CD-04: malformed evaluations (each one field) must fail
+for name, mut in (('events ctl_rel key missing', lambda e: e['events']['current']['B']['ctl_rel'].pop('1')),
+                  ('events total_n != events', lambda e: e['events']['ctl_mass']['B0'].__setitem__('total_n', 1)),
+                  ('events applied_n > total_n', lambda e: e['events']['ctl_mass']['B1'].__setitem__('applied_n', 6)),
+                  ('events applied mass > total', lambda e: e['events']['ctl_mass']['B2'].__setitem__('applied_abs', 3.0)),
+                  ('events total |delta| != restored mass', lambda e: e['events']['current']['B'].__setitem__('restore_abs', 9.0)),
+                  ('events no-event restore != base', lambda e: e['events'].__setitem__('restore_A', mres(3))),
+                  ('events no-event size != 0', lambda e: e['events']['current']['A'].__setitem__('restore_rel', 0.1)),
+                  ('events negative size', lambda e: e['events']['current']['B'].__setitem__('restore_rel', -0.1)),
+                  ('events rows_with > events', lambda e: e['events']['counts'].__setitem__('rows_with_B', 6)),
+                  ('events base conf differs', lambda e: e['events'].__setitem__('base', dict(e['base'], conf=conf(1)))),
+                  ('energy non-positive', lambda e: e['energy'].__setitem__('syn_energy_uJ', 0.)),
+                  ('energy params', lambda e: e['energy'].__setitem__('params', 999.)),
+                  ('energy firing rate > 1', lambda e: e['energy'].__setitem__('syops_firing_rate', 1.5)),
+                  ('base per-class F1', lambda e: e['base']['f1_c'].__setitem__(0, 0.5)),
+                  ('base total accuracy', lambda e: e['base'].__setitem__('tot_acc', 0.5)),
+                  ('val result files written (re-evaluation needs identical)', lambda e: e.__setitem__('val_result_files', 'written'))):
+    bad = copy.deepcopy(ev); mut(bad)
+    exp2 = dict(EXP, val_result_files=('identical',)) if name.startswith('val result') else EXP
+    t(f'CD-04 {name}', len(drv.crosscheck_eval(j, bad, RUN, exp2)) > 0, True)
+jF = J['mit-c16s8-F-s7']
+evF = planted('mit-c16s8-F-s7', RUN)
+for name, mut in (('dep base', lambda e: e['dep'].__setitem__('base', mres(4))), ('dep perms', lambda e: e['dep']['perms'].pop()),
+                  ('dep n_pre', lambda e: e['dep'].__setitem__('n_pre', 3)), ('zeroshot keys', lambda e: e['zeroshot_fb'].pop('3')),
+                  ('dep a permutation changed', lambda e: e['dep']['perms'][2].__setitem__('perm', list(range(12)))),
+                  ('dep empty permutation', lambda e: e['dep']['perms'][0].__setitem__('perm', [])),
+                  ('dep flip > 1', lambda e: e['dep']['perms'][1].__setitem__('flip', 1.2)),
+                  ('dep negative change', lambda e: e['dep']['perms'][1].__setitem__('mem_rel', -1.))):
+    if ('dep' in evF) == name.startswith('dep') or name.startswith('zeroshot'):
+        if (name.startswith('dep') and 'dep' in evF) or (name.startswith('zeroshot') and 'zeroshot_fb' in evF):
+            bad = copy.deepcopy(evF); mut(bad)
+            t(f'CC-05 F {name}', len(drv.crosscheck_eval(jF, bad, RUN, EXP)) > 0, True)
+jE = J['ett-ETTh1-fb-s42']
+evE = planted('ett-ETTh1-fb-s42', RUN)
+for name, mut in (('ett n', lambda e: e['base'].__setitem__('n', 1)),
+                  ('ett read rows', lambda e: e['data_read'][0].__setitem__('rows', 17420)),
+                  ('ett read last date', lambda e: e['data_read'][0].__setitem__('last_date', '2018-02-20 23:00:00')),
+                  ('ett read rchar', lambda e: e['data_read'][0].__setitem__('rchar', 11)),
+                  ('ett read missing', lambda e: e.__setitem__('data_read', None)),
+                  ('ett two reads in eval', lambda e: e['data_read'].append(dict(e['data_read'][0]))),
+                  ('ett mse inf', lambda e: e['base'].__setitem__('mse', float('inf'))),
+                  ('ett rsweep at depth: mae differs', lambda e: e['rsweep']['1'].__setitem__('mae', 0.41))):
+    bad = copy.deepcopy(evE); mut(bad)
+    t(f'CC-05 {name}', len(drv.crosscheck_eval(jE, bad, RUN, EXP)) > 0, True)
+# reads of a training process: train + val
+rd = [dict(path='/d/ETTm1.csv', rows=r_, bytes=5, rchar=5, first_date=d0, last_date=d1) for r_, d0, d1 in drv.ETT_READS['ETTm1']]
+t('CC-01 training reads ok', drv.reads_problem(J['ett-ETTm1-fb-s42'], rd, 'train'), None)
+t('CC-01 training reads one missing', drv.reads_problem(J['ett-ETTm1-fb-s42'], rd[1:], 'train') is not None, True)
+t('CC-01 wrong dataset file', drv.reads_problem(J['ett-ETTh1-fb-s42'], [dict(x, path='/d/ETTh1.csv') for x in rd], 'train') is not None, True)
+
+# ---------------------------------------------------------------- CD-04 cfg_problem
+jS = J['mit-c24s12-S-s42']
+argvS = drv.fill_argv(man, jS, '/x')
+cfgS = dict(patch_size=24, token_step=12, token_lpad=12, token_pad=1, neo_shuffle=True, neo_memoryless=False, hippo_ssa=False, neo_dh=0,
+            data='UEA', data_path='ECG', seq_len=187, root_path=man['placeholders']['{MITDATA}'])
+t('CD-04 cfg S ok', drv.cfg_problem(jS, cfgS, argvS), None)
+for name, ch in (('stride', dict(token_step=8)), ('patch', dict(patch_size=16)), ('S flag off', dict(neo_shuffle=False)),
+                 ('M flag on', dict(neo_memoryless=True)), ('D flag on', dict(hippo_ssa=True)), ('lpad', dict(token_lpad=0)),
+                 ('root', dict(root_path='/elsewhere')), ('neo_dh', dict(neo_dh=1))):
+    t(f'CD-04 cfg {name}', drv.cfg_problem(jS, dict(cfgS, **ch), argvS) is not None, True)
+jE2 = J['ett-ETTm1-nou-s7']
+cfgE = dict(patch_size=8, neo_shuffle=False, neo_memoryless=False, hippo_ssa=False, neo_dh=0, data='ETTm1', data_path='ETTm1.csv', seq_len=96,
+            pred_len=96, root_path=man['placeholders']['{ETTDATA}'])
+t('CD-04 cfg ETT ok', drv.cfg_problem(jE2, cfgE, drv.fill_argv(man, jE2, '/x')), None)
+t('CD-04 cfg ETT wrong file', drv.cfg_problem(jE2, dict(cfgE, data_path='ETTh1.csv'), drv.fill_argv(man, jE2, '/x')) is not None, True)
+t('CD-04 registered permutations', drv.reg_perms(12) == my_perms(12) and drv.reg_perms(4) == my_perms(4), True)
+
+# ---------------------------------------------------------------- CC-06 procs_of
+att = '/s/jobs/x/a1'
+lr = '/n/log/suite/x/a1'
+tab = [(1, ['bash', '-c', 'cd /s/jobs/x/a1; ...', 'qa36:/s/jobs/x/a1']), (2, ['python', './train.py', '--log_dir', '/n/log/suite/x/a1/MITBIH']),
+       (3, ['python', 'eval_qa36.py', '--out', '/s/jobs/x/a1/eval.json']), (4, ['python', './train.py', '--log_dir', '/n/log/suite/x/a10/MITBIH']),
+       (5, ['bash', '-c', '...', 'qa36:/s/jobs/x/a10']), (6, ['python', 'qa36_driver.py', '--state', '/s'])]
+t('CC-06 procs_of', sorted(drv.procs_of(tab, att, lr)), [1, 2, 3])
+t('CC-06 procs_of a10', sorted(drv.procs_of(tab, '/s/jobs/x/a10', '/n/log/suite/x/a10')), [4, 5])
+
+# ---------------------------------------------------------------- CD-02 gate state transitions
+import subprocess                                                     # noqa: E402
+import tempfile                                                       # noqa: E402
+import time                                                           # noqa: E402
+import types                                                          # noqa: E402
+
+
+def fake_driver(state, jobs, smoke=0):
+    d = object.__new__(drv.Driver)
+    d.a = types.SimpleNamespace(smoke=smoke)
+    d.state, d.jobs = state, jobs
+    os.makedirs(os.path.join(state, 'jobs'), exist_ok=True)
+    return d
+
+
+def scen(name, setup, want_stop, smoke=0):
+    st = tempfile.mkdtemp(prefix='qa36gate.')
+    g = dict(id='ett-ETTh1-F-s42', gate=True, task='ett')
+    o = dict(id='ett-ETTh1-fb-s42', task='ett')
+    d = fake_driver(st, [g, o], smoke)
+    jd = os.path.join(st, 'jobs', g['id'])
+    os.makedirs(os.path.join(jd, 'a1'))
+    setup(jd)
+    d.gate_guard()
+    t(f'CD-02 {name}', os.path.exists(os.path.join(st, 'STOP')), want_stop)
+
+
+def w(p, obj):
+    with open(p, 'w') as f:
+        f.write(obj if isinstance(obj, str) else json.dumps(obj))
+
+
+scen('early gate failed, STOP lost (restart)', lambda jd: w(os.path.join(jd, 'a1', 'gate_early.json'), dict(ok=False)), True)
+scen('early gate record unreadable', lambda jd: w(os.path.join(jd, 'a1', 'gate_early.json'), '{'), True)
+scen('early gate passed', lambda jd: w(os.path.join(jd, 'a1', 'gate_early.json'), dict(ok=True)), False)
+scen('DONE gate, not identical (restart before STOP)', lambda jd: (w(os.path.join(jd, 'DONE'), dict(attempt='a1')),
+                                                                   w(os.path.join(jd, 'a1', 'check.json'), dict(ok=True, stored_identical=False))), True)
+scen('DONE gate, check.json missing', lambda jd: w(os.path.join(jd, 'DONE'), dict(attempt='a1')), True)
+scen('DONE gate, check not ok', lambda jd: (w(os.path.join(jd, 'DONE'), dict(attempt='a1')),
+                                            w(os.path.join(jd, 'a1', 'check.json'), dict(ok=False, stored_identical=True))), True)
+scen('DONE gate, identical', lambda jd: (w(os.path.join(jd, 'DONE'), dict(attempt='a1')),
+                                         w(os.path.join(jd, 'a1', 'gate_early.json'), dict(ok=True)),
+                                         w(os.path.join(jd, 'a1', 'check.json'), dict(ok=True, stored_identical=True))), False)
+scen('FAILED gate', lambda jd: w(os.path.join(jd, 'FAILED'), dict(why='x')), True)
+scen('smoke: no gate', lambda jd: w(os.path.join(jd, 'FAILED'), dict(why='x')), False, smoke=1)
+# decide(): STOP is written before DONE (a gate that is not identical) and before FAILED (a gate job)
+for name, res, last in (('not identical', dict(ok=True, stored_identical=False), 'DONE'), ('failed', dict(ok=False, why='x'), 'FAILED')):
+    st = tempfile.mkdtemp(prefix='qa36gate.')
+    g = dict(id='ett-ETTh1-F-s42', gate=True, task='ett')
+    d = fake_driver(st, [g])
+    os.makedirs(os.path.join(st, 'jobs', g['id'], 'a1'))
+    order, orig = [], drv.put
+
+    def rec_put(path, text, _o=orig):
+        order.append(os.path.basename(path))
+        _o(path, text)
+    drv.put = rec_put
+    try:
+        d.decide(g, os.path.join(st, 'jobs', g['id'], 'a1'), res)
+    finally:
+        drv.put = orig
+    t(f'CD-02 decide {name}: STOP before {last}', [x for x in order if x in ('STOP', last)], ['STOP', last])
+
+# the main loop: with STOP and no running attempt the driver ends (exit 3) without launching; all decided -> 0; a FAILED job -> 2
+for name, files, want, want_launch in (('STOP, undecided jobs left', {'STOP': 'x'}, 3, []),
+                                       ('all DONE', {'jobs/ett-ETTh1-F-s42/DONE': '{"attempt": "a1"}', 'jobs/ett-ETTh1-fb-s42/DONE': '{"attempt": "a1"}'}, 0, []),
+                                       ('one FAILED', {'jobs/ett-ETTh1-F-s42/DONE': '{"attempt": "a1"}', 'jobs/ett-ETTh1-fb-s42/FAILED': '{}'}, 2, [])):
+    st = tempfile.mkdtemp(prefix='qa36loop.')
+    d = fake_driver(st, [dict(id='ett-ETTh1-F-s42', task='ett'), dict(id='ett-ETTh1-fb-s42', task='ett')], smoke=1)
+    for rel, txt in files.items():
+        os.makedirs(os.path.dirname(os.path.join(st, rel)), exist_ok=True)
+        w(os.path.join(st, rel), txt)
+    d.running, d.slots = {}, [0]
+    d.a.max_attempts, d.a.min_free_mib = 2, 0
+    launched = []
+    d.launch = lambda j, g, tab: launched.append(j['id'])
+    d.gpu_free = lambda g: 10 ** 6
+    t(f'loop: {name}', (d.run(), launched), (want, want_launch))
+
+# ---------------------------------------------------------------- CD-07 attempt lock
+att = tempfile.mkdtemp(prefix='qa36lock.')
+t('CD-07 no lock file', drv.lock_held(att), False)
+holder = subprocess.Popen(['bash', '-c', f'cd {att}; exec 9>>run.lock; flock -w 60 9 || exit 98; sleep 30'], start_new_session=True)
+for _ in range(50):
+    if drv.lock_held(att):
+        break
+    time.sleep(0.1)
+t('CD-07 lock held by a running attempt', drv.lock_held(att), True)
+second = subprocess.run(['bash', '-c', f'cd {att}; exec 9>>run.lock; flock -w 1 9 || exit 98; echo started'], stdout=subprocess.PIPE, text=True)
+t('CD-07 a second wrapper on the same attempt refuses (exit 98)', (second.returncode, second.stdout), (98, ''))
+holder.kill()                                                         # the wrapper dies; its child (sleep) keeps fd 9
+holder.wait()
+t('CD-07 lock still held by the orphaned child of a dead wrapper', drv.lock_held(att), True)
+import signal                                                         # noqa: E402
+os.killpg(holder.pid, signal.SIGKILL)
+for _ in range(50):
+    if not drv.lock_held(att):
+        break
+    time.sleep(0.1)
+t('CD-07 lock released when every process of the attempt ended', drv.lock_held(att), False)
+
+# ---------------------------------------------------------------- CD-01 validation-only data guards (nothing opened)
+sys.path.insert(0, os.path.join(HERE, '..', '..', 'forecasting'))
+import data_provider.data_loader as dl                                # noqa: E402
+from data_provider.data_factory import data_provider                  # noqa: E402
+nowhere = tempfile.mkdtemp(prefix='qa36noread.')                      # an empty folder: a refused build must not reach a file
+
+
+def refused(fn):
+    try:
+        fn()
+        return 'built'
+    except RuntimeError as e:
+        return 'refused' if 'VAL_ONLY' in str(e) and 'nothing opened' in str(e) else f'other RuntimeError {e}'
+    except Exception as e:                                             # e.g. FileNotFoundError = a file was opened
+        return f'{type(e).__name__}'
+
+
+dl.VAL_ONLY, dl.VAL_ONLY_ROOT = True, os.path.realpath(nowhere)
+try:
+    t('CD-01 Dataset_Custom refused', refused(lambda: dl.Dataset_Custom(None, nowhere, flag='val', size=[96, 48, 96], data_path='ETTh1.csv')), 'refused')
+    t('CD-01 minute class with ETTh1.csv refused', refused(lambda: dl.Dataset_ETT_minute(None, nowhere, flag='val', size=[96, 48, 96],
+                                                                                         data_path='ETTh1.csv')), 'refused')
+    t('CD-01 hour class with ETTm1.csv refused', refused(lambda: dl.Dataset_ETT_hour(None, nowhere, flag='val', size=[96, 48, 96],
+                                                                                     data_path='ETTm1.csv')), 'refused')
+    t('CD-01 other data folder refused', refused(lambda: dl.Dataset_ETT_hour(None, tempfile.mkdtemp(), flag='val', size=[96, 48, 96],
+                                                                             data_path='ETTh1.csv')), 'refused')
+    t('CD-01 test split refused', refused(lambda: dl.Dataset_ETT_hour(None, nowhere, flag='test', size=[96, 48, 96], data_path='ETTh1.csv')),
+      'refused')
+    t('CD-01 UEA loader refused', refused(lambda: dl.UEAloader(None, nowhere, flag='val')), 'refused')
+    t('CD-01 registered pair reaches the (missing) file', refused(lambda: dl.Dataset_ETT_hour(None, nowhere, flag='val', size=[96, 48, 96],
+                                                                                              data_path='ETTh1.csv')), 'FileNotFoundError')
+    for dd, dp, fl in (('custom', 'ETTh1.csv', 'val'), ('ETTm1', 'ETTh1.csv', 'val'), ('ETTh2', 'ETTh2.csv', 'val'), ('ETTh1', 'ETTh1.csv', 'test')):
+        da = types.SimpleNamespace(data=dd, data_path=dp, embed='timeF', batch_size=4, freq='h', task_name='forecasting', root_path=nowhere,
+                                   seq_len=96, label_len=48, pred_len=96, features='M', target='OT', seasonal_patterns='Monthly',
+                                   num_workers=0, augmentation_ratio=0)
+        t(f'CD-01 data_provider {dd} / {dp} / {fl} refused', refused(lambda: data_provider(da, fl)), 'refused')
+finally:
+    dl.VAL_ONLY, dl.VAL_ONLY_ROOT = False, None
+
+# ---------------------------------------------------------------- CD-03 re-evaluation decisions (qa36_reeval.py)
+import qa36_reeval as rv                                              # noqa: E402
+
+
+def fake_v1(root, check=dict(ok=True), rc='0', ev=None, files=('final+result.csv', 'full_precision.json')):
+    att, run = os.path.join(root, 'a1'), os.path.join(root, 'run')
+    os.makedirs(att)
+    os.makedirs(os.path.join(run, 'log'))
+    if check is not None:
+        w(os.path.join(att, 'check.json'), check)
+    if rc is not None:
+        w(os.path.join(att, 'eval.rc'), rc + '\n')
+    w(os.path.join(att, 'eval.json'), ev if ev is not None else dict(run=run, base=dict(f1=0.9), energy=dict(syn_energy_uJ=1.)))
+    w(os.path.join(att, 'run_dir.txt'), run + '\n')
+    for f in files:
+        w(os.path.join(run, 'log', f), 'x')
+    return att, run
+
+
+att, run = fake_v1(tempfile.mkdtemp(prefix='qa36rv.'))
+t('CD-03 precheck ok', rv.precheck(att), (run, None))
+for name, kw in (('check not ok', dict(check=dict(ok=False))), ('no check.json', dict(check=None)), ('eval.rc 1', dict(rc='1')),
+                 ('no eval.rc', dict(rc=None)), ('empty eval.json', dict(ev={})), ('v2 eval.json', dict(ev=dict(eval_version='v2', base={}, energy={}))),
+                 ('no energy', dict(ev=dict(base={}))), ('result csv missing', dict(files=('full_precision.json',))),
+                 ('result json missing', dict(files=('final+result.csv',)))):
+    a_, _ = fake_v1(tempfile.mkdtemp(prefix='qa36rv.'), **kw)
+    t(f'CD-03 precheck refuses: {name}', rv.precheck(a_)[1] is not None, True)
+out = tempfile.mkdtemp(prefix='qa36rvout.')
+
+
+def try_dir(jid, k, rc=None, comp=None):
+    d = os.path.join(out, jid, f'r{k}')
+    os.makedirs(d)
+    if rc is not None:
+        w(os.path.join(d, 'eval.rc'), rc + '\n')
+    if comp is not None:
+        w(os.path.join(d, 'compare.json'), comp)
+    return d
+
+
+d_ok = try_dir('ok', 1, '0', dict(ok=True, problems=[]))
+t('CD-03 latest_ok: rc 0 + compare ok', (rv.latest_ok(out, 'ok'), rv.final_problem(out, 'ok')), (d_ok, None))
+try_dir('nocmp', 1, '0')
+t('CD-03 rc 0 without compare.json is not ok (settled on restart)', (rv.latest_ok(out, 'nocmp'), rv.final_problem(out, 'nocmp')), (None, None))
+for jid, rc, comp in (('rc3', '3', None), ('rc4', '4', None), ('diff', '0', dict(ok=False, problems=['/base/f1 differs']))):
+    try_dir(jid, 1, rc, comp)
+    t(f'CD-03 final, no retry: {jid}', (rv.latest_ok(out, jid), rv.final_problem(out, jid) is not None), (None, True))
+try_dir('rc1', 1, '1')
+t('CD-03 a process failure may be retried', (rv.latest_ok(out, 'rc1'), rv.final_problem(out, 'rc1')), (None, None))
+try_dir('retry', 1, '1')
+d2 = try_dir('retry', 2, '0', dict(ok=True, problems=[]))
+t('CD-03 second try ok', rv.latest_ok(out, 'retry'), d2)
+os.makedirs(os.path.join(out, 'pre'))
+w(os.path.join(out, 'pre', 'PRECHECK_FAILED'), 'stored result files missing')
+t('CD-03 PRECHECK_FAILED is final', rv.final_problem(out, 'pre') is not None, True)
+print(f'ALL PASS {N[0]}' if N[1] == 0 else f'FAILED {N[1]} (passed {N[0]})')
+sys.exit(0 if N[1] == 0 else 1)

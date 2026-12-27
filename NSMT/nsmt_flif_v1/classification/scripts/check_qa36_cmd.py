@@ -13,6 +13,10 @@ usage (from NSMT/): python -I -B nsmt_flif_v1/classification/scripts/check_qa36_
       val_only 1, test False (MIT-BIH), mitbih_val True (MIT-BIH), the registered rr options, patch / stride / lpad and seed; for every
       QA15 / QA21 overlap job, the effective options equal the stored run's model_state/config.pt apart from paths, the qa36 options
       (val_only, rr_*; at their defaults for F / S / M / D) and run-time fields written after training
+  k6  (v2, Codex CC-13) F / fb / nou / inj: the effective neuron settings of F's form that retrieval.check_model also requires
+      (neuron_all lif, neo_neuron pop_lif, neo_where both, neo_init zero, fixed Neocortex time constants, neo_res ms, readout memd);
+      v2b (CD-12): also neo_grad 1.0, hippo_T 4, 2 Neocortex layers, 1 hippocampus block, neo_dh 0, hippo_xattn query, ssa_pe 0, iand,
+      no hippo_ssa / neo_memoryless / neo_shuffle
 Prints PASS / FAIL per check and 'ALL PASS' (exit 0) or 'FAILED n' (exit 1).
 """
 import io
@@ -157,6 +161,13 @@ def main():
     # k5
     import torch
     k5bad, cmp_bad, n_cmp = [], [], 0
+    k6bad, n6 = [], 0
+    K6 = dict(neuron_all='lif', neo_neuron='pop_lif', neo_where='both', neo_init='zero', neo_learn_tau=0, neo_tau_eps='none',
+              neo_res='ms', neo_readout='memd',
+              # MODI 2026-12-27 (Codex audit CD-12): the rest of F's form (query-form dual path, one hippocampus block, T_h 4,
+              # 2 Neocortex layers, neo_grad 1.0, no DH-SNN, no relative position bias, iand)
+              neo_grad=1.0, hippo_T=4, time_num_layers=2, num_layers=1, neo_dh=0, hippo_xattn=True, hippo_xattn_mode='query', ssa_pe=0,
+              res_mode='iand', hippo_ssa=False, neo_memoryless=False, neo_shuffle=False)
     ltmp = tempfile.mkdtemp(prefix='qa36cmd_log.')                    # Config.set_args creates the run folders (removed below)
     for j in jobs:
         argv = [x.replace('{LOG}', os.path.join(ltmp, j['id'])).replace('{MITDATA}', ph['{MITDATA}']).replace('{ETTDATA}', ph['{ETTDATA}'])
@@ -175,6 +186,11 @@ def main():
         wrong = {k: (o.get(k), v) for k, v in exp.items() if o.get(k) != v}
         if wrong:
             k5bad.append((j['id'], wrong))
+        if j['cond'] in ('F', 'fb', 'nou', 'inj'):                     # k6 (CC-13)
+            n6 += 1
+            w6 = {k: (o.get(k), v) for k, v in K6.items() if o.get(k) != v}
+            if w6:
+                k6bad.append((j['id'], w6))
         if j.get('qa15_same') or j.get('qa21_same'):
             sd = drv.stored_dir(j)
             if sd in (None, 'AMBIGUOUS'):
@@ -196,6 +212,9 @@ def main():
     nk = sorted({k for j in jobs for k in j.get('_new_keys', [])})
     rec('k5b QA15 / QA21 overlap jobs: effective options = the stored config.pt (paths, qa36 options and run-time fields aside)',
         not cmp_bad and n_cmp == 33, f'{n_cmp} compared; differing {cmp_bad[:3]}; keys not in the stored configs: {nk}')
+    n6w = sum(1 for j in jobs if j['cond'] in ('F', 'fb', 'nou', 'inj'))
+    rec("k6 F / fb / nou / inj: the neuron settings of F's form (CC-13)", not k6bad and n6 == n6w and n6 > 0,
+        f'{n6} / {n6w} jobs; differing {k6bad[:3]}')
     nf = sum(1 for ok in RES if not ok)
     print('ALL PASS' if nf == 0 else f'FAILED {nf}')
     sys.exit(0 if nf == 0 else 1)

@@ -21,6 +21,9 @@ data_dict = {
 
 
 def data_provider(args, flag):
+    from data_provider import data_loader as _dl                       # MODI 2026-12-27 (qa36, Codex audit CD-01): with VAL_ONLY only the
+    if _dl.VAL_ONLY and (args.data not in ('ETTh1', 'ETTm1') or args.data_path != f'{args.data}.csv' or flag not in ('train', 'val')):
+        raise RuntimeError(f'VAL_ONLY: data {args.data} / {args.data_path} / flag {flag} refused (nothing opened)')   # registered pairs
     Data = data_dict[args.data]
     timeenc = 0 if args.embed != 'timeF' else 1
 

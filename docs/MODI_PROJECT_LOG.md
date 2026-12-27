@@ -37899,3 +37899,257 @@ cd nsmt_flif_v1/classification && CUDA_VISIBLE_DEVICES=<g> DATA=<...> python -I 
 - 우선순위: gate 2 → MIT-BIH 16/8 fb · nou · inj와 F seed 7 / 2026 → ETT 23 → 연구 2의 16/8 대조와 24/12 → 24/8 → 8/8 → 32/8.
 - 결과 처리 순서: 판정 → 내 독립 재계산 → Codex 결과 감사 → 기록 · commit · tag `exp/nsmt-flif-neo-20261227-qa36` → push(`exp/nsmt-flif-neo`와 tag만) → baseline 비교 표.
 - Codex 계획 · 구현 감사 CC는 실행과 병렬로 요청한다(read-only). P1 지적이 실행에 영향을 주면 멈추고 고친다.
+
+## 2026-12-27 23:09 KST — qa36 / E38 정정 등록 (사전 등록 29956f7e8 = tag `exp/nsmt-flif-neo-20261227-qa36-prereg`, 항목 20:35의 정정; 결과 전): Codex 감사 CC "중단 필요 (ETT 한정)"와 수정 감사 CD "수정 후 승인" 반영 — ETT는 시험 구간을 읽던 data 경로를 고치고 24 job을 새 checkout에서 처음부터 다시 학습, MIT-BIH 69 job은 등록 code로 학습을 계속하고 v2 평가로 재평가(첫 평가 값과 같아야 사용); 연구 질문 · 조건 · seed · model · 지표 · 종료 규칙 · 판정 규칙 · 예상 문장은 바꾸지 않음
+
+### 0. 먼저: 나쁜 소식과 내 실수
+
+- **CC-01 (P1, 내 잘못): ETT는 시험 구간 행을 읽었다.**
+  - `--val_only 1`은 test loader만 만들지 않았다. ETT dataset class(`Dataset_ETT_hour` / `_minute.__read_data__`)는 CSV 전체를 `pd.read_csv`로 읽고, 학습 구간 통계로 모든 행을 표준화한 뒤 split을 잘랐다. test 창은 만들지도 점수 내지도 않았고, test 값을 사람(나)이 본 적은 없다.
+  - 그래도 지시("시험 구간을 읽지 않도록")를 어겼다. 등록 §2에 "test 행은 같은 CSV에 있어 dataset class가 메모리에 읽지만 …"이라고 적어 이것을 허용 범위로 낮춰 쓴 것이 원인이다. 지시를 내 구현에 맞춰 줄여 쓴 것이다.
+  - 전체 파일을 읽은 process:
+    - smoke1의 ETT 4 job(ETTh1 F · fb s42, ETTm1 inj · nou s42)과 smoke2의 2 job(ETTh1 F · fb s42)의 학습과 평가.
+    - 등록 실행 a1 4개(ETTh1 F s42, ETTm1 F · fb · nou s42; 20:40:25–20:40:28 launch)의 학습.
+    - build 점검 v1은 없는 경로(/nonexistent)를 썼다.
+    - 이 repo의 이전 ETT 실험(QA21 포함)도 같은 loader를 썼다. 원래 test 평가를 하던 실험이라 그 자체는 위반이 아니다.
+  - 조치:
+    - Codex CC 출력(20:50:02)을 받은 뒤 ETT 4 attempt의 process와 driver(PID 2692644)를 내 PID로만 멈췄다. `driver.out`에 exit 137(20:56:54)이 남아 있다. MIT-BIH 학습 process는 건드리지 않았다.
+    - 20:57:09에 등록 code(29956f7e8)의 driver를 `--only` MIT-BIH 69 job으로 다시 띄웠다(`scripts/queues/qa36/launch_mit.sh`). 살아 있던 MIT-BIH attempt 12개는 새 attempt 없이 이어받았다.
+    - ETT a1 4개는 폐기한다. 재사용 · 재개 · 비교 근거로 쓰지 않고, 폴더는 지우지 않는다(`wt-nsmt-qa36run/NSMT/nsmt_flif_v1/forecasting/log/flif-v1-ett-qa36v/`, state `scripts/queues/qa36/jobs/ett-*/a1`).
+- **CC의 다른 P1 4개** (ETT 학습 · 판정 인증의 결함):
+  - CC-02: 저장 이력 불일치가 판정 보류로 이어지지 않았다.
+  - CC-03: ETT 조기 종료 점검이 stdout 줄만 믿었다.
+  - CC-04: 반올림 보류가 경계값과 stride-8 label에서 빠졌다.
+  - CC-05: 평가 결과(eval.json)의 실제 mode · run · 분석을 대조하지 않았다.
+- **CD의 P1 3개: 내 첫 수정(v2)에도 구멍이 있었다.**
+  - CD-01: VAL_ONLY가 dataset class와 file의 잘못된 조합을 막지 못했다(`--data custom`, 또는 ETTm1 class + ETTh1.csv).
+  - CD-02: gate 실패의 STOP이 원자적이지 않았다. gate 기록을 쓴 뒤 STOP 전에 driver가 죽으면 재시작 뒤 STOP이 없었다.
+  - CD-03: 재평가 완결성. 빈 첫 평가도 "포함 관계"를 통과했고, 원래 eval.rc를 보지 않았다. 결과 파일이 없으면 새로 썼고, 값 불일치를 process 오류처럼 재시도했다.
+- **등록 문서의 틀린 서술:**
+  - §8 "D는 runner의 aux 0.1을 쓴다"는 틀렸다(CC-10). D(`hippo_ssa`)에는 time_block이 없다. 그래서 `--alpha 0.1`은 명목값이고, 실제 학습은 가중 CE만 한다(QA15 원본과 같은 동작).
+  - §4의 b2 "bit 단위로 같다"는 시험 범위보다 넓게 썼다(CC-12). 그때 시험은 출력과 BN 통계만 비교했고, `torch.equal`은 비트열 비교가 아니다.
+  - `check_model`은 등록 F보다 넓게 허용했다(CC-13: `--neo_init first`, `--neuron_all sj_lif`를 받았다).
+  - F의 실효 검색 깊이는 0인데, 저장되는 `rr_r` 기본값은 1이다(CC-14).
+  - v1 판정기 설명에는 사건 수 기준이 "2 seed / 4쌍"으로 적혀 있었다. 실제 판정은 3 seed / 6쌍이 모두 있을 때만 냈다(등록 §6과 같음). v2에서 한 조건으로 정리했다.
+  - §7의 채점 분모가 정의되지 않았다(CC-14, CD-13). 아래 §4에서 정한다.
+
+### 1. 범위 · 고정 시점 · 노출
+
+- 이 정정은 결과 전이다. 등록 job의 validation 지표 값(MIT-BIH, ETT)은 아직 보지 않았다.
+- 등록 뒤 내가 본 것:
+  - launch / adopt / DONE 줄과 DONE 수.
+  - gate early PASS 두 줄(ETT 20:41:48, MIT-BIH 20:43:08; 일치 여부만).
+  - D 1 run(seed 42)의 state_dict key 이름(time_block 없음 확인).
+  - smoke 값(§6).
+  - Codex CD가 인용한 학습 stdout의 class weight 줄(지표 아님).
+- 바꾸지 않는 것:
+  - 연구 질문 1 · 2와 정의(§1).
+  - 조건 F / fb / nou / inj / S / M / D, α 0.25, 학습 깊이.
+  - seed 42 / 7 / 2026, 대조 draw seed 1000–1002, 순열 seed 2000 + j.
+  - manifest(`results/flif-v1-qa36/qa36_manifest.json`, sha256 972b0ed9…, 93 job, 같은 argv).
+  - 데이터 · 분할 · 지표.
+  - 종료 규칙(MIT-BIH 30 epoch cosine, 마지막 가중치; ETT validation L1, patience 3, 상한 50, ReduceLROnPlateau).
+  - 판정 규칙 §6(문턱 · 반올림 · 사건 조건)과 해석 규칙 (a)–(f).
+  - 예상 E1–E12의 문장.
+- 바꾸는 것:
+  - code: ETT val_only 읽기 경로, 완료 점검, 판정기 구현, 평가 v2 기록 항목.
+  - ETT 24 job: 고친 commit의 새 checkout에서 처음부터 다시 학습한다.
+  - MIT-BIH 평가: 등록 v1 평가를 v2로 재평가한다.
+- 재평가 조건(CD §9):
+  - v2 평가는 v1 평가의 모든 항목을 같은 값으로 담아야 한다. 빠지는 것은 v2에 새로 생긴 항목(`V2_ONLY`)과 time_s뿐이다.
+  - 첫 평가(eval.rc 0, eval.json, run의 `log/final+result.csv` · `full_precision.json`)는 미리 확인한다.
+  - 재평가는 결과 파일을 다시 쓰지 않고 비교만 한다.
+  - 시도마다 폴더를 따로 쓰고, 원래 평가는 그대로 둔다.
+  - 불일치 job은 보고하고 판정에서 뺀다(withheld). 재시도하지 않는다.
+  - 결과를 본 뒤 더 좋은 평가를 고르거나 허용 오차를 넓히지 않는다(F1 재계산 허용 1e-3 그대로).
+
+### 2. code 변경 (29956f7e8 대비; 기본값이면 기존 경로와 같음)
+
+- **data (CC-01, CD-01)** — `forecasting/data_provider/data_loader.py`, `data_factory.py`, `classification/train_forecast.py`, `eval_qa36.py`:
+  - VAL_ONLY이면 ETT class는 `read_head(path, border2s[set_type])`로 요청 split의 끝 행까지만 읽는다. unbuffered read로 마지막 필요한 줄의 newline에서 멈추고, test split은 거부한다.
+    - 읽는 양(train / val): ETTh1 8,640 / 11,520행 = 1,282,029 / 1,711,301 byte, ETTm1 34,560 / 46,080행 = 5,128,515 / 6,846,442 byte.
+    - 읽은 행 · byte · rchar · 첫 / 끝 날짜를 학습 시작 기록과 eval.json에 남긴다. driver가 등록값과 대조한다(`reads_problem`).
+  - CD-01:
+    - 허용 쌍은 `Dataset_ETT_hour` ↔ `ETTh1.csv`, `Dataset_ETT_minute` ↔ `ETTm1.csv`뿐이다. 다른 쌍은 file을 열기 전에 거부한다.
+    - data folder realpath를 고정한다(`VAL_ONLY_ROOT`; 학습 = run의 root, 평가 = run config의 root와 같아야 함).
+    - `data_provider`는 ETTh1 / ETTm1과 그 file, train / val flag만 받는다. 다른 dataset class(custom, M4, UEA, 이상 탐지 loader, Pred)는 VAL_ONLY에서 생성 자체를 거부한다.
+- **driver** `scripts/qa36_driver.py`:
+  - CC-03: ETT 종료를 전정밀도 validation 이력(`log/qa36_val_hist.json`)으로 다시 계산한다(엄격한 개선만 best, patience 3, 상한 50). epoch 수 · best epoch · 멈춤 여부 · best_epoch.txt와 대조한다.
+  - CC-05 / CD-04: eval.json 교차 점검(`crosscheck_eval`)을 넓혔다.
+    - run 폴더, mode / r / α / 학습 깊이 / seed / token 수 / 분석 key.
+    - 지표 field, MIT-BIH n · class 수 · 혼동행렬에서 다시 계산한 F1 · class별 F1 / 정확도 · 전체 정확도.
+    - 같은 forward의 base(rsweep 학습 깊이, events, dep)는 모든 field가 같아야 한다.
+    - 사건: 수 · 행 · 대조 질량(total_n = 사건 수, applied ≤ total), 복원 질량 = Σ|Δ|, 개입 크기(유한 · 음 아님), 사건 0건이면 restore / 대조 = base.
+    - 의존도: 등록 순열(따로 계산), flip ∈ [0, 1].
+    - energy: 양수, params 일치.
+    - 저장 config: data · file · root · patch · stride · padding · S / M / D 표시 · neo_dh 0.
+    - ETT full_precision.json의 n = 창 수 × 96 × 7.
+  - CC-06 / CD-07: 기록은 원자적으로 쓴다(tmp + rename).
+    - attempt 잠금: wrapper가 `<attempt>/run.lock`을 fd 9로 잡고(`flock -w 60`, 실패 exit 98) 학습 · 평가 process가 물려받는다. 잠금이 잡혀 있으면 살아 있는 것으로 본다.
+    - train.rc · eval.rc · run_dir.txt는 rename으로 쓴다.
+    - exit code: 0 = ALL DONE, 2 = 실패 있음, 3 = STOPPED.
+    - STOP이 있으면 실행 중인 attempt가 모두 정리된 뒤 끝난다. 이전(등록 v1, v2a)에는 결정되지 않은 job이 남으면 계속 대기했다(판정에는 영향 없음).
+  - CD-02: 매 launch 차례 전과 재시작 때 gate 기록에서 STOP을 복원한다. 대상은 early 실패, gate job FAILED / 최대 시도, DONE인데 check.json이 없거나 실패이거나 저장 run과 다른 경우다. STOP은 DONE / FAILED / gate_early.json보다 먼저 쓴다.
+  - CD-05: 저장 run 일치는 raw byte(`best_log_0.csv`, ETT는 `best_epoch.txt`도)로 비교하고, 두 sha256을 기록한다.
+  - CD-11: ETT best_epoch.txt의 best L1(.6f), stdout의 epoch 줄 전부(lr .3e, train / val / best L1 .5f, best epoch), lr 유한, 등록 상한 50 / patience 3(argv와 별도 상수).
+  - CD-01: 등록 manifest sha256(972b0ed9…)과 data folder가 있어야 시작한다.
+  - CD-13: checkout은 tracked 변경도, 추적 안 된 .py도 없어야 한다(`clean_problem`).
+- **평가** `eval_qa36.py` v2:
+  - 비유한 출력은 예측 전에 거부한다.
+  - 기록 항목: job, source commit, manifest sha256, eval sha256, trained_depth, seed, data_read.
+  - 사건 보조 지표(CC-08): 점수가 바뀐 사건 수 A_nz / B_nz, 복원 질량, attention 전류 개입 크기.
+  - CD-03 `--reeval 1`(MIT-BIH):
+    - 저장 결과 파일이 없으면 exit 4이고, 아무것도 평가하지 않는다.
+    - 값이 다르면 eval.json에 `val_result_files 'differs'`를 쓰고 exit 3이다.
+    - 결과 파일은 쓰지 않는다.
+- **재평가** `scripts/qa36_reeval.py`(새 file):
+  - 첫 평가를 미리 확인한다(check.json ok, eval.rc 0, eval.json이 v1이고 base · energy 있음, run_dir.txt, 결과 파일 2개). 실패하면 `PRECHECK_FAILED`이고 평가하지 않는다.
+  - exit 3 / 4와 v1 / v2 field 불일치(`compare.json`)는 확정이고 재시도하지 않는다. 그 밖의 실패는 2회까지 다시 한다.
+- **판정기** `summarize_qa36.py` v2 (§3).
+- **model 점검** `retrieval.check_model`(CC-13, CD-12): neo_init zero, neuron_all lif, pop LIF Neocortex(NeoLayer + PopulationFLIF), 고정 τ, DH-SNN Neocortex 없음.
+- **점검 code:**
+  - `check_qa36_build.py` v2b(CC-12, CD-08):
+    - 독립 복제 state, byte 비교, 세 data 설정(MIT-BIH / ETTh1 / ETTm1), 중간값 13개 + H + S.
+    - b6은 실제 과제 손실이다. MIT-BIH는 학습과 같은 class weight(`get_class_weights([50729, 1557, 4052, 449, 4502])` = [1.0000, 3.4837, 2.5273, 4.7272, 2.4220])를 쓰고, fb와 nou를 모두 본다.
+    - b10: 검색마다 F 자신의 forward와 같다(fb / nou r = 1, 2; inj).
+    - b8: 거부 항목 12개(neo_dh 포함).
+  - `scripts/check_qa36_cmd.py` k6: F 형태 option 20개(CD-12: neo_grad 1.0, hippo_T 4, Neocortex 2층, neo_dh 0, hippo_xattn query, ssa_pe 0 …).
+  - 단위 시험 `test_summarize_qa36.py`, `test_qa36_checks.py`(새 file).
+
+### 3. 판정기 v2 (등록 §6을 그대로 구현; 규칙은 바꾸지 않음)
+
+- 기록 F1은 6자리 문자열을 정확한 분수로 읽는다. 반올림 폭은 seed별 gap ±1e-4 %p, gap 차이 ±2e-4 %p다. 구간의 모서리에서 판정이 뒤집히면 보류(rounding)한다(CC-04).
+- stride-8 label은 yes / no / 보류의 3값이다.
+  - '단조'는 CD-06에 따라 정했다. 이웃 4쌍이 모두 확실하면 yes다. 어떤 i < j에서 M_i + w ≤ M_j − w이면 no다(구간 안 어떤 값으로도 엄격 감소가 안 됨). 그 밖은 보류다. 구간에 대해 정확한 판정이다.
+  - '8/8 평균 > 0'(CC-11)은 M8 − w > 0이면 yes, M8 + w ≤ 0이면 no다.
+- 겹치는 33 job(MIT-BIH c16s8 F × 3, c8s8 · c32s8 F / S / M / D × 3; ETT F × 6)의 등록 집합을 code에 따로 적어 manifest와 대조한다(CD-05). 하나라도 저장 run과 byte 단위로 다르거나 점검되지 않으면 모든 verdict · bar · label을 보류한다(CC-02).
+- 사건 판정은 그 종류의 사건이 3 seed / 6쌍 모두에 있을 때만 낸다(등록 그대로). run이 빠지면 보류, 사건이 없는 run이 있으면 추정 불가다. run별 행(base · restore · 대조, 짝차이, 맞춘 |Δ| 비율, 보조 표시)은 빠진 run이 있어도 낸다(CC-09, CD-09).
+- 보조 지표(판정 규칙 아님): 점수가 바뀐 사건 수, 개입 크기, 대조 적용률, 표시(개입 0, 대조 부족), ETT 같은 가중치 energy r1 / r0(전체 · data별, CC-07).
+- MIT-BIH는 재평가가 `identical`(저장 결과 파일과 같음)이어야 하고, 첫 평가의 eval.rc가 0이어야 하며, v1 / v2 field가 같아야 쓴다(CD-03).
+
+### 4. 예상 채점 단위 (CC-14, CD-13; §7 문장은 그대로)
+
+- 채점 단위는 원자 주장 58개다.
+
+  | 항목 | 단위 | 수 |
+  |---|---|---|
+  | E1 | S1-1 × 과제 2 | 2 |
+  | E2 | S1-2 – S1-5 × 과제 2 | 8 |
+  | E3 | fb@1 − fb@0 × 과제 2, fb@r − fb@1 (r = 2…5) × 과제 2 | 10 |
+  | E4 | 사건 A가 모든 run에서 0건이고 판정이 추정 불가 × (fb, nou) × 과제 2 | 4 |
+  | E5 | 사건 B가 모든 run에 있고 유용성 no clear difference × (fb, nou) × 과제 2 | 4 |
+  | E6 | energy fb / F(따로 학습한 model) 1.1–1.5배 × 과제 2 | 2 |
+  | E7 | 8/8의 F − S, F − M, M − S | 3 |
+  | E8 | 32/8의 F − S, F − M | 2 |
+  | E9 | 16/8 · 24/8 · 24/12의 F − S, F − M | 6 |
+  | E10 | F − M '8/8에서 최대' · '단조', 고정 가중치 F1 하락의 두 label | 4 |
+  | E11 | F − D verdict × cell 5, energy F / D 1.2–1.5배 × cell 5 | 10 |
+  | E12 | cell 사이 F 비교 3개 | 3 |
+
+- 채점 규칙:
+  - verdict · label이 예상과 같으면 1점이다. 범위는 닫힌 구간 안이면 1점이다.
+  - 보류(rounding · 빠진 run)와, 추정 불가를 예상하지 않은 단위의 추정 불가는 분모에서 빼고 따로 센다.
+  - 항목별 점수와 전체 점수를 함께 낸다.
+
+### 5. 추가 한계 (CC-10, CC-11, CD-10; 보고에 적음)
+
+- **D:**
+  - `--alpha 0.1`은 명목값이다. 실제 학습은 가중 CE만 한다.
+  - D의 기록 val_loss는 tuple 출력 경로의 혼합식으로 계산된다. 그래서 F · S · M의 val_loss와 척도가 다르다. 주 지표 macro-F1에는 영향이 없다.
+- **patch:**
+  - stride 8에서 patch 폭을 늘리면 겹침률, 왼쪽 복제 padding, embedding parameter 수가 함께 바뀐다.
+  - 24/8과 24/12는 token 수, 겹침률, Neocortex 상태 갱신 횟수가 다르다.
+  - 마지막 끝점 191에는 길이 187 신호의 복제 padding이 들어 있다.
+- **label:** '8/8에서 최대'와 '단조'는 별개의 주장이다. 최대값은 음수일 수 있어 '8/8 평균 > 0'을 따로 낸다. label만으로 "짧을수록 단조롭게 중요"라고 쓰지 않는다.
+- **반복 검색:**
+  - fb와 nou는 U의 유무와 함께 입력 전류의 크기 · 분포도 다르고, BN을 공유한다.
+  - 이전 H는 전체 K · V에 대한 비인과 attention 결과다. Neocortex가 시간 순으로 다시 읽어도 model 전체가 인과적이 되지는 않는다.
+- **사건 개입:**
+  - 그 종류의 사건을 한꺼번에 되돌리는 집단 개입이다. 후보 하나씩 제거하는 실험이 아니다.
+  - 점수 변화량(|Δ|)을 맞춰도 attention 전류 변화가 같지는 않다(개입 크기를 보조로 보고).
+- **energy:** syops에는 attention 곱, 피드백 평균 · 합, population 구현의 과거 증분 재합산 비용이 빠져 있다.
+- **ETT:** validation loader도 섞는다. 조기 종료 L1은 batch 평균의 평균이다. 주 지표(full_precision.json의 MSE)는 섞지 않은 평가의 창 전체 평균이다.
+- **provenance:** MIT-BIH run의 학습 source는 run마다 기록되지 않는다(v1 driver). sources.json과 실행 checkout HEAD로 복원한다. v2(ETT 학습, 모든 평가)는 run마다 source · manifest sha · eval sha를 기록한다.
+- **MIT-BIH v1 driver(등록 code):** attempt 잠금이 없고 rc를 shell redirection으로 쓴다(CD-07). 판정은 DONE + check.json ok + 재평가 일치 attempt만 쓴다.
+- **b10 범위:** inj는 최종 출력만, fb / nou는 r = 2까지 시험한다(CD §8).
+- **Codex CD 범위:** CD는 다른 watcher가 만든 21:41:30 snapshot(`results/assessment/20261227T124040Z-e7895001/dev/`)을 감사했다. Codex가 /dev/shm을 읽지 못하기 때문이다. 그 뒤 수정분은 확인 감사 CE(이 commit)의 범위다.
+
+### 6. 점검 (모두 PASS; 작업 checkout `/dev/shm/claude_scratch_29521dc8/wt-qa36`, 결과 행은 실행 checkout에서 다시 돌려 state 폴더에 저장)
+
+- `check_qa36_build.py` v2b ALL PASS 55(MIT-BIH / ETTh1 / ETTm1).
+  - b6 class weight = 학습 출력값.
+  - b6 fb: |dL/dH0| 9.976e-02 → 끊으면 0, dL/dU는 남음. nou: |dL/dH0| 2.175e+01 → 끊으면 0, dL/dU도 0.
+  - b8 neo_dh 거부.
+  - b9 fb / F 1.053.
+  - d1 합성 file에서 VAL_ONLY 읽기 = 전체 file 경로(행 · scaler · 창).
+  - d2 실제 file은 VAL_ONLY로만 읽음(byte < 크기, rchar = byte, 창 8,449 / 2,785, 34,369 / 11,425).
+- `check_qa36_cmd.py` ALL PASS(k1 66 / 66, k5b 33 비교, k6 48 / 48).
+- `test_summarize_qa36.py` ALL PASS 75:
+  - CD-06 '단조'를 독립 구성 판정과 2401 경우 대조했고, 0, w, 2w, 3w 반례는 no다.
+  - CD-03 v1 / v2 비교 10, CD-09, CD-05.
+- `test_qa36_checks.py` ALL PASS 143:
+  - CD-04 잘못된 평가 21종(사건 · energy · class별 지표 · 결과 파일 16, 의존도 4, ETT 1)과 잘못된 config 9종.
+  - CD-02 gate 상태 전이 9 + STOP 순서 2.
+  - CD-07 잠금: 죽은 wrapper의 자식도 잠금을 쥠, 두 번째 wrapper exit 98.
+  - CD-01: 거부 10종(file을 열기 전에 거부). 등록 쌍은 file까지 간다(없는 file → FileNotFoundError).
+  - CD-03 재평가 판정 18(사전 확인 거부 9종, 확정 / 재시도 구분, PRECHECK_FAILED).
+  - 주 반복문 3(STOP이면 launch 없이 exit 3, 모두 DONE이면 0, FAILED가 있으면 2).
+- ETT smoke(1 epoch, 등록 폴더 밖):
+  - smoke3(v2): ETTh1 F s42의 epoch-0 행은 QA21 저장 run과 같고, fb s42는 smoke1 / 2와 같다. ETTh1 F · fb DONE, check 통과. ETTm1 F s42도 DONE(22:45:26, 평가 3,005 s)이고, v2b 완료 점검을 다시 적용해도 통과했다. ETTm1 nou s7은 이 commit 때 아직 평가 중이었다(GPU 경쟁; 결과는 다음 항목).
+  - smoke4(v2b, ETTh1 F s42 · nou s7):
+    - run.lock, rename으로 쓴 rc(임시 file 없음).
+    - driver를 SIGTERM으로 끄고 다시 띄우면 살아 있는 2 attempt를 새 attempt 없이 이어받았다(adopt).
+    - epoch-0 두 줄은 QA21과 byte 단위로 같다.
+    - 두 job 모두 v2b 완료 점검(교차 점검 확장, ETT 기록 대조, 사건 일관성 포함)을 통과해 DONE이 됐고, driver가 'ALL DONE'으로 끝났다(22:40:14).
+  - v2b 완료 점검을 smoke3 ETTh1 F · fb(사건 포함)의 실제 평가에도 다시 적용했다. 통과했다.
+  - config 점검(`cfg_problem`)을 smoke 실제 config 21개(MIT-BIH F / fb / nou / inj / S / M / D, ETT)와 등록 MIT-BIH의 DONE attempt 21개(22:4x 기준)에 적용했다. 모두 통과했다. 등록 attempt 21개는 결과 파일 2개, eval.rc 0, v1 형식(base · energy)도 갖췄다(지표 값은 출력하지 않음).
+- MIT-BIH 재평가 smoke(reeval2):
+  - smoke1 run 2개(c16s8 F s42: base · energy · dep · zeroshot; fb s42: base · energy · rsweep · events)의 복사본에 등록 v1 평가(29956f7e8)를 돌렸다.
+  - 그다음 v2 `--reeval 1` 재평가(`qa36_reeval.py --smoke 1`)를 했다. 두 job 모두 done이었고 compare.json의 v1 / v2 field 문제는 0건이었다("REEVAL FINISHED: 2 / 2 evaluated and identical", exit 0, 23:06:36).
+  - 내 시험 준비 실수: 처음에는 v2a 재평가 smoke가 이미 결과 파일을 써 둔 run 폴더를 복사했다. 그래서 등록 v1 평가가 "exists"로 거부했다(설계대로의 동작). 복사본에서만 두 파일을 지우고 다시 했다.
+  - smoke가 찾은 버그: 재평가 script의 GPU slot 계산이 시도 tuple(4개 값)을 3개로 풀었다. 고쳤다. 그 사이 남은 평가 process 1개를 PID로 멈췄고, 재시작이 그 시도를 'interrupted'로 표시하고 r2를 띄웠다(재시도 경로 확인).
+  - 직접 시험(v2 `--reeval 1`, base · energy):
+    - full_precision.json을 뺀 복사본은 평가 없이 exit 4였다.
+    - 내 시험 준비 실수: 첫 변조본은 F1 마지막 자리와 함께 줄 끝(CRLF → LF)도 바꿨다. exit 3은 나왔지만 원인을 가를 수 없었다. 그래서 두 변조본으로 다시 했다.
+      - final+result.csv의 F1 마지막 숫자 1 byte만 바꾼 복사본(크기 같음, cmp 차이 1 byte): csv False / json True, `val_result_files` 'differs', exit 3.
+      - full_precision.json의 base f1만 바로 다음 float로 바꾼 복사본(csv 그대로): csv True / json False, 'differs', exit 3.
+      - 두 경우 모두 변조 파일을 덮어쓰지 않았다.
+  - 확장 재평가 smoke: 나머지 조건 · cell(c16s8 nou · inj, c24s12 S · M · D, c24s8 F, c8s8 M; smoke run 복사본)도 같은 순서(등록 v1 평가 → v2 재평가)로 이 commit 뒤 병렬로 돌린다. 결과는 다음 항목에 적는다. field 불일치가 나오면 공식 재평가 전에 정정한다. 관련 code(`qa36_driver.V2_ONLY` · `v1_v2_problem`, `qa36_reeval.py`)는 재평가와 판정에서만 쓰이고 ETT 학습 · 평가 경로에는 쓰이지 않는다.
+
+### 7. Codex 감사 처리
+
+- **CC**(`/home/yschoi/codex_audit_qa16_20261215/CC/output.md`, 20:50; "중단 필요 (ETT 한정)", P1 5 / P2 6 / P3 3): 모두 반영했다(§2, §3, §5).
+- **CD**(`…/CD/output.md`; "수정 후 승인", P1 3 / P2 7 / P3 3): 모두 반영했다.
+  - CD-01 · 02 → ETT 무인 재시작 조건.
+  - CD-03 → MIT-BIH 공식 재평가 조건.
+  - CD-04 – 13 → §2 – §5.
+  - CD §10(ETT 24 id만 `--only`, ETTh1 F s42 epoch-0 gate 다시, 6 겹침 job 이력 · best_epoch.txt 대조) → §8.
+- **CE**(확인 감사, read-only): 이 commit의 실행 checkout을 대상으로 ETT 학습과 병렬로 요청한다. P1이 실행에 영향을 주면 멈추고 고친다.
+
+### 8. 실행 (이 commit 뒤)
+
+- **ETT:**
+  - 새 checkout `/home/yschoi/CLS_spiking_transformer/wt-nsmt-qa36run2`(이 commit, detached).
+  - state `NSMT/scripts/queues/qa36e/`, run 폴더 `nsmt_flif_v1/forecasting/log/flif-v1-ett-qa36w/<id>/a<k>/`.
+  - 순서:
+    1. `qa36_jobs.py`로 manifest를 다시 만들어 등록 manifest와 byte 단위로 같은지 확인한다.
+    2. build · cmd · 두 단위 시험을 다시 돌려 출력을 state에 둔다.
+    3. tmux `flif_qa36e`: `python -I -B nsmt_flif_v1/classification/scripts/qa36_driver.py --manifest scripts/queues/qa36e/manifest.json --state scripts/queues/qa36e --slots 0:6,1:6,2:6,3:6 --only <ETT 24 id>`.
+    - 24 job을 한꺼번에 띄운다. ETT 학습 process는 1 GB 안팎이고, ETTm1 평가는 1.5 GB 안팎이다. 지금 GPU당 사용량은 17–20 GB / 49 GB다. 차례로 돌리면 ETTh1이 ETTm1(GPU 경쟁 아래 smoke 평가만 50분) 뒤에서 몇 시간 기다린다.
+    - launch 전 남은 memory 3,000 MiB 이상(driver 규칙).
+  - gate는 ett-ETTh1-F-s42(epoch-0 byte, 끝나면 이력 + best_epoch.txt byte)다. 나머지 QA21 겹침 5 job도 같은 방식으로 보고한다.
+- **MIT-BIH:**
+  - 등록 driver가 계속 돈다(tmux `flif_qa36m`, state `wt-nsmt-qa36run/NSMT/scripts/queues/qa36/`).
+  - 끝나면 run2의 NSMT/에서 `python -I -B nsmt_flif_v1/classification/scripts/qa36_reeval.py --manifest scripts/queues/qa36e/manifest.json --state /home/yschoi/CLS_spiking_transformer/wt-nsmt-qa36run/NSMT/scripts/queues/qa36 --out scripts/queues/qa36r --slots 0:2,1:2,2:2,3:2`를 돌린다.
+- **판정:** run2의 NSMT/에서 `summarize_qa36.py --manifest scripts/queues/qa36e/manifest.json --sources scripts/queues/qa36e/sources.json --out nsmt_flif_v1/classification/results/flif-v1-qa36/`를 돌린다.
+  - sources.json:
+    - mitbih = {nsmt: wt-nsmt-qa36run/NSMT, state: …/qa36, train_source: 29956f7e8…, reeval: run2 …/qa36r}
+    - ett = {nsmt: run2 NSMT, state: …/qa36e, train_source: 이 commit}
+    - eval_source = 이 commit
+- **결과 처리 순서(등록 그대로):** 판정 → 내 독립 재계산 → Codex 결과 감사 → 기록 · commit · tag `exp/nsmt-flif-neo-20261227-qa36` → push(`exp/nsmt-flif-neo`와 tag만) → baseline 비교 표.
+
+### 9. 식별자
+
+- 이 항목과 code를 담은 commit에 SNAPSHOT tag `exp/nsmt-flif-neo-20261227-qa36-prereg2`를 단다. 학습 전 정정 snapshot이고, 완료된 학습 run이 아니다.
+- branch `exp/nsmt-flif-neo`, 부모 29956f7e8.
+- 파일 sha256: `check_qa36_build.py` a65f48894af7…, `eval_qa36.py` 8e7005a96ac8…, `retrieval.py` ef9d1b650e99…, `train_forecast.py` 6235b6e2f3b9…, `check_qa36_cmd.py` c13259481a92…, `qa36_driver.py` fb2f459455fd…, `qa36_reeval.py` decce616f141…, `summarize_qa36.py` 77c674e5bd9b…, `test_summarize_qa36.py` e672fb2871bc…, `test_qa36_checks.py` 5c5a18bf5335…, `data_factory.py` e5e84457b17e…, `data_loader.py` 230df1c71812…

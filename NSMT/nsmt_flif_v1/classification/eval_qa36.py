@@ -23,6 +23,19 @@ Analyses (each optional; the driver passes the registered set of the run):
             (5 fixed permutations), the Neocortex runs on that sequence, only the queries of the later tokens (t >= n_pre) are replaced
             (the earlier queries, E, K and V unchanged); relative changes of the later tokens' query-source membrane, scores and
             attention currents, and the metric change
+
+v2 (2026-12-27, after Codex audit CC; correction entry in docs/MODI_PROJECT_LOG.md):
+  - ETT (CC-01): data_provider.data_loader.VAL_ONLY is set before the dataset is built, so the ETT file is read only up to the last
+    validation row (the test-period rows are never read); the reads are recorded in the output (data_read: path, rows, bytes, rchar,
+    first / last date).
+  - non-finite outputs (NaN / inf) raise before argmax / error sums (CC-05).
+  - events (CC-08, supplementary): per kind the events whose score changes (A_nz / B_nz), and the size of the interventions on the
+    attention current: restore_abs = sum |S1 - S2| over the restored events, restore_rel = ||A(restore) - A(2nd search)|| /
+    ||A(2nd search)||, ctl_rel the same for each control draw (computed after the v1 quantities, same operations and random draws).
+  - provenance (CC-14): --job / --source / --manifest_sha are written with eval_version 'v2', eval_sha (sha256 of this file),
+    trained_depth (the extra searches the run was trained with: F / S / M / D 0, fb / nou rr_r, inj 0), the run's seed.
+  - val_result_files (MIT-BIH): log/final+result.csv and log/full_precision.json of the run are compared with this evaluation's
+    values when they exist (an earlier evaluation wrote them: 'identical', or the evaluation fails), else written ('written').
 """
 import argparse
 import json
@@ -75,6 +88,7 @@ class Task:
                                                      data_root=os.path.join(data or a.root_path, '5class_mitbih_train_7_187.csv'),
                                                      train_val_ratio=[4, 1], data_window_size=187, sampling='None', num_workers=0)
             self.val_set = val_loader.dataset
+            self.data_read = None
             self.dl = torch.utils.data.DataLoader(self.val_set, batch_size=a.batch_size, shuffle=False, num_workers=0)
             m = LOAD_MODEL[a.model](a, True)
             m.load_state_dict(torch.load(os.path.join(run, 'model_state', 'best+model.pt'), map_location='cpu'))
@@ -83,6 +97,12 @@ class Task:
             self.inner = self.model
         else:
             sys.path.append(os.path.join(HERE, '..', 'forecasting'))
+            import data_provider.data_loader as ettdl                 # MODI 2026-12-27 (Codex CC-01): the test rows are never read
+            ettdl.VAL_ONLY = True
+            root = os.path.realpath(data or a.root_path)              # CD-01: the registered pair and data folder, before any open
+            if a.data not in ('ETTh1', 'ETTm1') or a.data_path != f'{a.data}.csv' or root != os.path.realpath(a.root_path):
+                raise SystemExit(f'ETT evaluation: data {a.data} / {a.data_path} / folder {root} vs the run {a.root_path} (nothing opened)')
+            ettdl.VAL_ONLY_ROOT = root
             from data_provider.data_factory import data_provider
             from forecast_wrap import Forecaster
             da = types.SimpleNamespace(data=a.data, embed=a.embed, batch_size=a.batch_size, freq=a.freq, task_name='forecasting',
@@ -90,6 +110,7 @@ class Task:
                                        pred_len=a.pred_len, features=a.features, target=a.target, seasonal_patterns='Monthly',
                                        num_workers=0, augmentation_ratio=0)
             ds, _ = data_provider(da, 'val')
+            self.data_read = [dict(r) for r in ettdl.READS]
             self.dl = torch.utils.data.DataLoader(ds, batch_size=a.batch_size, shuffle=False, num_workers=0, drop_last=False)
             inner = LOAD_MODEL[a.model](a, True)
             fc = Forecaster(inner, a.embed_dim, a.pred_len, bias=a.bias, head_kind=getattr(a, 'fc_head', 'flat'),
@@ -152,6 +173,8 @@ class Metric:
         self.pred = []
 
     def add(self, out, y):
+        if not bool(torch.isfinite(out).all()):                       # MODI 2026-12-27 (Codex CC-05): before argmax / error sums
+            raise RuntimeError(f'non-finite model output ({int((~torch.isfinite(out)).sum())} values)')
         if self.task == 'mitbih':
             p = out.argmax(-1)
             self.pred.append(p.cpu())
@@ -354,7 +377,9 @@ def run_events(T):
     gens = {g: torch.Generator(device=T.args.device) for g in CTL_DRAWS}
     for g in CTL_DRAWS:
         gens[g].manual_seed(1000 + g)
-    cnt = dict(rows=0, eligible=0, A=0, B=0, rows_with_A=0, rows_with_B=0)
+    cnt = dict(rows=0, eligible=0, A=0, B=0, rows_with_A=0, rows_with_B=0, A_nz=0, B_nz=0)   # MODI (Codex CC-08): + events with S1 != S2
+    cur = {k: 0. for k in ['A2_sq', 'restore_A_sq', 'restore_B_sq', 'restore_A_abs', 'restore_B_abs']
+           + [f'ctl_{k}{g}_sq' for k in 'AB' for g in CTL_DRAWS]}  # MODI (Codex CC-08): sizes of the interventions on the current
     mass = {f'{k}{g}': [0., 0., 0, 0] for k in 'AB' for g in CTL_DRAWS}
     chg = dict(q_rel_num=0., q_rel_den=0., s_rel_num=0., s_rel_den=0., fb_rms_num=0., u_rms_num=0., n_el=0)
     for x, y in T.batches():
@@ -368,13 +393,21 @@ def run_events(T):
         cnt['rows'] += int(el[..., 0].numel()); cnt['eligible'] += int(el.sum())
         cnt['A'] += int(evA.sum()); cnt['B'] += int(evB.sum())
         cnt['rows_with_A'] += int(evA.any(-1).sum()); cnt['rows_with_B'] += int(evB.any(-1).sum())
-        for ev, met in ((evA, rA), (evB, rB)):
+        A2 = tr[2]['A']                                                 # the unedited second search's attention current
+        cur['A2_sq'] += float((A2.double() ** 2).sum())
+        for kind, ev, met in (('A', evA, rA), ('B', evB, rB)):
             S2r = torch.where(ev, S1, S2)
-            met.add(T.head(rr.block_out(m, E, rr.attn_current(S2r, V)), ctx), y)
+            Ar = rr.attn_current(S2r, V)
+            met.add(T.head(rr.block_out(m, E, Ar), ctx), y)
+            cnt[f'{kind}_nz'] += int((ev & (S1 != S2)).sum())
+            cur[f'restore_{kind}_sq'] += float(((Ar - A2).double() ** 2).sum())
+            cur[f'restore_{kind}_abs'] += float(torch.where(ev, (S1 - S2).abs(), torch.zeros_like(S1)).double().sum())
         for kind, ev, mets in (('A', evA, cA), ('B', evB, cB)):
             for g in CTL_DRAWS:
                 S2c, ap, tot, na, nt = matched_perturbation(S1, S2, ev, el, gens[g])
-                mets[g].add(T.head(rr.block_out(m, E, rr.attn_current(S2c, V)), ctx), y)
+                Ac = rr.attn_current(S2c, V)
+                mets[g].add(T.head(rr.block_out(m, E, Ac), ctx), y)
+                cur[f'ctl_{kind}{g}_sq'] += float(((Ac - A2).double() ** 2).sum())
                 mm = mass[f'{kind}{g}']
                 mm[0] += ap; mm[1] += tot; mm[2] += na; mm[3] += nt
         q0, q1 = tr[1]['mem'], tr[2]['mem']
@@ -387,7 +420,13 @@ def run_events(T):
                ctl_mass={k: dict(applied_abs=v[0], total_abs=v[1], applied_n=v[2], total_n=v[3]) for k, v in mass.items()},
                change=dict(mem_rel=math.sqrt(chg['q_rel_num'] / max(chg['q_rel_den'], 1e-300)),
                            score_rel=math.sqrt(chg['s_rel_num'] / max(chg['s_rel_den'], 1e-300)),
-                           feedback_rms=math.sqrt(chg['fb_rms_num'] / chg['n_el']), U_rms=math.sqrt(chg['u_rms_num'] / chg['n_el'])))
+                           feedback_rms=math.sqrt(chg['fb_rms_num'] / chg['n_el']), U_rms=math.sqrt(chg['u_rms_num'] / chg['n_el'])),
+               # MODI 2026-12-27 (Codex CC-08): the actual size of each intervention on the attention current, relative to the unedited
+               # second-search current (Frobenius ratio over the validation set), and the restored score mass sum |S1 - S2| at the events
+               current={k: dict(restore_abs=cur[f'restore_{k}_abs'],
+                                restore_rel=math.sqrt(cur[f'restore_{k}_sq'] / max(cur['A2_sq'], 1e-300)),
+                                ctl_rel={str(g): math.sqrt(cur[f'ctl_{k}{g}_sq'] / max(cur['A2_sq'], 1e-300)) for g in CTL_DRAWS})
+                        for k in 'AB'})
     return out
 
 
@@ -444,26 +483,44 @@ def run_dep(T):
     return dict(n_tokens=N, n_pre=n_pre, base=b, perms=rows)
 
 
-def write_val_result(run, res):
+def write_val_result(run, res, reeval=False):
     """MIT-BIH: <run>/log/final+result.csv and full_precision.json of the validation split (the repository's logging convention;
-    split = val; the training never writes these files under --val_only 1). Refuses existing files."""
+    split = val; the training never writes these files under --val_only 1). MODI 2026-12-27 (Codex CC-05 / re-evaluation): when both
+    files exist (an earlier evaluation of the same run wrote them) they are compared, never rewritten: the csv must be byte-identical
+    and the json equal, else the evaluation fails; one of the two alone -> failure. Returns 'written' / 'identical'."""
     import csv
+    import io
     b, e = res['base'], res['energy']
     paths = [os.path.join(run, 'log', f) for f in ('final+result.csv', 'full_precision.json')]
-    for q in paths:
-        if os.path.exists(q):
-            raise SystemExit(f'{q} exists')
+    have = [os.path.exists(q) for q in paths]
+    if reeval and not all(have):                                       # MODI 2026-12-27 (Codex CD-03): a re-evaluation never writes
+        print(f'{run}: --reeval 1 but the stored {[q for q, h in zip(paths, have) if not h]} missing', file=sys.stderr, flush=True)
+        sys.exit(4)
+    if any(have) and not all(have):
+        raise SystemExit(f'{run}: only one of final+result.csv / full_precision.json exists')
     head = ['split', 'weights', 'f1', 'tot_acc'] + [f'f1_{i}' for i in range(N_CLASSES)] + [f'acc{i}' for i in range(N_CLASSES)] + \
         ['n', 'total_op_M', 'AC_op_M', 'MAC_op_M', 'params_M', 'syops_firing_rate', 'syn_energy_uJ'] + list(e['neuron'])
     row = ['val', 'last epoch (model_state/best+model.pt)', f"{b['f1']:.6f}", f"{b['tot_acc']:.6f}"] + [f'{v:.6f}' for v in b['f1_c']] + \
         [f'{v:.6f}' for v in b['acc_c']] + [str(b['n']), f"{e['total_op'] / 1e6:.4f}", f"{e['ac_op'] / 1e6:.4f}", f"{e['mac_op'] / 1e6:.4f}",
                                              f"{e['params'] / 1e6:.6f}", f"{e['syops_firing_rate']:.6f}", f"{e['syn_energy_uJ']:.6f}"] + \
         [f'{v:.6f}' if isinstance(v, float) else str(v) for v in e['neuron'].values()]
+    sio = io.StringIO(newline='')
+    w = csv.writer(sio); w.writerow(head); w.writerow(row)
+    fp = dict(split='val', base=b, energy=e, rr_mode=res['rr_mode'], n_tokens=res['n_tokens'], params=res['params'])
+    if all(have):
+        same_csv = open(paths[0], newline='').read() == sio.getvalue()
+        same_fp = json.load(open(paths[1])) == json.loads(json.dumps(fp, allow_nan=False))
+        if not (same_csv and same_fp):
+            if reeval:                                                 # CD-03: recorded (eval.json), then exit 3 (no retry)
+                print(f'{run}: differs from the stored final+result.csv ({same_csv}) / full_precision.json ({same_fp})', file=sys.stderr)
+                return 'differs'
+            raise SystemExit(f'{run}: this evaluation differs from the stored final+result.csv ({same_csv}) / full_precision.json ({same_fp})')
+        return 'identical'
     with open(paths[0], 'w', newline='') as f:
-        w = csv.writer(f); w.writerow(head); w.writerow(row)
+        f.write(sio.getvalue())
     with open(paths[1], 'w') as f:
-        json.dump(dict(split='val', base=b, energy=e, rr_mode=res['rr_mode'], n_tokens=res['n_tokens'], params=res['params']), f, indent=1,
-                  allow_nan=False)
+        json.dump(fp, f, indent=1, allow_nan=False)
+    return 'written'
 
 
 # ---------------------------------------------------------------------------------------------------------------- main
@@ -474,6 +531,13 @@ def main():
     ap.add_argument('--out', required=True)
     ap.add_argument('--data', default=None)
     ap.add_argument('--analyses', default='base,energy')
+    ap.add_argument('--job', default=None, help='MODI 2026-12-27 (Codex CC-14): the manifest job id (recorded)')
+    ap.add_argument('--source', default=None, help='the source commit of this code (recorded)')
+    ap.add_argument('--manifest_sha', default=None, help='sha256 of the manifest (recorded)')
+    ap.add_argument('--reeval', type=int, choices=[0, 1], default=0,
+                    help='MODI 2026-12-27 (Codex CD-03): 1 = a re-evaluation of a MIT-BIH run evaluated before: the stored final+result.csv / '
+                         'full_precision.json must exist (else exit 4, nothing evaluated) and agree (else eval.json with val_result_files '
+                         "'differs' and exit 3); never writes them")
     a = ap.parse_args()
     want = [s for s in a.analyses.split(',') if s]
     bad = [s for s in want if s not in ('base', 'energy', 'rsweep', 'events', 'zeroshot', 'dep')]
@@ -481,13 +545,25 @@ def main():
         raise SystemExit(f'--analyses: unknown or repeated {bad or want}')
     if os.path.exists(a.out):
         raise SystemExit(f'{a.out} exists (one evaluation per attempt)')
+    if a.reeval:
+        if a.task != 'mitbih' or not {'base', 'energy'} <= set(want):
+            raise SystemExit('--reeval 1: MIT-BIH with the base and energy analyses only')
+        miss = [f for f in ('final+result.csv', 'full_precision.json') if not os.path.exists(os.path.join(a.run, 'log', f))]
+        if miss:
+            print(f'--reeval 1: {a.run}: the stored {miss} missing (nothing evaluated)', file=sys.stderr, flush=True)
+            sys.exit(4)
     t0 = time.time()
     torch.backends.cudnn.deterministic, torch.backends.cudnn.benchmark = True, False
     os.environ.setdefault('CUBLAS_WORKSPACE_CONFIG', ':16:8')
     torch.use_deterministic_algorithms(True)
     T = Task(a.run, a.task, a.data)
     m = T.inner
-    res = dict(run=os.path.realpath(a.run), task=a.task, rr_mode=m.rr_mode, rr_r=m.rr_r, rr_alpha=m.rr_alpha,
+    import hashlib
+    res = dict(eval_version='v2', job=a.job, source=a.source, manifest_sha=a.manifest_sha,
+               eval_sha=hashlib.sha256(open(os.path.abspath(__file__), 'rb').read()).hexdigest(),
+               run=os.path.realpath(a.run), task=a.task, rr_mode=m.rr_mode, rr_r=m.rr_r, rr_alpha=m.rr_alpha,
+               trained_depth=(rr.depth(m) if m.rr_mode != 'none' else 0),   # MODI (CC-14): extra searches in training (F / inj: 0)
+               seed=int(T.args.seed), data_read=T.data_read,
                n_tokens=int(m.num_patches), params=int(sum(p.numel() for p in T.model.parameters() if p.requires_grad)),
                analyses=want, val_split='mitbih: StratifiedKFold(5, shuffle, rs 42) fold 0 of the training file' if a.task == 'mitbih'
                else 'ett: the val border of the data provider (train-statistics standardisation)')
@@ -515,13 +591,16 @@ def main():
     if 'dep' in want:
         res['dep'] = run_dep(T)
     if a.task == 'mitbih' and 'base' in want and 'energy' in want:
-        write_val_result(a.run, res)
+        res['val_result_files'] = write_val_result(a.run, res, reeval=bool(a.reeval))
+    res['reeval'] = int(a.reeval)
     res['time_s'] = time.time() - t0
     tmp = a.out + '.tmp'
     with open(tmp, 'w') as f:
         json.dump(res, f, indent=1, allow_nan=False)
     os.replace(tmp, a.out)
     print(f'eval_qa36 done in {res["time_s"]:.0f}s -> {a.out}', flush=True)
+    if res.get('val_result_files') == 'differs':
+        sys.exit(3)
 
 
 if __name__ == '__main__':
