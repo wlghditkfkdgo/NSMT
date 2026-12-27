@@ -37688,3 +37688,214 @@ cd nsmt_flif_v1/classification && CUDA_VISIBLE_DEVICES=<g> DATA=<...> python -I 
 - 17:34:21 ALL DONE → 17:36:41 host 학습 process 검사 rc 0(이 사용자 학습 process 없음), 네 GPU 모두 utilization 0 %, 12 MiB → 17:36:44 EFF 거짓 STOP(§0.8) → 17:37:08 launcher로 다시 시작 → 17:45:30 OFFICIAL.
 - 다른 세션의 `shd_tuning_once.py --arm-once`(PID 4005242)는 17:37 확인 때 이미 없었다(내가 멈추지 않음).
 - 결과 commit은 결과 worktree `/dev/shm/claude_scratch_29521dc8/wt-qa33res`(d1dcdf97d에서 detached)에서 만들었다. 공식 run worktree(wt-qa35run)는 등록 tag 그대로 두었다.
+
+## 2026-12-27 20:35 KST — qa36 / E38 사전 등록: 반복 검색(연구 질문 1, MIT-BIH 16/8 + ETT)과 patch 길이별 순서 의존(연구 질문 2, MIT-BIH) — 검증 자료만, test 미개방
+
+### 0. 경위 · 담당 · 노출 (먼저)
+
+- 지시: 사용자 직접 지시 `NSMT/scripts/queues/claude_handoff_20261227/request.ko.txt`의 연구 질문 1 · 2와 그 하위 조건. Codex 전달 `qa35-restart.ko.txt`(19:38)에 따라 이 세션(29521dc8)이 유일한 구현 · 실행 담당이다. 다른 세션 07c2b96a의 작업과 그 파일은 Codex가 중단 · 제거했다. 내 검토 사본은 폐기했다.
+- request의 별도 작업자 경로 · 운영 지시(claude_restart_20261227 폴더, STATUS.md 경로, "commit · tag · push 금지")는 Codex 재전달로 취소됐다. 내 수령 확인 `qa35-restart-receipt.md`(19:42)에 "push는 `exp/nsmt-flif-neo`와 그 tag만, qa13–qa35와 같게"라고 적었고, Codex `qa35-restart-confirmed.json`(19:42:58)은 이의 없이 그 sha256을 기록했다.
+- 폐기 대상(재사용 · 재개 · 비교 근거로 쓰지 않음): Codex의 looped / patch_order / history_readout 실험(20261227), 07c2b96a의 claude_restart_20261227 code · 결과 · checkpoint, Codex ETT T2, 그 밖에 Codex가 측정한 결과. 이 등록의 code는 모두 이 세션에서 새로 썼다.
+- **노출 (blind 아님):**
+  - (i) 재시작 지시 전(19:2x–19:31)에 철회된 작업자의 code를 읽었다. 복사하지 않았고 이번 code는 처음부터 새로 썼다. 다만 "사건 A는 구조상 거의 비어 있다"는 판단은 그때 본 내용과 겹친다. 이번에는 내 유도(§4)와 smoke 측정(§9)으로 다시 확인했다.
+  - (ii) QA15 validation 단계의 판정과 그 run들의 test macro-F1 값을 이미 보았다.
+  - (iii) 아래 §9의 1-epoch smoke validation 값을 보았다.
+  - 예상(§7)은 이 정보를 알고 쓴 것이다.
+- 원형 출처: 분류 QA15 `6de61f99b`(MIT-BIH validation 단계 protocol, `run_mitbih4.sh`, `VAL=1`, PE 0), 예측 QA21 `d717b462c`(ETT rule (b), `run_ett_dual.sh`, `HWD=10 DROP=0.1 PATIENCE=3 VPE=1`). 원형 F · 대조 S / M / D는 모두 같은 조건으로 새로 학습한다. 저장 QA15 / QA21 run은 같은 학습 줄의 재현 점검에만 쓴다(§5).
+- branch `exp/nsmt-flif-neo`, base = `9dc691792`(qa35 결과, tag `exp/nsmt-flif-neo-20261224-qa35`). 이 항목과 code를 담은 commit에 SNAPSHOT tag `exp/nsmt-flif-neo-20261227-qa36-prereg`를 단다(학습 전 snapshot; 완료된 학습 run이 아님).
+
+### 1. 연구 질문과 정의
+
+**연구 질문 1 (반복 검색; MIT-BIH 16/8, ETT ETTh1 · ETTm1 96→96 8/4):** 처음 검색에서 활용하지 못했던 후보를 다음 검색에서 과제에 유리하게 활용하는가.
+
+- 원형 F = `rd_pop_lif_memd`. 구조는 query-form dual path, Hippocampus block 1개, res_mode iand, Neocortex pop LIF 2층(neo_res ms), memd readout(마지막 층의 reset 전 soma membrane), neo_grad 1.0, position embedding 없음, Neocortex · Hippocampus 폭 같음(MIT-BIH 384, ETTh1 32, ETTm1 64).
+- 검색 k = 0, 1, …, r. K · V와 E(attention 전 Hippocampus embedding)는 forward마다 한 번 계산해 모든 검색이 같이 쓴다. 각 검색은 다음 순서다.
+  - Neocortex 입력 전류 I_k를 정한다.
+  - Neocortex를 처음 상태(0)에서 token 0 → N−1 순서대로 다시 읽는다(실제 시간 순, 읽기 사이 상태 초기화).
+  - query = q_bn(mem_k)를 T_h step에 복사한다. 점수 S_k = q k^T · scale, A_k = S_k V, H_k = block_out(E, A_k)이다(attn_lif → proj → E·(1−a) → MLP; 매번 E에서 다시 시작).
+  - head에는 마지막 H_r만 들어간다.
+- 입력 전류(새 linear 층 없음; mean_T = Hippocampus 내부 spike step T_h 평균, token 축 유지 → [N, B, 1, D]이므로 U와 같은 모양):
+  - **fb**(input-anchored): I_0 = U, I_k = U + α·mean_T(H_{k−1}).
+  - **nou**(U 없는 피드백 대조): I_0 = U, I_k = α·mean_T(H_{k−1}). E는 이 대조에서도 매번 후보 원천이다.
+  - **inj**(직접 주입 대조): 검색 1번, I_0 = U + α·mean_T(E).
+  - 여기서 U = encoding_neo.current(token) = emb_bn(emb_linear(token))이다. 원형의 Neocortex 첫 층이 받는 전류와 같은 tensor다.
+- α = **0.25 고정**(학습하지 않음; 시작 전 명시). 내부 spike step T_h = 4와 추가 검색 횟수 r은 별개다. 학습은 F(r = 0)와 fb · nou(r = 1), inj(r = 0, 주입)다. 평가는 fb · nou를 같은 가중치로 r = 0…5에서 한다. **깊이별 재학습은 하지 않는다**(r ≥ 2는 학습에서 본 적 없음).
+- 사건(검색 0 → 검색 1, 학습한 fb · nou의 r = 1; 단위 = (step t, 표본, head h, query i, key j)):
+  - 기여 c_k = |S_k| · ‖V_j‖₂. V는 0/1이므로 ‖V_j‖ = sqrt(spike 수)다.
+  - 자격 = 그 step · head에서 K_j에 spike가 있고 V_j에 spike가 있음(활성 K · V).
+  - **A "첫 기여 0 → 활성"**: 자격 있음, c_1 == 0(정확히), c_2 > 0.
+  - **B "약한 후보 → 상위 후보"**: 자격 있음, c_1 > 0, 자격 key 수 n ≥ 2, 검색 0에서 어떤 동점 순서로도 하위 절반(최소 순위 > ceil(n/2)), 검색 1에서 어떤 동점 순서로도 상위 1/4(최대 순위 ≤ ceil(n/4)).
+- 개입(검색 1의 점수만 바꾸고, 나머지 forward는 같음):
+  - restore: 사건 위치의 S_2(검색 1)를 S_1(검색 0) 값으로 되돌린다.
+  - 크기 맞춘 교란 대조: 같은 query 행에서 사건 아닌 자격 key를 사건 수만큼 무작위로 골라(행에 모자라면 모자란 만큼만, 그 몫을 기록) 사건의 변화량 Δ = S_1 − S_2를 무작위 짝으로 더한다. 3 draw(generator seed 1000 / 1001 / 1002), 평균을 쓴다.
+  - 보고: 사건 수, 행 수, 맞춘 |Δ| 비율, base · restore · 대조의 검증 지표.
+- 분리:
+  - 재학습 이득 = fb@1 − F@0(따로 학습한 두 model).
+  - 같은 가중치에서 검색 이득 = fb@1 − fb@0.
+  - 학습 없는 피드백 = F에 평가 때만 fb를 붙인 F_fb@r − F@0(보고만).
+  - 후보가 실제로 유용했는가 = 대조 − restore. restore가 대조보다 더 나쁘면 '유용'이다.
+
+**연구 질문 2 (MIT-BIH만):** 한 patch가 이미 보여 주는 신호 길이에 따라 앞선 patch를 순서대로 읽는 일이 얼마나 중요한가.
+
+- cell(patch / stride / 왼쪽 padding, token 수; LPAD = P − S는 QA15 규약):
+  - **16/8**(lp8, 24 token), **24/12**(lp12, 16 token; 먼저), **24/8**(lp16, 24 token; 24/12와 같은 patch 길이, 16/8과 같은 끝점 24개), 8/8(padding 없음, 24), 32/8(lp24, 24).
+  - 끝점은 stride 8 cell에서 7, 15, …, 191이고, 24/12에서 11, 23, …, 191이다.
+- model:
+  - F(순서 유지).
+  - S = `_nshuf`(Neocortex만 학습 때 표본마다 무작위 순서, 평가 때 고정 default_rng(0) 순서로 읽고 출력 위치는 복원).
+  - M = `_nml`(token마다 상태 초기화).
+  - D = `spkall_lif`(Spikformer(DE), runner의 aux 0.1).
+- 훈련 간 차이: cell마다 F − S, F − M, M − S, F − D와 비용(syops energy, params; 같은 cell · 같은 validation).
+- 고정 가중치 의존도(F / S / M, 각 cell):
+  - n_pre = N // 2. 앞 n_pre개 token의 Neocortex 입력 순서를 고정 순열 5개(np.random.default_rng(2000 + j)로 만든 항등 아닌 순열, 모든 표본에 같은 순열)로 섞는다.
+  - Neocortex(그 model 자신의 neo_forward)를 [섞인 앞부분; 같은 뒷부분]에 돌린다. **뒤쪽(t ≥ n_pre) query만** 바꾼다. 앞쪽 query, E, K, V는 그대로다.
+  - 보고: 뒤쪽 token의 query 원천 membrane · 점수 · attention 전류의 상대 변화(Frobenius 비율), macro-F1 변화(base − 교란, %p), 예측이 바뀐 비율.
+  - M은 정확히 0이어야 한다(sanity). S에서는 입력 순열이 S 자신의 고정 shuffle을 거치므로, S의 값은 "섞인 처리 순서 안에서 앞부분 배치에 대한 민감도"다(참 시간 순서 의존이 아님).
+
+### 2. 데이터 · 분할 · 지표 · 종료(고정)
+
+- MIT-BIH:
+  - `5class_mitbih_train_7_187.csv`만 읽는다(15,323 / 61,289 = StratifiedKFold(5, shuffle, random_state 42) fold 0 / 나머지; 행 단위 분할).
+  - **test 파일은 열지 않는다.** `--test`를 빼고 `--val_only 1`이면 `dataloader.create_loader`가 train=False와 이름에 test가 든 파일을 거부하고, `test.evaluation()`도 거부한다.
+  - 30 epoch cosine, 마지막 epoch 가중치. 주 지표 = 마지막 epoch validation macro-F1(`log/best_log_0.csv`의 val_f1; stdout 마지막 `[CONFUSION]`에서 다시 계산해 1e-6 안에서 같아야 함).
+  - 분석(r-sweep · 사건 · 의존도)은 `eval_qa36.py`가 같은 validation에서 다시 계산한 값끼리만 짝으로 비교한다(재계산 F1과 기록 F1 차이 ≤ 1e-3, 넘으면 실패).
+- ETT:
+  - ETTh1 · ETTm1, 입력 96 → 96, 7 변수, patch 8 / stride 4(24 token). ETT patch 확장은 하지 않는다.
+  - 시간 분할 12 / 4 / 4개월(ETTm1 × 4), 학습 구간 통계로 표준화.
+  - `--val_only 1`: test loader를 만들지 않는다. 마지막 평가는 validation 창으로 한다(test 행은 같은 CSV에 있어 dataset class가 메모리에 읽지만, test 창은 만들지도 점수 내지도 않는다).
+  - 조기 종료 = validation L1, patience 3, ReduceLROnPlateau(QA21 rule (b)). 주 지표 = 멈춘 epoch 가중치의 validation MSE(`log/last/full_precision.json`, split val). best epoch 가중치 MSE와 MAE는 부지표다.
+- seed 42 / 7 / 2026 짝. 실행별 소스 · 설정 · seed · 분할 · 선택 기준은 `results/flif-v1-qa36/qa36_manifest.json`(job 93개, sha256 972b0ed9…)에 줄마다 있다.
+  - 이 파일은 `qa36_jobs.py`가 저장 runner를 가짜 python으로 돌려 받은 argv를 고친 결과다. 고친 점: MIT-BIH `--test` 제거, `--val_only 1` + rr option을 `--tag` 앞에, log root · data folder는 placeholder.
+
+### 3. code (base 9dc691792 대비; 기본값이면 기존 경로와 같음)
+
+- 새 file:
+  - `classification/retrieval.py`(7aeb5970…; F 형태 검사 `check_model` + 반복 검색 `rr_hippo`; F의 k/v · query · block 계산을 그대로 따름).
+  - `eval_qa36.py`(a69df333…).
+  - `check_qa36_build.py`(dc784139…).
+  - `scripts/qa36_jobs.py`(36cf8582…), `qa36_driver.py`(960cbccf…), `summarize_qa36.py`(0989aca6…), `test_summarize_qa36.py`(2e3ccb22…), `check_qa36_cmd.py`(cecf53f8…).
+- 수정 file:
+  - `model.py`: rr_mode 'none'이 아니면 `retrieval.check_model`을 통과해야 하고 forward가 `rr_hippo`로 간다.
+  - `config.py`: `--rr_mode none|fb|nou|inj`, `--rr_r`, `--rr_alpha`, `--val_only`; 폴더 접미사 `_rr<m><r>a<α>`.
+  - `load_model.py`, `forecast_wrap.py`(dual 경로만, aux 없음).
+  - `dataloader.py` / `test.py`(VAL_ONLY 차단).
+  - `train.py` / `train_forecast.py`(val_only의 시작 · 종료 기록 `log/qa36_run.json`, 새 run 폴더 강제, ETT 마지막 평가 split val).
+  - 모두 144 + / 8 −.
+
+### 4. 점검 (모두 PASS; 시작 전)
+
+- `check_qa36_build.py` ALL PASS 29:
+  - b1: fb · nou · inj의 parameter · buffer = F(MIT-BIH 1,064,832; ETTh1 82,688).
+  - b2: fb · nou의 r = 0 = F의 forward(eval · train)와 bit 단위로 같고, BN running 통계도 같다.
+  - b3: α = 0이면 r = 1 = r = 0(읽기 사이 상태가 넘어가지 않음).
+  - b4: K · V는 forward당 1번, F의 K · V와 같다.
+  - b5: 입력 전류 식, mean_T 모양.
+  - b6: 최종 loss가 피드백을 거쳐 검색 0까지 역전파된다.
+  - b7: BN 공유. Neocortex 층 · q_bn · proj · MLP BN은 forward당 r + 1번, emb_bn · k_bn · v_bn은 1번 호출된다.
+  - b8: memoryless / shuffle / bias / hippo_ssa / 잘못된 r를 거부한다.
+  - b9: syops 비용(초기화 가중치, 무작위 입력) fb / F 1.053, inj / F 1.000.
+  - v1: val_only 차단.
+  - e1: 순위 · 사건 · 맞춘 교란 함수(손으로 만든 동점 행).
+- `check_qa36_cmd.py` ALL PASS:
+  - k1: 지금 runner와 기준 commit runner(QA15 6de61f99b, QA21 d717b462c)가 66개 학습 줄을 같게 낸다.
+  - k2 / k3: manifest argv = 고친 줄, rr twin = F + rr option만.
+  - k4: 표(93 job, 조건별 수, seed, 분석, gate).
+  - k5: parser가 모든 줄을 읽는다. QA15 / QA21과 겹치는 33 job의 실효 설정 = 저장 run의 `config.pt`(경로 · qa36 option · 학습 후 기록 항목 제외). 그 뒤 추가된 option 10개는 모두 꺼진 값이다.
+- `test_summarize_qa36.py` ALL PASS 31(심은 값으로 규칙 · 경계 · 반올림 보류 · 사건 추정 불가 · label 확인).
+- 구조상 사건 A에 대한 내 유도: 활성 key j는 K_j에 spike가 있으므로 S_1 = q_1 · K_j = (K_j가 1인 자리의 q_1 합)이다. q는 BN을 거친 연속값이라 이 합이 정확히 0일 확률은 0에 가깝고, K · V는 두 검색이 같다. 따라서 **A는 0건이 예상되고, 그 경우 "추정 불가"다.**
+
+### 5. 재현 gate와 저장 run 일치 점검
+
+- gate 두 개(본실험 run 자체):
+  - MIT-BIH F 16/8 seed 42(QA15 `flif-v1-mitbih-qa15v`의 같은 줄).
+  - ETT F ETTh1 seed 42(QA21 `flif-v1-ett-qa21orig`).
+- epoch-0 validation 행은 쓰이자마자 저장 행과 비교한다. 다르면 driver가 `STOP`을 쓰고 새 launch를 멈춘다. 끝나면 `best_log_0.csv` 전체(ETT는 `best_epoch.txt`도)가 글자 그대로 같아야 한다. 다르면 STOP이다.
+  - 저장 기준: MIT-BIH epoch 0 = `0,1.566599,1.566599,0.238024,1.515897,1.515897,0.231163,0.833845,0.216873,0.212859,0.362460`; ETT epoch 0 = `0,0.442381,0.569001,0.742005,0.568316`, best_epoch.txt `12 0.547088 16`.
+  - smoke(1 epoch)에서 ETT epoch-0 행은 이미 같았다. MIT-BIH는 cosine warmup이 epoch 수에 따라 달라 1 epoch smoke로는 비교할 수 없다.
+- 나머지 겹치는 31 job(MIT-BIH c16s8 F seed 7 / 2026, c8s8 · c32s8의 F / S / M / D × 3; ETT F 5)도 같은 방식으로 검증 이력 일치를 확인해 보고한다. 하나라도 다르면 결과 보고 맨 앞에 쓰고, 그 원인을 확인하기 전까지는 판정을 쓰지 않는다.
+- 저장 run은 `best_log_0.csv`(validation)와 `best_epoch.txt`만 읽는다. `final+result.csv`(test)는 읽지 않는다.
+
+### 6. 판정 규칙 (저장 규칙 그대로; `summarize_qa36.py`)
+
+- MIT-BIH(3 seed, d = 100 × (A − B) %p):
+  - better = 평균 ≥ 0.5이고 d > 0이 2개 이상, worse = 평균 ≤ −0.5이고 d < 0이 2개 이상, 그 밖은 no clear difference.
+  - 채택 기준 = 평균 ≥ +0.1 %p이고 syops energy A / B ≤ 1.5.
+  - 기록 F1은 6자리라 ±0.5e-6 두 모서리에서 다시 판정하고, 뒤집히면 보류(rounding)한다.
+  - eval 재계산값(전정밀도)끼리의 비교(r-sweep · zero-shot · 사건 · 의존도)는 같은 3 seed 규칙을 반올림 점검 없이 쓴다.
+- ETT(6쌍 = 2 data × 3 seed):
+  - R = mean(MSE_A / MSE_B − 1). better = R ≤ −1 %이고 6쌍 중 4쌍 이상 낮음, worse = R ≥ +1 %이고 4쌍 이상 높음.
+  - data별(3쌍, 2쌍 이상)은 보고만 한다.
+- 연구 질문 1 비교:
+  - S1-1 fb − F(재학습 이득, 주), S1-2 fb − nou(입력 고정), S1-3 fb − inj(피드백 대 직접 주입), S1-4 inj − F, S1-5 nou − F.
+  - 같은 가중치에서 fb@1 − fb@0, nou@1 − nou@0, fb@r − fb@1(r = 2…5), nou도 같게.
+  - zero-shot F_fb@r − F@0(r = 1…5, 보고만). energy fb(r = 1) / fb(r = 0).
+  - 사건 A · B 따로(fb, nou): 유용성 = 대조 − restore(MIT-BIH %p; ETT R = mean(MSE_restore / MSE_대조 − 1)).
+    - '유용' / '유용하지 않음(restore가 나음)' / no clear difference.
+    - MIT-BIH는 3 seed 모두, ETT는 6쌍 모두에 그 종류의 사건이 있어야 판정한다. 아니면 **추정 불가**다.
+- 연구 질문 2 비교(cell마다):
+  - F − S, F − M, M − S, F − D(+ energy F / D, params).
+  - cell 사이: F(24/8) − F(16/8)(같은 끝점에서 patch 길이), F(24/8) − F(24/12)(같은 patch에서 끝점 수), F(16/8) − F(24/12). gap 차이((F − S), (F − M)의 cell 간 차)는 보고만 한다.
+  - stride 8 label(8/8 · 16/8 · 24/8 · 32/8): 측정값마다 '8/8에서 최대' = 8/8의 seed 평균이 엄격한 최대이고 다른 cell마다 3 seed 중 2개 이상에서 더 큼; '단조' = seed 평균이 8 > 16 > 24 > 32로 엄격히 감소.
+  - 측정값 = 훈련 gap F − S, F − M; 고정 가중치 F의 F1 하락(5 순열 평균) · 점수 상대 변화 · 전류 상대 변화 · membrane 상대 변화.
+- 해석 규칙(등록):
+  - (a) "반복 검색이 과제에 도움"은 그 과제에서 S1-1 better이고 같은 가중치 fb@1 − fb@0도 better일 때만 쓴다.
+    - S1-1만 better이면 "재학습 이득, 같은 가중치의 추가 검색 이득은 보이지 않음"이라고 쓴다.
+  - (b) 입력 고정의 효과는 S1-2, 직접 주입 대비 효과는 S1-3에서만 쓴다.
+  - (c) "후보가 실제로 유용"은 사건 B가 '유용'일 때만 쓴다. A가 추정 불가이면 그대로 적는다.
+  - (d) model 변경으로 채택하는 조건: 두 과제 모두 S1-1 better이고 energy 1.5배 이하(MIT-BIH는 채택 기준 pass). 그 밖은 채택하지 않는다. 결정은 사용자가 한다.
+  - (e) "짧은 patch일수록 순서 / 상태 읽기가 중요"는 훈련 gap(F − S 또는 F − M)과 고정 가중치 F1 하락이 모두 '8/8에서 최대'일 때만 쓴다. 엇갈리면 엇갈린다고 쓴다.
+  - (f) F와 D 비교는 같은 cell · 같은 validation에서만 한다.
+
+### 7. 예상 (blind 아님 — §0의 노출을 알고 씀)
+
+- E1 S1-1 fb − F: MIT-BIH no clear difference, ETT no clear difference.
+- E2 S1-2 · S1-3 · S1-4 · S1-5: 두 과제 모두 no clear difference.
+- E3 fb@1 − fb@0와 fb@r − fb@1(r ≥ 2): no clear difference(smoke에서 피드백 전류 rms는 U의 약 6 %).
+- E4 사건 A: 모든 run에서 0건 → 추정 불가. E5 사건 B: 모든 run에 있음, 유용성 no clear difference.
+- E6 energy fb / F: 1.1–1.5배(smoke MIT-BIH 1.36, ETT 1.18).
+- E7 8/8: F − S better, F − M better, M − S no clear difference. E8 32/8: F − S, F − M no clear difference.
+- E9 16/8 · 24/8 · 24/12: F − S, F − M no clear difference.
+- E10 stride 8 label: F − M '8/8에서 최대' yes · 단조 no; 고정 가중치 F1 하락 '8/8에서 최대' yes · 단조 yes.
+- E11 F − D: 8/8 better, 나머지 no clear difference; energy F / D 1.2–1.5배.
+- E12 cell 사이 F 비교 3개: no clear difference.
+- 채점: verdict · label이 맞으면 1, 범위 예상은 범위 안이면 1.
+
+### 8. 한계 (보고에 적음)
+
+- MIT-BIH는 행 단위 분할이다(같은 환자의 beat가 학습과 validation에 함께 있음). validation만 쓰므로 절댓값은 일반화 추정이 아니다.
+- ETT는 시간 분할 · 학습 통계 표준화이고, validation을 조기 종료와 지표에 함께 쓴다(모든 조건이 같은 규칙).
+- BN running 통계는 검색 사이에 공유된다. 학습 때 하류 BN은 검색 0과 1을 섞어서 본다. r ≥ 2는 학습한 적이 없다.
+- attention 곱(q k^T, S V)은 syops에 세지 않는다(이전 모든 행과 같음). 추가 검색의 attention 곱은 energy 열에 없다.
+- 3 seed이고, 고정된 validation 위의 학습 잡음이다.
+- 사건 · 개입은 검색 1의 점수만 바꾼다. 순열 5개는 모든 표본에 같다.
+- D는 runner의 aux 0.1을 쓴다(F · S · M은 aux 0). 저장 run 일치 점검은 겹치는 줄만 한다.
+- GPU당 4 job을 함께 돌리므로 시간은 benchmark가 아니다.
+
+### 9. smoke (1 epoch; 등록 폴더 밖 `/dev/shm/claude_scratch_29521dc8/qa36/smoke1`, `smoke2`)
+
+- 새 조건 12개(MIT-BIH F · fb · nou · inj 16/8, S · M · D 24/12, F 24/8; ETT F · fb ETTh1, nou · inj ETTm1)와 driver 재시작 시험 3개가 모두 정상 종료했다. DONE은 수정 뒤 기준이다.
+- driver 버그 2개를 찾아 고쳤다.
+  - `setsid` 프로그램이 fork해 driver가 job 종료로 오인하고 같은 job을 a2로 다시 띄웠다. 내 smoke process만 PID로 멈췄고, Popen의 새 session만 쓰도록 고쳤다.
+  - ETT 시작 기록 argv가 `split_args()` 뒤의 줄어든 sys.argv였다. import 시점 argv로 고쳤다.
+- 재시작 시험: driver를 죽였다가 다시 띄우면 살아 있는 attempt 3개를 새 attempt 없이 이어받았다.
+- token 수: 16/8 · 24/8 → 24, 24/12 → 16. eval F1 − 기록 F1 ≤ 2e-7. eval MSE − 학습 시 val 평가 ≤ 1e-11. self-check(재구현 forward = model forward)는 bit 단위로 같았다. M의 고정 가중치 의존도는 정확히 0이다.
+- 사건 A는 0건이었다(MIT-BIH fb, ETT fb). 사건 B: MIT-BIH fb 205,050건(191,944행 / 11,768,064행), ETTh1 fb 265,306건이다. 맞춘 |Δ| 비율은 1.0이다.
+- GPU memory 최대치(process당): MIT-BIH fb · nou 약 8.1 GB, F 약 5.4 GB, D · M 2–3.5 GB, ETT 1 GB 미만. 1 epoch 학습은 MIT-BIH F 16/8 약 96 s(GPU당 3 job), ETTm1 약 210–260 s였다.
+
+### 10. 실행 (등록 뒤)
+
+- 실행 checkout: `/home/yschoi/CLS_spiking_transformer/wt-nsmt-qa36run`(이 tag, detached; /dev/shm이 아니라 재부팅 뒤에도 남는 곳).
+- state · queue: `NSMT/scripts/queues/qa36/`(driver.lock, events.log, jobs/<id>/a<k>/, DONE / FAILED, STOP).
+- run 폴더: `nsmt_flif_v1/classification/log/flif-v1-mitbih-qa36v/<id>/a<k>/`, `nsmt_flif_v1/forecasting/log/flif-v1-ett-qa36v/<id>/a<k>/`. attempt 폴더는 다시 쓰지 않는다.
+- 판정 출력: `nsmt_flif_v1/classification/results/flif-v1-qa36/`.
+- 명령(실행 checkout의 NSMT/에서):
+  1. `python -I -B nsmt_flif_v1/classification/scripts/qa36_jobs.py scripts/queues/qa36/manifest.json` → 등록 manifest와 byte 단위로 같아야 한다.
+  2. check_qa36_cmd, test_summarize_qa36, check_qa36_build를 다시 돌려 PASS를 확인한다.
+  3. `tmux new-session -d -s flif_qa36 "python -I -B nsmt_flif_v1/classification/scripts/qa36_driver.py --manifest scripts/queues/qa36/manifest.json --state scripts/queues/qa36 --slots 0:4,1:4,2:4,3:4; python -I -B nsmt_flif_v1/classification/scripts/summarize_qa36.py --manifest scripts/queues/qa36/manifest.json --state scripts/queues/qa36 --out nsmt_flif_v1/classification/results/flif-v1-qa36"`
+- driver 운영:
+  - GPU 0–3 각 4 slot. launch 전에 남은 memory를 확인한다(MIT-BIH 9,000 MiB, ETT 3,000 MiB 이상). 다른 사용자의 job은 건드리지 않는다.
+  - 학습이 rc ≠ 0이면 attempt를 새로 만든다(job당 최대 2회). 점검 실패는 재시도하지 않고 FAILED로 보고한다.
+  - 판정은 DONE + 재점검 통과 job만 쓴다.
+- 우선순위: gate 2 → MIT-BIH 16/8 fb · nou · inj와 F seed 7 / 2026 → ETT 23 → 연구 2의 16/8 대조와 24/12 → 24/8 → 8/8 → 32/8.
+- 결과 처리 순서: 판정 → 내 독립 재계산 → Codex 결과 감사 → 기록 · commit · tag `exp/nsmt-flif-neo-20261227-qa36` → push(`exp/nsmt-flif-neo`와 tag만) → baseline 비교 표.
+- Codex 계획 · 구현 감사 CC는 실행과 병렬로 요청한다(read-only). P1 지적이 실행에 영향을 주면 멈추고 고친다.

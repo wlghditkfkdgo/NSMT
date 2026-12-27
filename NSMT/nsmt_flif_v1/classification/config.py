@@ -203,6 +203,20 @@ def parse_arguments():
                          help='MODI 2026-12-24 (qa33): 1 = every hippocampus attention block keeps only key tokens j <= query token i '
                               '(the existing attn_window = -1 band, multiplied into the scores; no softmax, so no -inf mask); '
                               'myModel only; 0 = unchanged (no mask)')
+    # MODI 2026-12-27 (qa36 / E38, research question 1; pop LIF memd query model (F) only; 'none' / 0 = unchanged)
+    snn_arg.add_argument('--rr_mode', choices=['none', 'fb', 'nou', 'inj'], default='none',
+                         help='MODI 2026-12-27 (qa36): repeated retrieval (retrieval.py): fb = every extra search reads the Neocortex '
+                              'on U + alpha mean_T(H of the previous search), nou = alpha mean_T(H) without U, inj = one search on '
+                              'U + alpha mean_T(E); E (the attention-free hippocampus embedding) and its K / V are reused by every '
+                              'search; none = unchanged')
+    snn_arg.add_argument('--rr_r', type=int, default=1,
+                         help='MODI 2026-12-27 (qa36): extra searches in training (fb / nou: >= 1; inj: 0); unused with rr_mode none')
+    snn_arg.add_argument('--rr_alpha', type=float, default=0.25,
+                         help='MODI 2026-12-27 (qa36): the fixed (not learned) feedback / injection gain alpha; unused with rr_mode none')
+    snn_arg.add_argument('--val_only', type=int, choices=[0, 1], default=0,
+                         help='MODI 2026-12-27 (qa36): 1 = validation only: MIT-BIH needs --mitbih_val and refuses --test and every '
+                              'test-file loader; ETT (train_forecast.py) builds no test split and evaluates the final weights on the '
+                              'validation split; the run folder must be new (no best_log_0.csv). 0 = unchanged')
     # MODI 2026-12-24 (qa35, dendrite proposal stage 2; pop LIF memd query model only; 'none' = unchanged)
     snn_arg.add_argument('--neo_dend', choices=['none', 'graded', 'lif'], default='none',
                          help='MODI 2026-12-24 (qa35): the soma-free Neocortex: every Neocortex site has 4 self-firing branches (tau 4 / 8 / '
@@ -523,6 +537,8 @@ class Config():
             _iso += "_tp"
         if int(getattr(args, 'neo_linrec', 0) or 0):                       # MODI 2026-12-23 (qa30): linear recurrence (off: unchanged)
             _iso += "_nlr"
+        if (getattr(args, 'rr_mode', 'none') or 'none') != 'none':            # MODI 2026-12-27 (qa36): repeated retrieval (off: unchanged)
+            _iso += f"_rr{args.rr_mode}{int(args.rr_r)}a{float(args.rr_alpha):g}"
         if str(getattr(args, 'data', '')).upper() == 'SLEEPEDF':           # MODI 2026-11-26 (Sleep-EDF, (나))
             _iso += f"_f{args.fold}_ctx{args.ctx_epochs}" + ("_cshuf" if getattr(args, 'ctx_shuffle', False) else "")
         if str(getattr(args, 'data', '')).upper() in ('CINC2017', 'SHD'):

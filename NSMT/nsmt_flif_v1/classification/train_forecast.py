@@ -45,6 +45,9 @@ from model import TailStatBN                                          # MODI 202
 from data_provider.data_factory import data_provider
 
 
+_QA36_ARGV = list(sys.argv)                                           # MODI 2026-12-27 (qa36): before split_args() edits sys.argv
+
+
 def split_args():
     ap = argparse.ArgumentParser(add_help=False)
     ap.add_argument('--pred_len', type=int, required=True)
@@ -210,7 +213,11 @@ def evaluate(model, dl, H, device, recorder=None):
     return {'loss': l1 / nb, 'mse': se / cnt, 'mae': ae / cnt, 'n': cnt}
 
 
-def final_test(args, model, dl, out_dir, H, tag):
+def final_test(args, model, dl, out_dir, H, tag, split='test'):
+    """MODI 2026-12-27 (qa36): split 'val' (--val_only 1) = the same evaluation on the validation loader; the csv / json then also
+    carry split = val. 'test' (default): unchanged."""
+    if split not in ('test', 'val'):
+        raise ValueError(f'final_test: split {split}')
     os.makedirs(out_dir, exist_ok=True)
     rec = FiringRateRecorder(model.inner)                             # every neuron is in the body; its own names keep the neocortex prefixes
     m = evaluate(model, dl, H, args.device, recorder=rec)
@@ -238,14 +245,16 @@ def final_test(args, model, dl, out_dir, H, tag):
         head += ['mse_lin', 'mae_lin']
         row += [f"{ml['mse']:.6f}", f"{ml['mae']:.6f}"]
         print(f"[{tag}] shortcut alone: test mse={ml['mse']:.6f} mae={ml['mae']:.6f}", flush=True)
+    if split == 'val':                                                  # MODI 2026-12-27 (qa36)
+        head, row = head + ['split'], row + ['val']
     with open(os.path.join(out_dir, 'final+result.csv'), 'w', newline='') as f:
         w = csv.writer(f); w.writerow(head); w.writerow(row)
-    write_full_precision(os.path.join(out_dir, 'full_precision.json'), tag, m, args, ops, params, fr, syn_uJ, en)
-    print(f"[{tag}] test mse={m['mse']:.6f} mae={m['mae']:.6f} syn_uJ={syn_uJ:.4f}", flush=True)
+    write_full_precision(os.path.join(out_dir, 'full_precision.json'), tag, m, args, ops, params, fr, syn_uJ, en, split=split)
+    print(f"[{tag}] {split} mse={m['mse']:.6f} mae={m['mae']:.6f} syn_uJ={syn_uJ:.4f}", flush=True)
     return m
 
 
-def write_full_precision(path, tag, m, args, ops, params, fr, syn_uJ, en):
+def write_full_precision(path, tag, m, args, ops, params, fr, syn_uJ, en, split='test'):
     """MODI 2026-12-16 (qa18, Codex AC P1-5): the unrounded values behind final+result.csv (the csv / RESULT format is unchanged).
     Energies in uJ per window, the same sums as FiringRateRecorder.summary(); rho = the same spike-weighted means."""
     import json
@@ -262,8 +271,23 @@ def write_full_precision(path, tag, m, args, ops, params, fr, syn_uJ, en):
            'neuron_lif_uJ': lif * 1e6, 'neuron_model_fft_uJ': fft * 1e6, 'neuron_model_direct_uJ': direct * 1e6,
            'total_fft_uJ': (syn_J + fft) * 1e6, 'total_direct_uJ': (syn_J + direct) * 1e6,
            'rho_neo': mean_rho('neo'), 'rho_hippo': mean_rho('hippo'), 'n_spiking_layers': len(rows)}
+    if split != 'test':                                                 # MODI 2026-12-27 (qa36): 'test_l1_batch_mean' is the split's
+        out['split'] = split
     with open(path, 'w') as f:
         json.dump(out, f, indent=1, allow_nan=True)
+
+
+def _qa36_mark(args, stage, **kw):
+    """MODI 2026-12-27 (qa36 / E38): log/qa36_run.json = the run's start and end records (mode, argv, times); --val_only 1 only."""
+    import json
+    p = os.path.join(args.save_log_path, 'qa36_run.json')
+    d = json.load(open(p)) if os.path.exists(p) else {}
+    if (stage == 'start') == bool(d):
+        raise RuntimeError(f'qa36_run.json: {stage} record out of order ({p})')
+    d[stage] = dict(mode='val_only', time=time.strftime('%Y-%m-%dT%H:%M:%S%z'), **kw)
+    with open(p + '.tmp', 'w') as f:
+        json.dump(d, f, indent=1)
+    os.replace(p + '.tmp', p)
 
 
 def main():
@@ -278,7 +302,15 @@ def main():
     da = data_args(args, fc)
     _, train_dl = data_provider(da, 'train')
     _, val_dl = data_provider(da, 'val')
-    _, test_dl = data_provider(da, 'test')
+    vo = int(getattr(args, 'val_only', 0) or 0)                       # MODI 2026-12-27 (qa36 / E38): --val_only 1 builds no test split
+    if vo:
+        test_dl = None
+        _left = [p for p in (args.save_log_path, args.save_model_state_path) if os.listdir(p)]
+        if _left:
+            raise RuntimeError(f'--val_only 1: the run folder is not new ({_left}); every attempt needs its own --log_dir')
+        _qa36_mark(args, 'start', argv=list(_QA36_ARGV), epochs=int(args.epoch), seed=int(args.seed))
+    else:
+        _, test_dl = data_provider(da, 'test')
     args.print_info()
     if fc.prefix_len:                                                 # MODI 2026-12-15 (qa17 / E18): inner model for the recent window
         _sl = args.seq_len
@@ -420,9 +452,16 @@ def main():
             w = csv.writer(f); w.writerow(['epoch', 'step', 'steps_per_epoch', 'val_loss', 'val_mse', 'val_mae'])
             for e_, s_, l_, m_, a_ in inner:
                 w.writerow([e_, s_, n_steps, f'{l_:.6f}', f'{m_:.6f}', f'{a_:.6f}'])
-    final_test(args, model, test_dl, os.path.join(args.save_log_path, 'last'), fc.pred_len, 'last')
-    model.load_state_dict(torch.load(ckpt, map_location=args.device))
-    final_test(args, model, test_dl, args.save_log_path, fc.pred_len, 'best')
+    if vo:                                                             # MODI 2026-12-27 (qa36): the same two evaluations on validation
+        final_test(args, model, val_dl, os.path.join(args.save_log_path, 'last'), fc.pred_len, 'last', split='val')
+        model.load_state_dict(torch.load(ckpt, map_location=args.device))
+        final_test(args, model, val_dl, args.save_log_path, fc.pred_len, 'best', split='val')
+        _qa36_mark(args, 'end', epochs_run=int(epochs_run), best_epoch=int(best_epoch),
+                   weights=os.path.join(args.save_model_state_path, 'best+model.pt'))
+    else:
+        final_test(args, model, test_dl, os.path.join(args.save_log_path, 'last'), fc.pred_len, 'last')
+        model.load_state_dict(torch.load(ckpt, map_location=args.device))
+        final_test(args, model, test_dl, args.save_log_path, fc.pred_len, 'best')
     print(f'done in {time.time() - t0:.0f}s')
     if torch.cuda.is_available():
         print(f'peak_mem_GB {torch.cuda.max_memory_allocated() / 2 ** 30:.2f}')

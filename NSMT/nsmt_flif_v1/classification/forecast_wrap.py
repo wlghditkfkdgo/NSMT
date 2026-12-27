@@ -196,6 +196,11 @@ class Forecaster(nn.Module):
         if self.prefix_len:                                                # MODI 2026-12-15 (qa17 / E18)
             return self._prefix_step_features(z)
         patched, neo_in = m._tokens_mc(z)                                  # [T_h, B', N, P], [N, B', 1, P]
+        if getattr(m, 'rr_mode', 'none') != 'none':                        # MODI 2026-12-27 (qa36 / E38): repeated retrieval
+            if self.kind != 'dual' or self.aux or self.aux_past:            # (retrieval.py; no prefix: the prefix branch returned above)
+                raise NotImplementedError('rr_mode: the dual-path forecaster without aux losses')
+            from retrieval import rr_hippo
+            return rr_hippo(m, patched, neo_in, z.clone().detach())[0]
         if getattr(m, 'neo_from_hippo', False):                            # MODI 2026-12-11 (idea A): the Neocortex on the hippocampus
             xh, x_neo = m.hippo_fed_neo(patched, z.clone().detach())       # embedding, one query per hippocampus step
             return m.hippo_blocks(xh, x_neo)

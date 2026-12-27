@@ -1610,6 +1610,26 @@ class myModel(nn.Module):
             self.neo_dend_K = _K
         # MODI 2026-12-24 (qa35) end
 
+        # MODI 2026-12-27 (qa36 / E38, research question 1; to be pre-registered in docs/MODI_PROJECT_LOG.md): repeated retrieval
+        #   (retrieval.py). rr_mode fb = input-anchored feedback U + alpha mean_T(H), nou = the same feedback without U, inj = one search
+        #   with U + alpha mean_T(E); rr_r = the extra searches of training (fb / nou), rr_alpha = the fixed feedback gain (a float, not a
+        #   parameter). No module, parameter or buffer is added; rr_eval_r (None) is set only by evaluation code. 'none' (default):
+        #   nothing changes (forward never reaches retrieval.py).
+        self.rr_mode = str(kwargs.get('rr_mode', 'none') or 'none')
+        self.rr_r, self.rr_alpha, self.rr_eval_r = int(kwargs.get('rr_r', 1)), float(kwargs.get('rr_alpha', 0.25)), None
+        if self.rr_mode != 'none':
+            import retrieval as _rr
+            if self.rr_mode not in _rr.RR_MODES:
+                raise ValueError(f'rr_mode {self.rr_mode}: one of {_rr.RR_MODES}')
+            if self.rr_mode in ('fb', 'nou') and self.rr_r < 1:
+                raise ValueError('rr_mode fb / nou: rr_r >= 1 extra searches in training')
+            if self.rr_mode == 'inj' and self.rr_r != 0:
+                raise ValueError('rr_mode inj: rr_r 0 (one search with the injected current)')
+            if not (0. < self.rr_alpha < float('inf')):
+                raise ValueError('rr_alpha: a finite number > 0')
+            _rr.check_model(self)
+        # MODI 2026-12-27 (qa36) end
+
         if ((self.train_mode != 'training') and (self.train_mode != 'pre_training')):
             for module in self.modules():
                 if isinstance(module, nn.BatchNorm1d):
@@ -1723,6 +1743,15 @@ class myModel(nn.Module):
             patched_low_freq_x = low_freq_x.unfold(dimension=-1, size=self.patch_size, step=self.stride)
             self.org_x = patched_low_freq_x.clone().detach().transpose(0, 2).contiguous().mean(2, keepdim=True)
             
+        if getattr(self, 'rr_mode', 'none') != 'none':      # MODI 2026-12-27 (qa36 / E38): repeated retrieval (retrieval.py; the
+            from retrieval import rr_hippo                  # constructor checked F's form, so patched_x / neo_in come from _tokens_mc)
+            x_hippo, x_neo = rr_hippo(self, patched_x, neo_in, org_seq)
+            if self.train_mode == 'training':
+                return self._training(x_hippo, x_neo)
+            elif self.train_mode == 'testing':
+                return self._testing(x_hippo)
+            raise ValueError(f'rr_mode {self.rr_mode}: train_mode training / testing only')
+
         if getattr(self, 'neo_current', 0):                  # MODI 2026-11-21 (4-2): the Neocortex first, its output enters the
             _, x_neo = self.neo_forward(neo_in, org_seq)       # hippocampus embedding current (neo_in from _tokens_mc: query form only)
             x_hippo = self.hippo_blocks(self.hippo_encoding(patched_x, x_neo), x_neo)

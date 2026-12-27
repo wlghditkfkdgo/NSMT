@@ -6,6 +6,7 @@ from torch.utils.data import Dataset, DataLoader, Sampler, Subset
 from sklearn.preprocessing import MinMaxScaler
 from sklearn.model_selection import train_test_split, StratifiedKFold
 
+import os                                                                # MODI 2026-12-27 (qa36)
 import pandas as pd
 import numpy as np
 
@@ -319,8 +320,15 @@ class MultiClassUndersamplingSampler(Sampler):
 def create_dataset(train:bool, data_root:Optional[str]=None, split:bool=False, data_window_size:int=192, train_val_ratio=list[7, 3]):
     pass
     
+# MODI 2026-12-27 (qa36 / E38): set to True by train.py --val_only 1; create_loader then refuses the test loader (train=False) and
+# any file whose name contains 'test'. False (default): unchanged.
+VAL_ONLY = False
+
+
 def create_loader(train:bool, batch_size:int, data_root:Optional[str]=None, transform=None, num_classes=2, train_val_ratio:list=None, sampling=['avg', 'min', 'cut', 'smote', 'None'], data_window_size=192, segment_len=0, n_folds=5, fold_id=0, num_workers:int=16):
     
+    if VAL_ONLY and (not train or 'test' in os.path.basename(str(data_root)).lower()):   # MODI 2026-12-27 (qa36)
+        raise RuntimeError(f'val_only: refused a test loader ({data_root}, train={train})')
     f = data_root.split('.')[-1]
     
     if f == 'csv':

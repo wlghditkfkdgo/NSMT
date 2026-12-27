@@ -137,8 +137,14 @@ def tsne_plot_2d(features, labels, save_path=None, title="t-SNE (2D)", random_st
         plt.show()
 
 
+# MODI 2026-12-27 (qa36 / E38): set to True by train.py --val_only 1; evaluation() (the test file) then refuses. False: unchanged.
+VAL_ONLY = False
+
+
 def evaluation(args:Config, model=None):
     
+    if VAL_ONLY:                                                     # MODI 2026-12-27 (qa36)
+        raise RuntimeError('val_only: evaluation() on the test file refused')
     criterion = nn.CrossEntropyLoss().to(args.device)
     
     loader, class_num_samples = create_loader(train=False, num_classes=args.num_classes, batch_size=args.batch_size, data_root=args.root_path+'/5class_mitbih_test_3_187.csv', data_window_size=187, num_workers=args.num_workers) 

@@ -222,7 +222,36 @@ def val_one_epoch(model, data_loader:DataLoader, criterion, num_classes:int, rat
             }
         
 
+def _qa36_mark(args, stage, **kw):
+    """MODI 2026-12-27 (qa36 / E38): log/qa36_run.json = the run's start and end records (mode, argv, times); --val_only 1 only."""
+    import json, sys, time as _time
+    p = os.path.join(args.save_log_path, 'qa36_run.json')
+    d = json.load(open(p)) if os.path.exists(p) else {}
+    if (stage == 'start') == bool(d):
+        raise RuntimeError(f'qa36_run.json: {stage} record out of order ({p})')
+    d[stage] = dict(mode='val_only', time=_time.strftime('%Y-%m-%dT%H:%M:%S%z'), **kw)
+    with open(p + '.tmp', 'w') as f:
+        json.dump(d, f, indent=1)
+    os.replace(p + '.tmp', p)
+
+
 def train(args:Config):
+
+    # MODI 2026-12-27 (qa36 / E38): --val_only 1 = validation only (fold 0 of the training file); no test-file loader can be built,
+    # evaluation() refuses, --test is refused, and the run folder must be new (one attempt per folder: the per-epoch csv and the
+    # TensorBoard events are never appended to an earlier attempt's). 0 (default): unchanged.
+    if int(getattr(args, 'val_only', 0) or 0):
+        import sys as _sys
+        import dataloader as _dlmod, test as _tmod
+        if not getattr(args, 'mitbih_val', False) or getattr(args, 'test', False):
+            raise ValueError('--val_only 1: needs --mitbih_val and refuses --test')
+        _left = [p for p in (args.save_log_path, getattr(args, 'save_model_state_path', '')) if p and os.listdir(p)]
+        if _left:
+            raise RuntimeError(f'--val_only 1: the run folder is not new ({_left}); every attempt needs its own --log_dir')
+        _dlmod.VAL_ONLY = True
+        _tmod.VAL_ONLY = True
+        _qa36_mark(args, 'start', argv=list(_sys.argv), epochs=int(args.epoch), seed=int(args.seed))
+    # MODI 2026-12-27 (qa36) end
 
     logger = EpochLog(args.save_log_path, kids=0)
     early_stopping_pre = EarlyStopping(verbose=True)
@@ -320,6 +349,8 @@ def train(args:Config):
     # final arguments save
     args.save_arg()
     logger.close()
+    if int(getattr(args, 'val_only', 0) or 0):                        # MODI 2026-12-27 (qa36): the end record (after the weights)
+        _qa36_mark(args, 'end', epochs_run=int(epoch) + 1, weights=os.path.join(args.save_model_state_path, 'best+model.pt'))
     
     if args.test:
         
