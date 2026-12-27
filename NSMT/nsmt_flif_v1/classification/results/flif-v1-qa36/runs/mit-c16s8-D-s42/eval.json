@@ -1,0 +1,92 @@
+{
+ "run": "/home/yschoi/CLS_spiking_transformer/wt-nsmt-qa36run/NSMT/nsmt_flif_v1/classification/log/flif-v1-mitbih-qa36v/mit-c16s8-D-s42/a1/MITBIH/261227/261227+spkall_lif_lr0.01_v1_wdx_p16_s8_lp8+seed42+model+myModel+keep_ratio+0.15+patch_size+16+time_num_layers+2+embed_dim+384+num_heads+8+alpha+0.1+mlp_ratios+1.0+epoch+30+lr+0.01+gating+attn/seed42_rec0_tau2.0_wmfull_ssaT4_nope_lpad8_nalif_mbval_ts8_tp_wdx",
+ "task": "mitbih",
+ "rr_mode": "none",
+ "rr_r": 1,
+ "rr_alpha": 0.25,
+ "n_tokens": 24,
+ "params": 898176,
+ "analyses": [
+  "base",
+  "energy"
+ ],
+ "val_split": "mitbih: StratifiedKFold(5, shuffle, rs 42) fold 0 of the training file",
+ "base": {
+  "f1": 0.9010952689704077,
+  "f1_c": [
+   0.9893917963224894,
+   0.7751724137931034,
+   0.9499256321269212,
+   0.8075117370892019,
+   0.9834747655203215
+  ],
+  "acc_c": [
+   0.9927461956950249,
+   0.7223650385604113,
+   0.945705824284304,
+   0.7610619469026548,
+   0.9786666666666667
+  ],
+  "tot_acc": 0.9800300202310253,
+  "n": 15323,
+  "conf": [
+   [
+    12591,
+    51,
+    26,
+    7,
+    8
+   ],
+   [
+    104,
+    281,
+    3,
+    0,
+    1
+   ],
+   [
+    41,
+    3,
+    958,
+    7,
+    4
+   ],
+   [
+    15,
+    1,
+    11,
+    86,
+    0
+   ],
+   [
+    18,
+    0,
+    6,
+    0,
+    1101
+   ]
+  ],
+  "self_check_equal": null
+ },
+ "energy": {
+  "total_op": 86343168.0,
+  "ac_op": 9819623.401525434,
+  "mac_op": 1113600.0,
+  "params": 898176.0,
+  "syops_firing_rate": 0.43964932798458584,
+  "syn_energy_uJ": 13.960221061372891,
+  "n_samples": 15323,
+  "neuron": {
+   "neuron_lif_uJ": 3.547429,
+   "neuron_model_fft_uJ": 3.547429,
+   "neuron_model_direct_uJ": 3.547429,
+   "total_fft_uJ": 17.50765,
+   "total_direct_uJ": 17.50765,
+   "rho_neo": "None",
+   "rho_hippo": 0.101859,
+   "n_spiking_layers": 8.0,
+   "kappa": 5.111111
+  }
+ },
+ "time_s": 33.00001335144043
+}

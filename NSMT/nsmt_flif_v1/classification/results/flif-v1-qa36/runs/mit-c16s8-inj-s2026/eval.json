@@ -1,0 +1,92 @@
+{
+ "run": "/home/yschoi/CLS_spiking_transformer/wt-nsmt-qa36run/NSMT/nsmt_flif_v1/classification/log/flif-v1-mitbih-qa36v/mit-c16s8-inj-s2026/a1/MITBIH/261227/261227+rd_pop_lif_memd_lr0.01_v1_wdx_p16_s8_lp8+seed2026+model+myModel+keep_ratio+0.15+patch_size+16+time_num_layers+2+embed_dim+384+num_heads+8+alpha+0.0+mlp_ratios+1.0+epoch+30+lr+0.01+gating+attn/seed2026_rec0_tau2.0_wmfull_neopop_lif-both-a0.5_xaT4_nope_xaquery_ng1_lpad8_nresms_nalif_psi0.5_mbval_nromemd_ts8_tp_rrinj0a0.25_wdx",
+ "task": "mitbih",
+ "rr_mode": "inj",
+ "rr_r": 0,
+ "rr_alpha": 0.25,
+ "n_tokens": 24,
+ "params": 1064832,
+ "analyses": [
+  "base",
+  "energy"
+ ],
+ "val_split": "mitbih: StratifiedKFold(5, shuffle, rs 42) fold 0 of the training file",
+ "base": {
+  "f1": 0.9018538643091271,
+  "f1_c": [
+   0.9895771878072763,
+   0.7962466487935657,
+   0.9491017964071856,
+   0.7889908256880734,
+   0.9853528628495339
+  ],
+  "acc_c": [
+   0.9918788930063865,
+   0.7634961439588689,
+   0.9387956564659428,
+   0.7610619469026548,
+   0.9866666666666667
+  ],
+  "tot_acc": 0.9804868498335835,
+  "n": 15323,
+  "conf": [
+   [
+    12580,
+    53,
+    28,
+    7,
+    15
+   ],
+   [
+    90,
+    297,
+    1,
+    1,
+    0
+   ],
+   [
+    42,
+    6,
+    951,
+    11,
+    3
+   ],
+   [
+    18,
+    0,
+    9,
+    86,
+    0
+   ],
+   [
+    12,
+    1,
+    2,
+    0,
+    1110
+   ]
+  ],
+  "self_check_equal": true
+ },
+ "energy": {
+  "total_op": 79375872.0,
+  "ac_op": 8567389.23246225,
+  "mac_op": 1261056.0,
+  "params": 1064832.0,
+  "syops_firing_rate": 0.49659248440459913,
+  "syn_energy_uJ": 13.511507909216025,
+  "n_samples": 15323,
+  "neuron": {
+   "neuron_lif_uJ": 3.411726,
+   "neuron_model_fft_uJ": 5.136961,
+   "neuron_model_direct_uJ": 5.136961,
+   "total_fft_uJ": 18.648469,
+   "total_direct_uJ": 18.648469,
+   "rho_neo": 0.083398,
+   "rho_hippo": 0.094303,
+   "n_spiking_layers": 10.0,
+   "kappa": 5.111111
+  }
+ },
+ "time_s": 86.55280184745789
+}

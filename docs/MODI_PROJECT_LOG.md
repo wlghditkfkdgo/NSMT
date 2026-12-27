@@ -38525,3 +38525,226 @@ cd nsmt_flif_v1/classification && CUDA_VISIBLE_DEVICES=<g> DATA=<...> python -I 
   - qa36_driver.py ec1bbd62803a…, qa36_reeval.py bc0fd6e35f5a…, summarize_qa36.py 8acc61fa7324…, recompute_qa36.py c920e2a16c10….
   - test_qa36_checks.py 3ebaf702a50e…, test_summarize_qa36.py 414f00edee29…, test_qa36_e2e.py 7d4831768125….
   - 변경 없음: eval_qa36.py 8e7005a96ac8…, retrieval.py ef9d1b650e99…, check_qa36_cmd.py fba909666d30…, check_qa36_build.py 41451d7cbdba….
+
+## 2026-12-28 02:15 KST — 결과 (qa36 / E38; 사전 등록 29956f7e8 = tag `exp/nsmt-flif-neo-20261227-qa36-prereg`, 항목 2026-12-27 20:35; 정정 1 – 3 = bc4aa3939 · 1022a9a81 · 5e58784d2; 학습은 학습 분할, 평가 · 판정은 검증 분할만; test 미사용): **반복 검색의 뚜렷한 이득은 두 과제 모두 보이지 않았다**(fb − F: MIT-BIH −0.170 %p, ETT R +0.10 %, 둘 다 no clear difference; 추정 synaptic energy 1.328배 · 1.214배) → 등록 규칙 (d)에 따라 채택하지 않는다. **순서를 지키며 상태를 이어 가는 이득은 조사한 네 patch 길이 중 8 sample에서 가장 컸다**(24 token; F − S +2.134, F − M +1.955 %p). 16 · 24 · 32 sample에서는 단조롭게 줄지 않았고, 24-sample patch를 16 token(stride 12)으로 쓰면 뚜렷한 이득이 보이지 않았다. 같은 설정에서 F의 추정 synaptic energy는 Spikformer(DE)의 평균 1.002 – 1.049배라 비용 우위는 없다.
+
+### 요약
+
+- 표기: d = 100 × (A − B) %p. R = 쌍별 MSE 비 − 1의 평균(%, 낮을수록 A가 좋음). energy = syops로 추정한 synaptic energy의 비. 판정은 등록 §6의 규칙이고 판정기 출력 그대로다. 숫자는 정확한 십진값을 반올림했다(0.5는 올림).
+- 조건: F = 기준 model(token 순서로 이어지는 Neocortex의 reset 전 membrane에 BN을 적용한 값이 attention query, 한 번 검색). S = 순서를 섞어 학습, M = token마다 상태 초기화, D = Spikformer(DE). fb = Neocortex 입력 전류 U에 0.25 · 피드백을 더해 한 번 더 검색, nou = 0.25 · 피드백만으로 한 번 더 검색, inj = U에 0.25 · mean_T(E)를 더해 한 번 검색(E = attention 전 Hippocampus embedding).
+
+**연구 질문 1 — 반복 검색**
+
+| 비교 | MIT-BIH 16 / 8 (%p; seed 42 / 7 / 2026) | ETT 96 → 96 (R %; 6쌍) |
+|---|---|---|
+| **S1-1 fb − F (주)** | −0.170 (−0.32 / +0.20 / −0.39) no clear difference, bar below, energy 1.328배 | +0.10 (4 / 6 낮음) no clear difference, energy 1.214배 |
+| S1-2 fb − nou | +33.718 (+31.61 / +30.70 / +38.85) **better**, bar pass, energy 1.030배 | −6.61 (6 / 6 낮음) **better**, energy 1.028배 |
+| S1-3 fb − inj | +0.208 (+0.01 / +0.74 / −0.13) no clear difference, bar pass, energy 1.327배 | +0.42 (2 / 6 낮음) no clear difference, energy 1.214배 |
+| S1-4 inj − F | −0.378 (−0.33 / −0.55 / −0.26) no clear difference, bar below, energy 1.001배 | −0.32 (2 / 6 낮음) no clear difference, energy 0.999배 |
+| S1-5 nou − F | −33.888 (−31.93 / −30.50 / −39.24) **worse**, bar below, energy 1.289배 | +7.39 (0 / 6 낮음) **worse**, energy 1.180배 |
+| 같은 가중치 fb@1 − fb@0 | +0.142 (−0.19 / +0.15 / +0.46) no clear difference | −0.10 (4 / 6 낮음) no clear difference |
+| 같은 가중치 nou@1 − nou@0 | +4.275 (−2.56 / +11.85 / +3.54) **better** | +1.84 (2 / 6 낮음) **worse** |
+| fb@r − fb@1, r = 2 / 3 / 4 / 5 | −0.070 / −0.092 / +0.030 / −0.045 모두 no clear difference | +0.016 / +0.017 / +0.016 / +0.018 모두 no clear difference |
+| nou@r − nou@1, r = 2 / 3 / 4 / 5 | −0.440 / −0.352 / −0.354 / −0.368 모두 no clear difference | −0.016 / +0.018 / +0.015 / +0.024 모두 no clear difference |
+| (보고만) F에 피드백만 켬 @r − F@0, r = 1 … 5 | −0.165 / −0.075 / −0.216 / −0.132 / −0.185 | +0.26 / +0.24 / +0.24 / +0.24 / +0.24 |
+| 사건 A, fb (사건 수) | 추정 불가 (0 / 7 / 1) | 추정 불가 (0 / 2 / 0 / 20 / 0 / 17) |
+| 사건 B, fb: 대조 − 되돌림 (MIT-BIH), 되돌림 / 대조 − 1 (ETT) | +0.049 %p no clear difference | +0.02 % no clear difference |
+| 사건 A, nou (사건 수) | 추정 불가 (9 / 0 / 0) | 추정 불가 (0 / 0 / 0 / 10 / 2 / 2) |
+| 사건 B, nou: 대조 − 되돌림 (MIT-BIH), 되돌림 / 대조 − 1 (ETT) | −0.162 %p no clear difference | +0.22 % no clear difference |
+
+- 등록 해석 규칙의 적용:
+  - (a) "반복 검색이 과제에 도움": 두 과제 모두 쓰지 않는다. S1-1도 같은 가중치의 추가 검색(fb@1 − fb@0)도 better가 아니다.
+  - (b) 입력 고정: 두 번째 읽기에서 직접 입력 전류 U를 빼면(nou) 두 과제 모두 뚜렷하게 나빠졌다. 그래서 U를 유지한 구성이 nou보다 낫다고는 쓸 수 있다. 내용과 구동 크기는 가르지 못한다(§3). 직접 주입(inj) 대비 차이는 두 과제 모두 no clear difference다.
+  - (c) "다시 뽑은 후보가 실제로 유용": 쓰지 않는다. 사건 A는 추정 불가, 사건 B는 no clear difference다.
+  - (d) 채택: 하지 않는다(두 과제 S1-1 better가 조건). 최종 결정은 사용자다.
+
+**연구 질문 2 — patch 길이별 순서 의존 (MIT-BIH)**
+
+| patch / stride (token) | F − S | F − M | M − S | F − D | syops F / D | 고정 가중치 F1 하락 F / S (%p) |
+|---|---|---|---|---|---|---|
+| 8 / 8 (24) | +2.134 (+2.61 / +1.78 / +2.02) **better**, bar pass | +1.955 (+2.91 / +1.25 / +1.70) **better**, bar pass | +0.179 (−0.30 / +0.52 / +0.31) no clear difference, bar pass | +1.621 (+1.89 / +1.48 / +1.49) **better**, bar pass | 1.049 | +9.81 / −0.09 |
+| 16 / 8 (24) | +0.790 (+0.81 / +0.58 / +0.98) **better**, bar pass | +0.506 (+0.91 / +0.13 / +0.48) **better**, bar pass | +0.284 (−0.10 / +0.45 / +0.51) no clear difference, bar pass | +0.697 (+0.44 / +0.72 / +0.92) **better**, bar pass | 1.002 | +2.22 / −0.04 |
+| 24 / 8 (24) | +0.496 (+0.26 / +0.43 / +0.79) no clear difference, bar pass | +0.891 (+0.74 / +1.03 / +0.91) **better**, bar pass | −0.395 (−0.47 / −0.60 / −0.11) no clear difference, bar below | +0.587 (+0.77 / +1.14 / −0.16) **better**, bar pass | 1.031 | +1.80 / −0.01 |
+| 32 / 8 (24) | +0.649 (+1.11 / +0.20 / +0.64) **better**, bar pass | +0.590 (+0.52 / −0.01 / +1.25) **better**, bar pass | +0.058 (+0.59 / +0.20 / −0.62) no clear difference, bar below | +0.610 (+1.08 / +0.05 / +0.70) **better**, bar pass | 1.019 | +2.67 / −0.13 |
+| 24 / 12 (16) | +0.075 (+0.46 / −0.19 / −0.05) no clear difference, bar below | +0.079 (+0.14 / +0.04 / +0.05) no clear difference, bar below | −0.004 (+0.32 / −0.23 / −0.10) no clear difference, bar below | +0.228 (+0.46 / +0.30 / −0.09) no clear difference, bar pass | 1.015 | +1.86 / +0.25 |
+
+- 고정 가중치 F1 하락 = 앞 절반 token의 Neocortex 처리 순서를 섞고 뒤쪽 token의 query만 바꿨을 때의 하락(순열 5개 × seed 3개 평균). 섞은 token은 24-token 칸이 앞 12개, 24/12가 앞 8개다. M은 다섯 칸 모두 정확히 0이다.
+- stride 8 label: "8/8에서 최대"는 F − S, F − M, 고정 가중치 F1 하락 모두 yes(세 측정값 모두 3 / 3 seed에서 다른 세 칸보다 큼), "단조"는 셋 다 no다. score · 전류 · membrane의 상대 변화는 8/8에서 최대가 아니다(셋 다 32/8이 가장 큼).
+- 등록 규칙 (e)의 조건(재학습 gap과 고정 가중치 하락이 모두 8/8에서 최대)은 충족했다. 쓸 수 있는 범위는 "조사한 네 patch 길이 중 8 sample에서 셋 다 가장 컸다"까지다. "짧을수록"은 쓰지 않는다.
+- 칸 사이(등록): F 24/8 − 16/8 +0.773 better(energy 1.122배), F 24/8 − 24/12 +0.474 no clear difference(energy 1.528배), F 16/8 − 24/12 −0.299 no clear difference(energy 1.362배).
+- 칸 사이 gap 차이(보고만): (F − M) 24/8 − 24/12 +0.811 larger, (F − S) 16/8 − 24/12 +0.715 larger, 나머지 넷은 no clear difference.
+
+- 예상: 58단위 중 35 적중(§4). 재현 33줄(MIT-BIH 27, ETT 6)은 저장 run의 검증 이력과 글자 그대로 같다.
+
+### 0. 먼저: 나쁜 결과, 틀린 예상, 내 실수
+
+1. **반복 검색의 뚜렷한 이득이 없고 추정 비용은 늘었다.** 등록 설정에서 재학습 비교(fb − F)도, 같은 가중치의 추가 검색(fb@1 − fb@0)도 두 과제 모두 뚜렷한 개선이 아니다. 추정 synaptic energy는 F 대비 MIT-BIH 1.328배, ETT 1.214배다. 학습하지 않은 깊이 r = 2 – 5에서도 fb의 변화는 작다(r = 1 대비 MIT-BIH −0.092 – +0.030 %p, ETT 평균 MSE +0.016 – +0.018 %). ETT의 쌍별 fb − F는 −3.65 – +4.66 %로 넓게 흩어진다. "차이가 없다"고 확인한 것이 아니다.
+2. **"첫 검색에서 약했던 후보를 다음 검색에서 유리하게 쓴다"는 근거가 없다.** 약한 후보가 상위로 올라오는 사건 B는 흔하다(fb: MIT-BIH (step, 표본, head, query token) 행의 4.8 – 5.4 %, ETT 7.3 – 16.1 %). 그 점수를 되돌린 효과는, 점수 변화량을 맞춘 무작위 대조와 뚜렷한 차이가 없었다. 맞춘 것은 점수 변화량뿐이다. 대조의 attention 전류 변화는 fb 9개 run 모두 되돌림보다 작다(비 MIT-BIH 0.722 – 0.822, ETTh1 0.831 – 0.870, ETTm1 0.860 – 0.978). 개별 후보가 아무 역할도 하지 않았다는 결론은 아니다.
+3. **24/12에서는 순서 · 상태의 뚜렷한 이득이 보이지 않는다.** F − S +0.075, F − M +0.079, F − D +0.228 모두 no clear difference다. 그런데 학습된 F는 여기서도 앞 token의 처리 순서에 기댄다(섞으면 −1.859 %p). 고정 가중치의 순서 의존에서 재학습 이득을 추론할 수 없다는 사례다. "기억이 필요 없다"는 증명은 아니다.
+4. **"patch가 짧을수록 기억이 중요하다"는 관계가 보이지 않는다.** 8/8만 뚜렷하게 크고, 16 · 24 · 32의 gap은 0.496 – 0.891 %p에서 오르내린다. 24/8의 F − S(+0.496)는 문턱 0.5에 못 미쳤고 16/8의 F − M(+0.506)은 겨우 넘었다. 문턱 양쪽에 놓인 두 값의 차이를 해석하지 않는다.
+5. **gap이 가장 큰 칸이 절대 성능은 가장 낮은 칸이다.** 8/8의 F는 89.048 %로 다섯 칸의 F 중 가장 낮다(가장 높은 32/8은 91.695 %). 큰 gap은 좋은 model을 뜻하지 않는다. 현재 기본 설정(32/16, 11 token)의 저장 검증 F1 91.408 %와 비교하면 32/8의 F는 +0.287 %p이고 나머지 네 칸은 낮다(§6 탐색). 같은 검증 입력에서 잰 32/16 비용이 없어 채택 기준은 판정하지 않는다.
+6. **8/8의 큰 의존도는 드문 두 class에 몰려 있다(탐색).** 고정 가중치 하락 9.814 %p를 class별로 나누면 F class F1 33.80, S class 11.76 %p이고, 두 class가 다섯 class 하락 합의 92.8 %다. 같은 개입으로 예측이 바뀐 beat는 2.82 %다. 검증 fold에 S는 389개, F는 113개뿐이다. 하락의 크기에는 class 구성과 macro-F1의 민감도가 들어 있다. 기억 용량의 크기로 읽지 않는다.
+7. **비용 우위가 없다.** 같은 설정에서 F의 추정 synaptic energy는 D의 평균 1.002 – 1.049배다(seed별로는 15쌍 중 14쌍에서 F가 큼; 예외는 16/8 seed 42의 0.969배). neuron update 추정을 더하면 1.095 – 1.141배다(§6 탐색).
+8. **8/8과 32/8의 학습 결과는 새 증거가 아니다.** 두 칸의 F · S · M · D와 16/8의 F는 QA15 검증 단계와 같은 학습 줄이다. ETT의 F 6개도 QA21 공식 run과 같은 학습 줄이다. 검증 이력은 모두 글자 그대로 같다. 같은 seed의 재현이지 독립 반복이 아니다. 새로 잰 것은 16/8의 대조, 24/8, 24/12, 모든 칸의 고정 가중치 의존도, 반복 검색이다.
+9. **틀린 예상 23개.** 32/8의 재학습 gap 세 개(E8의 F − S · F − M, E11의 F − D)는 이미 공개한 같은 조건의 결과(QA15 12-15 07:14 항목의 +0.649 / +0.590 / +0.610 better)와 어긋나는 예상이었다. 등록 때 저장 표를 다시 보지 않은 내 부주의다. F / D energy 다섯 개(E11, 예상 1.2 – 1.5배)는 과거 11-token 결과(1.047배)를 충분히 고려하지 못한 예상이었다. 나머지 15개는 nou의 악화(E2 넷), 사건 A 0건(E4 넷), 16/8 · 24/8의 gap(E9 셋, E11 둘), 의존도의 단조(E10), F 24/8 − 16/8(E12)이다.
+10. **사건 A "모든 run에서 0건" 예상이 틀렸다.** 등록 §4의 유도는 "정확히 0일 확률이 0에 가깝다"였는데 예상은 "0건"으로 적었다. 실제로는 run당 0 – 20건이 나왔다(run당 행 374만 – 6,142만 개 중 0 – 7행). 판정은 등록대로 추정 불가다.
+11. **보고 전에 고친 내 오류.** (가) 결과 표 생성기의 사건 B 설명이 등록 정의와 반대("선택됐다가 밀려남")였다. 내가 찾았다. (나) 감사 CG가 초안에서 찾은 것: 과거 test 입력에서 잰 비용(32/8의 2.16배)을 검증 비교의 결론에 섞음, 동등성처럼 읽히는 문장, 피드백의 출처를 "attention output"으로 적음, 등록 밖 비교에 판정 문구를 붙임, qa30 결론을 약하게 요약함. (다) 확인 감사 CG2가 찾은 것: 내 검산 스크립트가 24/12의 서로 다른 순열을 합쳐 계산함, 원인을 단정한 문장 두 곳. 처리는 §10에 있다. 등록 수치와 판정에는 영향이 없다.
+12. **노출.** qa36의 공식 학습에는 학습 분할을, 평가와 판정(ETT의 조기 종료 포함)에는 검증 분할을 썼다. 등록 전부터 알던 QA15의 지표는 등록 항목에 적혀 있다. 판정과 재계산이 끝난 뒤에는, 현재 기본 설정의 검증 값을 찾다가 QA15 `raw.txt`의 첫 줄을 출력했다. 그 줄에 저장 run 하나(32/8 F seed 42)의 test 지표가 들어 있었다. 이 항목의 어떤 값에도 쓰지 않았다. baseline 표 생성기는 QA15 decision json과 QA23 raw를 통째로 읽고(두 file에는 test 열도 있음) 검증 F1만 꺼낸다.
+13. 결과 전의 내 실수(재계산기가 정상 job 6개를 빼던 오류 등)는 정정 1 – 3 항목에 있다.
+
+### 1. 실행
+
+- MIT-BIH 69 job: checkout `wt-nsmt-qa36run`(29956f7e8), 2026-12-27 20:40:25 시작, 20:57:09에 ETT를 떼고 driver 재시작(정정 1 항목), 12-28 01:19:29 끝. DONE 69, FAILED 0, 재시도 0.
+- ETT 24 job: checkout `wt-nsmt-qa36run2`(bc4aa3939), 12-27 23:15:50 – 12-28 01:28:51. DONE 24, FAILED 0, 재시도 0.
+- gate: MIT-BIH 20:43:08 PASS, ETT 23:19:15 PASS(epoch 0). 끝난 뒤 전체 이력 33 / 33 일치.
+- MIT-BIH 공식 재평가: run3(5e58784d2), 01:19:51 – 01:29:53. 69 / 69가 첫 시도(r1)에 끝났고 첫 평가와 같았다.
+- 값을 보지 않는 인증 점검(정정 3 §2): 01:30:04. 판정기 69 / 69 · 24 / 24, 재계산기 69 / 69 · 24 / 24. 등록한 기대와 같다.
+- 판정 01:30:11(exit 0), 이어서 재계산(exit 0): 값 349개와 판독 159개가 모두 같고, 제외 job 0, 재인증 0, 보류 0.
+- 시험 구간: 모든 run이 `--val_only 1`이다. MIT-BIH는 train file만 읽었다(val_only에서 loader가 test file을 거부한다; OS 수준의 읽기 추적은 없음). ETT는 요청 split의 끝 행까지만 읽었고, 완료 점검이 경로와 byte를 확인했다.
+
+### 2. 절대값
+
+- 전체 표는 `tables_qa36.md`(T1 – T8)에, baseline과 나란히 놓은 표는 `baseline_table_qa36.md`에 있다.
+- MIT-BIH 검증 macro-F1 평균(%): 8/8 F 89.048 · S 86.914 · M 87.093 · D 87.427; 16/8 F 90.357 · S 89.566 · M 89.851 · D 89.660 · fb 90.187 · nou 56.469 · inj 89.979; 24/8 F 91.130 · S 90.634 · M 90.239 · D 90.543; 32/8 F 91.695 · S 91.046 · M 91.105 · D 91.085; 24/12 F 90.656 · S 90.580 · M 90.576 · D 90.428.
+- ETT 검증 MSE 평균(멈춘 epoch 가중치): ETTh1 F 0.7048 · fb 0.7051 · nou 0.7316 · inj 0.7048; ETTm1 F 0.3960 · fb 0.3964 · nou 0.4395 · inj 0.3932.
+
+### 3. 읽기
+
+**연구 질문 1**
+- 두 번째 읽기의 입력: fb는 I = U + 0.25 · mean_T(H₀), nou는 I = 0.25 · mean_T(H₀). H₀는 attention 전류를 projection하고 E와 결합한 뒤 MLP까지 거친 **첫 block의 출력**이다(attention 출력 자체가 아님).
+- 검색은 실제로 달라졌다. 피드백 전류의 rms는 U의 6.7 – 9.7 %다. fb의 query 원천 membrane은 MIT-BIH에서 13 – 16 %, ETT에서 26.6 – 47.5 % 바뀌고, score는 각각 12 – 13 %, 27 – 46 % 바뀐다. 이 변화가 뚜렷한 지표 개선으로 이어진 것은 확인되지 않았다.
+- fb는 nou보다 두 과제 모두에서 뚜렷하게 나았다. F와 비교하면 nou는 worse이고 fb는 no clear difference다. 그래서 fb − nou의 차이를 fb의 성능 이득으로 읽지 않는다. MIT-BIH nou는 마지막 epoch의 학습 cross-entropy부터 0.24 – 0.31로 F(0.016)보다 훨씬 높다. 평가 때만 생긴 문제가 아니다. ETT의 악화(+7.39 %)를 같은 정도의 붕괴로 묶지 않는다.
+- nou에서 빠진 것은 두 번째 읽기의 직접 입력 전류 U다. 입력 정보는 H₀ · E · K · V에 남아 있다. 입력 전류의 내용 · 크기 · 분포와 공유 BN의 동작 조건이 함께 바뀐다. 그래서 "직접 입력의 정보가 필요하다"와 "구동이 너무 약하다"를 이 실험으로 가를 수 없다.
+- 추가 검색이 언제나 무효인 것은 아니다. nou@1 − nou@0은 MIT-BIH에서 better(+4.275; seed별 −2.56 / +11.85 / +3.54), ETT에서 worse(+1.84 %)다. 다만 약한 구성에서 잰 값이라 fb의 채택 근거로 쓰지 않는다.
+- α는 0.25 하나, 학습 깊이는 r = 1 하나, BN은 두 읽기가 공유한다. "반복 검색은 쓸모없다"로 넓히지 않는다.
+
+**연구 질문 2**
+- 비교마다 고정한 것과 함께 바뀌는 것:
+  - 8/8 · 16/8 · 24/8 · 32/8: token 24개, 끝점, stride가 같다. patch 길이와 함께 overlap(0 / 50 / 67 / 75 %), 왼쪽 padding(0 / 8 / 16 / 24), embedding 입력 차원과 parameter 수가 바뀐다.
+  - 24/8 대 24/12: patch 길이가 같다. token 수, 간격, 끝점, overlap, padding, Neocortex step 수가 함께 바뀐다.
+  - F − S, F − M: 순서 · 상태와 함께 Neocortex 활성이 바뀐다. 검증 발화율(칸 평균)은 F 7.03 – 11.18 %, S 2.25 – 3.51 %, M 0.31 – 0.35 %다.
+  - 단일 원인을 식별하지 않는다.
+- 24-sample patch에서 F − M gap은 24 token에서 +0.891, 16 token에서 +0.079였다(gap 차이 +0.811, 보고만: larger). 이 차이에는 M 자신의 하락도 들어 있다(24/8의 M이 24/12보다 0.337 %p 낮음). F의 고정 가중치 의존도는 오히려 24/12가 조금 크다(1.859 대 1.799). 그래서 "token이 많아져 기억을 더 잘 쓴다"고 쓰지 않는다.
+- M − S는 다섯 칸 모두 no clear difference다. 순서를 섞어 이어 간 상태가 상태 없음보다 낫다는 근거는 보이지 않았다(같다는 뜻은 아님).
+- 고정 가중치 의존도는 다섯 칸 모두 F에서 양수(칸 평균 1.799 – 9.814 %p, 순열 5개 평균으로 15 / 15 run, 순열 하나씩은 73 / 75)이고 S에서는 0 근처(−0.13 – +0.25), M에서는 0이다. 앞선 순서가 뒤쪽 query를 거쳐 예측까지 간다는 근거다. 섞은 입력은 F가 학습에서 보지 못한 상태이므로, 하락의 크기를 순서 정보의 가치로 읽지 않는다.
+- 8/8의 F1 하락이 가장 컸지만, 측정한 membrane · score · attention 전류의 상대 변화는 모두 32/8에서 가장 컸다. 이 세 집계량의 크기만으로는 칸별 하락의 순서를 설명하기 어렵다. class · 위치 · head별 변화가 같은지는 재지 않았다.
+- 모든 run은 relative position bias를 껐다. QA15에서는 bias를 켜면 32/8의 네 gap과 8/8의 F − M · F − D가 no clear difference였고, 8/8의 F − S는 +1.209 better로 남았다(12-15 07:14 항목 3절).
+
+### 4. 예상 채점 (등록 §7; 채점 단위와 제외 방법은 정정 1에서 정함)
+
+| 항목 | 적중 | 틀린 것 |
+|---|---|---|
+| E1 fb − F | 2 / 2 | — |
+| E2 S1-2 – S1-5 | 4 / 8 | fb − nou, nou − F (두 과제) |
+| E3 추가 검색 | 10 / 10 | — |
+| E4 사건 A 0건 | 0 / 4 | 네 묶음 모두 일부 run에 사건이 있음 |
+| E5 사건 B | 4 / 4 | — |
+| E6 energy fb / F 1.1 – 1.5 | 2 / 2 | — |
+| E7 8/8 | 3 / 3 | — |
+| E8 32/8 | 0 / 2 | F − S, F − M better |
+| E9 16/8 · 24/8 · 24/12 | 3 / 6 | 16/8 F − S · F − M, 24/8 F − M better |
+| E10 label | 3 / 4 | 고정 가중치 하락의 단조 yes → no |
+| E11 F − D, energy 1.2 – 1.5 | 2 / 10 | 16/8 · 24/8 · 32/8 better, energy 다섯 칸 |
+| E12 칸 사이 F | 2 / 3 | 24/8 − 16/8 better |
+| 합 | 35 / 58 | |
+
+- 예상은 등록 때부터 blind가 아니었다. 이 점수를 가설의 예측력으로 읽지 않는다.
+
+### 5. 점검
+
+- 내 재계산(`recompute_qa36.py` v4, 판정기와 driver를 import하지 않음): 값 349 · 판독 159 모두 같음.
+- Codex CG의 독립 계산: 연구 결과 2,610개 항목, 예상 58개, confusion matrix 444개, energy 111개, 재현 33 run에서 불일치 0(§10). CG가 새로 낸 수치는 내가 원자료에서 다시 계산해 모두 같음을 확인했다(`check_cg.py`). 이 검산의 첫 판은 24/12의 서로 다른 순열을 한데 합쳤다. CG2가 찾았고, 순열별로 나눠 다시 돌려 X7 · CG와 같음을 확인했다.
+- 표(`report_qa36.py`): 등록 비교의 판정은 decision.json에서 옮긴다. dataset별 행 · MAE · 최저 검증 L1 가중치는 보고용으로 표시했다. QA21 Spikformer(DE) 비교는 저장 검증 이력으로 따로 계산한 탐색이고 판정을 붙이지 않는다. ETT 표는 각 run의 마지막 검증 행과 full-precision MSE가 1e-6 안에서 같은지 확인하고 쓴다(24 / 24).
+- 탐색 표(`explore_qa36.py`)는 energy 기록 111개 모두에서 0.9 pJ × AC + 4.6 pJ × MAC을 확인한다.
+
+### 6. 탐색 (등록 밖, 판정 없음; `explore_qa36.md`, `tables_qa36.md` T4)
+
+- **마지막 5 epoch 평균(%p).** fb − F −0.036, 8/8 F − S +2.051 · F − M +1.783, 16/8 +0.762 · +0.549, 24/8 +0.776 · +0.981, 32/8 +0.539 · +0.724, 24/12 +0.133 · +0.015. 8/8이 가장 크고 24/12가 가장 작은 것은 같다. 24/8의 F − S는 집계 방법에 민감하다: 등록 지표(마지막 epoch) +0.496은 문턱 바로 아래, 5 epoch 평균 +0.776은 문턱 위다. 등록 판정은 그대로 둔다.
+- **재학습 차이의 class별 분해.** 검증 15,323 beat 중 S class 389개, F class 113개다. 8/8의 F − S는 F class F1 +6.06, V +2.21, S +1.59 %p이고, 24/8의 F − M은 F class +3.25가 대부분이다. 드문 class의 몇 beat가 macro-F1을 움직인다.
+- **고정 가중치 하락의 class별 분해(F, %p; N / S / V / F / Q).** 8/8 1.17 / 11.76 / 1.69 / 33.80 / 0.64, 16/8 0.28 / 6.11 / 1.04 / 3.04 / 0.61, 24/8 0.17 / 3.38 / 0.54 / 4.32 / 0.58, 32/8 0.26 / 4.19 / 0.76 / 7.45 / 0.69, 24/12 0.15 / 2.98 / 0.62 / 5.32 / 0.22. S와 F의 몫은 82.6 – 92.8 %, 예측이 바뀐 beat는 0.76 – 2.82 %다.
+- **24/12의 순열별 하락.** 다섯 순열의 평균(3 seed)은 +2.367 / +1.246 / −0.031 / +3.302 / +2.409 %p다. 앞 순서를 일부 보존한 세 번째 순열 [0, 1, 3, 2, 7, 4, 5, 6]에서만 평균이 음수다(seed별 −0.063 / −0.102 / +0.072). 순열마다 인접성과 최근성이 다르다는 것은 가능한 설명이고, 각각의 효과를 나누지 않았다.
+- **현재 기본 설정(32/16, 11 token)과의 비교.** 저장 검증 run(QA15 · QA22 F, QA23 Spikformer(DE), 같은 분할 · seed)의 평균은 F 91.408, D 91.177 %다. 기본 F 대비 qa36의 F는 8/8 −2.360, 16/8 −1.051, 24/8 −0.278, 32/8 +0.287, 24/12 −0.752 %p다. patch를 32/16에서 8/8로 줄이면 D는 3.750, F는 2.360 %p 떨어진다. 32/16의 비용은 qa36과 같은 검증 입력에서 재지 않았다.
+- **neuron update 추정을 더한 energy:** F / D 8/8 1.141, 16/8 1.095, 24/8 1.112, 32/8 1.095, 24/12 1.098배.
+- **ETT의 Spikformer(DE)와 비교.** QA21 공식 run의 검증 이력(같은 patch · 종료 규칙 · seed)과 비교하면 F − D R −1.07 %(낮은 쌍 4 / 6), fb − D −1.01 %(3 / 6), inj − D −1.42 %(6 / 6), nou − D +6.20 %(0 / 6)다. 조기 종료에 쓴 검증 창에서 잰 값이다. 등록된 test 단계 비교(qa21 C1, 48쌍)는 no clear difference였다. ETT 우위의 근거로 쓰지 않는다.
+
+### 7. 쓸 수 있는 문장과 쓰지 않는 문장
+
+쓸 수 있는 문장(모두 검증 자료 · 3 seed 한정; 1 – 3은 MIT-BIH 검증 fold, relative position bias 끔):
+1. "With the 24 token end points fixed, the order-preserving model with 8-sample tokens exceeded the controls retrained with shuffled token order and with per-token state reset by 2.134 and 1.955 %p macro-F1, respectively (both gaps positive in 3/3 seeds). With 16-, 24- and 32-sample tokens the gaps were 0.496–0.891 %p and did not decrease monotonically."
+2. "With 24-sample tokens, the mean gap to the per-token-reset control was +0.891 %p with 24 tokens (stride 8) and +0.079 %p with 16 tokens (stride 12); in the latter setting, neither the gap to the shuffled-order control nor the gap to the per-token-reset control met the predefined criterion for a clear difference. The two settings also differ in token spacing, overlap and padding."
+3. "In a validation-time intervention that permuted the Neocortex processing order of the first half of the tokens and replaced only the queries of the later tokens, the macro-F1 of the trained model fell by 1.80–9.81 %p on average in all five tokenizations. With 24-sample tokens and stride 12 it fell by 1.86 %p, although no clear difference from either retrained control was observed."
+4. (두 과제) "A second retrieval that fed the output of the first block back while keeping the direct input current changed the pre-reset membrane that forms the query and the attention scores. Neither the retrained comparison nor the additional retrieval at fixed weights showed a clear improvement on MIT-BIH or ETT. The estimated synaptic energy, which does not count the attention matrix products, was 1.33 and 1.21 times that of the separately trained single-retrieval model."
+
+쓰지 않는 문장:
+- "반복 검색이 놓친 기억을 되찾는다", "입력 고정 피드백이 성능을 높인다", "반복 검색은 아무 효과가 없고 한 번이면 충분하다", "사건 B의 후보는 쓸모없다".
+- "patch가 짧을수록 기억이 중요하다"(단조 · 일반 법칙), "patch 길이가 원인이다", "token 수가 원인이다", "token을 늘리면 상태 전달의 이득이 커진다", "8-sample patch가 최적이다", "24/12에서는 기억이 필요 없다".
+- "8/8의 이득을 독립 재현했다"(같은 seed의 같은 학습 줄).
+- "Spikformer(DE)보다 energy가 낮다", "상태 전달이 없는 것과 순서가 틀린 것은 같다", "ETT에서 Spikformer(DE)보다 낫다", "membrane을 query로 직접 연결해야 성능이 높다".
+
+### 8. 함의 (근거만; 결정은 사용자)
+
+- 바뀐 결론은 셋이다.
+  - **작동 근거가 넓어졌다.** 다섯 token 설정 모두에서 앞선 순서가 뒤쪽 query 경로를 거쳐 검증 예측에 영향을 준다.
+  - **조건부 성능 근거가 넓어졌다.** bias를 끈 MIT-BIH 24-token 네 설정에서 F − M과 F − D가 모두 better, F − S는 셋에서 better다. 24/12는 이 관찰의 한계를 보여 준다. 검증 자료이고, 네 설정 중 둘은 같은 seed의 재실행이다.
+  - **반복 검색을 채택할 근거가 없다.** 등록한 구성은 채택 조건을 충족하지 않았다. 한 번 검색하는 지금 구조를 유지할 근거가 생겼다. 논문에는 부정 결과 ablation 한 줄로 쓸 수 있다.
+- 바뀌지 않은 것: 이 실험은 query로 연결하는 방식을 다른 연결 방식과 비교하지 않았다. MIT-BIH qa16에서 direct와 late 연결의 차이는 뚜렷하지 않았고, SHD qa30에서는 direct가 등록한 late additive fusion 구성보다 2.915 %p **낮았다**. qa36은 이 반례를 풀지 않는다. 문맥이 길수록 기여가 커진다는 주장(C3), 여러 시간척도의 필요성(C4), 비용 우위(C6)의 근거도 늘지 않았다.
+- PAPER_DRAFT와 원고는 바꾸지 않았다.
+
+### 9. 한계
+
+- 등록 §8 그대로다. 특히 MIT-BIH는 행 단위 분할의 검증 fold 하나다(같은 환자의 beat가 학습과 검증에 함께 있음). 절대값은 일반화 추정이 아니다.
+- seed 3개의 규칙은 seed 하나에 민감하다. qa15에서 3 seed better가 5 seed에서 no clear difference로 내려온 전례가 있다(순서 섞기 gap).
+- 이 결과는 test 단계에서 확인하지 않았다. token 수에 따른 gap 차이는 앞서 test 단계(46 token)에서 확인되지 않은 적이 있다(N54).
+- syops 추정에는 attention 행렬곱, 피드백의 평균 · 합, 일부 population 구현 비용이 없다. 두 번째 검색이 더하는 attention 계산도 빠져 있다. 전체 연산량이나 실제 energy의 비율은 이 값으로 정할 수 없다.
+- 재평가 관리자(`qa36_reeval.py`)에는 처리 차이가 하나 남아 있다. 비정상 종료 코드와 실패한 비교 기록이 함께 남은 손상 상태에서, 관리자 · 판정기는 다음 시도를 고를 수 있고 재계산기는 거절한다. 정정 3의 등록 문장은 재계산기 쪽이다. 공식 재평가 69개에는 이 상태가 없었다. code는 이 commit에서 고치지 않았고, 관리자를 다시 쓸 때 먼저 고친다.
+- 앞선 감사 CF의 13개 지적 중 8개는 해결, 3개는 부분, 2개는 미해결이다(CG 판정). 남은 것은 driver를 직접 부를 때의 경로 확인, attempt 생성과 잠금 사이의 틈, run2 launch shell의 종료 코드, 재평가 기록 내부 구조의 사전 검사다. 이번 실행 기록에는 해당 사례가 없다.
+- 내 재계산과 표는 저장된 평가 기록의 사건 수 · 발화율 · 예측 변경률을 집계하고, confusion matrix에서 F1을 다시 계산한 것이다. 개별 예측과 사건을 독립적으로 다시 만들지는 않았다(공식 재평가가 첫 평가와 같은 것은 확인했다).
+
+### 10. Codex 결과 감사 CG 처리
+
+**CG** (2026-12-28 01:39:39 – 01:57:51 KST, read-only, exit 0; "수정 후 사용", P1 2 / P2 7 / P3 9). 등록 수치 · 판정 · label · 채점은 그대로 사용할 수 있다고 봤다. 독립 계산의 불일치는 0이다(연구 결과 2,610개 항목, 예상 58개, confusion matrix 444개, energy 111개, 재현 33 run). 아래 지적은 모두 확인했고 맞다. 원문은 `codex/out_results_CG.md`다.
+
+| ID | 등급 | 지적 | 처리 |
+|---|---|---|---|
+| CG-P1-01 | P1 | 32/8의 "기본 F 대비 energy 2.16배"는 QA15가 test 입력에서 잰 비용인데 검증 결론에 섞었다. "test 미개방"의 범위도 불명확하다 | QA15 `classification/test.py`에서 확인. 2.16배와 "채택 기준으로 넘는 칸이 없다"를 뺐다. 범위 문장을 나눠 썼다(§0.5, §0.12, §6, baseline 표) |
+| CG-P1-02 | P1 | §7의 셋째 문장이 동등성과 필요성을 암시한다("matched it within the predefined criterion", "order-free controls", "at test time") | 문장을 바꿨다(§0.3, §7 문장 3) |
+| CG-P2-01 | P2 | 재평가 관리자의 최종 실패 규칙에 한 경로가 남았다(종료 코드가 0이 아니면 실패한 `compare.json`을 최종 실패로 보지 않음) | 69개에 해당 사례 0. 한계로 적고 code는 다음에 쓸 때 고친다(§9; not run) |
+| CG-P2-02 | P2 | "이득 없이 비용만", "지표는 달라지지 않았다", "+0.02 %로 고정" | 뚜렷한 개선이 아니라는 범위로 고치고 실제 폭을 적었다(§0.1, §3) |
+| CG-P2-03 | P2 | nou에서 "token이 사라짐"과 "attention output" 피드백은 부정확하다 | `retrieval.py`에서 확인. 직접 입력 전류 U와 첫 block 출력 H₀로 고쳤다(§3, §7 문장 4) |
+| CG-P2-04 | P2 | syops 누락만으로 실제 비용 배율의 방향까지 정할 수 없다 | 문장을 바꾸고 seed별 14 / 15를 적었다(§0.7, §9, baseline 표) |
+| CG-P2-05 | P2 | "8/8의 하락이 큰 것은 query가 더 많이 바뀌어서가 아니다"는 단정이다 | 세 집계량만으로 설명하기 어렵다는 문장으로 바꿨다(§3) |
+| CG-P2-06 | P2 | 등록 밖 비교(T4)에 판정 문구를 만들었고, 보고용 행의 표시가 없었다 | T4의 판정 열을 지우고 T3에 "(보고만)" · "(부지표)"를 붙였다(§5) |
+| CG-P2-07 | P2 | F / D energy 예상 다섯 개까지 "이미 공개한 같은 조건"으로 묶었고, qa30의 결론을 "우위 없음"으로 약하게 적었다 | 분류를 나눴다(§0.9). direct가 2.915 %p 낮다고 적었다(§8) |
+| CG-P3 | P3 | 문턱 근처 반올림, 이진 float 반올림, 사건 표 단위, epoch 열 이름, ETT energy 누락, 사건 A 고정 문자열, 점검 범위, run 사본의 완결성(9건) | 표 생성기 4개에 정확한 십진 반올림과 세 자리 표시를 넣고, 단위 · 열 이름을 고치고, ETT energy 열과 사건 A 확인을 넣었다. 사본에 종료 코드 · intent · 재평가 명령을 더했다 |
+| CG-1.1 – 1.4 | 탐색 | 고정 가중치 하락의 class 집중, 24/12의 순열별 차이, 24/8 F − S의 민감도, 사건 B 대조의 전류 변화가 더 작음 | 내가 다시 계산해 같음을 확인하고 넣었다(§0.2, §0.3, §0.6, §6) |
+
+- CG는 앞선 감사 CF의 13개 지적을 해결 8 / 부분 3 / 미해결 2로 봤다(§9).
+- CG §10의 contribution 판단은 §8과 같은 방향이다. 순서 정보가 query 경로로 전달된다는 기전 근거는 강해졌다. 넓은 정확도 우위, direct 연결의 고유성, 비용 우위는 올릴 근거가 없다.
+
+**CG2** (확인 감사, 범위 = CG 뒤에 바뀐 것; 02:05:33 – 02:12:46 KST, read-only, exit 0; "수정 후 사용", P1 0 / P2 4 / P3 4). CG의 P1 두 건은 닫혔다. 새 수치와 표 602곳을 대조해 불일치 0이다. 아래도 모두 확인했고 맞다. 원문은 `codex/out_results_CG2.md`다.
+
+| ID | 등급 | 지적 | 처리 |
+|---|---|---|---|
+| CG2-P2-01 | P2 | `check_cg.py`가 24/12의 서로 다른 순열을 한 묶음으로 합쳤다. "순열별로 다시 확인했다"는 말이 틀렸다 | 순열로 묶고 5개 × 3 seed를 강제했다. 다시 돌려 X7 · CG와 같음을 확인했다(§5). X7의 수치는 처음부터 맞았다 |
+| CG2-P2-02 | P2 | 24/12의 순열별 차이를 인접성 · 최근성 때문이라고 단정했다 | 가능한 설명으로 낮추고 seed별 값을 적었다(§6) |
+| CG2-P2-03 | P2 | fb − nou의 원인을 nou 한쪽으로 확정했다 | F 대비 두 판정을 나란히 적고, 성능 이득으로 읽지 않는다고만 썼다(§3) |
+| CG2-P2-04 | P2 | 평가 기록에서 "예측을 다시 계산했다"는 과장이다 | 집계와 F1 재계산으로 범위를 좁혔다(§9) |
+| CG2-P3-01 | P3 | 작은 음수가 +0.00으로 표시된다(6곳) | 부호를 지켜 −0.00으로 쓴다(표 생성기 4개) |
+| CG2-P3-02 | P3 | 기호 E가 energy와 embedding에 겹치고, query와 inj의 정의가 불명확하다 | energy는 단어로 쓰고, query의 BN과 inj의 입력 전류를 적었다(요약) |
+| CG2-P3-03 | P3 | 학습 분할과 검증 분할, 반복 검색의 채택 결론을 구분해야 한다 | 머리말, §0.12, §8을 고쳤다 |
+| CG2-P3-04 | P3 | run 사본은 학습의 선택한 시도만 담는다 | 이번에는 93개 job 모두 시도가 1번이라 빠진 시도가 없다(`runs_status.txt`). 이전 시도가 있는 실행에는 원본 state가 필요하다고 적는다 |
+
+- 부분으로 남은 것은 CG-P2-01 하나다. 재평가 관리자의 code 수정과 회귀 시험은 하지 않았다(§9; not run).
+
+### 11. 산출물과 식별자
+
+- 목적 · base commit · code 변경 · 자료 분할 · hyperparameter · 판정 규칙은 등록 항목(2026-12-27 20:35)과 정정 1 – 3에 있다. 실행 환경은 conda env `snn_recall`, GPU 4장(각 4 slot)이다. run마다 쓴 전체 명령과 환경 변수는 `runs/<job id>/cmd.json`에 있다. seed 42 / 7 / 2026.
+- 아래 경로는 모두 `NSMT/nsmt_flif_v1/classification/results/flif-v1-qa36/` 기준이다.
+  - 판정: `decision.json`, `summary.txt`, `qa36_manifest.json`(등록 manifest). 내 재계산: `recompute_qa36_out.txt`.
+  - 표: `tables_qa36.md`(T1 – T8), `explore_qa36.md`(X1 – X7, 탐색), `baseline_table_qa36.md`. 생성기와 점검: `scripts/{report_qa36.py, explore_qa36.py, baseline_qa36.py, entry_tables.py, copy_runs_qa36.py, copy_stored_hist.py, check_cg.py, check_claims.py}`.
+  - run별 기록: `runs/<job id>/` 93개(학습 이력, 정밀 지표, 첫 평가, 공식 재평가, 비교 결과, 명령, 종료 코드, checkpoint · event · console의 sha256), `runs_status.txt`. ETT 정밀 지표의 field 이름 `test_l1_batch_mean`은 예전 code의 이름이고, 값은 검증 분할이다(`split` = val).
+  - 실행 근거: `provenance/`(시작 · 재평가 · 판정 script, driver 사건 기록, 인증 점검 출력, `sources.json`).
+  - Codex 감사: `codex/`(결과 전 CC · CD · CE · CF, 결과 뒤 CG · CG2의 prompt와 원문). 원본 폴더는 `/home/yschoi/codex_audit_qa16_20261215/{CC,CD,CE,CF,CG,CG2}/`이고 입력 사본 `in/`은 local이다.
+- local만(commit 안 함): checkpoint, TensorBoard event, console 출력, state 폴더(`wt-nsmt-qa36run/NSMT/scripts/queues/qa36`, `wt-nsmt-qa36run2/NSMT/scripts/queues/qa36e`, `wt-nsmt-qa36run3/NSMT/scripts/queues/{qa36r, qa36v3}`)와 run 폴더.
+- 문서: 이 항목. PAPER_DRAFT와 원고는 바꾸지 않았다(다음 근거 번호 N81은 비워 둠). Codex와의 contribution 논의용 분석은 이 commit 뒤에 `NSMT/scripts/queues/claude_handoff_20261227/qa36-contribution-claude.md`에 둔다(local, commit 안 함).
+- commit: 이 commit(부모 5e58784d2 = 정정 3), tag `exp/nsmt-flif-neo-20261228-qa36`(완료된 실험의 결과 tag). 앞의 네 tag `…-20261227-qa36-prereg`, `…-20261227-qa36-prereg2`, `…-20261228-qa36-prereg3`, `…-20261228-qa36-prereg4`는 결과 전 snapshot이다.

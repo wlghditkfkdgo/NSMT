@@ -1,0 +1,73 @@
+{
+ "rule": "val L1 strictly below the best resets the wait; stop when wait >= patience; at most max_epochs",
+ "epochs": [
+  {
+   "epoch": 0,
+   "val_l1": 0.4023128355489543,
+   "val_mse": 0.3943067550935679,
+   "val_mae": 0.40234399168676066,
+   "train_l1": 0.37044754729616597,
+   "lr": 0.001,
+   "best_epoch": 0,
+   "wait": 0,
+   "stop": false
+  },
+  {
+   "epoch": 1,
+   "val_l1": 0.4135070818160927,
+   "val_mse": 0.4056625749506682,
+   "val_mae": 0.41354296735118673,
+   "train_l1": 0.3512042558658522,
+   "lr": 0.001,
+   "best_epoch": 0,
+   "wait": 1,
+   "stop": false
+  },
+  {
+   "epoch": 2,
+   "val_l1": 0.39990230863511794,
+   "val_mse": 0.3871540122948711,
+   "val_mae": 0.39981562970888596,
+   "train_l1": 0.34572046707110776,
+   "lr": 0.001,
+   "best_epoch": 2,
+   "wait": 0,
+   "stop": false
+  },
+  {
+   "epoch": 3,
+   "val_l1": 0.4018100702342236,
+   "val_mse": 0.3888590002153982,
+   "val_mae": 0.4019574199649749,
+   "train_l1": 0.3411130959992072,
+   "lr": 0.001,
+   "best_epoch": 2,
+   "wait": 1,
+   "stop": false
+  },
+  {
+   "epoch": 4,
+   "val_l1": 0.4023498711726835,
+   "val_mse": 0.3878984335926133,
+   "val_mae": 0.40248730172225083,
+   "train_l1": 0.3390009275267115,
+   "lr": 0.001,
+   "best_epoch": 2,
+   "wait": 2,
+   "stop": false
+  },
+  {
+   "epoch": 5,
+   "val_l1": 0.402383493236073,
+   "val_mse": 0.392145302605563,
+   "val_mae": 0.40237831835405535,
+   "train_l1": 0.3360356840834742,
+   "lr": 0.0001,
+   "best_epoch": 2,
+   "wait": 3,
+   "stop": true
+  }
+ ],
+ "patience": 3,
+ "max_epochs": 50
+}

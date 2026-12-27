@@ -1,0 +1,92 @@
+{
+ "eval_version": "v2",
+ "job": "ett-ETTh1-F-s2026",
+ "source": "bc4aa3939bd9059bd216665a25864281b537575e",
+ "manifest_sha": "972b0ed9b370702a7edb5e121debdaff7934e0febe75dd1b4b16e7741b3736ba",
+ "eval_sha": "8e7005a96ac86cdc8ff20e0eaf1244692b437d3e8874d805464f2d52be71aad6",
+ "run": "/home/yschoi/CLS_spiking_transformer/wt-nsmt-qa36run2/NSMT/nsmt_flif_v1/forecasting/log/flif-v1-ett-qa36w/ett-ETTh1-F-s2026/a1/ETTh1/p96/261227/261227+rd_pop_lif_memd_hwd10_pat3+seed2026+model+myModel+keep_ratio+0.15+patch_size+8+time_num_layers+2+embed_dim+32+num_heads+2+alpha+0.1+mlp_ratios+1.0+epoch+50+lr+0.0005+gating+attn/seed2026_rec0_tau2.0_wmfull_neopop_lif-both-a0.5_xaT4_nope_xaquery_ng1_nresms_nalif_psi0.5_nromemd_wdx_hwd10",
+ "task": "ett",
+ "rr_mode": "none",
+ "rr_r": 1,
+ "rr_alpha": 0.25,
+ "trained_depth": 0,
+ "seed": 2026,
+ "data_read": [
+  {
+   "path": "/home/yschoi/CLS_spiking_transformer/Bio-inspired-Spiking-Memory-Transformer-for-time-series-representation-learning/NSMT/forecasting/dataset/ETT-small/ETTh1.csv",
+   "rows": 11520,
+   "bytes": 1711301,
+   "rchar": 1711301,
+   "first_date": "2016-07-01 00:00:00",
+   "last_date": "2017-10-23 23:00:00"
+  }
+ ],
+ "n_tokens": 24,
+ "params": 82688,
+ "analyses": [
+  "base",
+  "energy",
+  "zeroshot"
+ ],
+ "val_split": "ett: the val border of the data provider (train-statistics standardisation)",
+ "base": {
+  "mse": 0.7142208784464072,
+  "mae": 0.5542691869020546,
+  "n": 1871520,
+  "self_check_equal": true
+ },
+ "energy": {
+  "total_op": 4967424.0,
+  "ac_op": 700153.8048003013,
+  "mac_op": 1032192.0,
+  "params": 82688.0,
+  "syops_firing_rate": 0.5012357729353247,
+  "syn_energy_uJ": 5.378221624320271,
+  "n_samples": 2785,
+  "neuron": {
+   "neuron_lif_uJ": 1.988996,
+   "neuron_model_fft_uJ": 2.995383,
+   "neuron_model_direct_uJ": 2.995383,
+   "total_fft_uJ": 8.373605,
+   "total_direct_uJ": 8.373605,
+   "rho_neo": 0.040994,
+   "rho_hippo": 0.098072,
+   "n_spiking_layers": 10.0,
+   "kappa": 5.111111
+  }
+ },
+ "zeroshot_fb": {
+  "1": {
+   "mse": 0.7142049378048616,
+   "mae": 0.5547340449139609,
+   "n": 1871520,
+   "self_check_equal": true
+  },
+  "2": {
+   "mse": 0.7140798339970251,
+   "mae": 0.5547029746456884,
+   "n": 1871520,
+   "self_check_equal": null
+  },
+  "3": {
+   "mse": 0.7140751178201472,
+   "mae": 0.5547041306526009,
+   "n": 1871520,
+   "self_check_equal": null
+  },
+  "4": {
+   "mse": 0.7140742888637178,
+   "mae": 0.5547005655333284,
+   "n": 1871520,
+   "self_check_equal": null
+  },
+  "5": {
+   "mse": 0.7140799558071368,
+   "mae": 0.5547045378494727,
+   "n": 1871520,
+   "self_check_equal": null
+  }
+ },
+ "reeval": 0,
+ "time_s": 862.4205770492554
+}

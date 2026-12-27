@@ -1,0 +1,51 @@
+{
+ "rule": "val L1 strictly below the best resets the wait; stop when wait >= patience; at most max_epochs",
+ "epochs": [
+  {
+   "epoch": 0,
+   "val_l1": 0.4021325304468821,
+   "val_mse": 0.3945980228015629,
+   "val_mae": 0.4021682463141948,
+   "train_l1": 0.36899406305033033,
+   "lr": 0.001,
+   "best_epoch": 0,
+   "wait": 0,
+   "stop": false
+  },
+  {
+   "epoch": 1,
+   "val_l1": 0.41842194549899425,
+   "val_mse": 0.4143555987524775,
+   "val_mae": 0.4184645440011665,
+   "train_l1": 0.3509036041657721,
+   "lr": 0.001,
+   "best_epoch": 0,
+   "wait": 1,
+   "stop": false
+  },
+  {
+   "epoch": 2,
+   "val_l1": 0.4051524557579102,
+   "val_mse": 0.39245012883446373,
+   "val_mae": 0.40505845216102687,
+   "train_l1": 0.34559061536115343,
+   "lr": 0.001,
+   "best_epoch": 0,
+   "wait": 2,
+   "stop": false
+  },
+  {
+   "epoch": 3,
+   "val_l1": 0.4061032368907518,
+   "val_mse": 0.3927827533347867,
+   "val_mae": 0.4062378787971055,
+   "train_l1": 0.34115414254948995,
+   "lr": 0.0001,
+   "best_epoch": 0,
+   "wait": 3,
+   "stop": true
+  }
+ ],
+ "patience": 3,
+ "max_epochs": 50
+}

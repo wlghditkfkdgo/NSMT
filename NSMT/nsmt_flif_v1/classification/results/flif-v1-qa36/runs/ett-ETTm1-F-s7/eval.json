@@ -1,0 +1,92 @@
+{
+ "eval_version": "v2",
+ "job": "ett-ETTm1-F-s7",
+ "source": "bc4aa3939bd9059bd216665a25864281b537575e",
+ "manifest_sha": "972b0ed9b370702a7edb5e121debdaff7934e0febe75dd1b4b16e7741b3736ba",
+ "eval_sha": "8e7005a96ac86cdc8ff20e0eaf1244692b437d3e8874d805464f2d52be71aad6",
+ "run": "/home/yschoi/CLS_spiking_transformer/wt-nsmt-qa36run2/NSMT/nsmt_flif_v1/forecasting/log/flif-v1-ett-qa36w/ett-ETTm1-F-s7/a1/ETTm1/p96/261227/261227+rd_pop_lif_memd_hwd10_pat3+seed7+model+myModel+keep_ratio+0.15+patch_size+8+time_num_layers+2+embed_dim+64+num_heads+8+alpha+0.1+mlp_ratios+1.0+epoch+50+lr+0.001+gating+attn/seed7_rec0_tau2.0_wmfull_neopop_lif-both-a0.5_xaT4_nope_xaquery_ng1_nresms_nalif_psi0.5_nromemd_wdx_hwd10",
+ "task": "ett",
+ "rr_mode": "none",
+ "rr_r": 1,
+ "rr_alpha": 0.25,
+ "trained_depth": 0,
+ "seed": 7,
+ "data_read": [
+  {
+   "path": "/home/yschoi/CLS_spiking_transformer/Bio-inspired-Spiking-Memory-Transformer-for-time-series-representation-learning/NSMT/forecasting/dataset/ETT-small/ETTm1.csv",
+   "rows": 46080,
+   "bytes": 6846442,
+   "rchar": 6846442,
+   "first_date": "2016-07-01 00:00:00",
+   "last_date": "2017-10-23 23:45:00"
+  }
+ ],
+ "n_tokens": 24,
+ "params": 179712,
+ "analyses": [
+  "base",
+  "energy",
+  "zeroshot"
+ ],
+ "val_split": "ett: the val border of the data provider (train-statistics standardisation)",
+ "base": {
+  "mse": 0.38880982280716464,
+  "mae": 0.40413020732739036,
+  "n": 7677600,
+  "self_check_equal": true
+ },
+ "energy": {
+  "total_op": 17504256.0,
+  "ac_op": 2793991.4492764995,
+  "mac_op": 2064384.0,
+  "params": 179712.0,
+  "syops_firing_rate": 0.5111064588022668,
+  "syn_energy_uJ": 12.010758704348849,
+  "n_samples": 11425,
+  "neuron": {
+   "neuron_lif_uJ": 4.097178,
+   "neuron_model_fft_uJ": 6.109952,
+   "neuron_model_direct_uJ": 6.109952,
+   "total_fft_uJ": 18.120711,
+   "total_direct_uJ": 18.120711,
+   "rho_neo": 0.085967,
+   "rho_hippo": 0.132451,
+   "n_spiking_layers": 10.0,
+   "kappa": 5.111111
+  }
+ },
+ "zeroshot_fb": {
+  "1": {
+   "mse": 0.3908175750676862,
+   "mae": 0.40551914896794505,
+   "n": 7677600,
+   "self_check_equal": true
+  },
+  "2": {
+   "mse": 0.39073482624346473,
+   "mae": 0.40547652788676297,
+   "n": 7677600,
+   "self_check_equal": null
+  },
+  "3": {
+   "mse": 0.3907476967940924,
+   "mae": 0.405483628021895,
+   "n": 7677600,
+   "self_check_equal": null
+  },
+  "4": {
+   "mse": 0.39074080974510195,
+   "mae": 0.40547162930586816,
+   "n": 7677600,
+   "self_check_equal": null
+  },
+  "5": {
+   "mse": 0.3907549483594715,
+   "mae": 0.40549103625488353,
+   "n": 7677600,
+   "self_check_equal": null
+  }
+ },
+ "reeval": 0,
+ "time_s": 2148.254145860672
+}

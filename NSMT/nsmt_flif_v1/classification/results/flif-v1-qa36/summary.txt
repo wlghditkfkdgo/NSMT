@@ -1,0 +1,165 @@
+qa36 judge (v4): 93 / 93 jobs used; missing 0, failed 0
+stored-history identity (QA15 val stage / QA21 rule (b) lines): 33 / 33 identical, 33 checked; gates {'mit-c16s8-F-s42': True, 'ett-ETTh1-F-s42': True}; not identical []; not checked 0
+Study 1 MIT-BIH 16/8 (A - B, %p; seeds 42 / 7 / 2026)
+  fb-F                           -0.322 +0.200 -0.387  mean -0.170 %p  -> no clear difference  energy x 1.328  bar below
+  fb-nou                         +31.606 +30.697 +38.852  mean +33.718 %p  -> better  energy x 1.030  bar pass
+  fb-inj                         +0.012 +0.745 -0.132  mean +0.208 %p  -> no clear difference  energy x 1.327  bar pass
+  inj-F                          -0.334 -0.545 -0.255  mean -0.378 %p  -> no clear difference  energy x 1.001  bar below
+  nou-F                          -31.929 -30.497 -39.238  mean -33.888 %p  -> worse  energy x 1.289  bar below
+  fb@1-fb@0                      -0.188 +0.155 +0.460  mean +0.142 %p  -> no clear difference
+  fb@r-fb@1 r=2                  -0.165 +0.133 -0.179  mean -0.070 %p  -> no clear difference
+  fb@r-fb@1 r=3                  -0.161 +0.051 -0.166  mean -0.092 %p  -> no clear difference
+  fb@r-fb@1 r=4                  -0.060 +0.158 -0.009  mean +0.030 %p  -> no clear difference
+  fb@r-fb@1 r=5                  -0.286 +0.118 +0.032  mean -0.045 %p  -> no clear difference
+  fb energy r1 / r0 (same weights) 1.3267
+  nou@1-nou@0                    -2.565 +11.854 +3.535  mean +4.275 %p  -> better
+  nou@r-nou@1 r=2                +0.060 -2.221 +0.842  mean -0.440 %p  -> no clear difference
+  nou@r-nou@1 r=3                +0.311 -1.904 +0.536  mean -0.352 %p  -> no clear difference
+  nou@r-nou@1 r=4                +0.369 -1.993 +0.563  mean -0.354 %p  -> no clear difference
+  nou@r-nou@1 r=5                +0.368 -2.019 +0.549  mean -0.368 %p  -> no clear difference
+  nou energy r1 / r0 (same weights) 1.3056
+  zeroshot F_fb@r - F@0 (report only) r=1 +0.138 +0.081 -0.714  mean -0.165 %p  -> no clear difference
+  zeroshot F_fb@r - F@0 (report only) r=2 -0.087 +0.077 -0.217  mean -0.075 %p  -> no clear difference
+  zeroshot F_fb@r - F@0 (report only) r=3 -0.130 -0.142 -0.374  mean -0.216 %p  -> no clear difference
+  zeroshot F_fb@r - F@0 (report only) r=4 -0.173 +0.042 -0.264  mean -0.132 %p  -> no clear difference
+  zeroshot F_fb@r - F@0 (report only) r=5 -0.130 -0.099 -0.327  mean -0.185 %p  -> no clear difference
+  events fb kind A -> estimation impossible (추정 불가: events of kind A in 2 of 3 runs)
+    mit-c16s8-fb-s42       n 0 (score changed 0, rows 0 / 11768064) base 0.902305 restore 0.902305 ctl 0.902305  mass 0 cur restore 0 ctl 0 applied n [None, None, None] |d| [None, None, None]  restore-base +0.0000 ctl-base +0.0000 ctl-restore +0.0000 %p
+    mit-c16s8-fb-s7        n 7 (score changed 7, rows 1 / 11768064) base 0.902767 restore 0.902767 ctl 0.902767  mass 0.1346 cur restore 3.39e-06 ctl 3.404e-06 applied n [1.0, 1.0, 1.0] |d| [1.0, 1.0, 1.0]  restore-base +0.0000 ctl-base +0.0000 ctl-restore +0.0000 %p
+    mit-c16s8-fb-s2026     n 1 (score changed 1, rows 1 / 11768064) base 0.900539 restore 0.900539 ctl 0.900539  mass 0.003781 cur restore 2.13e-07 ctl 2.584e-07 applied n [1.0, 1.0, 1.0] |d| [1.0, 1.0, 1.0]  restore-base +0.0000 ctl-base +0.0000 ctl-restore +0.0000 %p
+  events fb kind B -> no clear difference  (mean +0.049 %p)
+    mit-c16s8-fb-s42       n 778442 (score changed 778434, rows 637929 / 11768064) base 0.902305 restore 0.901984 ctl 0.902052  mass 6.86e+04 cur restore 0.007146 ctl 0.005468 applied n [1.0, 1.0, 1.0] |d| [0.9999999911027968, 0.9999999911027968, 0.9999999982205594]  restore-base -0.0321 ctl-base -0.0254 ctl-restore +0.0067 %p
+    mit-c16s8-fb-s7        n 708244 (score changed 708240, rows 587510 / 11768064) base 0.902767 restore 0.902868 ctl 0.902591  mass 5.364e+04 cur restore 0.005711 ctl 0.004123 applied n [1.0, 1.0, 1.0] |d| [1.000000015931147, 1.0000000045517563, 1.0000000045517563]  restore-base +0.0101 ctl-base -0.0176 ctl-restore -0.0277 %p
+    mit-c16s8-fb-s2026     n 643179 (score changed 643175, rows 560035 / 11768064) base 0.900539 restore 0.899113 ctl 0.900793  mass 7.751e+04 cur restore 0.009235 ctl 0.007587 applied n [1.0, 1.0, 1.0] |d| [1.0000000031499805, 1.0000000094499413, 1.0000000062999608]  restore-base -0.1426 ctl-base +0.0255 ctl-restore +0.1681 %p
+  events nou kind A -> estimation impossible (추정 불가: events of kind A in 1 of 3 runs)
+    mit-c16s8-nou-s42      n 9 (score changed 9, rows 3 / 11768064) base 0.586242 restore 0.586242 ctl 0.586242  mass 0.008598 cur restore 8.938e-07 ctl 7.195e-07 applied n [1.0, 1.0, 1.0] |d| [1.0, 1.0, 1.0]  restore-base +0.0000 ctl-base +0.0000 ctl-restore +0.0000 %p
+    mit-c16s8-nou-s7       n 0 (score changed 0, rows 0 / 11768064) base 0.595797 restore 0.595797 ctl 0.595797  mass 0 cur restore 0 ctl 0 applied n [None, None, None] |d| [None, None, None]  restore-base +0.0000 ctl-base +0.0000 ctl-restore +0.0000 %p
+    mit-c16s8-nou-s2026    n 0 (score changed 0, rows 0 / 11768064) base 0.512024 restore 0.512024 ctl 0.512024  mass 0 cur restore 0 ctl 0 applied n [None, None, None] |d| [None, None, None]  restore-base +0.0000 ctl-base +0.0000 ctl-restore +0.0000 %p
+  events nou kind B -> no clear difference  (mean -0.162 %p)
+    mit-c16s8-nou-s42      n 3979618 (score changed 3979618, rows 2951637 / 11768064) base 0.586242 restore 0.599701 ctl 0.605605  mass 1.569e+06 cur restore 0.34 ctl 0.3337 applied n [1.0, 1.0, 1.0] |d| [1.000000002489535, 1.0000000099581399, 1.0000000099581399]  restore-base +1.3459 ctl-base +1.9363 ctl-restore +0.5904 %p
+    mit-c16s8-nou-s7       n 4303774 (score changed 4303774, rows 2745242 / 11768064) base 0.595797 restore 0.659045 ctl 0.648814  mass 1.263e+06 cur restore 0.473 ctl 0.4758 applied n [1.0, 1.0, 1.0] |d| [1.0, 0.9999999969062913, 1.0000000092811263]  restore-base +6.3248 ctl-base +5.3016 ctl-restore -1.0232 %p
+    mit-c16s8-nou-s2026    n 4033911 (score changed 4033910, rows 2714814 / 11768064) base 0.512024 restore 0.511447 ctl 0.510906  mass 1.224e+06 cur restore 0.1962 ctl 0.1833 applied n [1.0, 1.0, 1.0] |d| [0.9999999872394066, 1.0, 1.0000000031901484]  restore-base -0.0577 ctl-base -0.1118 ctl-restore -0.0541 %p
+Study 1 ETT 96 -> 96 (6 pairs)
+  fb-F                           R +0.10 %  lower 4 / higher 2  -> no clear difference
+     ETTh1                       R +0.06 %  lower 2 / higher 1  -> no clear difference
+     ETTm1                       R +0.14 %  lower 2 / higher 1  -> no clear difference
+  fb-nou                         R -6.61 %  lower 6 / higher 0  -> better
+     ETTh1                       R -3.60 %  lower 3 / higher 0  -> better
+     ETTm1                       R -9.62 %  lower 3 / higher 0  -> better
+  fb-inj                         R +0.42 %  lower 2 / higher 4  -> no clear difference
+     ETTh1                       R +0.04 %  lower 1 / higher 2  -> no clear difference
+     ETTm1                       R +0.80 %  lower 1 / higher 2  -> no clear difference
+  inj-F                          R -0.32 %  lower 2 / higher 4  -> no clear difference
+     ETTh1                       R +0.02 %  lower 1 / higher 2  -> no clear difference
+     ETTm1                       R -0.67 %  lower 1 / higher 2  -> no clear difference
+  nou-F                          R +7.39 %  lower 0 / higher 6  -> worse
+     ETTh1                       R +3.82 %  lower 0 / higher 3  -> worse
+     ETTm1                       R +10.96 %  lower 0 / higher 3  -> worse
+  fb@1-fb@0                      R -0.10 %  lower 4 / higher 2  -> no clear difference
+  fb@r-fb@1 r=2                  R +0.02 %  lower 2 / higher 4  -> no clear difference
+  fb@r-fb@1 r=3                  R +0.02 %  lower 2 / higher 4  -> no clear difference
+  fb@r-fb@1 r=4                  R +0.02 %  lower 2 / higher 4  -> no clear difference
+  fb@r-fb@1 r=5                  R +0.02 %  lower 2 / higher 4  -> no clear difference
+  fb energy r1 / r0 (same weights) all 1.2124  ETTh1 1.1942  ETTm1 1.2206
+  nou@1-nou@0                    R +1.84 %  lower 2 / higher 4  -> worse
+  nou@r-nou@1 r=2                R -0.02 %  lower 1 / higher 5  -> no clear difference
+  nou@r-nou@1 r=3                R +0.02 %  lower 1 / higher 5  -> no clear difference
+  nou@r-nou@1 r=4                R +0.02 %  lower 1 / higher 5  -> no clear difference
+  nou@r-nou@1 r=5                R +0.02 %  lower 1 / higher 5  -> no clear difference
+  nou energy r1 / r0 (same weights) all 1.1957  ETTh1 1.1764  ETTm1 1.2044
+  zeroshot F_fb@r - F@0 (report only) r=1 R +0.26 %  lower 2 / higher 4  -> no clear difference
+  zeroshot F_fb@r - F@0 (report only) r=2 R +0.24 %  lower 2 / higher 4  -> no clear difference
+  zeroshot F_fb@r - F@0 (report only) r=3 R +0.24 %  lower 2 / higher 4  -> no clear difference
+  zeroshot F_fb@r - F@0 (report only) r=4 R +0.24 %  lower 2 / higher 4  -> no clear difference
+  zeroshot F_fb@r - F@0 (report only) r=5 R +0.24 %  lower 2 / higher 4  -> no clear difference
+  events fb kind A -> estimation impossible (추정 불가: events of kind A in 3 of 6 runs)
+    ett-ETTh1-fb-s42       n 0 (score changed 0, rows 0 / 3743040) base 0.697267 restore 0.697267 ctl 0.697267  mass 0 cur restore 0 ctl 0 applied n [None, None, None] |d| [None, None, None]  restore/base-1 +0.000 % ctl/base-1 +0.000 % restore/ctl-1 +0.000 %
+    ett-ETTh1-fb-s7        n 2 (score changed 2, rows 2 / 3743040) base 0.710717 restore 0.710717 ctl 0.710717  mass 0.00246 cur restore 2.433e-07 ctl 3.322e-07 applied n [1.0, 1.0, 1.0] |d| [1.0, 1.0, 1.0]  restore/base-1 +0.000 % ctl/base-1 +0.000 % restore/ctl-1 +0.000 %
+    ett-ETTh1-fb-s2026     n 0 (score changed 0, rows 0 / 3743040) base 0.707357 restore 0.707357 ctl 0.707357  mass 0 cur restore 0 ctl 0 applied n [None, None, None] |d| [None, None, None]  restore/base-1 +0.000 % ctl/base-1 +0.000 % restore/ctl-1 +0.000 %
+    ett-ETTm1-fb-s42       n 20 (score changed 20, rows 6 / 61420800) base 0.392335 restore 0.392335 ctl 0.392335  mass 0.5736 cur restore 2.507e-05 ctl 1.867e-05 applied n [1.0, 1.0, 1.0] |d| [1.0, 1.0, 1.0]  restore/base-1 +0.000 % ctl/base-1 +0.000 % restore/ctl-1 +0.000 %
+    ett-ETTm1-fb-s7        n 0 (score changed 0, rows 0 / 61420800) base 0.406917 restore 0.406917 ctl 0.406917  mass 0 cur restore 0 ctl 0 applied n [None, None, None] |d| [None, None, None]  restore/base-1 +0.000 % ctl/base-1 +0.000 % restore/ctl-1 +0.000 %
+    ett-ETTm1-fb-s2026     n 17 (score changed 17, rows 7 / 61420800) base 0.389896 restore 0.389896 ctl 0.389896  mass 1.607 cur restore 3.451e-05 ctl 2.272e-05 applied n [0.7647058823529411, 0.7647058823529411, 0.7647058823529411] |d| [0.7689514306342047, 0.7689514306342047, 0.7689514306342047]  restore/base-1 +0.000 % ctl/base-1 +0.000 % restore/ctl-1 +0.000 %  FLAGS ['control shortfall (fewer non-event eligible keys than events in some row)']
+  events fb kind B -> no clear difference  (R +0.02 %)
+    ett-ETTh1-fb-s42       n 561998 (score changed 561524, rows 454380 / 3743040) base 0.697267 restore 0.697315 ctl 0.697276  mass 1.223e+05 cur restore 0.05488 ctl 0.04774 applied n [1.0, 1.0, 1.0] |d| [0.9999999970060136, 0.9999999980040091, 1.0000000049899773]  restore/base-1 +0.007 % ctl/base-1 +0.001 % restore/ctl-1 +0.006 %
+    ett-ETTh1-fb-s7        n 534728 (score changed 533984, rows 413946 / 3743040) base 0.710717 restore 0.710826 ctl 0.710737  mass 1.015e+05 cur restore 0.04011 ctl 0.03417 applied n [1.0, 1.0, 1.0] |d| [0.9999999909807032, 0.9999999891768439, 0.9999999843665522]  restore/base-1 +0.015 % ctl/base-1 +0.003 % restore/ctl-1 +0.013 %
+    ett-ETTh1-fb-s2026     n 841316 (score changed 840923, rows 596459 / 3743040) base 0.707357 restore 0.707234 ctl 0.707355  mass 2.077e+05 cur restore 0.06567 ctl 0.05458 applied n [1.0, 1.0, 1.0] |d| [0.999999997061743, 0.9999999982370458, 1.000000002938257]  restore/base-1 -0.017 % ctl/base-1 -0.000 % restore/ctl-1 -0.017 %
+    ett-ETTm1-fb-s42       n 6787999 (score changed 6785241, rows 5150801 / 61420800) base 0.392335 restore 0.392381 ctl 0.392334  mass 9.897e+05 cur restore 0.03682 ctl 0.03165 applied n [1.0, 1.0, 1.0] |d| [1.0000000002466722, 1.0, 1.0000000007400165]  restore/base-1 +0.012 % ctl/base-1 -0.000 % restore/ctl-1 +0.012 %
+    ett-ETTm1-fb-s7        n 5774719 (score changed 5771271, rows 4482419 / 61420800) base 0.406917 restore 0.406911 ctl 0.406861  mass 8.489e+05 cur restore 0.03212 ctl 0.02781 applied n [1.0, 1.0, 1.0] |d| [1.0000000064709358, 1.0000000061833387, 1.00000000301977]  restore/base-1 -0.001 % ctl/base-1 -0.014 % restore/ctl-1 +0.012 %
+    ett-ETTm1-fb-s2026     n 14173887 (score changed 14172101, rows 9889513 / 61420800) base 0.389896 restore 0.389896 ctl 0.389494  mass 3.719e+06 cur restore 0.08256 ctl 0.08074 applied n [1.0, 1.0, 1.0] |d| [0.9999999905468977, 0.9999999936979318, 0.9999999892339668]  restore/base-1 +0.000 % ctl/base-1 -0.103 % restore/ctl-1 +0.103 %
+  events nou kind A -> estimation impossible (추정 불가: events of kind A in 3 of 6 runs)
+    ett-ETTh1-nou-s42      n 0 (score changed 0, rows 0 / 3743040) base 0.737233 restore 0.737233 ctl 0.737233  mass 0 cur restore 0 ctl 0 applied n [None, None, None] |d| [None, None, None]  restore/base-1 +0.000 % ctl/base-1 +0.000 % restore/ctl-1 +0.000 %
+    ett-ETTh1-nou-s7       n 0 (score changed 0, rows 0 / 3743040) base 0.717467 restore 0.717467 ctl 0.717467  mass 0 cur restore 0 ctl 0 applied n [None, None, None] |d| [None, None, None]  restore/base-1 +0.000 % ctl/base-1 +0.000 % restore/ctl-1 +0.000 %
+    ett-ETTh1-nou-s2026    n 0 (score changed 0, rows 0 / 3743040) base 0.740205 restore 0.740205 ctl 0.740205  mass 0 cur restore 0 ctl 0 applied n [None, None, None] |d| [None, None, None]  restore/base-1 +0.000 % ctl/base-1 +0.000 % restore/ctl-1 +0.000 %
+    ett-ETTm1-nou-s42      n 10 (score changed 10, rows 7 / 61420800) base 0.458065 restore 0.458065 ctl 0.458065  mass 1.793 cur restore 5.068e-05 ctl 4.466e-05 applied n [1.0, 1.0, 1.0] |d| [1.0, 1.0, 1.0]  restore/base-1 +0.000 % ctl/base-1 +0.000 % restore/ctl-1 +0.000 %
+    ett-ETTm1-nou-s7       n 2 (score changed 2, rows 1 / 61420800) base 0.451562 restore 0.451562 ctl 0.451562  mass 1.245 cur restore 7.393e-05 ctl 7.225e-05 applied n [1.0, 1.0, 1.0] |d| [1.0, 1.0, 1.0]  restore/base-1 +0.000 % ctl/base-1 +0.000 % restore/ctl-1 +0.000 %
+    ett-ETTm1-nou-s2026    n 2 (score changed 2, rows 2 / 61420800) base 0.40884 restore 0.40884 ctl 0.40884  mass 0.6918 cur restore 3.461e-05 ctl 2.968e-05 applied n [1.0, 1.0, 1.0] |d| [1.0, 1.0, 1.0]  restore/base-1 +0.000 % ctl/base-1 +0.000 % restore/ctl-1 +0.000 %
+  events nou kind B -> no clear difference  (R +0.22 %)
+    ett-ETTh1-nou-s42      n 2552425 (score changed 2552425, rows 1655143 / 3743040) base 0.737233 restore 0.734147 ctl 0.73621  mass 1.083e+06 cur restore 0.3349 ctl 0.3119 applied n [1.0, 1.0, 1.0] |d| [0.9999999990980946, 1.0000000009019054, 0.9999999981961892]  restore/base-1 -0.419 % ctl/base-1 -0.139 % restore/ctl-1 -0.280 %
+    ett-ETTh1-nou-s7       n 2549006 (score changed 2549006, rows 1683140 / 3743040) base 0.717467 restore 0.717284 ctl 0.717185  mass 1.127e+06 cur restore 0.5455 ctl 0.4893 applied n [1.0, 1.0, 1.0] |d| [1.0, 0.9999999965347923, 0.9999999913369808]  restore/base-1 -0.026 % ctl/base-1 -0.039 % restore/ctl-1 +0.014 %
+    ett-ETTh1-nou-s2026    n 2308238 (score changed 2308238, rows 1550642 / 3743040) base 0.740205 restore 0.738023 ctl 0.738197  mass 1.616e+06 cur restore 0.5712 ctl 0.6801 applied n [1.0, 1.0, 1.0] |d| [1.0000000102711113, 1.0000000060418301, 1.000000003625098]  restore/base-1 -0.295 % ctl/base-1 -0.271 % restore/ctl-1 -0.024 %
+    ett-ETTm1-nou-s42      n 25520298 (score changed 25520297, rows 15483523 / 61420800) base 0.458065 restore 0.456653 ctl 0.45064  mass 1.065e+07 cur restore 0.2557 ctl 0.2377 applied n [1.0, 1.0, 1.0] |d| [1.000000002016546, 1.0000000027498355, 1.000000006049638]  restore/base-1 -0.308 % ctl/base-1 -1.621 % restore/ctl-1 +1.334 %
+    ett-ETTm1-nou-s7       n 23789702 (score changed 23789702, rows 14896459 / 61420800) base 0.451562 restore 0.450342 ctl 0.449181  mass 8.747e+06 cur restore 0.2376 ctl 0.2235 applied n [1.0, 1.0, 1.0] |d| [0.9999999976555587, 0.999999996427518, 0.9999999972089985]  restore/base-1 -0.270 % ctl/base-1 -0.527 % restore/ctl-1 +0.258 %
+    ett-ETTm1-nou-s2026    n 18042565 (score changed 18042565, rows 12368417 / 61420800) base 0.40884 restore 0.409005 ctl 0.408961  mass 6.961e+06 cur restore 0.2077 ctl 0.1803 applied n [1.0, 1.0, 1.0] |d| [1.0, 1.0, 0.9999999971940711]  restore/base-1 +0.040 % ctl/base-1 +0.030 % restore/ctl-1 +0.011 %
+Study 2 MIT-BIH (A - B, %p)
+ cell c16s8
+  F-S                            +0.809 +0.578 +0.984  mean +0.790 %p  -> better  energy x 1.003  bar pass
+  F-M                            +0.912 +0.128 +0.478  mean +0.506 %p  -> better  energy x 1.074  bar pass
+  M-S                            -0.103 +0.450 +0.506  mean +0.284 %p  -> no clear difference  energy x 0.934  bar pass
+  F-D                            +0.443 +0.722 +0.924  mean +0.697 %p  -> better  energy x 1.002  bar pass
+  dep F                          drop +2.217 %p  score_rel 0.2356  attn_rel 0.1610  mem_rel 0.2287
+  dep S                          drop -0.045 %p  score_rel 0.1297  attn_rel 0.1146  mem_rel 0.2037
+  dep M                          drop +0.000 %p  score_rel 0.0000  attn_rel 0.0000  mem_rel 0.0000
+  cost F vs D                    syops uJ F 13.7066 D 13.6812 (x 1.002); params F 1064832 D 898176
+ cell c24s12
+  F-S                            +0.463 -0.190 -0.048  mean +0.075 %p  -> no clear difference  energy x 0.984  bar below
+  F-M                            +0.144 +0.045 +0.050  mean +0.079 %p  -> no clear difference  energy x 1.042  bar below
+  M-S                            +0.319 -0.234 -0.098  mean -0.004 %p  -> no clear difference  energy x 0.944  bar below
+  F-D                            +0.464 +0.305 -0.087  mean +0.228 %p  -> no clear difference  energy x 1.015  bar pass
+  dep F                          drop +1.859 %p  score_rel 0.2087  attn_rel 0.1576  mem_rel 0.2150
+  dep S                          drop +0.247 %p  score_rel 0.1045  attn_rel 0.0858  mem_rel 0.1352
+  dep M                          drop +0.000 %p  score_rel 0.0000  attn_rel 0.0000  mem_rel 0.0000
+  cost F vs D                    syops uJ F 10.0638 D 9.9181 (x 1.015); params F 1074048 D 901248
+ cell c24s8
+  F-S                            +0.265 +0.428 +0.795  mean +0.496 %p  -> no clear difference  energy x 1.005  bar pass
+  F-M                            +0.738 +1.027 +0.908  mean +0.891 %p  -> better  energy x 1.064  bar pass
+  M-S                            -0.473 -0.599 -0.114  mean -0.395 %p  -> no clear difference  energy x 0.944  bar below
+  F-D                            +0.772 +1.144 -0.155  mean +0.587 %p  -> better  energy x 1.031  bar pass
+  dep F                          drop +1.799 %p  score_rel 0.2277  attn_rel 0.1449  mem_rel 0.2384
+  dep S                          drop -0.012 %p  score_rel 0.1369  attn_rel 0.1208  mem_rel 0.2096
+  dep M                          drop +0.000 %p  score_rel 0.0000  attn_rel 0.0000  mem_rel 0.0000
+  cost F vs D                    syops uJ F 15.3733 D 14.9091 (x 1.031); params F 1074048 D 901248
+ cell c8s8
+  F-S                            +2.606 +1.778 +2.019  mean +2.134 %p  -> better  energy x 1.037  bar pass
+  F-M                            +2.906 +1.254 +1.704  mean +1.955 %p  -> better  energy x 1.164  bar pass
+  M-S                            -0.300 +0.524 +0.314  mean +0.179 %p  -> no clear difference  energy x 0.891  bar pass
+  F-D                            +1.892 +1.477 +1.493  mean +1.621 %p  -> better  energy x 1.049  bar pass
+  dep F                          drop +9.814 %p  score_rel 0.2427  attn_rel 0.1669  mem_rel 0.2222
+  dep S                          drop -0.089 %p  score_rel 0.1520  attn_rel 0.1331  mem_rel 0.2307
+  dep M                          drop +0.000 %p  score_rel 0.0000  attn_rel 0.0000  mem_rel 0.0000
+  cost F vs D                    syops uJ F 12.5869 D 11.9964 (x 1.049); params F 1055616 D 895104
+ cell c32s8
+  F-S                            +1.112 +0.199 +0.636  mean +0.649 %p  -> better  energy x 0.990  bar pass
+  F-M                            +0.523 -0.005 +1.253  mean +0.590 %p  -> better  energy x 1.055  bar pass
+  M-S                            +0.589 +0.204 -0.618  mean +0.058 %p  -> no clear difference  energy x 0.938  bar below
+  F-D                            +1.079 +0.052 +0.700  mean +0.610 %p  -> better  energy x 1.019  bar pass
+  dep F                          drop +2.670 %p  score_rel 0.2924  attn_rel 0.1870  mem_rel 0.3186
+  dep S                          drop -0.131 %p  score_rel 0.1268  attn_rel 0.1111  mem_rel 0.2088
+  dep M                          drop +0.000 %p  score_rel 0.0000  attn_rel 0.0000  mem_rel 0.0000
+  cost F vs D                    syops uJ F 17.1152 D 16.7903 (x 1.019); params F 1083264 D 904320
+ between cells
+  F c24s8 - F c16s8              +0.777 +1.105 +0.436  mean +0.773 %p  -> better  energy x 1.122  bar pass
+  (F-S) c24s8 - (F-S) c16s8 (report only) -0.545 -0.150 -0.189  mean -0.295 %p  -> no clear difference
+  (F-M) c24s8 - (F-M) c16s8 (report only) -0.174 +0.898 +0.430  mean +0.385 %p  -> no clear difference
+  F c24s8 - F c24s12             +0.332 +0.708 +0.383  mean +0.474 %p  -> no clear difference  energy x 1.528  bar below
+  (F-S) c24s8 - (F-S) c24s12 (report only) -0.199 +0.617 +0.843  mean +0.420 %p  -> no clear difference
+  (F-M) c24s8 - (F-M) c24s12 (report only) +0.594 +0.982 +0.859  mean +0.811 %p  -> larger
+  F c16s8 - F c24s12             -0.446 -0.397 -0.053  mean -0.299 %p  -> no clear difference  energy x 1.362  bar below
+  (F-S) c16s8 - (F-S) c24s12 (report only) +0.346 +0.768 +1.032  mean +0.715 %p  -> larger
+  (F-M) c16s8 - (F-M) c24s12 (report only) +0.768 +0.084 +0.428  mean +0.427 %p  -> no clear difference
+ stride-8 labels (8/8, 16/8, 24/8, 32/8 seed means)
+  F-S                            c8s8 +2.1342 c16s8 +0.7904 c24s8 +0.4957 c32s8 +0.6487  largest at 8/8: yes  monotone: no  8/8 mean > 0: yes
+  F-M                            c8s8 +1.9549 c16s8 +0.5060 c24s8 +0.8908 c32s8 +0.5902  largest at 8/8: yes  monotone: no  8/8 mean > 0: yes
+  dep F (F1 drop %p)             c8s8 +9.8136 c16s8 +2.2166 c24s8 +1.7987 c32s8 +2.6700  largest at 8/8: yes  monotone: no  8/8 mean > 0: yes
+  dep F score_rel                c8s8 +0.2427 c16s8 +0.2356 c24s8 +0.2277 c32s8 +0.2924  largest at 8/8: no  monotone: no  8/8 mean > 0: yes
+  dep F attn_rel                 c8s8 +0.1669 c16s8 +0.1610 c24s8 +0.1449 c32s8 +0.1870  largest at 8/8: no  monotone: no  8/8 mean > 0: yes
+  dep F mem_rel                  c8s8 +0.2222 c16s8 +0.2287 c24s8 +0.2384 c32s8 +0.3186  largest at 8/8: no  monotone: no  8/8 mean > 0: yes

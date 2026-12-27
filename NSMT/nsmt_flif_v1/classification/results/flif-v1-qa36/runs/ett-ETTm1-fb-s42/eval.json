@@ -1,0 +1,244 @@
+{
+ "eval_version": "v2",
+ "job": "ett-ETTm1-fb-s42",
+ "source": "bc4aa3939bd9059bd216665a25864281b537575e",
+ "manifest_sha": "972b0ed9b370702a7edb5e121debdaff7934e0febe75dd1b4b16e7741b3736ba",
+ "eval_sha": "8e7005a96ac86cdc8ff20e0eaf1244692b437d3e8874d805464f2d52be71aad6",
+ "run": "/home/yschoi/CLS_spiking_transformer/wt-nsmt-qa36run2/NSMT/nsmt_flif_v1/forecasting/log/flif-v1-ett-qa36w/ett-ETTm1-fb-s42/a1/ETTm1/p96/261227/261227+rd_pop_lif_memd_hwd10_pat3+seed42+model+myModel+keep_ratio+0.15+patch_size+8+time_num_layers+2+embed_dim+64+num_heads+8+alpha+0.1+mlp_ratios+1.0+epoch+50+lr+0.001+gating+attn/seed42_rec0_tau2.0_wmfull_neopop_lif-both-a0.5_xaT4_nope_xaquery_ng1_nresms_nalif_psi0.5_nromemd_rrfb1a0.25_wdx_hwd10",
+ "task": "ett",
+ "rr_mode": "fb",
+ "rr_r": 1,
+ "rr_alpha": 0.25,
+ "trained_depth": 1,
+ "seed": 42,
+ "data_read": [
+  {
+   "path": "/home/yschoi/CLS_spiking_transformer/Bio-inspired-Spiking-Memory-Transformer-for-time-series-representation-learning/NSMT/forecasting/dataset/ETT-small/ETTm1.csv",
+   "rows": 46080,
+   "bytes": 6846442,
+   "rchar": 6846442,
+   "first_date": "2016-07-01 00:00:00",
+   "last_date": "2017-10-23 23:45:00"
+  }
+ ],
+ "n_tokens": 24,
+ "params": 179712,
+ "analyses": [
+  "base",
+  "energy",
+  "rsweep",
+  "events"
+ ],
+ "val_split": "ett: the val border of the data provider (train-statistics standardisation)",
+ "base": {
+  "mse": 0.39233531032630653,
+  "mae": 0.4061388599002761,
+  "n": 7677600,
+  "self_check_equal": true
+ },
+ "energy": {
+  "total_op": 27632640.0,
+  "ac_op": 4017491.418637332,
+  "mac_op": 2386944.0,
+  "params": 179712.0,
+  "syops_firing_rate": 0.7429975918806051,
+  "syn_energy_uJ": 14.5956846767736,
+  "n_samples": 11425,
+  "neuron": {
+   "neuron_lif_uJ": 6.525508,
+   "neuron_model_fft_uJ": 10.551057,
+   "neuron_model_direct_uJ": 10.551057,
+   "total_fft_uJ": 25.146742,
+   "total_direct_uJ": 25.146742,
+   "rho_neo": 0.090204,
+   "rho_hippo": 0.115762,
+   "n_spiking_layers": 10.0,
+   "kappa": 5.111111
+  }
+ },
+ "energy_r0": {
+  "total_op": 17504256.0,
+  "ac_op": 2736474.3051785594,
+  "mac_op": 2064384.0,
+  "params": 179712.0,
+  "syops_firing_rate": 0.5085044572184991,
+  "syn_energy_uJ": 11.958993274660703,
+  "n_samples": 11425,
+  "neuron": {
+   "neuron_lif_uJ": 4.079162,
+   "neuron_model_fft_uJ": 6.091936,
+   "neuron_model_direct_uJ": 6.091936,
+   "total_fft_uJ": 18.05093,
+   "total_direct_uJ": 18.05093,
+   "rho_neo": 0.089635,
+   "rho_hippo": 0.126133,
+   "n_spiking_layers": 10.0,
+   "kappa": 5.111111
+  }
+ },
+ "rsweep": {
+  "0": {
+   "mse": 0.394717676316056,
+   "mae": 0.40711955622000995,
+   "n": 7677600,
+   "self_check_equal": null
+  },
+  "1": {
+   "mse": 0.39233531032630653,
+   "mae": 0.4061388599002761,
+   "n": 7677600,
+   "self_check_equal": true
+  },
+  "2": {
+   "mse": 0.3920810197209968,
+   "mae": 0.4060443761368405,
+   "n": 7677600,
+   "self_check_equal": null
+  },
+  "3": {
+   "mse": 0.39199031895751013,
+   "mae": 0.4060069565425966,
+   "n": 7677600,
+   "self_check_equal": null
+  },
+  "4": {
+   "mse": 0.3919574520966097,
+   "mae": 0.4059958615839169,
+   "n": 7677600,
+   "self_check_equal": null
+  },
+  "5": {
+   "mse": 0.3919953756637955,
+   "mae": 0.4060167082977647,
+   "n": 7677600,
+   "self_check_equal": null
+  }
+ },
+ "events": {
+  "counts": {
+   "rows": 61420800,
+   "eligible": 669230568,
+   "A": 20,
+   "B": 6787999,
+   "rows_with_A": 6,
+   "rows_with_B": 5150801,
+   "A_nz": 20,
+   "B_nz": 6785241
+  },
+  "base": {
+   "mse": 0.39233531032630653,
+   "mae": 0.4061388599002761,
+   "n": 7677600
+  },
+  "restore_A": {
+   "mse": 0.39233531032630653,
+   "mae": 0.4061388599002761,
+   "n": 7677600
+  },
+  "restore_B": {
+   "mse": 0.39238070899347294,
+   "mae": 0.40617075916772416,
+   "n": 7677600
+  },
+  "ctl_A": {
+   "0": {
+    "mse": 0.39233531032630653,
+    "mae": 0.4061388599002761,
+    "n": 7677600
+   },
+   "1": {
+    "mse": 0.39233531032630653,
+    "mae": 0.4061388599002761,
+    "n": 7677600
+   },
+   "2": {
+    "mse": 0.39233531032630653,
+    "mae": 0.4061388599002761,
+    "n": 7677600
+   }
+  },
+  "ctl_B": {
+   "0": {
+    "mse": 0.39232695818872326,
+    "mae": 0.4061605629524757,
+    "n": 7677600
+   },
+   "1": {
+    "mse": 0.39233739623967046,
+    "mae": 0.40616234947663704,
+    "n": 7677600
+   },
+   "2": {
+    "mse": 0.3923388663172156,
+    "mae": 0.4061687640867643,
+    "n": 7677600
+   }
+  },
+  "ctl_mass": {
+   "A0": {
+    "applied_abs": 0.5735554173588753,
+    "total_abs": 0.5735554173588753,
+    "applied_n": 20,
+    "total_n": 20
+   },
+   "A1": {
+    "applied_abs": 0.5735554173588753,
+    "total_abs": 0.5735554173588753,
+    "applied_n": 20,
+    "total_n": 20
+   },
+   "A2": {
+    "applied_abs": 0.5735554173588753,
+    "total_abs": 0.5735554173588753,
+    "applied_n": 20,
+    "total_n": 20
+   },
+   "B0": {
+    "applied_abs": 989737.3559570312,
+    "total_abs": 989737.3557128906,
+    "applied_n": 6787999,
+    "total_n": 6787999
+   },
+   "B1": {
+    "applied_abs": 989737.3557128906,
+    "total_abs": 989737.3557128906,
+    "applied_n": 6787999,
+    "total_n": 6787999
+   },
+   "B2": {
+    "applied_abs": 989737.3564453125,
+    "total_abs": 989737.3557128906,
+    "applied_n": 6787999,
+    "total_n": 6787999
+   }
+  },
+  "change": {
+   "mem_rel": 0.2997680860299776,
+   "score_rel": 0.29644667000791797,
+   "feedback_rms": 0.08701105276405666,
+   "U_rms": 1.0618468982069464
+  },
+  "current": {
+   "A": {
+    "restore_abs": 0.5735554173588753,
+    "restore_rel": 2.5073483204249212e-05,
+    "ctl_rel": {
+     "0": 1.892885541224581e-05,
+     "1": 1.7783939264530904e-05,
+     "2": 1.9295402606780146e-05
+    }
+   },
+   "B": {
+    "restore_abs": 989737.3590608323,
+    "restore_rel": 0.0368197555607013,
+    "ctl_rel": {
+     "0": 0.031653593580370995,
+     "1": 0.03164804893370296,
+     "2": 0.031640173921031
+    }
+   }
+  }
+ },
+ "reeval": 0,
+ "time_s": 570.770792722702
+}

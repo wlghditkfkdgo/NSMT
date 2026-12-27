@@ -1,0 +1,78 @@
+my recomputation (recompute_qa36.py v4): jobs used 93 / 93; excluded 0 []; re-certified []
+stored identity (my walk + byte comparison): 33 / 33 identical; all True
+notes: ett_eval_vs_last_rel_max 3.448e-11, mit_conf_vs_log_max 5.570e-07, mit_eval_vs_log_max 1.000e-06
+compared values 349, readings 159
+ALL SAME (my recomputation = the judge)
+
+prediction scoring (58 units; None = withheld / unpredicted estimation impossible, outside the denominator):
+  E1: 2 / 2
+    right MIT-BIH fb-F no clear difference -> no clear difference
+    right ETT fb-F no clear difference -> no clear difference
+  E2: 4 / 8
+    wrong MIT-BIH fb-nou no clear difference -> better
+    right MIT-BIH fb-inj no clear difference -> no clear difference
+    right MIT-BIH inj-F no clear difference -> no clear difference
+    wrong MIT-BIH nou-F no clear difference -> worse
+    wrong ETT fb-nou no clear difference -> better
+    right ETT fb-inj no clear difference -> no clear difference
+    right ETT inj-F no clear difference -> no clear difference
+    wrong ETT nou-F no clear difference -> worse
+  E3: 10 / 10
+    right MIT-BIH fb@1-fb@0 no clear difference -> no clear difference
+    right MIT-BIH fb@2-fb@1 no clear difference -> no clear difference
+    right MIT-BIH fb@3-fb@1 no clear difference -> no clear difference
+    right MIT-BIH fb@4-fb@1 no clear difference -> no clear difference
+    right MIT-BIH fb@5-fb@1 no clear difference -> no clear difference
+    right ETT fb@1-fb@0 no clear difference -> no clear difference
+    right ETT fb@2-fb@1 no clear difference -> no clear difference
+    right ETT fb@3-fb@1 no clear difference -> no clear difference
+    right ETT fb@4-fb@1 no clear difference -> no clear difference
+    right ETT fb@5-fb@1 no clear difference -> no clear difference
+  E4: 0 / 4
+    wrong MIT-BIH fb events A zero in every run -> estimation impossible -> estimation impossible counts [0, 7, 1]
+    wrong MIT-BIH nou events A zero in every run -> estimation impossible -> estimation impossible counts [9, 0, 0]
+    wrong ETT fb events A zero in every run -> estimation impossible -> estimation impossible counts [0, 2, 0, 20, 0, 17]
+    wrong ETT nou events A zero in every run -> estimation impossible -> estimation impossible counts [0, 0, 0, 10, 2, 2]
+  E5: 4 / 4
+    right MIT-BIH fb events B present, usefulness no clear difference -> no clear difference counts [778442, 708244, 643179]
+    right MIT-BIH nou events B present, usefulness no clear difference -> no clear difference counts [3979618, 4303774, 4033911]
+    right ETT fb events B present, usefulness no clear difference -> no clear difference counts [561998, 534728, 841316, 6787999, 5774719, 14173887]
+    right ETT nou events B present, usefulness no clear difference -> no clear difference counts [2552425, 2549006, 2308238, 25520298, 23789702, 18042565]
+  E6: 2 / 2
+    right MIT-BIH energy fb / F in [1.1, 1.5] -> 1.3277653826628593
+    right ETT energy fb / F in [1.1, 1.5] -> 1.2135384651002787
+  E7: 3 / 3
+    right c8s8 F-S better -> better
+    right c8s8 F-M better -> better
+    right c8s8 M-S no clear difference -> no clear difference
+  E8: 0 / 2
+    wrong c32s8 F-S no clear difference -> better
+    wrong c32s8 F-M no clear difference -> better
+  E9: 3 / 6
+    wrong c16s8 F-S no clear difference -> better
+    wrong c16s8 F-M no clear difference -> better
+    right c24s8 F-S no clear difference -> no clear difference
+    wrong c24s8 F-M no clear difference -> better
+    right c24s12 F-S no clear difference -> no clear difference
+    right c24s12 F-M no clear difference -> no clear difference
+  E10: 3 / 4
+    right F-M largest_at_8 yes -> yes
+    right F-M monotone no -> no
+    right dep F (F1 drop %p) largest_at_8 yes -> yes
+    wrong dep F (F1 drop %p) monotone yes -> no
+  E11: 2 / 10
+    wrong c16s8 F-D no clear difference -> better
+    right c24s12 F-D no clear difference -> no clear difference
+    wrong c24s8 F-D no clear difference -> better
+    right c8s8 F-D better -> better
+    wrong c32s8 F-D no clear difference -> better
+    wrong c16s8 energy F / D in [1.2, 1.5] -> 1.001855230164342
+    wrong c24s12 energy F / D in [1.2, 1.5] -> 1.014692878748094
+    wrong c24s8 energy F / D in [1.2, 1.5] -> 1.0311356995040037
+    wrong c8s8 energy F / D in [1.2, 1.5] -> 1.0492266359351607
+    wrong c32s8 energy F / D in [1.2, 1.5] -> 1.0193495701159683
+  E12: 2 / 3
+    wrong F c24s8 - F c16s8 no clear difference -> better
+    right F c24s8 - F c24s12 no clear difference -> no clear difference
+    right F c16s8 - F c24s12 no clear difference -> no clear difference
+  total: 35 / 58 (+0 outside), units 58

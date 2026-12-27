@@ -1,0 +1,102 @@
+{
+ "eval_version": "v2",
+ "job": "mit-c24s12-D-s2026",
+ "source": "5e58784d28c63507b45aee6cca1b459021b028a1",
+ "manifest_sha": "972b0ed9b370702a7edb5e121debdaff7934e0febe75dd1b4b16e7741b3736ba",
+ "eval_sha": "8e7005a96ac86cdc8ff20e0eaf1244692b437d3e8874d805464f2d52be71aad6",
+ "run": "/home/yschoi/CLS_spiking_transformer/wt-nsmt-qa36run/NSMT/nsmt_flif_v1/classification/log/flif-v1-mitbih-qa36v/mit-c24s12-D-s2026/a1/MITBIH/261227/261227+spkall_lif_lr0.01_v1_wdx_p24_s12_lp12+seed2026+model+myModel+keep_ratio+0.15+patch_size+24+time_num_layers+2+embed_dim+384+num_heads+8+alpha+0.1+mlp_ratios+1.0+epoch+30+lr+0.01+gating+attn/seed2026_rec0_tau2.0_wmfull_ssaT4_nope_lpad12_nalif_mbval_ts12_tp_wdx",
+ "task": "mitbih",
+ "rr_mode": "none",
+ "rr_r": 1,
+ "rr_alpha": 0.25,
+ "trained_depth": 0,
+ "seed": 2026,
+ "data_read": null,
+ "n_tokens": 16,
+ "params": 901248,
+ "analyses": [
+  "base",
+  "energy"
+ ],
+ "val_split": "mitbih: StratifiedKFold(5, shuffle, rs 42) fold 0 of the training file",
+ "base": {
+  "f1": 0.9058067243016452,
+  "f1_c": [
+   0.9899005776712383,
+   0.8048780487804879,
+   0.951195219123506,
+   0.8018433179723502,
+   0.981216457960644
+  ],
+  "acc_c": [
+   0.9930615784908933,
+   0.7634961439588689,
+   0.9427443237907206,
+   0.7699115044247787,
+   0.9751111111111112
+  ],
+  "tot_acc": 0.9809436794361418,
+  "n": 15323,
+  "conf": [
+   [
+    12595,
+    47,
+    21,
+    11,
+    9
+   ],
+   [
+    88,
+    297,
+    2,
+    0,
+    2
+   ],
+   [
+    44,
+    5,
+    955,
+    6,
+    3
+   ],
+   [
+    15,
+    0,
+    11,
+    87,
+    0
+   ],
+   [
+    22,
+    0,
+    6,
+    0,
+    1097
+   ]
+  ],
+  "self_check_equal": null
+ },
+ "energy": {
+  "total_op": 57761280.0,
+  "ac_op": 6198105.901924267,
+  "mac_op": 941568.0,
+  "params": 901248.0,
+  "syops_firing_rate": 0.43850416242296,
+  "syn_energy_uJ": 9.90950811173184,
+  "n_samples": 15323,
+  "neuron": {
+   "neuron_lif_uJ": 2.372847,
+   "neuron_model_fft_uJ": 2.372847,
+   "neuron_model_direct_uJ": 2.372847,
+   "total_fft_uJ": 12.282355,
+   "total_direct_uJ": 12.282355,
+   "rho_neo": "None",
+   "rho_hippo": 0.105834,
+   "n_spiking_layers": 8.0,
+   "kappa": 5.111111
+  }
+ },
+ "val_result_files": "identical",
+ "reeval": 1,
+ "time_s": 12.852014303207397
+}
