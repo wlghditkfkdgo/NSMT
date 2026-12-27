@@ -6,6 +6,8 @@ usage: python -I -B check_qa36_build.py <scratch folder for the throw-away run f
 Prints one PASS / FAIL line per check and 'ALL PASS' (exit 0) or 'FAILED n' (exit 1).
 Tasks: mit (MIT-BIH 16/8, width 384), ett (ETTh1, width 32, 2 heads), ettm (ETTm1, width 64, 8 heads) -- the registered lines.
 'bit-identical' = same dtype, shape and bytes (beq: -0.0 != +0.0; torch.equal treats them as equal).
+correction 2 (2026-12-27, Codex audit CE-02): d1 / d2 set data_loader.VAL_ONLY_ROOT as train_forecast.py and eval_qa36.py do (the
+  loader now refuses an unset root); d1 also checks that an unset root is refused before the open, d2 the registered byte counts.
   b1  parameter count / state_dict keys and shapes: fb, nou, inj = F (no module, parameter or buffer added), every task
   b2  fb / nou with r = 0 = F's own forward, bit-identical, from a deep copy of F's initial state: the output and every intermediate
       (hippocampus embedding E, Neocortex embedding spikes / input current, Neocortex output = query source, q_bn output, K, V, the
@@ -566,6 +568,7 @@ def main():
 # ------------------------------------------------------------------------------------------------------------ data (CC-01)
 HEADER = 'date,HUFL,HULL,MUFL,MULL,LUFL,LULL,OT'
 SPLIT = {'ETTh1': (17420, 'h', (8640, 11520)), 'ETTm1': (69680, '15min', (34560, 46080))}
+REG_BYTES = {'ETTh1': dict(train=1282029, val=1711301), 'ETTm1': dict(train=5128515, val=6846442)}   # correction 2 (CE-02)
 REAL = {'ETTh1': dict(train=(8640, '2016-07-01 00:00:00', '2017-06-25 23:00:00', 8449),
                       val=(11520, '2016-07-01 00:00:00', '2017-10-23 23:00:00', 2785)),
         'ETTm1': dict(train=(34560, '2016-07-01 00:00:00', '2017-06-25 23:45:00', 34369),
@@ -603,9 +606,10 @@ def data_checks(logd):
         df = pd.DataFrame(v, columns=HEADER.split(',')[1:])
         df.insert(0, 'date', dates.strftime('%Y-%m-%d %H:%M:%S'))
         df.to_csv(os.path.join(syn, f'{ds}.csv'), index=False, float_format='%.15g')
-    old = dl.VAL_ONLY
+    old, old_root = dl.VAL_ONLY, dl.VAL_ONLY_ROOT
     try:
         out = {}
+        dl.VAL_ONLY_ROOT = os.path.realpath(syn)                       # correction 2 (CE-02): as train_forecast.py / eval_qa36.py set it
         for ds, (rows, _, borders) in SPLIT.items():
             path = os.path.join(syn, f'{ds}.csv')
             for i, flag in enumerate(('train', 'val')):
@@ -626,11 +630,19 @@ def data_checks(logd):
                 out[f'{ds} test refused'] = False
             except RuntimeError:
                 out[f'{ds} test refused'] = True
+            dl.VAL_ONLY_ROOT = None                                    # correction 2 (CE-02): no root -> refused before the open
+            try:
+                ett_ds(syn, ds, 'val')
+                out[f'{ds} unset root refused'] = False
+            except RuntimeError as e:
+                out[f'{ds} unset root refused'] = 'nothing opened' in str(e)
+            dl.VAL_ONLY_ROOT = os.path.realpath(syn)
         ok = all((v is True) or (isinstance(v, tuple) and v[0] and v[1]) for v in out.values())
         rec('d1 VAL_ONLY reading = the full-file path on synthetic files (train / val), test refused, bytes = rchar', ok, str(out))
         # d2: real files, VAL_ONLY only
         out = {}
         dl.VAL_ONLY = True
+        dl.VAL_ONLY_ROOT = os.path.realpath(ETTDATA)
         for ds, exp in REAL.items():
             path = os.path.realpath(os.path.join(ETTDATA, f'{ds}.csv'))
             for flag, (rows, d0, d1, nwin) in exp.items():
@@ -638,12 +650,14 @@ def data_checks(logd):
                 b = ett_ds(ETTDATA, ds, flag)
                 r = dl.READS[n0:]
                 okk = (len(r) == 1 and r[0]['path'] == path and r[0]['rows'] == rows and r[0]['first_date'] == d0 and r[0]['last_date'] == d1
-                       and r[0]['rchar'] == r[0]['bytes'] and r[0]['bytes'] < os.path.getsize(path) and len(b) == nwin)
+                       and r[0]['rchar'] == r[0]['bytes'] and r[0]['bytes'] < os.path.getsize(path) and len(b) == nwin
+                       and r[0]['bytes'] == REG_BYTES[ds][flag])                        # correction 2 (CE-02): the registered bytes
                 out[f'{ds} {flag}'] = (okk, r[0]['bytes'] if r else None, len(b))
-        rec('d2 real ETT files through VAL_ONLY only: rows / dates / bytes < size / rchar = bytes / windows', all(v[0] for v in out.values()),
+        rec('d2 real ETT files through VAL_ONLY only: rows / dates / bytes < size / rchar = bytes = the registered bytes / windows',
+            all(v[0] for v in out.values()),
             str(out))
     finally:
-        dl.VAL_ONLY = old
+        dl.VAL_ONLY, dl.VAL_ONLY_ROOT = old, old_root
 
 
 if __name__ == '__main__':

@@ -5,12 +5,17 @@ of every verdict), CC-09 (per-run paired differences without a group verdict), C
 v2b (after Codex audit CD): CD-06 monotone against an independent constructive check on a grid (2401 cases) and the 0, w, 2w, 3w
 counterexample, the 8/8 sign against an exact 0; CD-05 withholding of mean_8_positive; CD-09 per-run rows of incomplete groups;
 CD-03 the first evaluation against its re-evaluation (qa36_driver.v1_v2_problem).
+v3 (correction 2, after Codex audit CE): the ETT re-certification rule (the v2b energy-only FAILED reason, the last attempt, the v3
+checks and their firing-rate flag) and the per-task sources on planted states (git, sha256 and check_attempt replaced); CE-05 zero
+denominators; CE-12 the registered manifest.
 usage: python -I -B nsmt_flif_v1/classification/scripts/test_summarize_qa36.py   -> 'ALL PASS n' (exit 0) or 'FAILED n'"""
+import json
 import os
 import sys
 from fractions import Fraction as Fr
 
-sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+HERE = os.path.dirname(os.path.abspath(__file__))
+sys.path.insert(0, HERE)
 import summarize_qa36 as J                                            # noqa: E402
 
 N = [0, 0]
@@ -211,5 +216,107 @@ t('CD-03 nested list', V12(v1, dict(v2, base=dict(f1=0.9, conf=[[1, 3]]))), ['/b
 t('CD-03 v1 with a v2 field', V12(dict(v1, eval_version='v2'), v2), ['/eval_version not in the re-evaluation'])
 t('CD-03 re-evaluation written (not compared)', len(V12(v1, dict(v2, val_result_files='written'))), 1)
 t('CD-03 not a --reeval run', len(V12(v1, dict(v2, reeval=0))), 1)
+
+# ---------------------------------------------------------------- v3 (correction 2, Codex audit CE)
+EW = J.ENERGY_WHY
+for name, why, want in (('energy only', 'evaluation: ' + EW[0], True), ('energy and energy_r0', f'evaluation: {EW[0]}; {EW[1]}', True),
+                        ('energy_r0 only', 'evaluation: ' + EW[1], True), ('energy and another problem', f'evaluation: {EW[0]}; rsweep keys []', False),
+                        ('the same message twice', f'evaluation: {EW[0]}; {EW[0]}', False), ('no evaluation prefix', EW[0], False),
+                        ('a check error', 'check error KeyError: x', False), ('None', None, False), ('empty list', 'evaluation: ', False)):
+    t(f'v3 energy_only_failure: {name}', J.energy_only_failure(why), want)
+t('v3 rate_flagged', (J.rate_flagged(dict(flags=['energy: syops firing rate 1.2 > 1 (counted over repeated module calls)'])),
+                      J.rate_flagged(dict(flags=['energy_r0: syops firing rate 1.1 > 1 (...)'])), J.rate_flagged(dict(flags=[])),
+                      J.rate_flagged(dict())), (True, True, False, False))
+z = J.ett_cmp([0.4, 0.5], [0.4, 0.0])
+t('CE-05 ett_cmp zero denominator -> withheld (no R)', (z['verdict'], 'R' in z, z['zero_denominators']), ('withheld (zero denominator)', False, 1))
+E6 = [rec(f'e{i}', 4, 1.0, 1.03, 0.0 if i == 2 else 1.0, 'ett') for i in range(6)]
+e = J.events(E6, 'ett')
+t('CE-05 ett events zero control MSE: withheld, row ratio None', (e['B']['verdict'], e['B']['per'][2]['restore_over_ctl_m1']),
+  ('withheld (zero denominator)', None))
+E6 = [rec(f'e{i}', 4, 0.0 if i == 0 else 1.0, 1.03, 1.0, 'ett') for i in range(6)]
+e = J.events(E6, 'ett')
+t('CE-05 ett events zero base MSE: row ratios None, verdict from restore / ctl', (e['B']['per'][0]['restore_over_base_m1'], e['B']['verdict']),
+  (None, 'useful'))
+t('CE-05 text() prints a zero-denominator row', 'n/a (zero denominator)' in J.text(dict(n_used=0, n_jobs=0, missing=[], failed={},
+    stored_identity=dict(identical=0, lines=0, checked=0, gates={}, not_identical=[], not_checked=[]),
+    study1_mitbih={}, study1_ett={'events': {'fb': e}}, study2_mitbih={'between cells': {}, 'stride-8 labels': {}})), True)
+
+# Data: the ETT re-certification and the per-task sources, on planted states (git, sha256 and check_attempt replaced)
+import shutil                                                         # noqa: E402
+import tempfile                                                       # noqa: E402
+REGM = json.load(open(os.path.join(HERE, '..', 'results', 'flif-v1-qa36', 'qa36_manifest.json')))
+RJ = {j['id']: j for j in REGM['jobs']}
+
+
+def w(path, obj):
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    with open(path, 'w') as f:
+        f.write(obj if isinstance(obj, str) else json.dumps(obj))
+
+
+def data_case(failed_why, attempts=('a1',), named='a1', chk=None, jid='ett-ETTh1-fb-s42', ett_eval_source='T', msha_ok=True):
+    root = tempfile.mkdtemp(prefix='qa36judge.')
+    P = {k: os.path.join(root, k) for k in ('nsmt_m', 'nsmt_e', 'nsmt_r', 'judge', 'state_m', 'state_e', 'reeval')}
+    for v in P.values():
+        os.makedirs(v)
+    man = dict(REGM, jobs=[RJ[jid]])
+    mp = os.path.join(root, 'manifest.json')
+    w(mp, man)
+    task = 'mitbih' if jid.startswith('mit') else 'ett'
+    st = P['state_m'] if task == 'mitbih' else P['state_e']
+    jd = os.path.join(st, 'jobs', jid)
+    run = os.path.join(root, 'run')
+    w(os.path.join(run, 'log', 'last', 'full_precision.json'), dict(mse=0.4, mae=0.4))
+    w(os.path.join(run, 'log', 'full_precision.json'), dict(mse=0.41, mae=0.41))
+    for a in attempts:
+        w(os.path.join(jd, a, 'cmd.json'), dict(cwd=os.path.join(P['nsmt_e' if task == 'ett' else 'nsmt_m'], 'nsmt_flif_v1', 'classification'),
+                                               source='T'))
+        w(os.path.join(jd, a, 'eval.json'), dict(energy=dict(syn_energy_uJ=1.0), source='T', eval_sha=J.drv.REG_EVAL_SHA,
+                                                 manifest_sha=J.drv.REG_MANIFEST_SHA, trained_depth=1))
+    if failed_why is not None:
+        w(os.path.join(jd, 'FAILED'), dict(attempt=named, why=failed_why, time='t'))
+    src = dict(mitbih=dict(state=P['state_m'], nsmt=P['nsmt_m'], train_source='M', reeval=P['reeval'], reeval_nsmt=P['nsmt_r'], eval_source='C3'),
+               ett=dict(state=P['state_e'], nsmt=P['nsmt_e'], train_source='T', eval_source=ett_eval_source), judge_source='C3')
+    sp = os.path.join(root, 'sources.json')
+    w(sp, src)
+    heads = {P['nsmt_m']: 'M', P['nsmt_e']: 'T', P['nsmt_r']: 'C3', J.drv.NSMT: 'C3'}
+    saved = (J.git_head, J.drv.sha256, J.drv.check_attempt)
+    J.git_head = lambda path: (heads.get(path), True)
+    J.drv.sha256 = lambda path: (J.drv.REG_MANIFEST_SHA if msha_ok else 'x' * 64) if path == mp else \
+        (J.drv.REG_EVAL_SHA if path.endswith('eval_qa36.py') else 'y' * 64)
+    J.drv.check_attempt = lambda j, att, log_root, argv, eval_path=None, expect=None: dict(chk or dict(ok=True, run=run, flags=[]), run=run)
+    try:
+        D = J.Data(mp, sp)
+        return D, None
+    except SystemExit as ex:
+        return None, str(ex)
+    finally:
+        J.git_head, J.drv.sha256, J.drv.check_attempt = saved
+        shutil.rmtree(root)
+
+
+FLAG = ['energy: syops firing rate 1.200000 > 1 (counted over repeated module calls)']
+D, _ = data_case('evaluation: ' + EW[0], chk=dict(ok=True, flags=FLAG))
+t('v3 re-certified: energy-only FAILED, v3 checks pass with a rate flag', (sorted(D.rec), D.recert, 'recertified' in D.prov['ett-ETTh1-fb-s42'],
+                                                                         D.missing, D.bad), (['ett-ETTh1-fb-s42'], ['ett-ETTh1-fb-s42'], True, [], {}))
+D, _ = data_case(f'evaluation: {EW[0]}; {EW[1]}', chk=dict(ok=True, flags=FLAG + ['energy_r0: syops firing rate 1.1 > 1']))
+t('v3 re-certified: energy and energy_r0 messages', D.recert, ['ett-ETTh1-fb-s42'])
+D, _ = data_case('evaluation: ' + EW[0], chk=dict(ok=True, flags=[]))
+t('v3 not re-certified: no firing rate above 1', (sorted(D.rec), D.missing, 'no firing rate above 1' in D.bad['ett-ETTh1-fb-s42']),
+  ([], ['ett-ETTh1-fb-s42'], True))
+D, _ = data_case('evaluation: ' + EW[0], chk=dict(ok=False, why='evaluation: events rows'))
+t('v3 not re-certified: the v3 checks fail', (sorted(D.rec), 'not re-certified' in D.bad['ett-ETTh1-fb-s42']), ([], True))
+D, _ = data_case('evaluation: rsweep keys []', chk=dict(ok=True, flags=FLAG))
+t('v3 not re-certified: another FAILED reason', (sorted(D.rec), D.bad['ett-ETTh1-fb-s42'].startswith('FAILED: ')), ([], True))
+D, _ = data_case('evaluation: ' + EW[0], attempts=('a1', 'a2'), named='a1', chk=dict(ok=True, flags=FLAG))
+t('v3 not re-certified: not the last attempt', sorted(D.rec), [])
+D, _ = data_case('max attempts', named=None, chk=dict(ok=True, flags=FLAG))
+t('v3 not re-certified: max attempts', sorted(D.rec), [])
+D, _ = data_case('evaluation: ' + EW[0], jid='mit-c16s8-fb-s42', chk=dict(ok=True, flags=FLAG))
+t('v3 not re-certified: a MIT-BIH job (ETT only)', (sorted(D.rec), D.bad['mit-c16s8-fb-s42'].startswith('FAILED: ')), ([], True))
+_, err = data_case('evaluation: ' + EW[0], ett_eval_source='C3')
+t('v3 sources: ETT eval_source != train_source refused', err is not None and 'eval_source must equal train_source' in err, True)
+_, err = data_case('evaluation: ' + EW[0], msha_ok=False)
+t('CE-12 the judge refuses another manifest', err is not None and 'registered' in err, True)
 print(f'ALL PASS {N[0]}' if N[1] == 0 else f'FAILED {N[1]} (passed {N[0]})')
 sys.exit(0 if N[1] == 0 else 1)

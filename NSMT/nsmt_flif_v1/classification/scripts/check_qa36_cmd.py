@@ -14,6 +14,8 @@ usage (from NSMT/): python -I -B nsmt_flif_v1/classification/scripts/check_qa36_
       QA15 / QA21 overlap job, the effective options equal the stored run's model_state/config.pt apart from paths, the qa36 options
       (val_only, rr_*; at their defaults for F / S / M / D) and run-time fields written after training
   k6  (v2, Codex CC-13) F / fb / nou / inj: the effective neuron settings of F's form that retrieval.check_model also requires
+      (v3, correction 2, CE-07: + attn_scale_mult 1.0 and val_per_epoch 1; k5a: every job attn_scale_mult 1.0, val_per_epoch 1,
+      ETT token_step / token_pad / token_lpad 0 and features M)
       (neuron_all lif, neo_neuron pop_lif, neo_where both, neo_init zero, fixed Neocortex time constants, neo_res ms, readout memd);
       v2b (CD-12): also neo_grad 1.0, hippo_T 4, 2 Neocortex layers, 1 hippocampus block, neo_dh 0, hippo_xattn query, ssa_pe 0, iand,
       no hippo_ssa / neo_memoryless / neo_shuffle
@@ -167,7 +169,9 @@ def main():
               # MODI 2026-12-27 (Codex audit CD-12): the rest of F's form (query-form dual path, one hippocampus block, T_h 4,
               # 2 Neocortex layers, neo_grad 1.0, no DH-SNN, no relative position bias, iand)
               neo_grad=1.0, hippo_T=4, time_num_layers=2, num_layers=1, neo_dh=0, hippo_xattn=True, hippo_xattn_mode='query', ssa_pe=0,
-              res_mode='iand', hippo_ssa=False, neo_memoryless=False, neo_shuffle=False)
+              res_mode='iand', hippo_ssa=False, neo_memoryless=False, neo_shuffle=False,
+              # MODI 2026-12-27 (correction 2, Codex audit CE-07): the stored attention scale and one validation per epoch
+              attn_scale_mult=1.0, val_per_epoch=1)
     ltmp = tempfile.mkdtemp(prefix='qa36cmd_log.')                    # Config.set_args creates the run folders (removed below)
     for j in jobs:
         argv = [x.replace('{LOG}', os.path.join(ltmp, j['id'])).replace('{MITDATA}', ph['{MITDATA}']).replace('{ETTDATA}', ph['{ETTDATA}'])
@@ -181,8 +185,9 @@ def main():
         exp = dict(val_only=1, rr_mode=rr or 'none', rr_r=int(QJ.RR[rr][3]) if rr else 1, rr_alpha=0.25, seed=j['seed'], patch_size=j['patch'])
         if j['task'] == 'mitbih':
             exp.update(test=False, mitbih_val=True, token_step=j['stride'], token_lpad=j['lpad'] or 0, epoch=30)
-        else:
-            exp.update(epoch=50, patience=3, pred_len=96, seq_len=96)
+        else:                                                          # correction 2 (CE-07): no token-grid options for ETT
+            exp.update(epoch=50, patience=3, pred_len=96, seq_len=96, token_step=0, token_pad=0, token_lpad=0, features='M')
+        exp.update(attn_scale_mult=1.0, val_per_epoch=1)
         wrong = {k: (o.get(k), v) for k, v in exp.items() if o.get(k) != v}
         if wrong:
             k5bad.append((j['id'], wrong))

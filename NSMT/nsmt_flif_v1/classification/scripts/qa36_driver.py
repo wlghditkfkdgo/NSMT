@@ -38,6 +38,23 @@ v2b (2026-12-27, after Codex audit CD; same correction entry):
     from the confusion matrix; the bases of rsweep / events / dep equal to the base metric in every field; event counts, control
     masses and intervention sizes consistent; the registered prefix permutations; energies positive; ETT: best L1 in best_epoch.txt,
     every printed epoch line (lr, train / val / best L1), finite lr, the registered cap 50 and patience 3, n of full_precision.json).
+v3 (2026-12-27, correction 2 after Codex audit CE; second correction entry). The ETT jobs keep running on the v2b driver of
+bc4aa3939; this version is used by the judge (check_attempt on the raw files) and by any later driver run:
+  - CE-06: the syops firing rate has no upper bound (syops counts the spikes of every call of a module; the repeated searches of
+    fb / nou call the block again): finite and >= 0 only; a rate above 1 is a flag of check.json ('flags'), not a failure.
+  - CE-04: energy: syn_energy_uJ = utils.get_energy_consumption(AC, MAC) (0.9 / 4.6 pJ, in uJ) and the registered neuron fields;
+    events: rows = T_h x samples x channels x heads x tokens, A + B <= eligible <= rows x tokens, events > 0 <=> rows with events > 0,
+    the applied control count equal across the draws (and = the event count for B), zero events -> every control mass entry 0, the
+    change fields.
+  - CE-05: every value the judge uses raw is a finite JSON number / integer (bools and strings refused); ETT mse / mae >= 0.
+  - CE-07: the saved config also has val_per_epoch 1, attn_scale_mult 1.0, the argv's T_h and heads, ETT token_step / token_pad /
+    token_lpad 0 and features M; a missing key is a problem.
+  - CE-02: ETT reads: the registered file path (the realpath recorded by the reading loop) and the registered bytes per split; the
+    manifest data folders and the saved root_path = the registered folders.
+  - CE-03: after a restart every job is restored (also those outside --only), the epoch-0 gate check runs on every gate attempt
+    (also those that ended while no driver ran), and STOP is re-checked before each launch.
+  - CE-09: SIGTERM exits 143 (was 0). CE-12: a failed git status / ls-files is not a clean checkout.
+  - the last logged MIT-BIH val_f1 must be a 6-decimal string (the rounding half-width of the judge assumes it).
 """
 import argparse
 import csv
@@ -73,6 +90,27 @@ VAL_CLASS_COUNTS = [12683, 389, 1013, 113, 1125]
 ETT_WINDOWS = {'ETTh1': 2785, 'ETTm1': 11425}
 ETT_READS = {'ETTh1': [(8640, '2016-07-01 00:00:00', '2017-06-25 23:00:00'), (11520, '2016-07-01 00:00:00', '2017-10-23 23:00:00')],
              'ETTm1': [(34560, '2016-07-01 00:00:00', '2017-06-25 23:45:00'), (46080, '2016-07-01 00:00:00', '2017-10-23 23:45:00')]}
+# MODI 2026-12-27 (correction 2, Codex audit CE-02): the registered data folders (the manifest placeholders, pinned by its sha256) and
+# the bytes of the rows each split reads (registered in the 23:09 entry; the reading loop records realpath, rows, bytes and rchar)
+REG_ETT_ROOT = '/home/yschoi/CLS_spiking_transformer/Bio-inspired-Spiking-Memory-Transformer-for-time-series-representation-learning/NSMT/forecasting/dataset/ETT-small'
+REG_MIT_ROOT = '/home/yschoi/CLS_spiking_transformer/Bio-inspired-Spiking-Memory-Transformer-for-time-series-representation-learning/NSMT/nsmt_base/classification/ECG/data'
+ETT_BYTES = {'ETTh1': (1282029, 1711301), 'ETTm1': (5128515, 6846442)}
+# correction 2 (CE-04 / CE-05 / CE-06): the energy record of eval_qa36.run_energy (utils.get_energy_consumption: 0.9 pJ per AC,
+# 4.6 pJ per MAC, in uJ) and its neuron fields (FiringRateRecorder.summary; rho_neo is the string 'None' without a Neocortex = D)
+REG_EVAL_SHA = '8e7005a96ac86cdc8ff20e0eaf1244692b437d3e8874d805464f2d52be71aad6'   # eval_qa36.py at bc4aa3939 (unchanged since)
+NEURON_KEYS = ('kappa', 'n_spiking_layers', 'neuron_lif_uJ', 'neuron_model_direct_uJ', 'neuron_model_fft_uJ', 'rho_hippo', 'rho_neo',
+               'total_direct_uJ', 'total_fft_uJ')
+EVENT_CHANGE_KEYS = ('U_rms', 'feedback_rms', 'mem_rel', 'score_rel')
+
+
+def num(x):
+    """correction 2 (CE-05): a finite JSON number (int or float; not a bool, not a string)."""
+    return isinstance(x, (int, float)) and not isinstance(x, bool) and math.isfinite(x)
+
+
+def jint(x):
+    """correction 2 (CE-05): a JSON integer (not a bool)."""
+    return isinstance(x, int) and not isinstance(x, bool)
 
 
 def now():
@@ -84,8 +122,11 @@ def clean_problem(path):
     h = subprocess.run(['git', '-C', path, 'rev-parse', 'HEAD'], stdout=subprocess.PIPE, text=True)
     if h.returncode:
         return 'no commit'
-    d = subprocess.run(['git', '-C', path, 'status', '--porcelain', '--untracked-files=no'], stdout=subprocess.PIPE, text=True).stdout.strip()
-    u = subprocess.run(['git', '-C', path, 'ls-files', '--others', '--', '*.py'], stdout=subprocess.PIPE, text=True).stdout.strip()
+    ds = subprocess.run(['git', '-C', path, 'status', '--porcelain', '--untracked-files=no'], stdout=subprocess.PIPE, text=True)
+    us = subprocess.run(['git', '-C', path, 'ls-files', '--others', '--', '*.py'], stdout=subprocess.PIPE, text=True)
+    if ds.returncode or us.returncode:                                 # correction 2 (CE-12): a failed git command is not 'clean'
+        return f'git status / ls-files failed (rc {ds.returncode} / {us.returncode})'
+    d, u = ds.stdout.strip(), us.stdout.strip()
     if d or u:
         return f'tracked changes {d[:200]!r}; untracked .py {u[:200]!r}'
     return None
@@ -192,6 +233,8 @@ class Driver:
         for ph in ('{MITDATA}', '{ETTDATA}'):
             if not os.path.isdir(os.path.realpath(self.man['placeholders'][ph])):
                 raise SystemExit(f'data folder {ph} missing')
+        if not a.smoke and (self.man['placeholders']['{ETTDATA}'], self.man['placeholders']['{MITDATA}']) != (REG_ETT_ROOT, REG_MIT_ROOT):
+            raise SystemExit('the manifest data folders != the registered ones')          # correction 2 (CE-02)
         self.esha = sha256(EVAL)
         git = subprocess.run(['git', '-C', NSMT, 'rev-parse', 'HEAD'], stdout=subprocess.PIPE, text=True)
         self.source = git.stdout.strip() if git.returncode == 0 else None
@@ -199,6 +242,7 @@ class Driver:
         if not a.smoke and cp:
             raise SystemExit(f'the checkout must be a clean commit (source {self.source}): {cp}')
         self.jobs = sorted(self.man['jobs'], key=lambda j: j['order'])
+        self.all_jobs = list(self.jobs)                               # correction 2 (CE-03): restore / gate records of every job
         if a.only:
             want = set(a.only.split(','))
             self.jobs = [j for j in self.jobs if j['id'] in want]
@@ -351,7 +395,7 @@ class Driver:
         check.json is missing / not ok / not identical to the stored run."""
         if self.a.smoke:
             return
-        for j in self.jobs:
+        for j in self.all_jobs:                                       # correction 2 (CE-03): also gates outside --only
             if not j.get('gate'):
                 continue
             why = None
@@ -414,7 +458,7 @@ class Driver:
 
     def run(self):
         tab = proc_table()
-        for j in self.jobs:                                           # adopt / restore after a restart (CC-06)
+        for j in self.all_jobs:                                       # adopt / restore after a restart (CC-06); every job (CE-03)
             if self.decided(j):
                 continue
             lv = self.live(tab, j)
@@ -436,11 +480,15 @@ class Driver:
                 self.settle(j, att)
             else:
                 self.interrupted(j, att)
+        for j in self.all_jobs:                                       # correction 2 (CE-03): the epoch-0 gate check of every gate
+            if j.get('gate'):                                         # attempt that ended while no driver was running
+                for k in self.attempts(j):
+                    self.gate_early(j, self.att(j, k))
         self.gate_guard()
         while True:
             tab = proc_table()
             for jid, (att, gpu, p) in list(self.running.items()):
-                j = [x for x in self.jobs if x['id'] == jid][0]
+                j = [x for x in self.all_jobs if x['id'] == jid][0]
                 self.gate_early(j, att)
                 k = int(os.path.basename(att)[1:])
                 done = (p is None or p.poll() is not None) and not procs_of(tab, att, self.log_root(j, k)) and not lock_held(att)
@@ -471,6 +519,9 @@ class Driver:
                 return 0 if not failed and not stop else (3 if stop else 2)
             if not stop:
                 for j in todo:
+                    self.gate_guard()                                  # correction 2 (CE-03): STOP re-checked before each launch
+                    if os.path.exists(os.path.join(self.state, 'STOP')):
+                        break
                     used = {}
                     for _, (_, g, _) in self.running.items():
                         used[g] = used.get(g, 0) + 1
@@ -635,13 +686,15 @@ def metric_problem(j, res, where):
         return f'{where}: missing'
     try:
         if j['task'] == 'mitbih':
-            if int(res.get('n', -1)) != VAL_N:
+            if not jint(res.get('n')) or res['n'] != VAL_N:                # correction 2 (CE-05): JSON types, not conversions
                 return f'{where}: n {res.get("n")} != {VAL_N}'
             p = conf_problem(res.get('conf'))
             if p:
                 return f'{where}: {p}'
-            if not all(math.isfinite(float(x)) for x in [res['f1'], res['tot_acc']] + list(res['f1_c']) + list(res['acc_c'])):
-                return f'{where}: non-finite metric'
+            if not (isinstance(res.get('f1_c'), list) and isinstance(res.get('acc_c'), list)):
+                return f'{where}: per-class metrics not lists'
+            if not all(num(x) for x in [res['f1'], res['tot_acc']] + list(res['f1_c']) + list(res['acc_c'])):
+                return f'{where}: a metric that is not a finite JSON number'
             if abs(f1_from_conf(res['conf']) - float(res['f1'])) > 1e-12:
                 return f'{where}: F1 != the F1 of its confusion matrix'
             cf = res['conf']                                           # CD-04: per-class F1 / accuracy and the total accuracy
@@ -652,10 +705,10 @@ def metric_problem(j, res, where):
                 return f'{where}: total accuracy != the confusion matrix'
         else:
             want = ETT_WINDOWS[j['dataset']] * 96 * 7
-            if int(res.get('n', -1)) != want:
+            if not jint(res.get('n')) or res['n'] != want:
                 return f'{where}: n {res.get("n")} != {want} elements'
-            if not all(math.isfinite(float(res[k])) and float(res[k]) >= 0 for k in ('mse', 'mae')):
-                return f'{where}: mse / mae not finite non-negative'
+            if not all(num(res.get(k)) and res[k] >= 0 for k in ('mse', 'mae')):
+                return f'{where}: mse / mae not finite non-negative JSON numbers'
     except (KeyError, TypeError, ValueError) as e:
         return f'{where}: {type(e).__name__} {e}'
     return None
@@ -669,16 +722,63 @@ def reads_problem(j, reads, which):
     """CC-01: the ETT reads of a process: (train, val) for the training, (val,) for the evaluation; exactly the registered rows, and
     the process read exactly the bytes of those rows in the reading loop."""
     want = ETT_READS[j['dataset']] if which == 'train' else ETT_READS[j['dataset']][1:]
+    nb = ETT_BYTES[j['dataset']] if which == 'train' else ETT_BYTES[j['dataset']][1:]
+    path = os.path.join(REG_ETT_ROOT, j['dataset'] + '.csv')          # correction 2 (CE-02): the registered file (realpath recorded)
     if not isinstance(reads, list) or len(reads) != len(want):
         return f'ETT data reads {reads!r} (want {len(want)})'
-    for r, (rows, d0, d1) in zip(reads, want):
-        if (int(r.get('rows', -1)), r.get('first_date'), r.get('last_date')) != (rows, d0, d1):
+    for r, (rows, d0, d1), b in zip(reads, want, nb):
+        if not isinstance(r, dict) or (r.get('rows'), r.get('first_date'), r.get('last_date')) != (rows, d0, d1) or not jint(r.get('rows')):
             return f'ETT data read {r} != rows {rows} {d0} .. {d1}'
-        if not str(r.get('path', '')).endswith('/' + j['dataset'] + '.csv'):
-            return f'ETT data read path {r.get("path")}'
-        if r.get('rchar') is None or int(r['rchar']) != int(r['bytes']):
-            return f'ETT data read: bytes read by the process {r.get("rchar")} != the rows read {r.get("bytes")}'
+        if r.get('path') != path:
+            return f'ETT data read path {r.get("path")} != the registered {path}'
+        if not (jint(r.get('bytes')) and jint(r.get('rchar'))) or r['bytes'] != b or r['rchar'] != b:
+            return f'ETT data read: bytes {r.get("bytes")} / read by the process {r.get("rchar")} != the registered {b}'
+    if os.path.islink(path) or os.path.realpath(path) != path or not os.path.isfile(path):
+        return f'the registered ETT file {path} is now a link / not a regular file'
     return None
+
+
+def energy_problem(e, nsamp, params, cond):
+    """correction 2 (CE-04 / CE-05 / CE-06): one syops energy record of eval_qa36.run_energy -> None or the problem. Every count a
+    finite JSON number; ops, params and energy positive (MAC >= 0); the firing rate finite and >= 0 (no upper bound: syops counts the
+    spikes of every call of a module, so the repeated searches of fb / nou can exceed 1 -- recorded as a flag by eval_flags);
+    syn_energy_uJ = the formula of utils.get_energy_consumption on (AC, MAC); the registered neuron fields."""
+    if not isinstance(e, dict):
+        return 'missing'
+    if not jint(e.get('n_samples')) or e['n_samples'] != nsamp:
+        return f'n_samples {e.get("n_samples")!r} != {nsamp}'
+    for q in ('total_op', 'ac_op', 'mac_op', 'params', 'syops_firing_rate', 'syn_energy_uJ'):
+        if not num(e.get(q)):
+            return f'{q} not a finite JSON number'
+    if not (e['total_op'] > 0 and e['ac_op'] > 0 and e['params'] > 0 and e['syn_energy_uJ'] > 0 and e['mac_op'] >= 0
+            and e['syops_firing_rate'] >= 0):
+        return 'non-positive ops / params / energy or a negative MAC count / firing rate'
+    if not jint(params) or int(round(e['params'])) != params:                                   # CD-04
+        return 'params != the evaluation params'
+    E_ac, E_mac = 0.9 * 1e-12, 4.6 * 1e-12                              # utils.get_energy_consumption(unit='u')
+    uj = (E_ac * e['ac_op'] + E_mac * e['mac_op']) / 1e-6
+    if abs(uj - e['syn_energy_uJ']) > 1e-12 * abs(uj):
+        return 'syn_energy_uJ != 0.9 pJ x AC + 4.6 pJ x MAC'
+    nr = e.get('neuron')
+    if not isinstance(nr, dict) or sorted(nr) != sorted(NEURON_KEYS):
+        return f'neuron fields {sorted(nr) if isinstance(nr, dict) else nr!r}'
+    for q in NEURON_KEYS:
+        if q == 'rho_neo' and cond == 'D':
+            if nr[q] != 'None':
+                return f'neuron rho_neo {nr[q]!r} of D (no Neocortex) != the string None'
+        elif not num(nr[q]) or nr[q] < 0:
+            return f'neuron {q} {nr[q]!r} not a finite non-negative JSON number'
+    return None
+
+
+def eval_flags(j, ev):
+    """correction 2 (CE-06): supplementary flags of an evaluation (not failures)."""
+    out = []
+    for k in ('energy', 'energy_r0'):
+        e = ev.get(k)
+        if isinstance(e, dict) and num(e.get('syops_firing_rate')) and e['syops_firing_rate'] > 1:
+            out.append(f'{k}: syops firing rate {e["syops_firing_rate"]:.6f} > 1 (counted over repeated module calls)')
+    return out
 
 
 def crosscheck_eval(j, ev, run, expect=None):
@@ -698,11 +798,11 @@ def crosscheck_eval(j, ev, run, expect=None):
         P.append('run path')
     if ev.get('task') != task:
         P.append(f'task {ev.get("task")}')
-    got = (ev.get('rr_mode'), int(ev.get('rr_r', -9)), float(ev.get('rr_alpha', -9.)), int(ev.get('trained_depth', -9)))
-    if got != (mode, r, al, depth):
+    got = (ev.get('rr_mode'), ev.get('rr_r'), ev.get('rr_alpha'), ev.get('trained_depth'))       # correction 2 (CE-05): JSON types
+    if not (jint(got[1]) and num(got[2]) and jint(got[3])) or (got[0], got[1], float(got[2]), got[3]) != (mode, r, al, depth):
         P.append(f'rr settings {got} != {(mode, r, al, depth)}')
-    if int(ev.get('seed', -1)) != int(j['seed']) or int(ev.get('n_tokens', -1)) != int(j['n_tokens']):
-        P.append(f'seed / tokens {ev.get("seed")} / {ev.get("n_tokens")}')
+    if not (jint(ev.get('seed')) and jint(ev.get('n_tokens'))) or ev['seed'] != int(j['seed']) or ev['n_tokens'] != int(j['n_tokens']):
+        P.append(f'seed / tokens {ev.get("seed")!r} / {ev.get("n_tokens")!r}')
     want = j['analyses'].split(',')
     if ev.get('analyses') != want:
         P.append(f'analyses {ev.get("analyses")} != {want}')
@@ -714,18 +814,12 @@ def crosscheck_eval(j, ev, run, expect=None):
     if base.get('self_check_equal') is not want_sc:
         P.append(f'self-check {base.get("self_check_equal")} (registered {want_sc})')
     nsamp = VAL_N if task == 'mitbih' else ETT_WINDOWS[j['dataset']]
+    if not jint(ev.get('params')) or ev['params'] <= 0:
+        P.append(f'params {ev.get("params")!r} not a positive JSON integer')
     for k in (['energy'] + (['energy_r0'] if mode in ('fb', 'nou') else [])) if 'energy' in want else []:
-        e = ev.get(k)
-        try:
-            ok = isinstance(e, dict) and int(e.get('n_samples', -1)) == nsamp and \
-                all(math.isfinite(float(e[q])) for q in ('total_op', 'ac_op', 'mac_op', 'params', 'syops_firing_rate', 'syn_energy_uJ')) and \
-                all(float(e[q]) > 0 for q in ('total_op', 'ac_op', 'params', 'syn_energy_uJ')) and float(e['mac_op']) >= 0 and \
-                0 <= float(e['syops_firing_rate']) <= 1 and isinstance(e.get('neuron'), dict) and \
-                int(round(float(e['params']))) == int(ev.get('params', -1))                       # CD-04
-        except (KeyError, TypeError, ValueError):
-            ok = False
-        if not ok:
-            P.append(f'{k}: missing fields / samples / non-finite / non-positive / params')
+        q = energy_problem(ev.get(k), nsamp, ev.get('params'), j['cond'])
+        if q:
+            P.append(f'{k}: {q}')
     if 'rsweep' in want:
         sw = ev.get('rsweep') or {}
         if sorted(sw) != [str(x) for x in range(6)]:
@@ -744,28 +838,42 @@ def crosscheck_eval(j, ev, run, expect=None):
         e = ev.get('events') or {}
         c = e.get('counts') or {}
         need = ('rows', 'eligible', 'A', 'B', 'rows_with_A', 'rows_with_B', 'A_nz', 'B_nz')
-        if not all(isinstance(c.get(q), int) and c[q] >= 0 for q in need) or c['A_nz'] > c['A'] or c['B_nz'] > c['B']:
+        cnt_ok = isinstance(c, dict) and sorted(c) == sorted(need) and all(jint(c.get(q)) and c[q] >= 0 for q in need)   # CE-05: no bool
+        if not cnt_ok or c['A_nz'] > c['A'] or c['B_nz'] > c['B']:
             P.append(f'events counts {c}')
+        else:                                                          # correction 2 (CE-04): rows = query rows of the first search
+            rows = int(argv_last(j['argv'], '--hippo_T')) * nsamp * (7 if task == 'ett' else 1) * int(argv_last(j['argv'], '-nh')) * int(j['n_tokens'])
+            if c['rows'] != rows:
+                P.append(f'events rows {c["rows"]} != T_h x samples x channels x heads x tokens = {rows}')
+            if c['A'] + c['B'] > c['eligible'] or c['eligible'] > c['rows'] * int(j['n_tokens']):
+                P.append('events: A + B <= eligible <= rows x tokens does not hold')
+            for kd in 'AB':
+                if (c[kd] > 0) != (c[f'rows_with_{kd}'] > 0):
+                    P.append(f'events {kd}: events > 0 and rows with events > 0 disagree')
+        ch = e.get('change')
+        if not isinstance(ch, dict) or sorted(ch) != sorted(EVENT_CHANGE_KEYS) or not all(num(ch[q]) and ch[q] >= 0 for q in EVENT_CHANGE_KEYS):
+            P.append('events change fields missing / not finite non-negative JSON numbers')
         P += [q for q in (metric_problem(j, e.get(w), f'events {w}') for w in ('base', 'restore_A', 'restore_B')) if q]
         P += [q for q in (metric_problem(j, (e.get(f'ctl_{kd}') or {}).get(str(g)), f'events ctl_{kd} {g}') for kd in 'AB' for g in range(3)) if q]
         if sorted(e.get('ctl_mass') or {}) != sorted(f'{kd}{g}' for kd in 'AB' for g in range(3)) or sorted(e.get('current') or {}) != ['A', 'B']:
             P.append('events ctl_mass / current fields')
-        else:
+        elif cnt_ok:
             P += events_problems(e, c)
         if not metric_problem(j, e.get('base'), 'events base') and not same_metric(e['base'], base):
             P.append('events base != base')
     if 'dep' in want:
         d = ev.get('dep') or {}
-        if int(d.get('n_tokens', -1)) != int(j['n_tokens']) or int(d.get('n_pre', -1)) != int(j['n_tokens']) // 2 or len(d.get('perms', [])) != 5:
+        if not (jint(d.get('n_tokens')) and jint(d.get('n_pre')) and isinstance(d.get('perms'), list)) or d['n_tokens'] != int(j['n_tokens']) \
+                or d['n_pre'] != int(j['n_tokens']) // 2 or len(d['perms']) != 5 or not all(isinstance(x, dict) for x in d['perms']):
             P.append('dep tokens / n_pre / permutations')
         else:
             P += [q for q in (metric_problem(j, x.get('metric'), f'dep perm {i}') for i, x in enumerate(d['perms'])) if q]
             try:
-                if not all(math.isfinite(float(x[q])) and float(x[q]) >= 0 for x in d['perms'] for q in ('mem_rel', 'score_rel', 'attn_rel')):
-                    P.append('dep: non-finite / negative relative changes')
+                if not all(num(x.get(q)) and x[q] >= 0 for x in d['perms'] for q in ('mem_rel', 'score_rel', 'attn_rel')):
+                    P.append('dep: relative changes not finite non-negative JSON numbers')
                 if [x.get('perm') for x in d['perms']] != reg_perms(int(j['n_tokens']) // 2):          # CD-04
                     P.append('dep: permutations != the registered ones')
-                if task == 'mitbih' and not all(0. <= float(x['flip']) <= 1. for x in d['perms']):
+                if task == 'mitbih' and not all(num(x.get('flip')) and 0. <= x['flip'] <= 1. for x in d['perms']):
                     P.append('dep: flip missing / outside [0, 1]')
             except (KeyError, TypeError, ValueError) as ex:
                 P.append(f'dep fields {type(ex).__name__} {ex}')
@@ -792,13 +900,31 @@ def events_problems(e, c):
                 P.append(f'events {kd}: counts not consistent')
             ms = [e['ctl_mass'][f'{kd}{g}'] for g in range(3)]
             cur = e['current'][kd]
-            vals = [float(cur['restore_abs']), float(cur['restore_rel'])] + [float(cur['ctl_rel'][str(g)]) for g in range(3)]
-            if sorted(cur['ctl_rel']) != ['0', '1', '2'] or not all(math.isfinite(v) and v >= 0 for v in vals):
-                P.append(f'events {kd}: intervention sizes missing / non-finite / negative')
+            if not (isinstance(cur, dict) and isinstance(cur.get('ctl_rel'), dict) and sorted(cur['ctl_rel']) == ['0', '1', '2']):
+                P.append(f'events {kd}: intervention size fields')
+                continue
+            raw = [cur.get('restore_abs'), cur.get('restore_rel')] + [cur['ctl_rel'][str(g)] for g in range(3)]
+            if not all(num(v) and v >= 0 for v in raw):                 # correction 2 (CE-05): JSON numbers (the judge uses them raw)
+                P.append(f'events {kd}: intervention sizes missing / not finite non-negative JSON numbers')
+                continue
+            vals = [float(v) for v in raw]
+            if not all(isinstance(m, dict) and jint(m.get('applied_n')) and jint(m.get('total_n')) and num(m.get('applied_abs'))
+                       and num(m.get('total_abs')) for m in ms):
+                P.append(f'events {kd}: control mass fields not JSON integers / finite numbers')
+                continue
             for m in ms:
                 if not (int(m['total_n']) == n and 0 <= int(m['applied_n']) <= int(m['total_n'])
                         and 0. <= float(m['applied_abs']) <= float(m['total_abs']) * (1 + 1e-6) + 1e-9):
                     P.append(f'events {kd}: control mass {m} (events {n})')
+            # correction 2 (CE-04): matched_perturbation applies min(events, non-event eligible keys) per row, a number that does not
+            # depend on the draw; for B it is every event (a row has at most ceil(n / 4) B events and n >= 2, so at least as many
+            # non-event eligible keys); with no event of the kind every mass entry is exactly 0
+            if len({m['applied_n'] for m in ms}) != 1:
+                P.append(f'events {kd}: applied control count differs between the draws')
+            if kd == 'B' and any(m['applied_n'] != m['total_n'] for m in ms):
+                P.append('events B: applied control count != the event count (impossible for B)')
+            if n == 0 and any(m[q] != 0 for m in ms for q in ('applied_n', 'total_n', 'applied_abs', 'total_abs')):
+                P.append(f'events {kd}: no event, but a control mass entry is not 0')
             if len({float(m['total_abs']) for m in ms}) != 1:
                 P.append(f'events {kd}: total |delta| differs between the control draws')
             if abs(float(ms[0]['total_abs']) - float(cur['restore_abs'])) > 1e-3 * max(1., float(cur['restore_abs'])):
@@ -814,17 +940,28 @@ def events_problems(e, c):
 def cfg_problem(j, cfg, argv):
     """CD-04: the saved configuration against the job: task data, patch / stride / padding, the control flags of the condition."""
     def opt(k):
-        return argv[argv.index(k) + 1] if k in argv else None
+        return argv_last(argv, k)
     want = dict(patch_size=int(j['patch']), neo_shuffle=(j['cond'] == 'S'), neo_memoryless=(j['cond'] == 'M'), hippo_ssa=(j['cond'] == 'D'),
-                neo_dh=0)
+                neo_dh=0,
+                # correction 2 (CE-07): one validation per epoch, the stored attention scale, T_h and the heads of the events' row count
+                val_per_epoch=1, attn_scale_mult=1.0, hippo_T=int(opt('--hippo_T')), num_heads=int(opt('-nh')))
     if j['task'] == 'mitbih':
         want.update(token_step=int(j['stride']), token_lpad=int(j['lpad'] or 0), token_pad=1, data='UEA', data_path='ECG', seq_len=187)
-    else:
-        want.update(data=j['dataset'], data_path=f'{j["dataset"]}.csv', seq_len=96, pred_len=96)
-    bad = {k: (cfg.get(k), v) for k, v in want.items() if (bool(cfg.get(k)) if isinstance(v, bool) else cfg.get(k)) != v}
-    if os.path.realpath(str(cfg.get('root_path'))) != os.path.realpath(str(opt('--root_path'))):
-        bad['root_path'] = (cfg.get('root_path'), opt('--root_path'))
+    else:                                                              # CE-07: ETT tokens from patch 8 / stride 4 only (no grid options)
+        want.update(data=j['dataset'], data_path=f'{j["dataset"]}.csv', seq_len=96, pred_len=96, token_step=0, token_pad=0, token_lpad=0,
+                    features='M')
+    bad = {k: (cfg.get(k, '<missing>'), v) for k, v in want.items()
+           if k not in cfg or (bool(cfg.get(k)) if isinstance(v, bool) else cfg.get(k)) != v}     # CE-07: a missing key is a problem
+    reg_root = REG_MIT_ROOT if j['task'] == 'mitbih' else REG_ETT_ROOT                              # correction 2 (CE-02)
+    if os.path.realpath(str(cfg.get('root_path'))) != os.path.realpath(str(opt('--root_path'))) or opt('--root_path') != reg_root:
+        bad['root_path'] = (cfg.get('root_path'), opt('--root_path'), reg_root)
     return f'config.pt != the job: {bad}' if bad else None
+
+
+def argv_last(argv, k):
+    """the value of the last occurrence of option k in argv (argparse keeps the last), or None."""
+    idx = [i for i, x in enumerate(argv) if x == k]
+    return argv[idx[-1] + 1] if idx and idx[-1] + 1 < len(argv) else None
 
 
 def check_attempt(j, att, log_root, argv, smoke=False, eval_path=None, expect=None):
@@ -884,6 +1021,8 @@ def check_attempt(j, att, log_root, argv, smoke=False, eval_path=None, expect=No
         p = conf_problem(conf)
         if p:
             return bad(f'last training confusion matrix: {p}')
+        if not re.fullmatch(r'0\.\d{6}|1\.000000', rows[-1]['val_f1']):   # correction 2: the registered 6-decimal string (W_GAP)
+            return bad(f'the last logged val_f1 is not a 6-decimal value in [0, 1]')
         f1c = f1_from_conf(conf)
         if abs(f1c - float(rows[-1]['val_f1'])) > 1e-6:
             return bad(f'confusion-matrix F1 {f1c:.6f} != logged {rows[-1]["val_f1"]}')
@@ -931,14 +1070,15 @@ def check_attempt(j, att, log_root, argv, smoke=False, eval_path=None, expect=No
             return bad('ETT: the printed epoch lines (lr / train / val / best L1, best epoch) or early-stopping line disagree with the rule')
         for sub, w in (('last', 'last'), ('', 'best')):
             fp = json.load(open(os.path.join(run, 'log', sub, 'full_precision.json')))
-            if fp.get('split') != 'val' or fp.get('weights') != w or not all(math.isfinite(float(fp[k])) for k in ('mse', 'mae')) \
-                    or int(fp.get('n', -1)) != ETT_WINDOWS[j['dataset']] * 96 * 7:            # CD-04: n
-                return bad(f'ETT: {sub or "best"} full_precision.json split / weights / finiteness / n')
+            if fp.get('split') != 'val' or fp.get('weights') != w or not all(num(fp.get(k)) and fp[k] >= 0 for k in ('mse', 'mae')) \
+                    or not jint(fp.get('n')) or fp['n'] != ETT_WINDOWS[j['dataset']] * 96 * 7:            # CD-04: n; CE-05: JSON types, >= 0
+                return bad(f'ETT: {sub or "best"} full_precision.json split / weights / finite non-negative JSON numbers / n')
         out.update(epochs_run=n_run, best_epoch=best_ep, stopped_early=stopped)
     ev = json.load(open(eval_path))
     probs = crosscheck_eval(j, ev, run, expect)
     if probs:
         return bad('evaluation: ' + '; '.join(probs[:6]))
+    out['flags'] = eval_flags(j, ev)                                    # correction 2 (CE-06): recorded, not failures
     if j['task'] == 'mitbih':
         out['eval_minus_csv_f1'] = ev['base']['f1'] - out['val_f1_csv']
         out['eval_conf_equals_training_last'] = ev['base']['conf'] == out['conf_last']
@@ -972,7 +1112,7 @@ def main():
     ap.add_argument('--min_free_mib', type=int, default=9000)
     ap.add_argument('--max_attempts', type=int, default=2)
     a = ap.parse_args()
-    signal.signal(signal.SIGTERM, lambda *_: sys.exit(0))
+    signal.signal(signal.SIGTERM, lambda *_: sys.exit(143))           # correction 2 (CE-09): a stopped driver is not a success
     sys.exit(Driver(a).run())
 
 

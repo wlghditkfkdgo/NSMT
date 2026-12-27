@@ -41,6 +41,22 @@ v2 additions (CC-02 / CC-04 / CC-07 / CC-08 / CC-09 / CC-14):
     the paired differences; supplementary flags (not verdict rules): 'zero intervention' (events but no score change), 'control
     shortfall' (fewer control targets than events in some row), the control / restore current-size ratio.
   - provenance per job (attempt, run, train / eval source, eval sha, manifest sha, trained depth).
+v3 (2026-12-27, correction 2 after Codex audit CE; second correction entry in docs/MODI_PROJECT_LOG.md). usage as above, with
+  sources.json: {"mitbih": {"state", "nsmt", "train_source", "reeval", "reeval_nsmt", "eval_source"},
+                 "ett": {"state", "nsmt", "train_source", "eval_source"}, "judge_source"}
+    the evaluation source per task (CE): MIT-BIH = the commit of the re-evaluation checkout reeval_nsmt (its eval.json 'source'),
+    ETT = the training checkout's commit (the attempt's own evaluation; must equal train_source); judge_source = this checkout.
+    Every checkout must be a clean commit; eval_qa36.py of each must be the registered one (sha256 8e7005a9..., unchanged since
+    bc4aa3939); the manifest must be the registered one (CE-12).
+  - ETT re-certification (registered before any ETT result was read): the v2b driver of the ETT run (bc4aa3939) required a syops
+    firing rate <= 1, a bound that does not hold for fb / nou (CE-06). An ETT job whose state has FAILED (no DONE) is used when
+    (a) its FAILED reason consists only of that driver's energy check messages ('energy: ...' / 'energy_r0: missing fields /
+    samples / non-finite / non-positive / params'), (b) the attempt named is the job's last attempt, (c) the corrected completion
+    checks (qa36_driver.check_attempt v3) pass on its raw files and (d) they flag a firing rate above 1 in energy or energy_r0
+    (the only check that v2b had and v3 dropped). It is marked 'recertified' in the provenance and listed in the summary.
+  - CE-05: a zero denominator (an ETT MSE ratio) -> 'withheld (zero denominator)' instead of an exception.
+  - CE-10: the provenance of the 33 reproduction lines carries the stored run folder and the sha256 of both byte streams.
+  - the completion-check flags (a firing rate above 1) are listed per job.
 """
 import argparse
 import json
@@ -126,7 +142,9 @@ def mit_cmp(fa, fb, ea=None, eb=None, labels=('better', 'worse'), rounded=True):
 
 
 def ett_cmp(ma, mb, n_need=4, labels=('better', 'worse')):
-    """ma, mb: paired MSE lists (A, B), full precision."""
+    """ma, mb: paired MSE lists (A, B), full precision; v3 (CE-05): a zero denominator -> withheld."""
+    if any(fr(b) == 0 for b in mb):
+        return dict(verdict='withheld (zero denominator)', zero_denominators=sum(1 for b in mb if fr(b) == 0))
     r = [fr(a) / fr(b) - 1 for a, b in zip(ma, mb)]
     R = mean(r)
     lo, hi = sum(x < 0 for x in r), sum(x > 0 for x in r)
@@ -187,34 +205,73 @@ def git_head(path):
     return (h.stdout.strip() if h.returncode == 0 else None), drv.clean_problem(path) is None
 
 
+ENERGY_WHY = ('energy: missing fields / samples / non-finite / non-positive / params',
+              'energy_r0: missing fields / samples / non-finite / non-positive / params')   # the v2b driver's energy check messages
+
+
+def energy_only_failure(why):
+    """v3: True when a v2b driver FAILED reason consists only of its energy check messages (each at most once)."""
+    if not isinstance(why, str) or not why.startswith('evaluation: '):
+        return False
+    parts = why[len('evaluation: '):].split('; ')
+    return bool(parts) and len(set(parts)) == len(parts) and all(p in ENERGY_WHY for p in parts)
+
+
+def rate_flagged(chk):
+    return any(str(x).startswith(('energy: syops firing rate', 'energy_r0: syops firing rate')) for x in chk.get('flags', []))
+
+
 class Data:
     def __init__(self, manifest, sources):
         self.man = json.load(open(manifest))
         self.msha = drv.sha256(manifest)
+        if self.msha != drv.REG_MANIFEST_SHA:                         # v3 (CE-12)
+            raise SystemExit(f'manifest sha256 {self.msha} != the registered {drv.REG_MANIFEST_SHA}')
         self.src = json.load(open(sources))
         self.esha = drv.sha256(drv.EVAL)
-        self.rec, self.missing, self.bad, self.prov = {}, [], {}, {}
-        heads = {}
+        if self.esha != drv.REG_EVAL_SHA:
+            raise SystemExit(f'this checkout eval_qa36.py {self.esha} != the registered {drv.REG_EVAL_SHA}')
+        self.rec, self.missing, self.bad, self.prov, self.recert = {}, [], {}, {}, []
         for t in ('mitbih', 'ett'):
             head, clean = git_head(self.src[t]['nsmt'])
-            heads[t] = head
             if head != self.src[t]['train_source'] or not clean:
                 raise SystemExit(f'{t}: checkout {self.src[t]["nsmt"]} at {head} (clean {clean}) != train source {self.src[t]["train_source"]}')
         head, clean = git_head(drv.NSMT)
-        if head != self.src['eval_source'] or not clean:
-            raise SystemExit(f'this checkout {drv.NSMT} at {head} (clean {clean}) != eval source {self.src["eval_source"]}')
-        expect = dict(source=self.src['eval_source'], manifest_sha=self.msha, eval_sha=self.esha)
-        expect_m = dict(expect, val_result_files=('identical',))     # CD-03: a MIT-BIH re-evaluation must agree with the stored files
+        if head != self.src['judge_source'] or not clean:
+            raise SystemExit(f'this checkout {drv.NSMT} at {head} (clean {clean}) != judge source {self.src["judge_source"]}')
+        rn = self.src['mitbih']['reeval_nsmt']                        # v3: the MIT-BIH re-evaluation checkout (its own commit)
+        head, clean = git_head(rn)
+        if head != self.src['mitbih']['eval_source'] or not clean:
+            raise SystemExit(f'mitbih: re-evaluation checkout {rn} at {head} (clean {clean}) != eval source {self.src["mitbih"]["eval_source"]}')
+        if self.src['ett']['eval_source'] != self.src['ett']['train_source']:
+            raise SystemExit('ett: the evaluation runs inside the training attempt: eval_source must equal train_source')
+        for nsmt in (rn, self.src['ett']['nsmt']):
+            es = drv.sha256(os.path.join(nsmt, 'nsmt_flif_v1', 'classification', 'eval_qa36.py'))
+            if es != drv.REG_EVAL_SHA:
+                raise SystemExit(f'{nsmt}: eval_qa36.py {es} != the registered {drv.REG_EVAL_SHA}')
+        expect = {t: dict(source=self.src[t]['eval_source'], manifest_sha=self.msha, eval_sha=drv.REG_EVAL_SHA) for t in ('mitbih', 'ett')}
+        expect['mitbih']['val_result_files'] = ('identical',)         # CD-03: a MIT-BIH re-evaluation must agree with the stored files
         for j in self.man['jobs']:
             t = 'mitbih' if j['task'] == 'mitbih' else 'ett'
             S = self.src[t]
             jd = os.path.join(S['state'], 'jobs', j['id'])
+            recert = None
             if not os.path.exists(os.path.join(jd, 'DONE')):
-                self.missing.append(j['id'])
+                fj = None
                 if os.path.exists(os.path.join(jd, 'FAILED')):
-                    self.bad[j['id']] = 'FAILED: ' + open(os.path.join(jd, 'FAILED')).read().strip()
-                continue
-            att = os.path.join(jd, json.load(open(os.path.join(jd, 'DONE')))['attempt'])
+                    try:
+                        fj = json.load(open(os.path.join(jd, 'FAILED')))
+                    except ValueError:
+                        fj = None
+                ks = sorted(int(x[1:]) for x in os.listdir(jd) if x[0] == 'a' and x[1:].isdigit()) if os.path.isdir(jd) else []
+                if t == 'ett' and isinstance(fj, dict) and energy_only_failure(fj.get('why')) and ks and fj.get('attempt') == f'a{ks[-1]}':
+                    recert = fj                                       # v3: re-certification candidate (checked below)
+                else:
+                    self.missing.append(j['id'])
+                    if os.path.exists(os.path.join(jd, 'FAILED')):
+                        self.bad[j['id']] = 'FAILED: ' + open(os.path.join(jd, 'FAILED')).read().strip()
+                    continue
+            att = os.path.join(jd, (recert or json.load(open(os.path.join(jd, 'DONE'))))['attempt'])
             k = int(os.path.basename(att)[1:])
             log_root = os.path.join(S['nsmt'], drv.SUITE[j['task']], j['id'], f'a{k}')
             argv = drv.fill_argv(self.man, j, log_root)
@@ -237,11 +294,19 @@ class Data:
             else:
                 eval_path = os.path.join(att, 'eval.json')
             try:
-                chk = drv.check_attempt(j, att, log_root, argv, eval_path=eval_path, expect=(expect_m if t == 'mitbih' else expect))
+                chk = drv.check_attempt(j, att, log_root, argv, eval_path=eval_path, expect=expect[t])
             except Exception as e:
                 chk = dict(ok=False, why=f'check error {type(e).__name__}: {e}')
             if not chk['ok']:
-                self.bad[j['id']] = chk['why']
+                if recert is not None:
+                    self.missing.append(j['id'])
+                    self.bad[j['id']] = f'FAILED (energy check of the v2b driver) and not re-certified: {chk["why"]}'
+                else:
+                    self.bad[j['id']] = chk['why']
+                continue
+            if recert is not None and not rate_flagged(chk):
+                self.missing.append(j['id'])
+                self.bad[j['id']] = 'FAILED (energy check of the v2b driver), but the corrected checks find no firing rate above 1: not re-certified'
                 continue
             ev = json.load(open(eval_path))
             if t == 'mitbih':                                         # CD-03: the first evaluation (registered driver) = the
@@ -261,7 +326,13 @@ class Data:
             self.rec[j['id']] = r
             self.prov[j['id']] = dict(attempt=os.path.basename(att), run=chk['run'], train_source=S['train_source'],
                                       eval_source=ev.get('source'), eval_sha=ev.get('eval_sha'), manifest_sha=ev.get('manifest_sha'),
-                                      trained_depth=ev.get('trained_depth'), eval_path=eval_path)
+                                      trained_depth=ev.get('trained_depth'), eval_path=eval_path, flags=chk.get('flags', []))
+            if 'stored_identical' in chk:                             # v3 (CE-10): the stored-history identity of this line
+                self.prov[j['id']]['stored_identity'] = {k: chk.get(k) for k in chk if k == 'stored_dir' or k == 'stored_identical'
+                                                         or k.startswith(('stored_sha256 ', 'new_sha256 '))}
+            if recert is not None:
+                self.prov[j['id']]['recertified'] = f'v2b driver FAILED ({recert.get("why")}); the v3 checks pass and flag {chk["flags"]}'
+                self.recert.append(j['id'])
 
     def get(self, jid):
         return self.rec.get(jid)
@@ -298,7 +369,9 @@ def withhold_all(o, reason):
 
 # ------------------------------------------------------------------------------------------------------------ judge
 def judge(D):
-    out = dict(missing=D.missing, failed=D.bad, n_used=len(D.rec), n_jobs=len(D.man['jobs']), provenance=D.prov)
+    out = dict(missing=D.missing, failed=D.bad, n_used=len(D.rec), n_jobs=len(D.man['jobs']), provenance=D.prov,
+               recertified=D.recert, flags={k: v['flags'] for k, v in D.prov.items() if v.get('flags')},
+               sources=D.src, manifest_sha=D.msha, eval_sha=D.esha)
     # reproduction lines (CC-02)
     overlap = [j['id'] for j in D.man['jobs'] if j.get('qa15_same') or j.get('qa21_same')]
     if sorted(overlap) != sorted(REG_OVERLAP):                         # CD-05: the registered overlap set, written out independently
@@ -477,9 +550,9 @@ def events(A, task):
             if task == 'mitbih':                                      # paired differences of this run (CC-09), %p
                 row.update(restore_minus_base=float(100 * (rest - base)), ctl_minus_base=float(100 * (ctl - base)),
                            ctl_minus_restore=float(100 * (ctl - rest)))
-            else:
-                row.update(restore_over_base_m1=float(rest / base - 1), ctl_over_base_m1=float(ctl / base - 1),
-                           restore_over_ctl_m1=float(rest / ctl - 1))
+            else:                                                     # v3 (CE-05): None for a zero denominator
+                row.update(restore_over_base_m1=float(rest / base - 1) if base else None, ctl_over_base_m1=float(ctl / base - 1) if base else None,
+                           restore_over_ctl_m1=float(rest / ctl - 1) if ctl else None)
             flags = []                                                # supplementary (CC-08), not verdict rules
             if n > 0 and (nz == 0 or cur['restore_abs'] == 0):
                 flags.append('zero intervention (events without a score change)')
@@ -513,6 +586,11 @@ def text(o):
         L.append(f"ALL VERDICTS WITHHELD: {o['verdicts_withheld']}")
     if o['failed']:
         L += [f'  FAILED {k}: {v}' for k, v in o['failed'].items()]
+    if o.get('recertified'):
+        L.append(f"re-certified ETT jobs (v2b energy check only; v3 checks pass with a firing rate above 1): {len(o['recertified'])} "
+                 f"{o['recertified']}")
+    for k, v in (o.get('flags') or {}).items():
+        L.append(f'  flag {k}: {v}')
     si = o['stored_identity']
     L.append(f"stored-history identity (QA15 val stage / QA21 rule (b) lines): {si['identical']} / {si['lines']} identical, "
              f"{si['checked']} checked; gates {si['gates']}; not identical {si['not_identical']}; not checked {len(si['not_checked'])}")
@@ -538,10 +616,12 @@ def text(o):
                         L.append(f"  events {m} kind {kind} -> {e.get('verdict')}" + (f"  (mean {e['mean']:+.3f} %p)" if 'mean' in e else '') +
                                  (f"  (R {100 * e['R']:+.2f} %)" if 'R' in e else ''))
                         for p in e.get('per', []):
+                            def pc(x):
+                                return 'n/a (zero denominator)' if x is None else f'{100 * x:+.3f} %'
                             pd_ = (f"restore-base {p['restore_minus_base']:+.4f} ctl-base {p['ctl_minus_base']:+.4f} ctl-restore {p['ctl_minus_restore']:+.4f} %p"
                                    if 'restore_minus_base' in p else
-                                   f"restore/base-1 {100 * p['restore_over_base_m1']:+.3f} % ctl/base-1 {100 * p['ctl_over_base_m1']:+.3f} % "
-                                   f"restore/ctl-1 {100 * p['restore_over_ctl_m1']:+.3f} %")
+                                   f"restore/base-1 {pc(p['restore_over_base_m1'])} ctl/base-1 {pc(p['ctl_over_base_m1'])} "
+                                   f"restore/ctl-1 {pc(p['restore_over_ctl_m1'])}")
                             L.append(f"    {p['id']:22s} n {p['events']} (score changed {p['events_score_changed']}, rows {p['rows_with']} / {p['rows']}) "
                                      f"base {p['base']:.6g} restore {p['restore']:.6g} ctl {p['ctl']:.6g}  "
                                      f"mass {p['restore_score_mass']:.4g} cur restore {p['restore_current_rel']:.4g} ctl {sum(p['ctl_current_rel']) / 3:.4g} "

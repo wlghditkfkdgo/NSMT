@@ -80,8 +80,13 @@ def _ett_raw(ds, border2s):
         return pd.read_csv(path)
     if VAL_ONLY_FILES.get(type(ds).__name__) != ds.data_path:          # CD-01: before any open
         raise RuntimeError(f'VAL_ONLY: {type(ds).__name__} with {ds.data_path} is not a registered class / file pair (nothing opened)')
-    if VAL_ONLY_ROOT is not None and os.path.realpath(ds.root_path) != VAL_ONLY_ROOT:
+    if VAL_ONLY_ROOT is None:                                          # MODI 2026-12-27 (correction 2, Codex CE-02): a root is required
+        raise RuntimeError('VAL_ONLY: VAL_ONLY_ROOT is not set (nothing opened)')
+    if os.path.realpath(ds.root_path) != VAL_ONLY_ROOT:
         raise RuntimeError(f'VAL_ONLY: data folder {ds.root_path} != the registered {VAL_ONLY_ROOT} (nothing opened)')
+    # CE-02: the file itself must be a regular file inside the folder, not a link to another file (checked before the open)
+    if os.path.islink(path) or not os.path.isfile(path) or os.path.realpath(path) != os.path.join(VAL_ONLY_ROOT, ds.data_path):
+        raise RuntimeError(f'VAL_ONLY: {path} is a link / not a regular file of {VAL_ONLY_ROOT} (nothing opened)')
     if ds.set_type == 2:
         raise RuntimeError('VAL_ONLY: the ETT test split is never opened (nothing opened)')
     return read_head(path, border2s[ds.set_type])

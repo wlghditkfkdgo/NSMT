@@ -38153,3 +38153,245 @@ cd nsmt_flif_v1/classification && CUDA_VISIBLE_DEVICES=<g> DATA=<...> python -I 
 - 이 항목과 code를 담은 commit에 SNAPSHOT tag `exp/nsmt-flif-neo-20261227-qa36-prereg2`를 단다. 학습 전 정정 snapshot이고, 완료된 학습 run이 아니다.
 - branch `exp/nsmt-flif-neo`, 부모 29956f7e8.
 - 파일 sha256: `check_qa36_build.py` a65f48894af7…, `eval_qa36.py` 8e7005a96ac8…, `retrieval.py` ef9d1b650e99…, `train_forecast.py` 6235b6e2f3b9…, `check_qa36_cmd.py` c13259481a92…, `qa36_driver.py` fb2f459455fd…, `qa36_reeval.py` decce616f141…, `summarize_qa36.py` 77c674e5bd9b…, `test_summarize_qa36.py` e672fb2871bc…, `test_qa36_checks.py` 5c5a18bf5335…, `data_factory.py` e5e84457b17e…, `data_loader.py` 230df1c71812…
+
+## 2026-12-28 00:00 KST — qa36 / E38 정정 2 등록 (정정 1 = bc4aa3939 = tag `exp/nsmt-flif-neo-20261227-qa36-prereg2`의 정정; 결과 전): Codex 감사 CE "수정 후 승인" 반영 (P1 1 / P2 6 / P3 5), ETT 재인증 규칙, 과제별 평가 출처
+
+### 0. 먼저: 나쁜 소식과 내 실수
+
+- **CE-01 (P1): 재평가 관리자가 종료 코드를 잃을 수 있었다.**
+  - `qa36_reeval.py`(bc4aa3939)는 평가 process가 끝난 뒤 관리자 자신이 `eval.rc`를 썼다(`p.poll()` 뒤 `drv.put`).
+  - 평가가 exit 3(저장 결과 파일과 다름, 최종)으로 끝난 직후 관리자가 죽으면 rc가 남지 않는다. 재시작한 관리자는 그 시도를 'interrupted'로 적고 r2를 돌릴 수 있었다.
+  - `latest_ok()`는 마지막 성공을 골랐다. 앞선 최종 실패와 PRECHECK_FAILED보다 성공이 앞섰다. 그래서 판정기가 r2를 쓸 수 있었다.
+  - 공식 MIT-BIH 재평가는 아직 시작하지 않았다(smoke만 돌았다). 실제로 쓰인 경로는 없다.
+- **CE-06 (P2, 내 잘못): 정상 syops 결과를 거절하는 점검을 ETT driver에 넣었다.**
+  - v2b driver(bc4aa3939)의 에너지 점검은 `0 <= syops_firing_rate <= 1`을 요구한다. 실패는 최종이다(재시도 없이 FAILED).
+  - syops는 module이 불릴 때마다 spike를 센다. fb / nou는 검색 block을 다시 부르므로 1을 넘을 수 있다. 1 epoch smoke에서 fb / nou(r = 1)는 0.63–0.72였고, 나머지 조건은 약 0.48(D 0.42)이었다.
+  - ETT run2 driver는 이 점검으로 24 job을 돌리고 있다(23:15:51 시작). 학습된 fb / nou의 값이 1을 넘으면 정상 결과가 FAILED로 남는다.
+  - 학습 · 평가 출처를 지키려고 driver는 바꾸지 않는다. 판정기에서 §2의 재인증 규칙으로 처리한다. 이 규칙은 ETT 결과를 하나도 읽기 전에 등록한다.
+  - MIT-BIH 등록 driver(29956f7e8)에는 firing rate 점검이 없다. 판정기는 v3 점검을 다시 돌린다.
+- **CE-02 – CE-05, CE-07 (P2): 완료 검사에 구멍이 있었다.**
+  - CE-02: ETT 읽기 점검이 등록 경로와 byte 수를 보지 않았다. `VAL_ONLY_ROOT`는 CLI root에서 왔고, 설정하지 않으면 검사하지 않았다. 파일 link도 막지 않았다.
+    - 지금 등록 파일은 일반 파일이고 link 수는 1이다(CE 확인). 현재 run의 실제 읽기도 등록 값과 같다(§4).
+  - CE-03: driver가 꺼져 있는 사이에 끝난 gate attempt는 epoch-0 점검을 거치지 않았다. `--only` 밖의 gate는 복구하지 않았다. 한 회차 안에서 launch마다 STOP을 다시 보지 않았다.
+  - CE-04: 사건 분석과 에너지에 불변식이 빠져 있었다.
+    - 행 수 = T_h × 표본 × channel × head × token.
+    - A + B ≤ eligible ≤ 행 × token.
+    - 사건 > 0 ⇔ 사건 있는 행 > 0.
+    - 대조 적용 수가 draw마다 같다.
+    - 사건 0이면 대조 질량이 모두 0이다.
+    - 에너지 = 0.9 pJ × AC + 4.6 pJ × MAC.
+    - neuron 필드와 change 필드.
+  - CE-05: 점검은 `int()` / `float()`로 변환해 통과시켰다. 판정기는 원래 값을 그대로 쓴다. 문자열 "5"는 TypeError를 낸다. ctl MSE가 0이면 ZeroDivisionError가 난다.
+  - CE-07: 저장 config 점검에 ETT의 token_step / token_pad / token_lpad 0, val_per_epoch 1, attn_scale_mult 1.0이 없었다. 빠진 key도 통과했다.
+- **등록 문서의 틀린 서술 (CE-11; 23:09 항목은 고치지 않고 여기서 정정):**
+  - §3 "이웃 4쌍"은 "이웃 3쌍"이 맞다. 8 > 16 > 24 > 32의 인접 쌍은 3개다. 판정기 code는 3쌍을 본다.
+  - §2 "그 밖의 실패는 2회까지 다시 한다"는 틀렸다. MAX_TRIES = 2는 시도가 모두 2회, 곧 재시도 1회라는 뜻이다.
+  - §5 ETT 주 지표 설명: 주 지표(`log/last/full_precision.json`의 mse)는 train_forecast.py 482–485행이 만든 val_dl(shuffle 설정 그대로)에서 모든 원소의 평균으로 계산한다. eval_qa36의 분석 loader는 shuffle=False다. 평균은 순서와 무관하다(합산 순서에 따른 부동소수 차이만 있다). 점검은 |평가 − 주 지표| ≤ 1e-4 × 주 지표를 요구한다.
+- **정정 2를 만들며 생긴 내 실수 2개 (commit 전에 찾아 고쳤다):**
+  - loader의 새 거절(VAL_ONLY에서 root 미설정 → 거절)이 build 점검의 data 점검 d1 / d2를 깨뜨렸다. 그 점검은 VAL_ONLY만 켜고 root를 두지 않았다. 첫 build 점검 실행(23:55:15)은 PASS 52 뒤에 이 거절로 멈췄다(exit 1).
+    - 실제 호출자(train_forecast.py, eval_qa36.py)는 늘 root를 둔다. 그래서 거절은 그대로 두고, build 점검이 호출자처럼 root를 두게 고쳤다(§3).
+  - 내 독립 재계산의 selftest(이번에 처음 실행)에서 내가 적은 기대값 하나가 틀렸다.
+    - 'ett boundary'는 [99, 99, 99, 99, 101, 99] 대 100의 R = −0.67 %를 'better'로 기대했다. 규칙상 'no clear difference'가 맞다.
+    - 대신 넣은 경계 사례도 처음에는 산술이 틀렸다(4 × −1.5 % + 2 × +0.5 % = −0.83 %).
+    - 지금은 R = −1 % 정확히(6 / 6 낮음, 4 / 6 낮음)와 3 / 6 사례로 바꿨다. 규칙 code는 그대로다.
+- **smoke 상태의 오해 소지 (내 작업 방식):** smoke3의 ETTm1-nou-s7(v2a smoke driver, 21:34 launch)은 23:24에 FAILED로 남았다.
+  - 원인은 eval_sha 불일치다. 내가 dev worktree의 eval_qa36.py를 그 smoke 도중에 고쳤다. 그래서 driver가 시작 때 기록한 sha(521422cf…)와 실제로 돈 평가의 sha(8e7005a9…, 최종 등록본)가 달랐다.
+  - v3 점검(출처 비교 제외)은 통과한다. 등록 run과는 관계가 없다.
+
+### 1. 범위 · 고정 시점 · 노출
+
+- 이 정정은 결과를 보기 전에 등록한다. 등록 §6의 규칙(판정 기준, 사건 기준, stride-8 label, 해석 규칙, 예상 E1–E12)은 그대로다. 바뀌는 것은 완료 검사, 재평가 관리, 판정기 입력(출처, 재인증, 0 분모)뿐이다.
+- 이 항목을 쓰는 시점(2026-12-28 00:00 KST)의 상태:
+  - ETT run2 DONE 2, FAILED 0.
+  - MIT-BIH run1 DONE 43, FAILED 0.
+  - ETT gate(ETTh1-F-s42) 초기 점검 PASS(23:19:15).
+- 노출: 등록 job의 지표 · 에너지 · firing rate 값을 보지 않았다.
+  - 본 것은 DONE / FAILED 개수, gate PASS 줄, launch 줄, 사건 로그의 DONE 줄(id만)이다.
+  - 위 firing rate 값은 1 epoch smoke run의 것이다.
+  - 앞으로 ETT FAILED가 생겨도 이유 문자열은 판정 전까지 읽지 않는다. 개수만 본다.
+- **eval_qa36.py는 바꾸지 않았다** (sha256 8e7005a96ac8…, bc4aa3939와 같다). MIT-BIH 재평가와 ETT 평가는 같은 평가 code다.
+- 학습 code(train.py, train_forecast.py, retrieval.py, model)와 manifest(sha256 972b0ed9…)도 바꾸지 않았다.
+- 바꾼 data_loader.py는 C3 checkout에서 시작하는 process에만 쓰인다. 지금 도는 ETT 학습은 bc4aa3939의 loader를 쓰고, MIT-BIH 재평가는 ETT loader를 쓰지 않는다.
+
+### 2. 판정기 v3의 추가 규칙 (등록 §6은 그대로)
+
+- **ETT 재인증 규칙.** state에 DONE이 없고 FAILED가 있는 ETT job은 다음 네 조건을 모두 만족할 때만 쓴다.
+  - (a) FAILED 이유가 v2b driver의 에너지 점검 문구로만 이루어진다. 문구는 `evaluation: energy: missing fields / samples / non-finite / non-positive / params`와 `energy_r0: …` 두 가지이고, 각각 한 번까지 나올 수 있다.
+  - (b) FAILED가 가리키는 attempt가 그 job의 마지막 attempt다.
+  - (c) 고친 완료 검사(`qa36_driver.check_attempt` v3)가 원자료에서 통과한다.
+  - (d) v3 점검이 energy 또는 energy_r0에서 firing rate > 1을 표시(flag)한다. v2b에 있고 v3에서 뺀 조건은 이것 하나뿐이다. 따라서 (c)와 (d)가 성립하면 v2b의 실패 원인은 이 상한뿐이다.
+  - 쓰인 job은 provenance에 `recertified`로 표시하고 요약에 따로 적는다.
+  - MIT-BIH에는 이 규칙이 없다. MIT-BIH의 FAILED는 그대로 실패다.
+- **과제별 평가 출처.** `sources.json`은 다음 꼴이다.
+  - `{"mitbih": {state, nsmt, train_source, reeval, reeval_nsmt, eval_source}, "ett": {state, nsmt, train_source, eval_source}, "judge_source"}`.
+  - MIT-BIH의 eval_source는 재평가 checkout(reeval_nsmt)의 commit이고, 재평가 eval.json의 'source'와 같아야 한다.
+  - ETT는 attempt 자신의 평가를 쓰므로 eval_source = train_source = bc4aa3939여야 한다.
+  - judge_source는 판정기 checkout이다.
+  - 모든 checkout은 깨끗한 commit이어야 한다.
+  - 각 checkout의 eval_qa36.py는 등록본(sha256 8e7005a9…)이어야 한다. manifest도 등록본이어야 한다(CE-12).
+- **0 분모 (CE-05):** ETT MSE 비가 0으로 나뉘면 'withheld (zero denominator)'로 낸다. 사건 행의 비율은 None이 된다.
+- **CE-10:** 재현 33줄의 provenance에 저장 run 폴더와 두 byte열의 sha256을 남긴다.
+- **flag:** job마다 완료 검사의 flag(firing rate > 1)를 요약에 적는다. 판정 규칙은 아니다.
+
+### 3. code 변경 (bc4aa3939 대비; 판정 규칙 변경 없음)
+
+- 경로는 `NSMT/nsmt_flif_v1/classification/` 기준이다. data_loader.py만 `NSMT/nsmt_flif_v1/` 기준이다.
+
+- `scripts/qa36_reeval.py` v3 (CE-01, CE-12):
+  - 평가는 자기 session의 bash wrapper 안에서 돈다. wrapper는 `<r_k>/run.lock`(fd 9, 평가 process가 물려받음)을 잡고, 평가가 끝나면 `eval.rc`를 스스로 원자적으로 쓴다(tmp → mv).
+  - 다시 시작한 관리자는 lock이 잡혀 있거나 process가 살아 있는 시도를 이어받는다.
+  - eval.rc 없이 끝난 시도는 한 번 검사해 `dead.json`에 적는다. rc는 만들지 않는다.
+    - eval.json에 'differs'가 있으면 최종이다.
+    - 첫 평가와 다른 완전한 eval.json도 최종이다.
+    - 그 밖은 interrupted다. 최종이 아니고, 성공으로도 치지 않는다. 다음 시도가 스스로 성공해야 한다.
+  - 어떤 시도의 최종 실패(exit 3 / 4, 첫 평가와의 차이, 최종 dead)나 PRECHECK_FAILED는 모든 성공보다 앞선다. 그런 job에 대해 `latest_ok()`는 None을 돌려준다.
+  - 사전 점검은 첫 시도와 재시도 모두 앞에서 돈다. 추가로 확인하는 것:
+    - eval.json의 analyses가 job과 같다.
+    - 등록 v1 분석 필드가 모두 있다(fb / nou는 energy_r0도).
+    - base 지표가 job에 맞다.
+    - eval.json의 run이 run_dir.txt와 같다.
+    - 두 결과 파일이 parse된다(header와 행이 있는 csv, 비지 않은 json object).
+  - compare.json을 읽을 수 없으면 차이(최종)로 본다. rc 0인데 eval.json이 없어도 차이로 본다.
+- `scripts/qa36_driver.py` v3 (판정기가 원자료 점검에 쓴다; 지금 도는 ETT driver는 v2b 그대로):
+  - CE-06: firing rate는 유한하고 0 이상이면 된다. 1을 넘으면 check.json의 `flags`에 적는다.
+  - CE-04:
+    - 에너지 공식: `utils.get_energy_consumption`(AC 0.9 pJ, MAC 4.6 pJ, uJ)과 같은 연산, 상대 오차 1e-12.
+    - neuron 필드 9개. D의 rho_neo는 문자열 'None'이어야 한다.
+    - 사건 행 수, A + B ≤ eligible ≤ 행 × token, 사건 ⇔ 사건 있는 행.
+    - draw 사이 적용 수가 같다.
+    - B의 적용 수 = 사건 수. 한 행의 B 사건은 많아야 ceil(n / 4)개이고 n ≥ 2이므로, 사건이 아닌 eligible key가 그 이상 있다.
+    - 사건 0이면 대조 질량 4값이 모두 0이다.
+    - change 필드 4개.
+  - CE-05: 판정기가 그대로 쓰는 값은 모두 유한한 JSON 수(int / float, bool · 문자열 거절)여야 한다. 대상은 지표, 개수, 질량, 크기, 의존도, 에너지, params, seed, token, rr 설정이다. ETT의 last / best mse · mae는 0 이상이어야 한다.
+  - CE-07: config에서 다음 key가 있어야 하고 값이 맞아야 한다(빠지면 문제).
+    - 두 과제: val_per_epoch 1, attn_scale_mult 1.0, argv의 T_h와 head.
+    - ETT: token_step / token_pad / token_lpad 0, features M.
+  - CE-02:
+    - ETT 읽기 기록의 경로(읽기 loop가 남긴 realpath)가 등록 파일과 같아야 한다.
+    - split마다 등록 byte 수가 같아야 한다. ETTh1 1,282,029 / 1,711,301, ETTm1 5,128,515 / 6,846,442. rchar도 같아야 한다.
+    - 등록 파일은 지금도 link가 아닌 일반 파일이어야 한다.
+    - manifest의 data 폴더와 config root_path가 등록 폴더와 같아야 한다.
+  - CE-03: 재시작 때 모든 job(`--only` 밖 포함)을 복구한다. 모든 gate attempt에 epoch-0 점검을 돌린다. 각 launch 전에 STOP을 다시 본다.
+  - CE-09: SIGTERM 종료 코드는 143이다(전에는 0).
+  - CE-12: git status / ls-files가 실패하면 깨끗하지 않은 것으로 본다.
+  - 마지막 MIT-BIH val_f1은 소수 6자리 문자열이어야 한다. 판정기의 반올림 폭이 이것을 전제한다.
+- `scripts/summarize_qa36.py` v3: §2의 규칙.
+- `forecasting/data_provider/data_loader.py` (CE-02): VAL_ONLY에서 다음을 열기 전에 거절한다.
+  - root를 설정하지 않은 경우.
+  - link인 파일, 일반 파일이 아닌 것, realpath가 등록 폴더의 그 파일이 아닌 것.
+- `scripts/check_qa36_cmd.py` (CE-07): k6에 attn_scale_mult 1.0과 val_per_epoch 1을 더했다. k5a는 모든 job에서 같은 두 값을 보고, ETT는 token_step / token_pad / token_lpad 0과 features M도 본다.
+- `check_qa36_build.py` (CE-02):
+  - d1 / d2는 train_forecast.py · eval_qa36.py처럼 `VAL_ONLY_ROOT`를 둔다.
+  - d1은 root 미설정이 열기 전에 거절되는지도 본다.
+  - d2는 등록 byte 수(위 4값)도 본다.
+- 시험 코드: `test_qa36_checks.py`, `test_summarize_qa36.py`(§4).
+- `scripts/recompute_qa36.py` v3 (새로 추적; 내 독립 재계산, 판정기 · driver를 import하지 않음):
+  - 처음 계획은 결과 commit에 넣는 것이었다. 결과 전에 고정하려고 이 commit에 넣는다.
+  - v3에서 §2의 두 규칙을 이 항목의 글에서 따로 구현했다.
+    - dead.json: final이거나 읽을 수 없으면 그 job을 제외한다. 읽을 수 없는 compare.json, compare 없는 rc 0도 최종으로 본다.
+    - ETT 재인증: 내 이유 문자열 검사, 마지막 attempt, 내 기록 점검, 원래 값에서 rate > 1.
+  - 판정기의 'recertified'와 집합을 비교한다.
+- 바꾸지 않은 것: eval_qa36.py, retrieval.py, train_forecast.py, train.py, data_factory.py, qa36_jobs.py, runner, manifest.
+
+### 4. 점검 (작업 checkout `/dev/shm/claude_scratch_29521dc8/wt-qa36`)
+
+- `test_qa36_checks.py` ALL PASS 247 (전 143).
+  - planted 기록을 새 불변식에 맞췄다(에너지 공식 · neuron 필드, 사건 행 수 · change, 등록 ETT 경로 · byte, 새 config key).
+  - 'firing rate > 1 실패' 시험은 'rate < 0 실패'와 'rate 1.3 통과 + flag'로 바꿨다.
+  - 'registered pair reaches the (missing) file'(FileNotFoundError)은 '없는 파일은 열기 전에 거절'로 바꿨다.
+  - 새 반례:
+    - CE-04 / CE-05 37개.
+    - energy_problem 6개.
+    - num / jint.
+    - CE-12 clean_problem: git status / ls-files / rev-parse 실패.
+    - CE-07 config 반례 6개와 빠진 key 4개, CE-02 읽기 반례 3개.
+    - CE-03: `--only` 밖의 FAILED gate → STOP. 시작 때 gate attempt 모두 검사. 한 회차 중 STOP이 생기면 다음 launch 없음.
+    - CE-01 우선순위 8개: exit 3 뒤 성공, 차이 뒤 성공, 최종 dead 뒤 성공 → None. interrupted dead 뒤 성공 → 그 성공. 읽을 수 없는 dead / compare → 최종. PRECHECK_FAILED > 성공. v2b의 'interrupted' rc는 최종이 아님.
+    - inspect_dead 5경우: rc를 만들지 않고, 성공으로 치지 않는다.
+    - 실제 bash wrapper: exit 3 / 0을 wrapper가 스스로 쓰고, tmp가 남지 않고, lock이 풀린다. 잡힌 시도의 둘째 wrapper는 98로 끝나고 rc를 쓰지 않는다.
+    - CE-12 사전 점검 반례 8개.
+    - CE-02 loader: link 거절, 없는 root 거절, 일반 파일은 열림.
+- `test_summarize_qa36.py` ALL PASS 99 (전 75).
+  - energy_only_failure 9경우, rate_flagged.
+  - 0 분모: ett_cmp, 사건 ctl 0 / base 0, text 출력.
+  - planted state에서 Data 10경우(git, sha256, check_attempt만 대체):
+    - 재인증: energy 문구만, energy와 energy_r0.
+    - 재인증 안 함: flag 없음, v3 실패, 다른 이유, 마지막 attempt 아님, max attempts, MIT-BIH job.
+    - ETT eval_source ≠ train_source 거절. 등록과 다른 manifest 거절.
+- `check_qa36_cmd.py` ALL PASS (k1 – k6; 등록 manifest sha256 972b0ed9…, exit 0).
+- v3 점검을 기존 smoke 평가 14개에 돌렸다. 모두 통과했고, rate > 1 flag는 없었다(smoke 값은 모두 1 이하).
+  - driver attempt 6개: smoke3 ETTh1 F / fb, ETTm1 F / nou-s7, smoke4 ETTh1 F / nou-s7.
+  - 재평가 8개: reeval2 c16s8 F / fb, reeval3 c16s8 inj, c24s12 S / M / D, c24s8 F, c8s8 M.
+- 등록 code(bc4aa3939)의 재평가 smoke(reeval3, run2 checkout):
+  - 6 / 6 evaluated and identical(23:25:15): c16s8 inj, c24s12 S / M / D, c24s8 F, c8s8 M.
+  - 이어서 c16s8 nou 1 / 1(23:49:17).
+  - 앞서 reeval2 2 / 2(c16s8 F / fb).
+- v3 관리자의 종단 smoke(reeval4, dev worktree, `--smoke 1`, c16s8 inj와 c24s12 D, GPU 0 한 칸): PASS. 로그는 `/dev/shm/claude_scratch_29521dc8/qa36/reeval4/`에 있다.
+  - (1) 23:50:54 inj r1 평가 시작. 약 5초 뒤 관리자에 SIGTERM → 관리자 exit 143. 3초 뒤 eval.rc 없음, wrapper 살아 있음.
+  - (2) 23:51:04 재시작한 관리자가 'adopt mit-c16s8-inj-s42 r1'. wrapper가 eval.rc 0을 썼고, 23:53:25 'done'(첫 평가와 같음). 이어서 D r1 시작.
+  - (3) 23:53:46 D r1의 process group에 SIGKILL → eval.rc 없음, dead.json {final: false, 'no eval.rc and no readable eval.json (interrupted)'} → 23:53:55 r2 → 23:54:46 'done'.
+  - 끝: REEVAL FINISHED 2 / 2 evaluated and identical, 관리자 exit 0.
+- `recompute_qa36.py --selftest`: SELFTEST ALL PASS. v3 항목 포함: 이유 문자열 6, 재평가 최종성 7, done_attempt 3.
+- `check_qa36_build.py` (C3 code, GPU 3): ALL PASS 55, exit 0(23:59:12). bc4aa3939 run2 checkout의 점검(`qa36e/check_build.txt`, 23:14:36)도 55였다. 새 확인은 d1 / d2 안에 있다.
+  - d1: 합성 파일에서 root 미설정 거절.
+  - d2: 실제 ETT 파일의 split별 byte = rchar = 등록 byte(ETTh1 1,282,029 / 1,711,301, ETTm1 5,128,515 / 6,846,442), window 8,449 / 2,785 / 34,369 / 11,425.
+  - 첫 실행(23:55:15)은 §0의 내 실수로 PASS 52 뒤 exit 1이었다.
+
+### 5. 추가 한계 (보고에 적음)
+
+- CE-08 (P3): attempt 디렉터리를 만든 뒤 wrapper가 lock을 잡기 전 짧은 틈에는 같은 job이 두 번 시작될 수 있다(driver lock이 막는 범위 밖). process 판별은 argv 문자열 일치에 기댄다.
+- CE-09 (P3): run2의 `launch_ett.sh`(추적 안 함, 도는 중)는 마지막 echo의 종료 코드로 끝난다. driver의 종료 코드는 `driver.out`의 마지막 줄로 본다. 앞으로의 launch script는 driver의 rc로 끝낸다.
+- ETT driver는 v2b 그대로 돈다. CE-03 / CE-06 / CE-09 수정은 C3에서 시작하는 process에만 쓰인다. ETT driver를 다시 시작할 계획은 없다.
+- CE-03의 "`--only`와 관계없이 복구"에는 부작용이 있다. 폐기 attempt가 있는 state(run1의 `qa36/jobs/ett-*/a1`)에서 C3 driver를 시작하면, 그 attempt들에 check.json(interrupted)을 쓴다. 다시 띄우지는 않는다. 그런 재시작은 계획에 없다. run1 driver가 죽으면 등록 code(29956f7e8)로 다시 띄운다.
+- 내 독립 재계산은 판정기의 결과를 읽은 뒤에 비교한다. 비교 과정에서 key 이름 같은 비교 code의 결함이 나오면 고치고, 결과 항목에 적는다. 규칙 부분은 이 commit으로 고정한다.
+
+### 6. Codex 감사 CE 처리 (`/home/yschoi/codex_audit_qa16_20261215/CE/`, 23:16:51 – 23:25:29, 결론 "수정 후 승인")
+
+- CE 결론 원문 요지:
+  - ETT 24 학습과 MIT-BIH 69 학습은 계속한다.
+  - MIT-BIH 공식 재평가는 CE-01 수정 뒤에 한다.
+  - v2 완료 검사 · 판정기는 P2 수정 뒤에 승인한다.
+  - 결과와 채점은 결과와 재현 33줄 점검을 기다린다.
+- 처리:
+
+| CE | 처리 |
+|---|---|
+| CE-01 (P1) | §3 qa36_reeval v3 (wrapper rc, dead.json, 우선순위, 이어받기) |
+| CE-02 | driver 읽기 점검 (등록 경로 · byte), loader 거절, config root |
+| CE-03 | 복구 · gate 검사 · STOP 재확인 |
+| CE-04 | 에너지 · 사건 불변식. B 적용 수 = 사건 수는 eval code의 구성에서 증명했다(§3). smoke 8개 평가에서 행 수 공식이 맞았다. |
+| CE-05 | JSON 형식, 0 분모 |
+| CE-06 | 상한 제거 + flag, ETT 재인증 규칙(§2) |
+| CE-07 | config key · 값, k5a / k6 |
+| CE-08 | 한계로 기록 |
+| CE-09 | SIGTERM 143, launch script 한계 |
+| CE-10 | provenance |
+| CE-11 | §0 정정 3개 |
+| CE-12 | 사전 점검 구조, 판정기 manifest sha, git 실패 |
+
+- CE가 함께 확인한 것: V2_ONLY 13경로가 정확하다(빠진 것 0, 남는 것 0). monotone 구간 논리가 정확하다(6,561 조합).
+- CE 지적 "summarize가 두 과제에 하나의 eval_source를 쓴다" → §2에서 과제별로 나눴다.
+
+### 7. 실행 (이 commit 뒤)
+
+- 새 실행 checkout `/home/yschoi/CLS_spiking_transformer/wt-nsmt-qa36run3`(이 commit, detached)를 만든다. 거기서 build / cmd / 시험 점검을 다시 돌린다.
+- Codex 확인 감사 CF를 맡긴다. MIT-BIH 공식 재평가는 CF 결론 뒤에 시작한다.
+- MIT-BIH 학습 69가 모두 끝나면 run3에서 공식 재평가를 한다.
+  - 명령: `qa36_reeval.py --manifest <run3 state>/manifest.json --state wt-nsmt-qa36run/NSMT/scripts/queues/qa36 --out <run3>/NSMT/scripts/queues/qa36r --slots 0:2,1:2,2:2,3:2`.
+  - 이 manifest는 qa36_jobs.py로 다시 만들고, 등록본과 같은 byte인지 확인한다.
+- 두 과제가 끝나면 다음 순서로 진행한다.
+  1. sources.json을 만든다.
+     - mitbih: run1 state, train_source 29956f7e8, reeval = run3 qa36r, reeval_nsmt = run3, eval_source = 이 commit.
+     - ett: run2 state qa36e, train_source = eval_source = bc4aa3939.
+     - judge_source = 이 commit.
+  2. 판정 → 내 독립 재계산 → Codex 결과 감사 → 결과 항목 → commit / tag.
+
+### 8. 식별자
+
+- 이 항목과 code를 담은 commit에 SNAPSHOT tag `exp/nsmt-flif-neo-20261228-qa36-prereg3`를 단다. 결과 전 정정 snapshot이고, 완료된 학습 run이 아니다.
+- branch `exp/nsmt-flif-neo`, 부모 bc4aa3939.
+- 파일 sha256 앞 12자리:
+  - qa36_driver.py 141c7fba6ebd…, qa36_reeval.py 43641b6cc234…, summarize_qa36.py f1064ac69f4b….
+  - test_qa36_checks.py 97130e0bce93…, test_summarize_qa36.py ef806fbfcb23…, check_qa36_cmd.py fba909666d30….
+  - data_loader.py c8e2188435c6…, check_qa36_build.py 41451d7cbdba…, recompute_qa36.py af8ebb066623….
+  - 변경 없음: eval_qa36.py 8e7005a96ac8…, retrieval.py ef9d1b650e99…, train_forecast.py 6235b6e2f3b9…, data_factory.py e5e84457b17e….
