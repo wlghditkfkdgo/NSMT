@@ -70,7 +70,7 @@ n = bad = 0
 for j in json.load(open(a.manifest))['jobs']:
     root = os.path.join(a.state, 'jobs', j['id'])
     if not os.path.exists(os.path.join(root, 'DONE')):
-        print(f"{j['id']:16s} not done"); continue
+        print(f"{j['id']:16s} not done"); bad += 1; continue                   # MODI 2026-12-29 (qa39): an unfinished run is an error
     att = os.path.join(root, json.load(open(os.path.join(root, 'DONE')))['attempt'])
     r = (part_p if j['kind'] == 'p' else part_t)(att, open(os.path.join(att, 'run_dir.txt')).read().strip())
     n += 1

@@ -1281,6 +1281,7 @@ class myModel(nn.Module):
         #    neo_memoryless the state is the memoryless one (every token alone).
         #  neo_qpos 1 (position-only control) = the memoryless model plus a learned absolute position vector per token (zeros at the
         #    start, [N, 1, 1, D]) added to the Neocortex membrane before q_bn: the query sees the current token and its position, no history.
+        #    MODI 2026-12-29 (qa39 / E41): without neo_memoryless the same table is added to the carried state (NSMT + position vector).
         #  Both are built after every other module and use no RNG (zeros / BatchNorm defaults): every other parameter starts as in the
         #  pop LIF memd query model, and the data order is unchanged. 0 (default): no change.
         self.neo_late_fuse = bool(int(kwargs.get('neo_late_fuse', 0) or 0))
@@ -1297,8 +1298,8 @@ class myModel(nn.Module):
                                           'other Neocortex option, control, attention scale or hippocampus membrane shortcut)')
             if self.neo_late_fuse and self.neo_qpos:
                 raise NotImplementedError('neo_late_fuse and neo_qpos: one at a time')
-            if self.neo_qpos and not self.neo_memoryless:
-                raise NotImplementedError('neo_qpos: with neo_memoryless only (the position-only control)')
+            if self.neo_qpos and not self.neo_memoryless and self.prefix_tokens:   # MODI 2026-12-29 (qa39): the carried state + the table is
+                raise NotImplementedError('neo_qpos with the carried state: not with prefix_tokens')   # built in neo_forward only
         if self.neo_late_fuse:
             for blk in self.data_block:
                 if not (blk.ssa.q_direct and blk.ssa.score == 'dot' and not blk.ssa.kv_cat):
@@ -1972,6 +1973,8 @@ class myModel(nn.Module):
             e, u0 = self.encoding_neo(neo_in, return_pre=True)               # u0 = the embedding neuron's input current [N, B, 1, D]
             if getattr(self, 'neo_late_fuse', False):                       # MODI 2026-12-15: [u0; state] [N, B, 1, 2D] (query source, state)
                 return e, torch.cat([u0, self.time_block(e, org_seq, u0=u0, readout=getattr(self, 'neo_readout', 'spike'))], dim=-1)
+            if getattr(self, 'neo_qpos', False):                            # MODI 2026-12-29 (qa39): carried state + the vector of each token
+                return e, self.time_block(e, org_seq, u0=u0, readout=getattr(self, 'neo_readout', 'spike')) + self.neo_qpos_table
             return e, self.time_block(e, org_seq, u0=u0, readout=getattr(self, 'neo_readout', 'spike'))
         e = self.encoding_neo(neo_in)
         if getattr(self, 'neo_streams', False):                        # MODI 2026-10-23: [N, B, K, D], stream k -> hippocampus step k

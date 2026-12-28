@@ -39436,3 +39436,108 @@ python -I -B scripts/summarize_qa37.py --state <NSMT>/scripts/queues/qa37 --mani
 - 남는 질문은 "위치표가 있을 때 상태를 잇는 것이 더 보태는가"이다. 상태를 이은 NSMT + 같은 위치표 3건(24패치, seed 42 / 7 / 2026)이면 P와 직접 비교할 수 있다. 편향을 켠 F − M(+0.326)이 이미 작으므로 뚜렷한 차이가 나올 가능성은 낮게 본다.
 
 자료: `NSMT/nsmt_flif_v1/classification/results/flif-v1-qa38/`(`tables_qa38_mit.md`, `decision_mit.json`, `recompute_mit_out.txt`, `check_history_mit_out.txt`, `runs/`, `provenance/`). 가중치, 예측 원자료, event, console은 local에 있고 sha256은 `runs/<id>/artifact_sha256.txt`에 있다.
+
+## 2026-12-29 03:13 KST — qa39 / E41 사전 등록 (snapshot; 결과 전): MIT-BIH 24패치, Hippocampus 1 step에서 상태 유지 × 위치 정보 24건
+
+**이 항목은 등록이다. 아래 24건의 결과는 아직 없다(not run). QA38의 이상 탐지 36건은 다른 checkout에서 계속 돌고 있다.**
+
+### 1. 근거와 범위
+
+- **지시**: 2026-12-29 사용자가 이 세션에 직접 입력했다. "그러면 T=1일때에 대하여 상태유지와 위치편향 실험을 해보자." 내가 24패치 · 검증 구간 · seed 3개, 상태 유지 / 초기화 × 위치 정보 없음 / 벡터 / 편향, 참고로 Spikformer(DE)라는 설계를 알렸고 다른 요청은 없었다.
+- **앞 결과**: qa38 1부(2026-12-29 00:28 항목). T = 4, 24패치에서 상태를 매 패치 지우고 위치 벡터를 더한 model이 NSMT보다 3 seed 모두 높았다. 그 비교는 상태 유지와 위치 벡터 두 가지가 함께 달랐다. 이번 설계는 같은 위치 정보 안에서 상태 유지만 바꾼다.
+- **결과를 본 뒤의 후속 실험이다.** 확인 실험이 아니라 T = 1에서의 탐색으로 읽는다.
+- **branch · 기준**: `exp/nsmt-flif-neo`, base commit 1caeed685. 실행은 **이 항목과 변경된 code가 들어 있는 commit**(tag `exp/nsmt-flif-neo-20261229-qa39-prereg`)의 새 checkout `wt-nsmt-qa39run`에서 한다.
+- **번호**: qa39 / E41은 내가 붙였다. 사용자가 정한 번호가 아니다.
+- **제외**: 11패치 · test 파일, T = 2, T = 4의 "상태 유지 + 위치 벡터", ETT, SHD.
+
+### 2. 질문
+
+1. T = 1에서 상태를 패치 사이로 이어 가면, 매 패치 지운 model보다 나은가? (위치 정보 없음)
+2. 두 model에 **같은** 위치 정보를 주어도 상태 유지가 더 나은가? (위치 벡터, 위치 편향 각각)
+3. (부질문) 위치 편향 자체가 T = 1에서 도움이 되는가? (상태 유지 model과 초기화 model 각각)
+
+### 3. 조건
+
+T는 Hippocampus가 같은 입력을 반복해 처리하는 횟수(`--hippo_T`, T_h)다. Neocortex는 T와 무관하게 패치마다 한 step씩 24 step을 돈다.
+
+| 이름 | 상태 (Neocortex 막전위) | 위치 정보 | runner | parameter |
+|---|---|---|---|---|
+| F0 (NSMT) | 한 beat 안에서 다음 패치로 이어 감 | 없음 | `rd_pop_lif_memd` | 1,055,616 |
+| **Fv** | 이어 감 | 패치마다 학습 벡터 하나를 질의에 더함 | `rd_pop_lif_memd_qpos` (새 접미사) | 1,064,832 |
+| Fb | 이어 감 | 상대 위치 편향을 Attention 점수에 더함 | `rd_pop_lif_memd`, `PE=1` | 1,055,992 |
+| M0 | 매 패치 0으로 초기화하고 학습 | 없음 | `rd_pop_lif_memd_nml` | 1,055,616 |
+| Mv | 매 패치 초기화 | 위치 벡터 | `rd_pop_lif_memd_npos` | 1,064,832 |
+| Mb | 매 패치 초기화 | 위치 편향 | `rd_pop_lif_memd_nml`, `PE=1` | 1,055,992 |
+| D0 | Neocortex 없음: Spikformer(DE) | 없음 | `spkall_lif` | 895,104 |
+| Db | Neocortex 없음 | 위치 편향 | `spkall_lif`, `PE=1` | 895,480 |
+
+- **위치 벡터**: [24, 1, 1, 384], 0에서 시작. BN 앞에서 막전위에 더한다. Q에만 들어가고 K · V에는 들어가지 않는다. 상태에 되먹임되지 않는다(아래 점검 t).
+- **위치 편향**: 두 패치의 거리와 head마다 하나씩, 47 × 8 = 376개. 0에서 시작. 내용과 무관하게 점수에 더해진다.
+- **code 변경**: `model.py` `neo_forward`의 상태를 이어 가는 길에도 위치 벡터를 더할 수 있게 했다(전에는 초기화 model만 허용). runner에 `_qpos` 접미사를 더하고 `HT=1|2`를 초기화 model에도 허용했다. 완료 점검은 위치 편향이 켜진 job을 받는다.
+- **한 option만 다르다**: Fv = F0 + `--neo_qpos 1`, Mv = M0 + `--neo_qpos 1`, M = F + `--neo_memoryless`, 편향 = `--ssa_pe 0` 제거, T = 1은 `--hippo_T 4`를 1로 바꾼 것뿐임을 manifest 생성기가 확인한다.
+
+**점검 (`check_qa39_build.py`, 120개 통과; 출력 `results/flif-v1-qa39/check_qa39_build.txt`).** 실제 학습 경로로 만든 model에서 확인했다.
+- T_h = 1에서 Q는 Neocortex 막전위, K · V는 Hippocampus 발화에서 온다. 앞 12패치의 Neocortex 입력을 바꾸면 F 계열은 뒤 12패치의 Q도 모두 바뀌고, M 계열은 하나도 바뀌지 않는다.
+- 위치 표가 0일 때 각 변형은 원래 model과 logit, cross-entropy(학습 beat 32개, class 가중 없음), 공유 parameter의 gradient가 모두 같다. 표는 gradient를 받는다.
+- (t) 위치 벡터에 임의의 값을 넣어도 질의의 원천은 "벡터 없는 상태 + 그 패치의 벡터"와 bit 단위로 같다. 벡터가 다음 패치의 상태로 넘어가지 않는다.
+- (h) 바꾸기 전 code(0dfdd9632)와 바꾼 code가 같다: T = 4의 F · M · Mv와 T = 1의 F0에서 초기값, optimizer group, 난수, 첫 gradient, logit, 그리고 1 epoch(120 step) 학습 뒤의 발화율과 개입 결과. T = 1의 D0은 초기값부터 첫 gradient까지 비교했다.
+- 명령줄 점검 2,241개 통과(`check_qa39_cmd.py`). 저장된 146개 조건 × 환경 14개에서 명령 1,424개가 그대로이고 거절 616개도 같다. 새로 받는 것은 초기화 model의 `HT=1|2` 4개뿐이다.
+- 판정기 · 재계산 · 완료 점검 시험 43개 통과(`test_qa39.py`). 8개 조건의 2 epoch 시험 통과(성능 값은 보지 않음).
+- **앞 기록 정정**: qa38 1부의 구조 점검 script(`check_qa38_build.py`)는 "145 step 학습 뒤"라고 적지만, 24패치 두 조건(M · P)은 학습 fold가 120 batch라 120 step이었다. 점검 결론은 그대로다.
+
+### 4. 자료와 학습 (저장된 24패치 T = 4 run과 같음)
+
+- 패치 길이 8, 보폭 8. `5class_mitbih_train_7_187.csv`의 StratifiedKFold(5, shuffle, random_state 42) fold 0: 학습 61,289 beat, 검증 15,323 beat. **test 파일은 열지 않는다**(`--val_only 1`).
+- AdamW lr 0.01, cosine 30 epoch, batch 512, embed 384, head 8, Hippocampus block 1, Neocortex 2층. 30번째 epoch 고정(고르지 않음). seed 42 / 7 / 2026.
+- 학습 loss는 8개 조건 모두 class 가중 cross-entropy다. Spikformer(DE)의 저장된 설정에는 `--alpha 0.1`(MSE 비중)이 있지만, 이 model에는 Neocortex가 없어 code가 MSE를 쓰지 않는다(`train.py:104`).
+
+### 5. 판정 규칙 (고정)
+
+- **주 지표**: 마지막 epoch의 validation macro-F1(%). class 5개의 F1을 같은 무게로 평균한다. confusion matrix의 정수에서 계산하고 반올림하지 않는다. 같은 seed끼리 뺀 차이 3개의 평균과 부호로 판정한다.
+- **등록 비교 3개**: F0 − M0, Fv − Mv, Fb − Mb. **부질문 비교 2개**: Fb − F0, Mb − M0. 평균이 +0.5 %p 이상이고 3 seed 중 2개 이상에서 양수면 "더 높음", 반대쪽이면 "더 낮음", 나머지는 "뚜렷한 차이 없음". "뚜렷한 차이 없음"을 "같다"로 쓰지 않는다.
+- **해석 (미리 고정)**
+
+| Fv − Mv | Fb − Mb | 읽는 법 |
+|---|---|---|
+| 더 높음 | 더 높음 | 두 위치 조건 각각에서 상태 유지의 추가 이득이 기준을 충족했다. 과거 **내용** 때문이라는 근거는 아니다. 논문에 쓰려면 11패치 · test · 5 seed 확인이 먼저다 |
+| 하나만 더 높음 | | 그 조건에서만 기준을 충족했다. 두 효과의 크기가 다르다고 판정하지 않는다 |
+| 둘 다 아님 | | 두 조건 모두 상태 유지가 더 높다는 기준을 충족하지 못했다. 같다는 뜻이 아니고, T = 4와 효과가 같은지도 판단하지 않는다. 위치 정보가 있을 때 상태 유지가 정확도를 더 올린다는 주장은 계속 쓰지 않는다 |
+
+  F0 − M0은 따로 읽는다. "더 낮음"은 "뚜렷한 차이 없음"과 구분해 적는다.
+- **규칙의 한계**: 문턱 하나로 자르는 탐색용 규칙이다. 차이가 +1.50 / +0.01 / −0.01이면 통과하고 +0.49 세 번이면 통과하지 않는다. seed별 차이와 중앙값을 함께 적고, 통계적 유의성으로 읽지 않는다.
+- **나머지는 참고다**: 위치 정보의 나머지 효과(Fv − F0, Mv − M0, Db − D0), F0 − Mv, F0 − Mb, F0 − D0, Fb − Db, Mb − Db, Fv − Db에 같은 규칙을 쓴다.
+- **T = 1과 T = 4**: 저장된 T = 4 값(qa37 F0 · Fb · M0 · Mb · D0 · Db, qa38 Mv)과 seed별로 비교한다. Fv는 T = 4에서 학습한 적이 없다. "차이의 차이"는 값만 보고하고 판정하지 않는다.
+- 에너지(syops 추정: AC 0.9 pJ, MAC 4.6 pJ), 발화율, cross-entropy, class별 F1은 보고만 한다. 추정에 들어 있지 않은 것: 위치 벡터 덧셈(beat당 9,216회)과 위치 편향 덧셈(4,608회), Attention의 두 행렬 곱, residual 연산, 메모리 접근, Neocortex 뉴런 안의 branch · soma 갱신.
+- **재현 run 1건(24건에 넣지 않음)**: F0의 T = 4, seed 42. 저장된 qa36 run과 `best_log_0.csv`가 byte 단위로, 최종 가중치의 모든 값이(`torch.equal`) 같아야 한다.
+- 재현 run을 포함한 25건이 모두 끝나고 점검을 통과해야 판정한다. 재현이 어긋나면 T = 1 안의 비교까지 모두 보류하고 원인을 찾아 정정 항목으로 남긴다.
+
+### 6. 사전 예상 (blind가 아님: T = 4의 값과 11패치 T = 1의 F · D 값을 안다)
+
+| # | 예상 | 확신 |
+|---|---|---|
+| a1 | F0 − M0 더 높음 | 80 % |
+| a2 | Fv − Mv 뚜렷한 차이 없음 | 60 % |
+| a3 | Fb − Mb 뚜렷한 차이 없음 | 70 % |
+| a4 | Mv의 평균이 F0의 평균보다 높음 | 60 % |
+| a5 | T = 4 값이 있는 7개 조건 모두 T = 1의 평균이 더 낮음 | 90 % |
+| a6 | F0 − D0 더 높음 | 75 % |
+| a7 | Fb − Db 뚜렷한 차이 없음 | 65 % |
+| a8 | F0의 추정 에너지가 T = 4의 0.25 – 0.40배 | 75 % |
+| a9 | Mv의 추정 에너지가 M0보다 큼 | 80 % |
+| a10 | Fv − F0 더 높음 | 60 % |
+
+### 7. 한계 (미리 적음)
+
+- seed 3개다. 0.5 %p 규칙은 작은 차이를 가리지 못한다. T = 4에서 M의 seed 간 표준편차는 0.8 %p였다.
+- 검증 fold 0은 지금까지 여러 비교에 쓰였다. 새 독립 자료가 아니다. beat 단위 분할이라 환자가 분리되지 않았다.
+- 상태 유지는 지난 패치의 **내용**과 몇 번째 패치인지(**위치**)를 함께 나른다. Fv − Mv가 높아도 내용 때문이라고 말하려면 순서를 섞은 대조가 따로 필요하다.
+- M은 초기화한 채 학습하므로 Neocortex가 거의 발화하지 않는다(T = 4에서 0.25 – 0.4 %). F − M은 상태 유지와 Neocortex 활동을 함께 바꾼다.
+
+### 8. 실행
+
+- **실행기**: `scripts/qa38_driver.py`(qa38과 같음). GPU 4장. 이 대기열만의 한도로 GPU당 최대 2건, 메모리 요구량 합 12,000 MiB 이하로 둔다. 이상 탐지 대기열은 자기 한도(GPU당 4건)를 그대로 쓴다. 시작 전에 실제 빈 메모리를 확인한다. 오류로 끝난 작업은 처음 실행을 포함해 최대 3회, 완료 점검에서 떨어진 작업은 다시 돌리지 않는다. 디스크 15 GiB 미만이면 새로 시작하지 않는다.
+- **manifest**: `results/flif-v1-qa39/qa39_manifest.json`(sha256 `a983c13921cb…`). 실행하는 것은 각 job의 `argv`(`--val_only 1`, `--test` 없음)다. `runner` 칸은 사람이 읽는 출처 표시이고 실행하지 않는다.
+- **판정기** `scripts/summarize_qa39.py`, **독립 재계산** `scripts/recompute_qa39.py`(예측 원자료에서 sklearn으로), 기록 점검 `scripts/check_history_qa38.py`.
+- **환경**: snn_recall(python 3.10), RTX A6000 4장. 최대 메모리(2 epoch 시험) F 3,494, M 2,422, D 1,940 MiB.
+- 원자료(event, 가중치, console)는 local에 두고 text 결과만 Git에 넣는다.
+- **계획 감사**: Codex CH(2026-12-29 03:00, read-only; `/home/yschoi/codex_audit_qa16_20261215/CH/output.md`) 판정 "수정 후 승인". 실험을 무효로 만들 오류는 없다고 했다. 주 지표 명시, 해석 문장 약화, 재현 실패 때의 규칙, 실행 commit 명시, loss 설명 오류, GPU 한도, 재계산의 고정 목록, 120 step 정정을 반영했다. 저장된 T = 4 값 21개를 따로 계산해 이 항목의 근거와 같다고 확인했다. 받아들이지 않은 것 하나: 평가 model의 option을 기록에 더하자는 제안은, 평가의 confusion matrix가 학습 마지막 epoch의 것과 같은지 이미 확인하므로 넣지 않았다. **수정본은 다시 감사받지 않았다.**

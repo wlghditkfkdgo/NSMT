@@ -1,4 +1,7 @@
 #!/usr/bin/env bash
+# MODI 2026-12-29 (qa39 / E41; pre-registered in docs/MODI_PROJECT_LOG.md): rd_pop_lif_memd also takes the last suffix _qpos (--neo_qpos 1:
+#   the learned position vector of _npos, added to the carried state); rd_pop_lif_memd only (checked before python). HT=1|2 also for
+#   rd_pop_lif_memd_nml / _npos / _qpos. Every other condition and command line: unchanged (check_qa39_cmd.py).
 # MODI 2026-12-24 (qa33 / E35; to be pre-registered in docs/MODI_PROJECT_LOG.md): rd_pop_lif_memd also takes the last suffixes _nkm
 #   (--neo_key_mem graded: K_m, keys = BN(k_linear(the soma membrane the query reads)) once per token) and _nkms (--neo_key_mem lif:
 #   K_ms, the same current through the key LIF); rd_pop_lif_memd only (checked before python); folder _nkm / _nkms. HT=1|2 (unset = T_h
@@ -237,6 +240,7 @@ case $COND in
       *_ltau) RB=${RB%_ltau}; CX="--neo_learn_tau 1" ;; *_nqu) RB=${RB%_nqu}; CX="--neo_query_u0 1" ;;
       *_lfnml) RB=${RB%_lfnml}; CX="--neo_late_fuse 1 --neo_memoryless" ;; *_lf) RB=${RB%_lf}; CX="--neo_late_fuse 1" ;;   # MODI 2026-12-15
       *_npos) RB=${RB%_npos}; CX="--neo_memoryless --neo_qpos 1" ;;   # MODI 2026-12-15
+      *_qpos) RB=${RB%_qpos}; CX="--neo_qpos 1" ;;   # MODI 2026-12-29 (qa39): the carried state + the position vector
       *_nmlcal) RB=${RB%_nmlcal}; CX="--neo_memoryless --neo_mcal 1" ;;   # MODI 2026-12-23 (qa27 M_cal)
       *_mtqm) RB=${RB%_mtqm}; CX="--neo_mtq member" ;; *_mtqs) RB=${RB%_mtqs}; CX="--neo_mtq soma" ;;   # MODI 2026-12-21 (qa22)
       *_nqk) RB=${RB%_nqk}; CX="--neo_key_neo 1" ;;   # MODI 2026-12-23 (qa29 X1)
@@ -260,7 +264,7 @@ case $COND in
     if [[ $CX == --neo_bidir_merge* ]] && { [ "$RR" != memd ] || [[ $RX == *aux_past* ]]; }; then echo "bad cond $COND: _bd<m> needs the memd readout without _acc"; exit 1; fi   # MODI 2026-11-30
     if [ "$CX" = "--neo_learn_tau 1" ] && [ "$RN" != lif ] && [ "$RN" != pop_lif ]; then echo "bad cond $COND: _ltau for lif / pop_lif only"; exit 1; fi   # MODI 2026-11-30
     if [ "$CX" = "--neo_query_u0 1" ] && { [ "$RN" != pop_lif ] || [ "$RR" != memd ] || [ "$RX" != "--neo_readout memd" ]; }; then echo "bad cond $COND: _nqu for rd_pop_lif_memd only"; exit 1; fi   # MODI 2026-12-10
-    if [[ $CX == "--neo_late_fuse 1"* || $CX == *"--neo_qpos 1" ]] && { [ "$RN" != pop_lif ] || [ "$RR" != memd ] || [ "$RX" != "--neo_readout memd" ]; }; then echo "bad cond $COND: _lf / _lfnml / _npos for rd_pop_lif_memd only"; exit 1; fi   # MODI 2026-12-15
+    if [[ $CX == "--neo_late_fuse 1"* || $CX == *"--neo_qpos 1" ]] && { [ "$RN" != pop_lif ] || [ "$RR" != memd ] || [ "$RX" != "--neo_readout memd" ]; }; then echo "bad cond $COND: _lf / _lfnml / _npos / _qpos for rd_pop_lif_memd only"; exit 1; fi   # MODI 2026-12-15
     if [[ $CX == "--neo_mtq "* ]] && { [ "$RN" != pop_lif ] || [ "$RR" != memd ] || [ "$RX" != "--neo_readout memd" ]; }; then echo "bad cond $COND: _mtqm / _mtqs for rd_pop_lif_memd only"; exit 1; fi   # MODI 2026-12-21 (qa22)
     if [[ $CX == *"--neo_mcal 1" ]] && { [ "$RN" != pop_lif ] || [ "$RR" != memd ] || [ "$RX" != "--neo_readout memd" ]; }; then echo "bad cond $COND: _nmlcal for rd_pop_lif_memd only"; exit 1; fi   # MODI 2026-12-23 (qa27 M_cal)
     if [ "$CX" = "--neo_key_neo 1" ] && { [ "$RN" != pop_lif ] || [ "$RR" != spk ] || [ -n "$RX" ]; }; then echo "bad cond $COND: _nqk for rd_pop_lif_spk only"; exit 1; fi   # MODI 2026-12-23 (qa29 X1)
@@ -282,7 +286,7 @@ esac
 HT=${HT:-}                              # MODI 2026-12-24 (qa33): unset = unchanged (T_h 4)
 if [ -n "$HT" ]; then
   [ "$HT" = 1 ] || [ "$HT" = 2 ] || { echo "HT: 1 or 2 (unset = T_h 4)"; exit 1; }
-  [ "$COND" = rd_pop_lif_memd ] || [ "$COND" = spkall_lif ] || { echo "HT: rd_pop_lif_memd and spkall_lif only"; exit 1; }
+  [ "$COND" = rd_pop_lif_memd ] || [ "$COND" = spkall_lif ] || [[ $COND =~ ^rd_pop_lif_memd_(nml|npos|qpos)$ ]] || { echo "HT: rd_pop_lif_memd (also _nml / _npos / _qpos) and spkall_lif only"; exit 1; }   # MODI 2026-12-29 (qa39): + the suffixes
   [[ $CF == *"--hippo_T 4 "* ]] || { echo "HT: no --hippo_T 4 in the condition"; exit 1; }
   [ "$(grep -o -- '--hippo_T [0-9]*' <<< "$CF" | wc -l)" = 1 ] || { echo "HT: --hippo_T not exactly once in the condition"; exit 1; }   # MODI 2026-12-24 (qa33, Codex BV P2)
   CF="${CF/--hippo_T 4 /--hippo_T $HT }"

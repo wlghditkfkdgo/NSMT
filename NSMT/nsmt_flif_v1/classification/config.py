@@ -169,7 +169,8 @@ def parse_arguments():
                               'with --neo_memoryless the memoryless state; 0 = unchanged')
     snn_arg.add_argument('--neo_qpos', type=int, choices=[0, 1], default=0,
                          help='MODI 2026-12-15 (position-only control): 1 = with --neo_memoryless, a learned absolute position vector per token '
-                              '(zeros at the start) is added to the Neocortex membrane before q_bn; 0 = unchanged')
+                              '(zeros at the start) is added to the Neocortex membrane before q_bn; 0 = unchanged. MODI 2026-12-29 (qa39): '
+                              'without --neo_memoryless the vector is added to the carried state')
     snn_arg.add_argument('--neo_mtq', choices=['none', 'member', 'soma'], default='none',
                          help='MODI 2026-12-21 (multi-timescale query, qa22 / E24; pop LIF memd query model only): the K branches of the last '
                               'Neocortex layer go to K contiguous blocks of query channels; member = block k queries with branch k state '

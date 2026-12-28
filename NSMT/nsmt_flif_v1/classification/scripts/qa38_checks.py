@@ -74,7 +74,7 @@ def check_p(j, att):
     run = open(os.path.join(att, 'run_dir.txt')).read().strip()
     d = json.load(open(os.path.join(att, 'out', 'p1.json')))
     o = d['orders'].get('own')
-    want = dict(cond=j['cond'], seed=j['seed'], pe=0, n_tokens=24, params=j['params'], stored=0, fixed=-1, rr_mode='none')
+    want = dict(cond=j['cond'], seed=j['seed'], pe=j.get('pe', 0), n_tokens=24, params=j['params'], stored=0, fixed=-1, rr_mode='none')
     bad = {k: d.get(k) for k, v in want.items() if d.get(k) != v}
     if bad or list(d['orders']) != ['own']:
         return f'evaluation record {bad}'
@@ -86,6 +86,10 @@ def check_p(j, att):
     rows, e = history(run, j['epochs'], True)
     if e:
         return e
+    if d.get('raw_sha') != sha256(os.path.join(att, 'out', 'p1_raw.npz')):       # MODI 2026-12-29 (qa39)
+        return 'the raw predictions are not those of the record'
+    if not math.isfinite(float(rows[-1]['val_f1'])):
+        return 'non-finite validation F1'
     if last_confusion(os.path.join(att, 'train.stdout')) != o['conf']:
         return 'the evaluated confusion matrix is not the one of the last epoch'
     if abs(float(rows[-1]['val_f1']) - macro_f1(o['conf'])[0]) > 1.5e-6:
