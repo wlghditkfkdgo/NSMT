@@ -1,0 +1,18 @@
+{
+ "id": "Fv-s2026",
+ "attempt": 1,
+ "gpu": 3,
+ "mem": 4200,
+ "script": "cd /home/yschoi/CLS_spiking_transformer/wt-nsmt-qa39run/NSMT/scripts/queues/qa39/jobs/Fv-s2026/a1; exec 9>>run.lock; flock -w 60 9 || exit 98; (cd /home/yschoi/CLS_spiking_transformer/wt-nsmt-qa39run/NSMT/nsmt_flif_v1/classification && /home/yschoi/.conda/envs/snn_recall/bin/python ./train.py --model myModel --seed 2026 --log_dir /home/yschoi/CLS_spiking_transformer/wt-nsmt-qa39run/NSMT/nsmt_flif_v1/classification/log/flif-v1-qa39-mit/Fv-s2026/a1/MITBIH --gating attn --attn SSA -s --print_epoch 1 -nd 0 -e 30 --warm_up_epoch 0 --num_channels 1 -bs 512 -lr 0.01 --max_lr 0.005 -emb 384 -nh 8 --mlp_ratios 1 --layers 1 --keep_ratio 0.15 --time_layers 2 --alpha 0 --patch_size 32 --no-bias --scheduler cosine --data UEA --data_path ECG --seq_len 187 --root_path /home/yschoi/CLS_spiking_transformer/Bio-inspired-Spiking-Memory-Transformer-for-time-series-representation-learning/NSMT/nsmt_base/classification/ECG/data --model myModel --neo_neuron pop_lif --neo_where both --pop_soma_init 0.5 --hippo_T 1 --hippo_xattn --hippo_xattn_mode query --neo_grad 1.0 --neo_res ms --neuron_all lif --neo_readout memd --neo_qpos 1 --mitbih_val --ssa_pe 0 --wd_exclude_1d 1 --patch_size 8 --token_step 8 --token_pad 1 --val_only 1 --tag rd_pop_lif_memd_qpos_lr0.01_v1_wdx_p8_s8_ht1 seed2026) > train.stdout 2>&1; RC=$?; echo $RC > train.rc; if [ $RC = 0 ]; then RUN=$(find /home/yschoi/CLS_spiking_transformer/wt-nsmt-qa39run/NSMT/nsmt_flif_v1/classification/log/flif-v1-qa39-mit/Fv-s2026/a1 -name qa36_run.json -path \"*/log/qa36_run.json\" | sed \"s#/log/qa36_run.json##\"); echo \"$RUN\" > run_dir.txt; /home/yschoi/.conda/envs/snn_recall/bin/python -I -B /home/yschoi/CLS_spiking_transformer/wt-nsmt-qa39run/NSMT/nsmt_flif_v1/classification/eval_qa37.py --mode p1 --orders own --energy 1 --write_log 1 --data /home/yschoi/CLS_spiking_transformer/Bio-inspired-Spiking-Memory-Transformer-for-time-series-representation-learning/NSMT/nsmt_base/classification/ECG/data --out /home/yschoi/CLS_spiking_transformer/wt-nsmt-qa39run/NSMT/scripts/queues/qa39/jobs/Fv-s2026/a1/out --cond rd_pop_lif_memd_qpos --seed 2026 --job Fv-s2026 --source dcbe5d26d261c2430cfd885960957734eaf0f634 --run \"$RUN\" > eval.stdout 2>&1; RC=$?; fi; echo $RC > job.rc.tmp; mv -f job.rc.tmp job.rc",
+ "env": {
+  "PATH": "/usr/bin:/bin",
+  "HOME": "/home/yschoi",
+  "CUDA_VISIBLE_DEVICES": "3",
+  "OMP_NUM_THREADS": "4",
+  "LD_LIBRARY_PATH": "/home/yschoi/.conda/envs/snn_recall/lib",
+  "LANG": "C.UTF-8"
+ },
+ "source": "dcbe5d26d261c2430cfd885960957734eaf0f634",
+ "manifest_sha": "a983c13921cbf0b01397324df1843b802297d643ec000b6ce62f4376d3a83c2b",
+ "time": "2026-12-29T03:14:29+0900"
+}
