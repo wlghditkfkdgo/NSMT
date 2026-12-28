@@ -183,6 +183,29 @@ first = [l.split()[2] for l in ev.splitlines() if ' launch ' in l][:2]
 ok('driver: order kept, one job per GPU', first == ['a', 'b'] and [l.split()[5] for l in ev.splitlines() if ' launch ' in l][:2] == ['0', '1'], str(first))
 p2 = subprocess.run(cmd, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, timeout=60)
 ok('driver: a restart repeats nothing', ' launch ' not in p2.stdout and p2.returncode == 2, p2.stdout[-500:])
+# another queue (--also): its running job (lock held, no job.rc) takes a place; a finished one does not
+import fcntl                                                           # noqa: E402
+other = os.path.join(tmp, 'other')
+for i, (gpu, fin) in enumerate(((0, False), (1, True))):
+    a_ = os.path.join(other, 'jobs', f'o{i}', 'a1')
+    os.makedirs(a_)
+    write(os.path.join(a_, 'cmd.json'), json.dumps(dict(gpu=gpu, mem=5000)))
+    write(os.path.join(a_, 'run.lock'), '')
+    if fin:
+        write(os.path.join(a_, 'job.rc'), '0\n')
+hold = [open(os.path.join(other, 'jobs', f'o{i}', 'a1', 'run.lock'), 'a') for i in (0, 1)]
+for h_ in hold:
+    fcntl.flock(h_, fcntl.LOCK_EX)
+man4 = dict(man, jobs=[dict(j, order=i, kind='fake', part='mit', suite=f'qa38fake{os.getpid()}x') for i, j in enumerate(jobs[:3])])
+write(os.path.join(tmp, 'man4.json'), json.dumps(man4))
+c4 = list(cmd)
+for k_, v_ in (('--manifest', os.path.join(tmp, 'man4.json')), ('--manifest_sha', sha(os.path.join(tmp, 'man4.json'))), ('--state', os.path.join(tmp, 'state4'))):
+    c4[c4.index(k_) + 1] = v_
+p4 = subprocess.run(c4 + ['--also', other], stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, timeout=120)
+g4 = [l.split()[5] for l in p4.stdout.splitlines() if ' launch ' in l]
+ok('driver: the running job of another queue takes a place, a finished one does not', p4.returncode == 0 and g4 == ['1', '1', '1'], p4.stdout[-800:])
+for h_ in hold:
+    h_.close()
 bad = list(cmd)
 bad[bad.index('--manifest_sha') + 1] = '0' * 64
 p3 = subprocess.run(bad, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, timeout=60)
@@ -190,5 +213,6 @@ ok('driver: another manifest is refused', p3.returncode != 0 and 'manifest sha25
 import shutil                                                          # noqa: E402
 shutil.rmtree(tmp)
 shutil.rmtree(os.path.join(HERE, '..', 'log', f'qa38fake{os.getpid()}'), ignore_errors=True)
+shutil.rmtree(os.path.join(HERE, '..', 'log', f'qa38fake{os.getpid()}x'), ignore_errors=True)
 print(f'{N} checks, {len(BAD)} failed')
 sys.exit(1 if BAD else 0)

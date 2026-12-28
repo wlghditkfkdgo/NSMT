@@ -2,11 +2,12 @@
 
 usage (from NSMT/ of the run checkout, in tmux):
   python3 -I -B nsmt_flif_v1/classification/scripts/qa38_driver.py --manifest <json> --manifest_sha <sha256> --state <dir>
-          [--gpus 0,1,2,3] [--per_gpu 4] [--mem_cap 44000] [--min_disk 15] [--max_attempts 3]
+          [--gpus 0,1,2,3] [--per_gpu 4] [--mem_cap 44000] [--min_disk 15] [--max_attempts 3] [--also <state dir of another queue>]
 
 Jobs start in the manifest order (long ones first); a free place takes the next job. A job starts on a GPU when fewer than --per_gpu jobs of
 this queue run there, the sum of the jobs' memory needs (MiB) stays below --mem_cap, and the GPU itself has that much memory free
-(nvidia-smi; other programs count). Below --min_disk GiB of free space (state and log disks) nothing new starts.
+(nvidia-smi; other programs count). With --also, the running jobs of the other queue take places here too (they are only counted, never
+touched). Below --min_disk GiB of free space (state and log disks) nothing new starts.
 An attempt = <state>/jobs/<id>/a<k>/ (never reused): a detached wrapper in its own session holds <attempt>/run.lock (flock; inherited by
 every process it starts), runs the command(s) and writes job.rc last. The driver can be killed and started again: a held lock = still running;
 no lock and no job.rc = interrupted -> a new attempt. A finished attempt is checked (qa38_checks / qa38_ad_checks): <id>/DONE or <id>/FAILED.
@@ -228,6 +229,16 @@ class Driver:
         o = subprocess.run(['nvidia-smi', '--query-gpu=index,memory.free', '--format=csv,noheader,nounits'], stdout=subprocess.PIPE, text=True)
         return {int(l.split(',')[0]): int(l.split(',')[1]) for l in o.stdout.splitlines() if l.strip()}
 
+    def others(self):
+        """[(gpu, memory need)] of the running jobs of the other queues (--also)."""
+        out = []
+        for s in filter(None, self.a.also.split(',')):
+            for c in glob.glob(os.path.join(s, 'jobs', '*', 'a*', 'cmd.json')):
+                if not os.path.exists(os.path.join(os.path.dirname(c), 'job.rc')) and lock_held(os.path.dirname(c)):
+                    j = json.load(open(c))
+                    out.append((int(j['gpu']), int(j['mem'])))
+        return out
+
     def disk_low(self):
         g = min(shutil.disk_usage(p).free for p in (self.state, CLS)) / 2 ** 30
         if g < self.a.min_disk:
@@ -251,6 +262,9 @@ class Driver:
                 free = self.gpu_free()
                 n = {g: sum(1 for j in run if st[j['id']] == g) for g in gpus}
                 use = {g: sum(self.mem[j['id']] for j in run if st[j['id']] == g) for g in gpus}
+                for g, m in self.others():
+                    if g in n:
+                        n[g] += 1; use[g] += m
                 for g in gpus:                                         # memory a just-started job has not taken yet
                     free[g] = free.get(g, 0) - sum(self.mem[j['id']] for j in run if st[j['id']] == g and time.time() - young.get(j['id'], 0) < 240)
                 for j in todo:
@@ -283,6 +297,7 @@ def main():
     ap.add_argument('--min_disk', type=float, default=15.)
     ap.add_argument('--max_attempts', type=int, default=3)
     ap.add_argument('--poll', type=float, default=10.)
+    ap.add_argument('--also', default='', help='state folders of other queues (comma separated): their running jobs are counted')
     ap.add_argument('--allow_dirty', type=int, default=0, help='smoke only')
     sys.exit(Driver(ap.parse_args()).run())
 

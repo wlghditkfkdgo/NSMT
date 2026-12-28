@@ -1,0 +1,57 @@
+PASS  +1 %p in 8 of 12: higher
+PASS  a mean of exactly 1 %p counts
+PASS  +1 %p but 7 of 12: no clear difference
+PASS  12 of 12 but 0.9 %p: no clear difference
+PASS  mirror image: lower
+PASS  per dataset: 3 of 3 and 1 %p
+PASS  another group size stops
+PASS  early stopping replay: three epochs without a lower loss
+PASS  early stopping replay: an equal loss is no improvement; cap; unfinished
+PASS  window counts = ad_split.starts
+PASS  36 made-up finished jobs are accepted  []
+PASS  the stored-test gate accepts equal 6-decimal values
+PASS  refused: another condition in the RESULT row  RESULT fields {'cond': 'spkall_lif'}
+PASS  refused: state not reset (option)  options of the run: ['neo_memoryless=False (not True)']
+PASS  refused: state not reset (model)  selection record {'neo_memoryless': False}
+PASS  refused: state carried in one validation epoch of R  Neocortex steps [[16]], expected [1]
+PASS  refused: state carried in the test of R  Neocortex steps [[16]], expected [1]
+PASS  refused: state reset in the test of F  Neocortex steps [[1]], expected [25]
+PASS  refused: legacy split  selection record {'split': 'legacy'}
+PASS  refused: rows in both parts  index report {'rows': 5030, 'cut': 4024, 'train_windows': 40, 'val_windows': 10, 'train_rows': 4000, 'val_rows
+PASS  refused: validation starts before the cut  index report {'rows': 5030, 'cut': 4024, 'train_windows': 40, 'val_windows': 10, 'train_rows': 4000, 'val_rows
+PASS  refused: test file opened in the training  data files opened before the test (training): ['/d/train.csv', '/d/test.csv']
+PASS  refused: test file opened before the threshold  data files opened before the test (threshold): ['/d/train.csv', '/d/test.csv']
+PASS  refused: another training file  selection record {'train_file_sha': 'zz'}
+PASS  refused: stopped too early  early stopping: (2, 6, 'patience') against (2, 5, 'patience')
+PASS  refused: not the epoch of the lowest validation loss  early stopping: (2, 6, 'patience') against (3, 6, 'patience')
+PASS  refused: validation loss of the history changed  validation history
+PASS  refused: csv against full-precision history  best_log_0.csv against val_history.json
+PASS  refused: weights changed after the test  weights
+PASS  refused: threshold differs from the one fixed before the test  test record {'thr_val': 0.9940307573780064} count_min 1 time columns equal None
+PASS  refused: a row without a score  test record {'rows_scored': 3500} count_min 1 time columns equal None
+PASS  refused: count 0  test record {} count_min 0 time columns equal None
+PASS  refused: time columns differ  test record {} count_min 1 time columns equal False
+PASS  refused: validation MSE not repeated  the validation MSE was not repeated
+PASS  refused: non-finite AP  metrics
+PASS  refused: F1 against its counts  raw F1 against its counts
+PASS  refused: false alarms changed by the adjustment  point adjustment counts or the score file
+PASS  refused: score file changed  point adjustment counts or the score file
+PASS  refused: run folder of another job  the run folder is not in a log root of this job
+PASS  refused: AP of the RESULT row  RESULT row against eval.json
+PASS  refused: a SKIP line beside the RESULT row  1 RESULT rows, 1 other lines
+PASS  a second attempt tests the trained weights of the first; a first attempt or a tested run starts anew
+PASS  the judge runs on 36 runs and the gate
+PASS  differences, signs and verdicts = my own calculation from the score files  {'F-R:ap': (-0.26, 'no clear difference'), 'F-D:ap': (1.35, 'no clear difference')}
+PASS  only AP gets a verdict
+PASS  AP of random scores is near the share of anomalous rows
+PASS  the table shows the planted cell means
+PASS  an existing output folder stops
+PASS  another manifest sha stops
+PASS  a job that is not DONE stops
+PASS  other labels in one run stop
+PASS  another scaler in one run stops
+PASS  two code versions stop
+PASS  a run that fails its check after DONE stops
+PASS  a gate that differs in the 6th decimal stops
+PASS  35 runs stop
+56 checks, 0 failed

@@ -1,0 +1,82 @@
+PASS  SMD F: model and training options = run_ad_dual.sh (cap 100, patience 3)
+PASS  SMD D: model and training options = run_ad_dual.sh (cap 100, patience 3)
+PASS  SMD R = F + --neo_memoryless
+PASS  SMD: clean split, no test-time change of the model
+PASS  MSL F: model and training options = run_ad_dual.sh (cap 100, patience 3)
+PASS  MSL D: model and training options = run_ad_dual.sh (cap 100, patience 3)
+PASS  MSL R = F + --neo_memoryless
+PASS  MSL: clean split, no test-time change of the model
+PASS  SMAP F: model and training options = run_ad_dual.sh (cap 50, patience 3)
+PASS  SMAP D: model and training options = run_ad_dual.sh (cap 50, patience 3)
+PASS  SMAP R = F + --neo_memoryless
+PASS  SMAP: clean split, no test-time change of the model
+PASS  PSM F: model and training options = run_ad_dual.sh (cap 100, patience 3)
+PASS  PSM D: model and training options = run_ad_dual.sh (cap 100, patience 3)
+PASS  PSM R = F + --neo_memoryless
+PASS  PSM: clean split, no test-time change of the model
+PASS  the runner refuses EPOCHS=0
+PASS  the runner refuses SPLIT=both
+PASS  the runner refuses PATIENCE=x
+PASS  the runner refuses an unknown condition and dataset
+PASS  SPLIT=legacy is passed on (gate)
+PASS  SMD: parameters F = R = 95296, D = 93184, 25 patches
+PASS  SMD: F and R start from the same tensors (84) and leave the same random state
+PASS  SMD: only the reset switch differs
+PASS  SMD: same optimizer groups  [(14, 0.0005, 0.06), (20, 0.0005, 0.0)]
+PASS  SMD: D has no Neocortex
+PASS  SMD F (training): the first 12 patches change the query of the later ones; steps per call [25]
+PASS  SMD F (testing): the first 12 patches change the query of the later ones; steps per call [25]
+PASS  SMD R (training): the first 12 patches do not change the query of the later ones; steps per call [1]
+PASS  SMD R (testing): the first 12 patches do not change the query of the later ones; steps per call [1]
+PASS  SMD F: a batch before does not change the output of the next one
+PASS  SMD F: two training steps repeat bit by bit; Neocortex steps in training [25]
+PASS  SMD R: a batch before does not change the output of the next one
+PASS  SMD R: two training steps repeat bit by bit; Neocortex steps in training [1]
+PASS  SMD D: a batch before does not change the output of the next one
+PASS  SMD D: two training steps repeat bit by bit; Neocortex steps in training []
+PASS  MSL: parameters F = R = 169344, D = 153600, 16 patches
+PASS  MSL: F and R start from the same tensors (102) and leave the same random state
+PASS  MSL: only the reset switch differs
+PASS  MSL: same optimizer groups  [(18, 0.0005, 0.06), (24, 0.0005, 0.0)]
+PASS  MSL: D has no Neocortex
+PASS  MSL F (training): the first 8 patches change the query of the later ones; steps per call [16]
+PASS  MSL F (testing): the first 8 patches change the query of the later ones; steps per call [16]
+PASS  MSL R (training): the first 8 patches do not change the query of the later ones; steps per call [1]
+PASS  MSL R (testing): the first 8 patches do not change the query of the later ones; steps per call [1]
+PASS  MSL F: a batch before does not change the output of the next one
+PASS  MSL F: two training steps repeat bit by bit; Neocortex steps in training [16]
+PASS  MSL R: a batch before does not change the output of the next one
+PASS  MSL R: two training steps repeat bit by bit; Neocortex steps in training [1]
+PASS  MSL D: a batch before does not change the output of the next one
+PASS  MSL D: two training steps repeat bit by bit; Neocortex steps in training []
+PASS  SMAP: parameters F = R = 474880, D = 454144, 25 patches
+PASS  SMAP: F and R start from the same tensors (84) and leave the same random state
+PASS  SMAP: only the reset switch differs
+PASS  SMAP: same optimizer groups  [(14, 0.0005, 0.06), (20, 0.0005, 0.0)]
+PASS  SMAP: D has no Neocortex
+PASS  SMAP F (training): the first 12 patches change the query of the later ones; steps per call [25]
+PASS  SMAP F (testing): the first 12 patches change the query of the later ones; steps per call [25]
+PASS  SMAP R (training): the first 12 patches do not change the query of the later ones; steps per call [1]
+PASS  SMAP R (testing): the first 12 patches do not change the query of the later ones; steps per call [1]
+PASS  SMAP F: a batch before does not change the output of the next one
+PASS  SMAP F: two training steps repeat bit by bit; Neocortex steps in training [25]
+PASS  SMAP R: a batch before does not change the output of the next one
+PASS  SMAP R: two training steps repeat bit by bit; Neocortex steps in training [1]
+PASS  SMAP D: a batch before does not change the output of the next one
+PASS  SMAP D: two training steps repeat bit by bit; Neocortex steps in training []
+PASS  PSM: parameters F = R = 144512, D = 128256, 12 patches
+PASS  PSM: F and R start from the same tensors (102) and leave the same random state
+PASS  PSM: only the reset switch differs
+PASS  PSM: same optimizer groups  [(18, 0.0001, 0.06), (24, 0.0001, 0.0)]
+PASS  PSM: D has no Neocortex
+PASS  PSM F (training): the first 6 patches change the query of the later ones; steps per call [12]
+PASS  PSM F (testing): the first 6 patches change the query of the later ones; steps per call [12]
+PASS  PSM R (training): the first 6 patches do not change the query of the later ones; steps per call [1]
+PASS  PSM R (testing): the first 6 patches do not change the query of the later ones; steps per call [1]
+PASS  PSM F: a batch before does not change the output of the next one
+PASS  PSM F: two training steps repeat bit by bit; Neocortex steps in training [12]
+PASS  PSM R: a batch before does not change the output of the next one
+PASS  PSM R: two training steps repeat bit by bit; Neocortex steps in training [1]
+PASS  PSM D: a batch before does not change the output of the next one
+PASS  PSM D: two training steps repeat bit by bit; Neocortex steps in training []
+81 checks, 0 failed

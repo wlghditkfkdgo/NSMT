@@ -1,0 +1,34 @@
+PASS  cut rows of the four training files  {'SMD': 566724, 'MSL': 46653, 'SMAP': 108146, 'PSM': 105984}
+PASS  cut = floor(0.8 n) for n = 100 .. 5000
+PASS  clean: training part = the first 80 % of the rows, validation = the rest
+PASS  clean: scaler from the first part only (a shift of 1000 in the last 20 % does not enter)
+PASS  clean: rows keep their order and place
+PASS  legacy: everything is trained on, the scaler sees everything, validation = the last 20 % of it
+PASS  index report = brute force (8 sizes / steps): no row in both parts, every validation row scored
+PASS  windows per row = brute force (80 cases); with the end window every row is covered
+PASS  SMD test file (708420 rows, step 100): 7085 windows with the end window, 20 rows only in it, 80 rows twice
+PASS  step 1: an inner row is in 100 windows, the first and last row in 1
+PASS  n 530 step 100: a window-independent error comes back at its own row
+PASS  n 530 step 100: a window-dependent error = the mean over the windows (brute force, 2 workers)
+PASS  n 530 step 1: a window-independent error comes back at its own row
+PASS  n 530 step 1: a window-dependent error = the mean over the windows (brute force, 2 workers)
+PASS  n 400 step 100: a window-independent error comes back at its own row
+PASS  n 400 step 100: a window-dependent error = the mean over the windows (brute force, 2 workers)
+PASS  without the end window the rows left over have count 0 (gate mode)
+PASS  threshold = the 99th percentile of the validation scores
+PASS  threshold does not move with the test scores
+PASS  AP over the rows
+PASS  F1 before the adjustment from the flagged rows
+PASS  F1 after the adjustment: the hit segment counts completely, false alarms unchanged
+PASS  both F1 values = 2TP / (2TP + FP + FN)
+PASS  point adjustment by segments, row 0 and the last row included (7 cases)
+PASS  the published helper leaves row 0 out (review 2)
+PASS  300 random cases: = brute force; = the published helper outside row 0
+PASS  metrics refuse another length and non-finite scores
+PASS  the guard refuses the test files (8 ways, one in a loader process) and allows the training file and other folders
+PASS  csv test file: time column dropped, empty cell = 0, labels by row, equal time columns seen
+PASS  csv test file: shifted time columns are an error (nothing is scored)  PSM: the time columns of the test file and of the label file differ
+PASS  csv test file: 3 and 3.0 are the same time
+PASS  time columns that are not numbers are compared as text
+PASS  a label file of another length, with other values or with one class is refused
+33 checks, 0 failed
