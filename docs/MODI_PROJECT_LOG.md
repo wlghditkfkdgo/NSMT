@@ -38748,3 +38748,129 @@ cd nsmt_flif_v1/classification && CUDA_VISIBLE_DEVICES=<g> DATA=<...> python -I 
 - local만(commit 안 함): checkpoint, TensorBoard event, console 출력, state 폴더(`wt-nsmt-qa36run/NSMT/scripts/queues/qa36`, `wt-nsmt-qa36run2/NSMT/scripts/queues/qa36e`, `wt-nsmt-qa36run3/NSMT/scripts/queues/{qa36r, qa36v3}`)와 run 폴더.
 - 문서: 이 항목. PAPER_DRAFT와 원고는 바꾸지 않았다(다음 근거 번호 N81은 비워 둠). Codex와의 contribution 논의용 분석은 이 commit 뒤에 `NSMT/scripts/queues/claude_handoff_20261227/qa36-contribution-claude.md`에 둔다(local, commit 안 함).
 - commit: 이 commit(부모 5e58784d2 = 정정 3), tag `exp/nsmt-flif-neo-20261228-qa36`(완료된 실험의 결과 tag). 앞의 네 tag `…-20261227-qa36-prereg`, `…-20261227-qa36-prereg2`, `…-20261228-qa36-prereg3`, `…-20261228-qa36-prereg4`는 결과 전 snapshot이다.
+
+## 2026-12-28 17:33 KST — qa37 / E39 사전 등록 (snapshot; 결과 전): 순서 때문에 바뀐 점수의 후보 평균과 상대적 편차를 분리하는 고정 가중치 분석(P0)과 고정 순열 학습 6건(P1) — MIT-BIH 검증 분할만, test 미사용
+
+**이 항목은 등록이다. 학습과 평가 결과는 아직 없다(not run).**
+
+### 1. 근거와 범위
+
+- **지시**: 2026-12-28 17:16 KST 전달문(세션 `nsmt-qa37-delivery-only`; 사본 주 checkout `NSMT/scripts/queues/claude_handoff_20261227/qa37-request.ko.txt`)과 기획안 `NSMT/docs/NSMT_CONTRIBUTIONS_AND_ABLATIONS_20261228_KO.md` §6(sha256 `8a6966cb8108…`). 사용자가 중요 실험의 즉시 실행을 지시했고, Codex는 감시 · 감사 · 최종 보고를 맡는다.
+- **포함**: P0(학습 없음)와 P1(고정 순열 6건). **제외**: 조건부 60건, 선택 20건, ETT, SHD, 재검색.
+- **branch · 기준**: `exp/nsmt-flif-neo`, base commit f8509ce61(qa36 결과). 실행은 이 commit의 새 checkout `wt-nsmt-qa37run`에서 한다.
+- **자료**: `5class_mitbih_train_7_187.csv`의 StratifiedKFold(5, shuffle, random_state 42) fold 0. 학습 61,289 beat, 검증 15,323 beat(N 12,683 / S 389 / V 1,013 / F 113 / Q 1,125). beat 단위 분할이고 환자 분리가 아니다. test 파일은 `dataloader.VAL_ONLY`가 막는다. 저장 run의 `final+result.csv`도 읽지 않는다.
+
+### 2. 질문
+
+1. qa36에서 앞 절반의 Neocortex 순서를 섞으면 8/8 F1이 9.814 %p 떨어졌다. 이 손실은 후보마다 다르게 읽는 부분(편차)에서 오는가, 모든 후보를 함께 더 세게 또는 약하게 읽는 부분(평균)에서 오는가?
+2. 그 효과는 파형이 남은 뒤쪽 위치에서 생기는가, 전부 0인 빈 구간에서 생기는가?
+3. 학습 내내 같은 비시간 순서를 쓰면 정상 순서보다 낮은가? 무작위 순서 대조가 낮았던 이유가 표본마다 바뀌는 잡음인지 확인한다.
+
+### 3. P0 — 고정 가중치 분석 (`eval_qa37.py --mode p0`)
+
+- **대상**: qa36의 저장 가중치. 정상 순서 F, 무작위 순서 S, 상태 초기화 M × 길이 8/8 · 32/8 · 16/8 · 24/8 × seed 42 · 7 · 2026 = 36개. 위치 편향은 끔. F가 본 분석이고 S와 M은 대조다. 실행 순서는 F 8/8, F 32/8, F 16/8, F 24/8, 그다음 M과 S다.
+- **개입**: qa36 `dep`와 같다. 앞 12 token의 Neocortex 순서를 저장된 순열 5개로 섞고 뒤 12 token의 Query만 바꾼다. 원본 E · K · V · 앞쪽 Query · 가중치는 그대로다.
+- **분해**: 각 Query 행(head · spike step별)의 후보 24개 점수를 S = μ1 + d로 나눈다. float64로 계산하고 섞은 행을 float32로 되돌린다. 순열 쪽은 μ′, d′다.
+
+| 상태 | 평균 | 편차 | 읽는 법 |
+|---|---|---|---|
+| orig | μ | d | 원래 예측 |
+| full | μ′ | d′ | 전체 Query 교체 |
+| dev | μ | d′ | 원본에서 편차만 교체 / 전체에서 평균만 복구 |
+| mean | μ′ | d | 원본에서 평균만 교체 / 전체에서 편차만 복구 |
+| dir | μ | \|d\|·d′/\|d′\| | 편차 크기를 보존하고 방향만 교체 |
+| mag | μ | \|d′\|·d/\|d\| | 방향을 보존하고 크기만 교체 |
+| rdir | μ′ | \|d′\|·d/\|d\| | 전체에서 방향만 복구 |
+| rmag | μ′ | \|d\|·d′/\|d′\| | 전체에서 크기만 복구 |
+
+- 섞은 점수로 A = S V를 만들어 Attention LIF 직전에 넣고, 그 뒤를 영상태에서 다시 계산한다. 이 전류가 하나의 자연스러운 Query에서 나올 수 있다고 가정하지 않는다.
+- **방향 비교에서 빼는 행**: |d| 또는 |d′|가 두 점수 행 노름 중 큰 값의 1e-6 이하. dir · mag · rdir · rmag에서 같은 행을 쓰고, 뺀 행은 출발점 값을 유지한다. 비율을 기록한다.
+- **같은 크기 대조**: 상태 X를 출발점 Y에서 만들 때의 전류 변화를 channel 축으로 96 · 192 · 288칸(head 2 · 4 · 6개) 순환 이동해 더한다. step · beat · token별 크기가 같다. 세 이동의 F1을 평균한다. 원본에서 가는 5개 상태와 전체에서 되돌리는 4개 상태에 모두 만든다.
+- **바꾸는 위치**: all(뒤 12개), wave(sample 중 0이 아닌 값이 있는 뒤쪽 token), blank(전부 0인 뒤쪽 token), com(가장 새 8 sample에 0이 아닌 값이 있는 뒤쪽 token; 네 길이에서 같은 위치, 8/8에서는 wave와 같음).
+- **항등 · 초기화 대조**: 섞지 않은 순열을 같은 경로로 넣어 모든 상태가 원본과 같은지 본다. M은 점수 변화가 정확히 0이어야 한다.
+- **재현**: 원본과 all의 full에서 confusion matrix가 qa36 저장 평가(순열 5개)와 같아야 한다. 다르면 그 run은 실패다.
+- **현재 spike가 같은 자리**(보조): 마지막 Neocortex 층의 spike가 원본과 순열에서 같은 head(48 channel), 다른 head, 384 channel이 모두 같은 token으로 나눠 full · dev · dir을 다시 잰다. 일치 수와 변화량을 먼저 낸다.
+- **지표**: macro-F1, class별 F1, beat별 cross-entropy(전체 · class별 평균), 점수 변화의 평균 · 편차 몫, 방향 cos, 크기 비, 전류의 상대 변화, attention spike가 바뀐 비율. 한 seed의 값은 순열 5개의 평균이다.
+
+**판정 규칙 (고정)**. 하락 = F1(orig) − F1(X). 초과 = F1(X의 같은 크기 대조) − F1(X). 회복 = F1(전체에서 되돌린 상태) − F1(full).
+- 어떤 부분이 통과하려면 초과 > 0과 회복 > 0이 **같은 seed에서 함께** 맞는 seed가 3개 중 2개 이상이고, 두 값의 seed 평균도 모두 양수여야 한다.
+- 주 판정은 **8/8 · wave**다. 32/8은 길이 대조, 나머지는 보고용이다.
+  - R1: 방향만 통과(평균과 크기는 미통과). 상대적 읽기를 쓰는 경로의 탐색 근거로 둔다.
+  - R2: 방향이 통과하고 평균 또는 크기도 통과. 경로 사용은 지지하되 주된 원인이라고 쓰지 않는다.
+  - R3: 방향은 미통과, 평균 또는 크기가 통과. 상대적 읽기로 쓰지 않는다.
+  - R4: 셋 다 미통과인데 전체 교체에는 효과가 있음(하락과 초과가 2개 이상 seed와 평균에서 양수). 결합 효과로만 둔다.
+  - R5: 어느 것도 없음.
+- **빈 구간 우세**: full의 blank 하락이 wave 하락보다 큰 seed가 2개 이상이고 평균도 크면 "padding 구간에 전달된 상태의 효과"로 범위를 좁힌다.
+- 부호 판정이라 크기를 말하지 않는다. 크기는 %p로 따로 적고, 프로젝트의 ±0.5 %p 기준을 함께 표시한다. 두 성분의 손실을 더해 기여율로 쓰지 않는다.
+
+### 4. P1 — 고정 순열 6건
+
+- **조건 X** = F + `--neo_shuffle --neo_shuffle_fixed k`. 모든 표본 · epoch · 평가에서 순열 하나를 Neocortex에만 적용하고 출력 위치를 되돌린다. Hippocampus 입력, K, V는 원래 순서다. 8/8, 위치 편향 끔 · 켬 × seed 42 · 7 · 2026 = 6건.
+- **순열**: `numpy default_rng(k).permutation(24)`, seed 42 → k 0, 7 → k 1, 2026 → k 2. 신호 · label · 결과를 보지 않고 정했다. k 0은 저장된 무작위 순서 대조 S의 평가용 순열이다.
+
+| k | 순열 | 시간 순서와의 Kendall τ |
+|---|---|---|
+| 0 | 18 4 21 10 11 2 22 6 23 3 20 8 0 16 12 19 13 7 5 17 14 9 1 15 | −0.080 |
+| 1 | 1 21 7 17 16 23 22 15 20 11 2 12 10 3 4 5 8 0 9 14 18 13 6 19 | −0.123 |
+| 2 | 22 20 19 14 16 7 6 23 12 18 2 11 10 13 0 15 21 17 9 5 3 4 8 1 | −0.420 |
+
+- S의 평가용 순열은 seed와 무관하게 k 0 하나다. 그래서 seed 7 · 2026의 X와 맞추려고 저장된 S model을 k 1 · k 2로도 평가한다(학습 없음).
+- **학습**: 저장 runner `run_mitbih4.sh`의 S 명령(VAL=1, PATCH=8, STRIDE=8, 편향 켬은 PE=1)에서 `--test`를 빼고 `--val_only 1`과 `--neo_shuffle_fixed k`를 넣는다. 나머지는 같다: AdamW lr 0.01, cosine 30 epoch, batch 512, embed 384, head 8, T_h 4. 마지막(30번째) epoch의 validation macro-F1을 쓴다.
+- **재현 run 2건**(6건과 별도, 병렬): S seed 42를 편향 끔(qa36 저장)과 켬(qa15 저장)으로 다시 학습해 `best_log_0.csv`가 byte 단위로 같은지 본다. 다르면 저장된 대조와 직접 비교하지 않는다.
+- **저장 대조**: F · S · M · U(Neocortex 제거) · Spikformer(DE)의 8/8 validation run(qa15, 편향 끔 · 켬 × 3 seed = 30개)을 같은 평가 code로 다시 평가해 저장된 `val_f1`과 6자리까지 맞춘다. 편향 켬은 추정 synaptic energy(syops, 검증 분할)도 잰다.
+- **주 판정**: 편향별로 F − X의 평균이 0.5 %p 이상이고 3 seed 중 2개 이상에서 F가 높으면 통과. 두 설정이 모두 실패하면 시간 순서의 고유 이득을 주장하지 않고 멈춘다. 다른 비교는 프로젝트의 ±0.5 %p · 2/3 seed 규칙이다.
+- P0의 주 판정이 R1 · R2가 아니면 6건은 별도의 순서 민감도 탐색으로만 두고 60건으로 넘어가지 않는다.
+
+### 5. 사전 예상 (blind가 아님: qa36 · qa15의 값을 안다)
+
+| # | 예상 | 확신 |
+|---|---|---|
+| e1 | 8/8의 전체 교체 효과는 빈 구간 우세 | 65 % |
+| e2 | 8/8 wave에서 방향 통과 | 55 % |
+| e3 | 8/8 wave에서 평균 미통과 | 60 % |
+| e4 | 8/8 wave에서 크기 미통과 | 75 % |
+| e5 | 8/8 wave의 full 하락 평균이 +0.5 – +4 %p | 60 % |
+| e6 | 8/8 all에서 dev 하락 > mean 하락 (seed 평균) | 60 % |
+| e7 | 32/8 wave의 full 하락 < 8/8 wave의 full 하락 (seed 평균) | 55 % |
+| e8 | 편향 끔: F − X 통과 (평균 약 +1.5) | 70 % |
+| e9 | 편향 켬: F − X 미통과 (평균 약 +0.4) | 60 % |
+| e10 | 편향 끔: X − S 평균 > 0 | 65 % |
+| e11 | 편향 끔: X를 원래 순서로 평가하면 5 %p 이상 하락 | 80 % |
+
+### 6. 기획안에서 내가 정하거나 더한 것
+
+채널 이동 칸 수(96 · 192 · 288)와 평균, 1e-6 기준, 통과 seed를 "같은 seed에서 두 방향 모두"로 읽은 것, com 위치, S · M을 P0에 넣은 것, 순열 k 0 · 1 · 2와 S의 재평가, 재현 run 2건, energy. 나머지는 §6대로다.
+
+### 7. code와 점검 (결과 전)
+
+- **바뀐 code**: `token_order.py` · `model.py` · `load_model.py` · `config.py`에 `--neo_shuffle_fixed`(기본 −1 = 이전과 같음, 폴더 `_nsfx<k>`). 새 파일 `eval_qa37.py`, `check_qa37_build.py`, `scripts/{qa37_jobs,qa37_driver,summarize_qa37}.py`, `results/flif-v1-qa37/qa37_manifest.json`(74 job, sha256 `7d0479f41484a294fcc11bd92624285d1da880947565d0963f5f6eb1ed7f46f5`). `eval_qa37.py` sha256 `b483cf5ab8af80357cde813241f0437aa6464a25561404a695b9dfa07fcd9118`.
+- **build 점검** 47개 PASS(`results/flif-v1-qa37/check_qa37_build.txt`): 기본 순열 생성이 이전 구현과 같음, 고정 순열에 난수 사용 없음, F · S · X의 초기 parameter가 같음, 학습 mode에서 모든 표본이 정한 순서로 들어가고 출력이 제자리로 돌아옴, 분해가 별도 numpy 반복문과 같음, 채널 이동이 크기를 보존함.
+- **smoke**: P0 1 batch에서 재구현 forward와 model forward가 bit 단위로 같고, 항등 순열의 모든 상태에서 logit 변화가 0. P1 학습 1 epoch와 driver의 완료 · 실패 처리를 확인했다. 저장된 편향 켬 S와 Spikformer(DE) seed 42의 `val_f1`을 6자리까지 재현했다. smoke에서 새 조건의 성능 값은 출력하지 않았다.
+- **판정 code**의 label과 규칙을 심은 값 11개로 확인했다. 실제 자료로는 not run.
+- **실행하지 않은 것**: 사전 Codex 감사(전달문이 후속 감사를 기다리지 말라고 함).
+
+### 8. 명령
+
+```
+cd <wt-nsmt-qa37run>/NSMT
+python3 -I -B nsmt_flif_v1/classification/scripts/qa37_driver.py --manifest nsmt_flif_v1/classification/results/flif-v1-qa37/qa37_manifest.json --manifest_sha <위 sha256> --state scripts/queues/qa37 --gpus 0,1,2,3 --train 2 --eval 2
+python -I -B scripts/summarize_qa37.py --state <NSMT>/scripts/queues/qa37 --manifest results/flif-v1-qa37/qa37_manifest.json --out <새 폴더>      # classification/에서
+```
+
+환경: snn_recall(Python 3.10), RTX A6000 4장, tmux. 원자료는 `scripts/queues/qa37/jobs/<id>/a<k>/`, 학습 log는 `classification/log/flif-v1-mitbih-qa37v/<id>/a<k>/`에 남는다(local). 요약 text만 Git에 넣는다.
+
+### 9. 한계 (미리 적음)
+
+- 이미 본 beat 단위 validation 분할이다. 환자 일반화를 판정하지 않는다. F class는 113 beat뿐이라 macro-F1 변화가 크게 흔들린다.
+- 사후에 제안된 분석이다. 순열 5개는 독립 표본이 아니다.
+- 채널을 옮긴 전류는 원래 조용한 channel에도 전류를 넣는다. 크기만 맞춘 대조이고, 자연스러운 Query에서 나온 전류가 아니다.
+- P1은 seed마다 순열이 하나라 순열 효과와 seed 효과가 섞인다. 고정 순열 하나가 모든 비시간 순서를 대표하지 않는다.
+- 0은 실제 관측값일 수 있어 빈 구간 정의에 오차가 있다. 신호 끝보다 앞에 있는 전부 0 token 수를 따로 센다.
+
+### 10. 이전 기록의 정정 (append)
+
+2026-12-28 02:15 qa36 결과 항목은 8/8 결과가 test에서 확인되지 않았다고만 적었다. **빠뜨린 사실이 있다.** 2026-12-15 07:14 qa15 항목 3절에는 같은 8/8 설정의 보고용 test 점수가 이미 있다(VAL=1 학습, 3 seed). 편향 끔에서 F − S +1.35, F − M +1.61, F − U +1.69, F − Spikformer(DE) +0.69 %p로 모두 뚜렷한 차이다. 편향 켬에서는 F − S +0.83만 뚜렷하고, F − M +0.38, F − U +0.20, F − Spikformer(DE) −0.23은 뚜렷하지 않다. 8/8의 절대 점수는 기본 설정보다 2.98 %p 낮다. 이 값들은 이번 실험의 선택이나 판정에 쓰지 않는다.
+
+### 11. 식별자
+
+등록 snapshot tag `exp/nsmt-flif-neo-20261228-qa37-prereg`(완료된 학습이 아니라 등록 시점의 snapshot). 결과 commit과 tag는 결과 항목에 적는다.

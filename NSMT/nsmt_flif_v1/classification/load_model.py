@@ -46,6 +46,7 @@ def _neo_kwargs(args):
                 neo_trep=int(getattr(args, 'neo_trep', 0) or 0),                                   # MODI 2026-12-13 (item 7: T = N ablation)
                 attn_scale_mult=float(getattr(args, 'attn_scale_mult', 1.0) or 1.0),               # MODI 2026-12-13 (item 6: attention scale)
                 neo_shuffle=getattr(args, 'neo_shuffle', False),                                   # MODI 2026-11-02
+                neo_shuffle_fixed=int(getattr(args, 'neo_shuffle_fixed', -1)),                      # MODI 2026-12-28 (qa37)
                 aux_shift=int(getattr(args, 'aux_shift', 0)),                                      # MODI 2026-11-20 (aux-target memory check)
                 head_pool=getattr(args, 'head_pool', 'mean'),                                      # MODI 2026-11-04 (H2)
                 cls_head_dropout=float(getattr(args, 'cls_head_dropout', 0.0) or 0.0),            # MODI 2026-12-10 (MIT-BIH recipe)

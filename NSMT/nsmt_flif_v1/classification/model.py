@@ -820,7 +820,10 @@ class myModel(nn.Module):
         # per-sample random in training, the fixed default_rng(0) permutation in evaluation) and its outputs are put back at the
         # original token positions, so the Neocortex output of token i still meets hippocampus token i and the hippocampus (keys /
         # values, relative position bias) keeps the true order; state still crosses tokens, but the history it carries is not the past
-        self.neo_shuffle = TokenShuffle(self.num_patches, kwargs.get('shuffle_seed', 0)) if kwargs.get('neo_shuffle', False) else None
+        _nsfx = int(kwargs.get('neo_shuffle_fixed', -1))              # MODI 2026-12-28 (qa37): k >= 0 = one fixed order (TokenShuffle)
+        if _nsfx >= 0 and not kwargs.get('neo_shuffle', False):
+            raise ValueError('neo_shuffle_fixed needs neo_shuffle')
+        self.neo_shuffle = TokenShuffle(self.num_patches, kwargs.get('shuffle_seed', 0), _nsfx) if kwargs.get('neo_shuffle', False) else None
         if self.neo_shuffle is not None and (not self.hippo_xattn or self.neo_memoryless or self.neo_bidir or self.neo_streams
                                              or self.token_shuffle is not None):
             raise ValueError('neo_shuffle: hippo_xattn with a unidirectional single-stream neocortex that keeps its memory '

@@ -1,0 +1,49 @@
+PASS b1 default = previous
+PASS b1 fixed 0
+PASS b1 fixed 1
+PASS b1 fixed 2
+PASS b1 no random draw
+PASS b3 decompose = the numpy loop  (max |diff| 2.3e-07)
+PASS b3 whole replacement is exact
+PASS b3 no change -> every state = the original
+-- ssa_pe 0
+PASS b2 same initial parameters (k 0)
+PASS b2 k 0 train True: every sample in the fixed order
+PASS b2 k 0 train True: output on the original positions
+PASS b2 k 0 train False: every sample in the fixed order
+PASS b2 k 0 train False: output on the original positions
+PASS b2 k 0 = S in evaluation mode
+PASS b2 same initial parameters (k 1)
+PASS b2 k 1 train True: every sample in the fixed order
+PASS b2 k 1 train True: output on the original positions
+PASS b2 k 1 train False: every sample in the fixed order
+PASS b2 k 1 train False: output on the original positions
+PASS b2 same initial parameters (k 2)
+PASS b2 k 2 train True: every sample in the fixed order
+PASS b2 k 2 train True: output on the original positions
+PASS b2 k 2 train False: every sample in the fixed order
+PASS b2 k 2 train False: output on the original positions
+PASS b2 fixed without neo_shuffle refused
+-- ssa_pe 1
+PASS b2 same initial parameters (k 0)
+PASS b2 k 0 train True: every sample in the fixed order
+PASS b2 k 0 train True: output on the original positions
+PASS b2 k 0 train False: every sample in the fixed order
+PASS b2 k 0 train False: output on the original positions
+PASS b2 k 0 = S in evaluation mode
+PASS b2 same initial parameters (k 1)
+PASS b2 k 1 train True: every sample in the fixed order
+PASS b2 k 1 train True: output on the original positions
+PASS b2 k 1 train False: every sample in the fixed order
+PASS b2 k 1 train False: output on the original positions
+PASS b2 same initial parameters (k 2)
+PASS b2 k 2 train True: every sample in the fixed order
+PASS b2 k 2 train True: output on the original positions
+PASS b2 k 2 train False: every sample in the fixed order
+PASS b2 k 2 train False: output on the original positions
+PASS b2 fixed without neo_shuffle refused
+PASS b4 tail = block_out + head = the model
+PASS b4 shift 96: same size, whole heads moved
+PASS b4 shift 192: same size, whole heads moved
+PASS b4 shift 288: same size, whole heads moved
+ALL PASS

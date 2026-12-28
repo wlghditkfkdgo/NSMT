@@ -238,6 +238,9 @@ def parse_arguments():
     snn_arg.add_argument('--neo_shuffle', action='store_true', default=False,
                          help='MODI 2026-11-02 order control: the Neocortex runs the tokens in a shuffled order and its outputs go back to the '
                               'original positions (hippocampus order unchanged)')
+    snn_arg.add_argument('--neo_shuffle_fixed', type=int, default=-1,
+                         help='MODI 2026-12-28 (qa37 / E39 P1; with --neo_shuffle only): k >= 0 = one fixed permutation '
+                              'default_rng(k).permutation(N) for every sample, epoch and the evaluation; -1 = random per sample in training')
     snn_arg.add_argument('--head_pool', choices=['mean', 'attn', 'last'], default='mean',   # MODI 2026-11-26: + last (Sleep-EDF target epoch)
                          help='MODI 2026-11-04 (H2): token pooling in front of the classification head (attn = learned-query attention pooling)')
     snn_arg.add_argument('--fc_head', choices=['flat', 'h6', 'mean', 'lowrank'], default='flat',   # MODI 2026-12-01: + mean (order-blind head); 12-02: + lowrank (rank = --fc_head_dim)
@@ -481,6 +484,8 @@ class Config():
             _iso += "_tshuf"
         if getattr(args, 'neo_shuffle', False):                           # MODI 2026-11-02
             _iso += "_nshuf"
+            if int(getattr(args, 'neo_shuffle_fixed', -1)) >= 0:          # MODI 2026-12-28 (qa37)
+                _iso += f"_nsfx{int(args.neo_shuffle_fixed)}"
         if int(getattr(args, 'neo_trep', 0) or 0):                          # MODI 2026-12-13 (item 7, T = N ablation)
             _iso += f"_ntrep{int(args.neo_trep)}"
         if int(getattr(args, 'token_lpad', 0) or 0):                        # MODI 2026-12-13 (item 6)

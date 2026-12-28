@@ -5,20 +5,27 @@ model's other random streams (initialisation, dropout, data order and crops) sta
 Evaluation: one fixed permutation for every window, numpy default_rng(0).permutation(N) -- the b = 1 shuffle of the cause
 analysis (rhythm_cause.block_perm(N, 1, 0)), so the eval-time shuffle of a normal-order model and a shuffle-trained model see the
 same order. The tokens themselves (patch contents, overlap included) are unchanged; only their positions move.
+
+MODI 2026-12-28 (qa37 / E39 P1): fixed = k >= 0 -> one fixed permutation numpy default_rng(k).permutation(N) for every sample, every
+epoch and the evaluation (no random draw at all; --neo_shuffle_fixed k). k = 0 is the evaluation permutation of the per-sample random
+control. fixed = -1 (default): unchanged.
 """
 import numpy as np
 import torch
 
 
 class TokenShuffle:
-    def __init__(self, n, seed):
+    def __init__(self, n, seed, fixed=-1):
         self.n, self.seed = int(n), int(seed)
         self.gen = None
-        self.eval_perm = torch.as_tensor(np.random.default_rng(0).permutation(self.n))
+        self.fixed = int(fixed)                                        # MODI 2026-12-28 (qa37): -1 = per-sample random in training
+        self.eval_perm = torch.as_tensor(np.random.default_rng(max(self.fixed, 0)).permutation(self.n))
+        if self.fixed >= 0 and bool((self.eval_perm == torch.arange(self.n)).all()):
+            raise ValueError(f'fixed token order {self.fixed}: the identity permutation of {self.n} tokens')
 
     def perms(self, B, device, training):
         """[B, N] permutations (row b: token order of sample b)."""
-        if not training:
+        if not training or self.fixed >= 0:                            # MODI 2026-12-28 (qa37): fixed order in training too
             return self.eval_perm.to(device).unsqueeze(0).expand(B, -1)
         if self.gen is None or self.gen.device != torch.device(device):
             self.gen = torch.Generator(device=device); self.gen.manual_seed(self.seed + 1)
