@@ -217,6 +217,11 @@ def parse_arguments():
                          help='MODI 2026-12-27 (qa36): 1 = validation only: MIT-BIH needs --mitbih_val and refuses --test and every '
                               'test-file loader; ETT (train_forecast.py) builds no test split and evaluates the final weights on the '
                               'validation split; the run folder must be new (no best_log_0.csv). 0 = unchanged')
+    snn_arg.add_argument('--test_last', type=int, choices=[0, 1], default=0,
+                         help='MODI 2026-12-28 (qa38): MIT-BIH full-training-file protocol (no --mitbih_val, with --test, cosine schedule): '
+                              '1 = no per-epoch evaluation of the test file; every test loader is refused until the weights of the last '
+                              'epoch are saved, then the one final evaluation runs. Training order, RNG and the final weights are those of '
+                              '0 (every epoch starts with set_random_seed; checked against stored runs). 0 = unchanged')
     # MODI 2026-12-24 (qa35, dendrite proposal stage 2; pop LIF memd query model only; 'none' = unchanged)
     snn_arg.add_argument('--neo_dend', choices=['none', 'graded', 'lif'], default='none',
                          help='MODI 2026-12-24 (qa35): the soma-free Neocortex: every Neocortex site has 4 self-firing branches (tau 4 / 8 / '

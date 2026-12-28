@@ -252,6 +252,16 @@ def train(args:Config):
         _tmod.VAL_ONLY = True
         _qa36_mark(args, 'start', argv=list(_sys.argv), epochs=int(args.epoch), seed=int(args.seed))
     # MODI 2026-12-27 (qa36) end
+    # MODI 2026-12-28 (qa38 / E40): --test_last 1 = the full-training-file protocol without the per-epoch evaluation of the test file:
+    # create_loader and evaluation() refuse the test file until the weights of the last epoch are saved. 0 (default): unchanged.
+    _tl = int(getattr(args, 'test_last', 0) or 0)
+    if _tl:
+        import dataloader as _dlmod, test as _tmod
+        if getattr(args, 'mitbih_val', False) or int(getattr(args, 'val_only', 0) or 0) or not getattr(args, 'test', False) or args.scheduler != 'cosine':
+            raise ValueError('--test_last 1: the full training file (no --mitbih_val / --val_only), --test and the cosine schedule only')
+        _dlmod.VAL_ONLY = True
+        _tmod.VAL_ONLY = True
+    # MODI 2026-12-28 (qa38) end
 
     logger = EpochLog(args.save_log_path, kids=0)
     early_stopping_pre = EarlyStopping(verbose=True)
@@ -265,6 +275,8 @@ def train(args:Config):
         train_loader = loader[0]
         val_loader = loader[1]
         
+    elif _tl:                                                          # MODI 2026-12-28 (qa38): the test file stays closed during training
+        train_loader, val_loader = loader, None
     else:
         train_loader = loader
         val_loader, _ = create_loader(train=False, batch_size=args.batch_size, num_classes=args.num_classes, data_root=args.root_path+'/5class_mitbih_test_3_187.csv', data_window_size=187, num_workers=args.num_workers)
@@ -317,7 +329,7 @@ def train(args:Config):
         train_result = train_one_epoch(model, train_loader, criterion, optimizer1, args.alpha, args.device) 
         if _mcal_probe is not None:                                    # MODI 2026-12-23 (qa27 M_cal): this epoch's training forwards
             _mcal_probe.end_epoch(epoch, args.save_log_path)
-        val_result = val_one_epoch(model, val_loader, test_criterion, args.num_classes, args.alpha, args.device) 
+        val_result = {} if _tl else val_one_epoch(model, val_loader, test_criterion, args.num_classes, args.alpha, args.device)   # MODI 2026-12-28 (qa38): {} = no val columns
         
         if args.scheduler == 'reduce':
             scheduler1.step(val_result['loss'])
@@ -352,6 +364,10 @@ def train(args:Config):
     if int(getattr(args, 'val_only', 0) or 0):                        # MODI 2026-12-27 (qa36): the end record (after the weights)
         _qa36_mark(args, 'end', epochs_run=int(epoch) + 1, weights=os.path.join(args.save_model_state_path, 'best+model.pt'))
     
+    if _tl:                                                            # MODI 2026-12-28 (qa38): the weights are saved; the final evaluation may read the test file
+        _dlmod.VAL_ONLY = False
+        _tmod.VAL_ONLY = False
+        print('test_last: weights of the last epoch saved, final evaluation on the test file')
     if args.test:
         
         last_epoch = args.epoch - 1

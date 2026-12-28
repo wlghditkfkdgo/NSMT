@@ -19,6 +19,10 @@
 #   from training batches only so that the initial firing matches the state-carrying model's; classification/mcal.py);
 #   rd_pop_lif_memd only (checked before python). The stdout name and the run folder carry COND (folder _nomem_ncal). Every other
 #   condition: unchanged (check_qa27_cmd.sh).
+# MODI 2026-12-28 (qa38 / E40; pre-registered in docs/MODI_PROJECT_LOG.md): rd_pop_lif_spk (= Qs) also takes the last suffix _kv (KVs:
+#   --hippo_xattn_mode replace instead of query, nothing else: queries from the hippocampus, keys and values from the Neocortex soma
+#   spikes); rd_pop_lif_spk only (checked before python). The stdout name carries COND, the run folder has no _xaquery. Every other
+#   condition: unchanged (check_qa38_cmd.py).
 # MODI 2026-12-23 (qa29 X1, SpikeWeave-inspired Q/K routing; to be pre-registered in docs/MODI_PROJECT_LOG.md): rd_pop_lif_spk (= Qs, the
 #   spike-projected query: the options of nsmt4q_pop_lif_msn_sde) also takes the last suffix _nqk (--neo_key_neo 1: QKs, the attention
 #   keys also from the Neocortex soma spikes, values hippocampus); rd_pop_lif_spk only (checked before python). The stdout name and the
@@ -236,6 +240,7 @@ case $COND in
       *_nmlcal) RB=${RB%_nmlcal}; CX="--neo_memoryless --neo_mcal 1" ;;   # MODI 2026-12-23 (qa27 M_cal)
       *_mtqm) RB=${RB%_mtqm}; CX="--neo_mtq member" ;; *_mtqs) RB=${RB%_mtqs}; CX="--neo_mtq soma" ;;   # MODI 2026-12-21 (qa22)
       *_nqk) RB=${RB%_nqk}; CX="--neo_key_neo 1" ;;   # MODI 2026-12-23 (qa29 X1)
+      *_kv) RB=${RB%_kv}; CX="@kv" ;;   # MODI 2026-12-28 (qa38 KVs): '@kv' is a marker, never an option (see the CF line below)
       *_q0) RB=${RB%_q0}; CX="--neo_qform soma_proj" ;; *_q1) RB=${RB%_q1}; CX="--neo_qform branch_proj" ;; *_q2) RB=${RB%_q2}; CX="--neo_qform branch_proj_lif" ;;   # MODI 2026-12-23 (qa31)
       *_nkm) RB=${RB%_nkm}; CX="--neo_key_mem graded" ;; *_nkms) RB=${RB%_nkms}; CX="--neo_key_mem lif" ;;   # MODI 2026-12-24 (qa33)
       *_dendq) RB=${RB%_dendq}; CX="--neo_dend lif" ;; *_dend) RB=${RB%_dend}; CX="--neo_dend graded" ;;   # MODI 2026-12-24 (qa35)
@@ -264,7 +269,14 @@ case $COND in
     if [[ $CX == "--neo_dend "* ]] && { [ "$RN" != pop_lif ] || [ "$RR" != memd ] || [ "$RX" != "--neo_readout memd" ]; }; then echo "bad cond $COND: _dend / _dendq for rd_pop_lif_memd only"; exit 1; fi   # MODI 2026-12-24 (qa35)
     if [[ $CX == "--neo_init first" || $CX == "--neo_from_hippo 1" || $CX == --neo_kd_w* ]] && { [ "$RN" != pop_lif ] || [ "$RR" != memd ] || [ "$RX" != "--neo_readout memd" ]; }; then echo "bad cond $COND: _fill / _hq / _kd for rd_pop_lif_memd only"; exit 1; fi   # MODI 2026-12-11
     if [[ $CX == --neo_kd_w* ]]; then [[ ${KDW:-} =~ ^([0-9]+(\.[0-9]+)?|\.[0-9]+)$ ]] && awk -v v="$KDW" 'BEGIN{exit !(v+0>0)}' || { echo "_kd needs KDW, a plain decimal > 0"; exit 1; }; fi   # MODI 2026-12-11
-    CF="--model myModel $NF --hippo_T 4 --hippo_xattn --hippo_xattn_mode query --neo_grad 1.0 --neo_res ms --neuron_all lif${RX:+ $RX}${CX:+ $CX}" ;;
+    if [ "$CX" = "@kv" ]; then   # MODI 2026-12-28 (qa38 / E40, KVs): rd_pop_lif_spk with the two attention inputs exchanged -- queries from
+      #   the hippocampus embedding spikes (current patch), keys AND values from the last Neocortex layer's soma spikes (state path);
+      #   --hippo_xattn_mode replace = the key / value form of model.py; every module, parameter count and other option as rd_pop_lif_spk
+      { [ "$RN" = pop_lif ] && [ "$RR" = spk ] && [ -z "$RX" ]; } || { echo "bad cond $COND: _kv for rd_pop_lif_spk only"; exit 1; }
+      CF="--model myModel $NF --hippo_T 4 --hippo_xattn --hippo_xattn_mode replace --neo_grad 1.0 --neo_res ms --neuron_all lif"
+    else
+    CF="--model myModel $NF --hippo_T 4 --hippo_xattn --hippo_xattn_mode query --neo_grad 1.0 --neo_res ms --neuron_all lif${RX:+ $RX}${CX:+ $CX}"
+    fi ;;
   *) echo "bad cond $COND"; exit 1 ;;
 esac
 HT=${HT:-}                              # MODI 2026-12-24 (qa33): unset = unchanged (T_h 4)
@@ -306,6 +318,8 @@ fi
 SUITE=${SUITE:-flif-v1-mitbih-query-$(date +%Y%m%d)}
 EPOCHS=${EPOCHS:-30}
 LR=${LR:-0.01}; VAL=${VAL:-0}; VF=""; [ "$VAL" = 1 ] && VF="--mitbih_val"
+TLAST=${TLAST:-}                        # MODI 2026-12-28 (qa38): 1 = the test file is evaluated once, after the last epoch (--test_last 1); unset = unchanged
+if [ -n "$TLAST" ]; then [ "$TLAST" = 1 ] && [ "$VAL" = 0 ] || { echo "TLAST: 1 with VAL=0 only (unset = the test file is also evaluated after every epoch)"; exit 1; }; VF="--test_last 1"; fi
 PATCH=${PATCH:-}; STRIDE=${STRIDE:-}; TAULR=${TAULR:-}   # MODI 2026-12-02 (neuron swap): unset = unchanged
 if [ -n "$PATCH" ]; then [[ $PATCH =~ ^[1-9][0-9]*$ ]] && [ $((PATCH % 2)) -eq 0 ] && [ "$PATCH" -le 48 ] || { echo "PATCH: an even number 2-48 (unset = 32)"; exit 1; }; fi
 if [ -n "$STRIDE" ]; then PEFF=${PATCH:-32}
@@ -377,4 +391,4 @@ fi
 LRS=$(grep -aoE '^epoch +[0-9]+ \(lr=[0-9.e-]+\)' "$OUT" | grep -oE 'lr=[0-9.e-]+' | cut -d= -f2)
 EP=$(echo "$LRS" | grep -c .); LR_FINAL=$(echo "$LRS" | tail -1)
 PAR=$(grep -a 'number of parameters' "$OUT" | grep -oE '[0-9]+' | tail -1); t1=$(date +%s)
-echo "RESULT exp=nsmt_flif_v1_cls cond=$COND dataset=MITBIH seed=$S lr=$LR val=$VAL $VV $VALS epochs=$EPOCHS epochs_run=$EP lr_final=$LR_FINAL params=$PAR time_s=$((t1-t0)) pe=$PE${AUXS:+ auxs=$AUXS} wdx=$WDX${BS:+ bs=$BS}${WU:+ wu=$WU}${PATCH:+ patch=$PATCH}${STRIDE:+ stride=$STRIDE}${TAULR:+ taulr=$TAULR}${HWD:+ hwd=$HWD}${DROP:+ hdrop=$DROP}${PT:+ pt=$PT}${KDW:+ kdw=$KDW}${ASM:+ asm=$ASM}${HT:+ ht=$HT}${LPAD:+ lpad=$LPAD} sha=$SHA alpha=$ALPHA aux=$AUX dir=$D" | tee -a "$RES/raw.txt"
+echo "RESULT exp=nsmt_flif_v1_cls cond=$COND dataset=MITBIH seed=$S lr=$LR val=$VAL $VV $VALS epochs=$EPOCHS epochs_run=$EP lr_final=$LR_FINAL params=$PAR time_s=$((t1-t0)) pe=$PE${AUXS:+ auxs=$AUXS} wdx=$WDX${BS:+ bs=$BS}${WU:+ wu=$WU}${PATCH:+ patch=$PATCH}${STRIDE:+ stride=$STRIDE}${TAULR:+ taulr=$TAULR}${HWD:+ hwd=$HWD}${DROP:+ hdrop=$DROP}${PT:+ pt=$PT}${KDW:+ kdw=$KDW}${ASM:+ asm=$ASM}${HT:+ ht=$HT}${LPAD:+ lpad=$LPAD}${TLAST:+ tlast=$TLAST} sha=$SHA alpha=$ALPHA aux=$AUX dir=$D" | tee -a "$RES/raw.txt"

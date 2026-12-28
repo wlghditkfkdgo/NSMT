@@ -1,0 +1,101 @@
+PASS a Q: attention inputs  | q <- neocortex, k <- hippocampus, v <- hippocampus
+PASS a Q: signal forms and shapes  | Neocortex output 0/1 spikes (11, 32, 1, 384), K / V 0/1 (4, 32, 11, 384), Q 0/1 (4, 32, 11, 384)
+PASS a Q: every signal is active (share of nonzero entries)  | E 0.100, neo 0.103, k 0.097, v 0.073, q 0.109
+PASS b Q: Neocortex input of patches 0-4 replaced -> only Q change  | changed patches (early, later) {'q': (5, 6), 'k': (0, 0), 'v': (0, 0)}
+PASS b Q: later patches also change (state carried across patches)  | {'q': 6} of 6
+PASS b Q: hippocampus input of patches 0-4 replaced -> only K and V change, at those patches  | {'q': (0, 0), 'k': (5, 0), 'v': (5, 0)}
+PASS c Q: the Neocortex reaches the output only through Q  | logits unchanged with the held input(s): {'Q': True, 'KV': False, 'K': False, 'V': False}
+PASS d Q: the gradient reaches the Neocortex output, and only through Q  | sum|grad| 0.4058; K, V detached 0.4058; Q detached 0
+PASS d Q: K, V and Q projections and the Neocortex weights get a gradient  | k 10.19 v 12.85 q 11.8 Neocortex 86.45
+PASS e Q: no state left from the batch before
+PASS f Q: number of parameters  | 1,230,720
+PASS f Q: one loader built (training csv only)
+PASS a K: attention inputs  | q <- hippocampus, k <- neocortex, v <- neocortex
+PASS a K: signal forms and shapes  | Neocortex output 0/1 spikes (11, 32, 1, 384), K / V 0/1 (4, 32, 11, 384), Q 0/1 (4, 32, 11, 384)
+PASS a K: every signal is active (share of nonzero entries)  | E 0.097, neo 0.068, k 0.078, v 0.057, q 0.078
+PASS b K: Neocortex input of patches 0-4 replaced -> only K and V change  | changed patches (early, later) {'q': (0, 0), 'k': (5, 6), 'v': (5, 6)}
+PASS b K: later patches also change (state carried across patches)  | {'k': 6, 'v': 6} of 6
+PASS b K: hippocampus input of patches 0-4 replaced -> only Q change, at those patches  | {'q': (5, 0), 'k': (0, 0), 'v': (0, 0)}
+PASS c K: the Neocortex reaches the output only through K and V  | logits unchanged with the held input(s): {'Q': False, 'KV': True, 'K': False, 'V': False}
+PASS d K: the gradient reaches the Neocortex output, and only through K and V  | sum|grad| 0.9326; Q detached 0.9326; K, V detached 0
+PASS d K: K, V and Q projections and the Neocortex weights get a gradient  | k 11.98 v 24.27 q 12.5 Neocortex 168.2
+PASS e K: no state left from the batch before
+PASS f K: number of parameters  | 1,230,720
+PASS f K: one loader built (training csv only)
+PASS a F: attention inputs  | q <- neocortex (one copy) through q_bn only, k <- hippocampus, v <- hippocampus
+PASS a F: signal forms and shapes  | Neocortex output real-valued (11, 32, 1, 384), K / V 0/1 (4, 32, 11, 384), Q real-valued (32, 384, 11)
+PASS a F: every signal is active (share of nonzero entries)  | E 0.098, neo 1.000, k 0.087, v 0.075, q 1.000
+PASS b F: Neocortex input of patches 0-4 replaced -> only Q change  | changed patches (early, later) {'q': (5, 6), 'k': (0, 0), 'v': (0, 0)}
+PASS b F: later patches also change (state carried across patches)  | {'q': 6} of 6
+PASS b F: hippocampus input of patches 0-4 replaced -> only K and V change, at those patches  | {'q': (0, 0), 'k': (5, 0), 'v': (5, 0)}
+PASS c F: the Neocortex reaches the output only through Q  | logits unchanged with the held input(s): {'Q': True, 'KV': False, 'K': False, 'V': False}
+PASS d F: the gradient reaches the Neocortex output, and only through Q  | sum|grad| 0.09343; K, V detached 0.09343; Q detached 0
+PASS d F: K, V projections and the Neocortex weights get a gradient  | k 19.37 v 14.28 q 0 Neocortex 43.56
+PASS e F: no state left from the batch before
+PASS f F: number of parameters  | 1,083,264
+PASS f F: one loader built (training csv only)
+PASS a R: attention inputs  | q <- neocortex (one copy) through q_bn only, k <- hippocampus, v <- hippocampus
+PASS a R: signal forms and shapes  | Neocortex output real-valued (11, 32, 1, 384), K / V 0/1 (4, 32, 11, 384), Q real-valued (32, 384, 11)
+PASS a R: every signal is active (share of nonzero entries)  | E 0.096, neo 1.000, k 0.092, v 0.063, q 1.000
+PASS b R: Neocortex input of patches 0-4 replaced -> only Q change  | changed patches (early, later) {'q': (5, 6), 'k': (0, 0), 'v': (0, 0)}
+PASS b R: later patches also change (state carried across patches)  | {'q': 6} of 6
+PASS b R: hippocampus input of patches 0-4 replaced -> only K and V change, at those patches  | {'q': (0, 0), 'k': (5, 0), 'v': (5, 0)}
+PASS c R: the Neocortex reaches the output only through Q  | logits unchanged with the held input(s): {'Q': True, 'KV': False, 'K': False, 'V': False}
+PASS d R: the gradient reaches the Neocortex output, and only through Q  | sum|grad| 0.07409; K, V detached 0.07409; Q detached 0
+PASS d R: K, V projections and the Neocortex weights get a gradient  | k 9.181 v 9.556 q 0 Neocortex 25.68
+PASS e R: no state left from the batch before
+PASS f R: number of parameters  | 1,083,264
+PASS f R: one loader built (training csv only)
+PASS a S: attention inputs  | q <- neocortex (one copy) through q_bn only, k <- hippocampus, v <- hippocampus
+PASS a S: signal forms and shapes  | Neocortex output 0/1 spikes (11, 32, 1, 384), K / V 0/1 (4, 32, 11, 384), Q real-valued (32, 384, 11)
+PASS a S: every signal is active (share of nonzero entries)  | E 0.107, neo 0.085, k 0.067, v 0.077, q 1.000
+PASS b S: Neocortex input of patches 0-4 replaced -> only Q change  | changed patches (early, later) {'q': (5, 6), 'k': (0, 0), 'v': (0, 0)}
+PASS b S: later patches also change (state carried across patches)  | {'q': 6} of 6
+PASS b S: hippocampus input of patches 0-4 replaced -> only K and V change, at those patches  | {'q': (0, 0), 'k': (5, 0), 'v': (5, 0)}
+PASS c S: the Neocortex reaches the output only through Q  | logits unchanged with the held input(s): {'Q': True, 'KV': False, 'K': False, 'V': False}
+PASS d S: the gradient reaches the Neocortex output, and only through Q  | sum|grad| 1.58; K, V detached 1.58; Q detached 0
+PASS d S: K, V projections and the Neocortex weights get a gradient  | k 13.9 v 25.56 q 0 Neocortex 76.32
+PASS e S: no state left from the batch before
+PASS f S: number of parameters  | 1,083,264
+PASS f S: one loader built (training csv only)
+PASS a L: attention inputs  | q <- neocortex (one copy) through q_bn only, k <- hippocampus, v <- hippocampus
+PASS a L: signal forms and shapes  | Neocortex output real-valued (11, 32, 1, 384), K / V 0/1 (4, 32, 11, 384), Q real-valued (32, 384, 11)
+PASS a L: every signal is active (share of nonzero entries)  | E 0.104, neo 1.000, k 0.087, v 0.067, q 1.000
+PASS b L: Neocortex input of patches 0-4 replaced -> only Q change  | changed patches (early, later) {'q': (5, 6), 'k': (0, 0), 'v': (0, 0)}
+PASS b L: later patches also change (state carried across patches)  | {'q': 6} of 6
+PASS b L: hippocampus input of patches 0-4 replaced -> only K and V change, at those patches  | {'q': (0, 0), 'k': (5, 0), 'v': (5, 0)}
+PASS c L: the Neocortex reaches the output only through Q  | logits unchanged with the held input(s): {'Q': True, 'KV': False, 'K': False, 'V': False}
+PASS d L: the gradient reaches the Neocortex output, and only through Q  | sum|grad| 0.05191; K, V detached 0.05191; Q detached 0
+PASS d L: K, V projections and the Neocortex weights get a gradient  | k 17.86 v 15.5 q 0 Neocortex 55.38
+PASS e L: no state left from the batch before
+PASS f L: number of parameters  | 1,078,656
+PASS f L: one loader built (training csv only)
+PASS a M8: attention inputs  | q <- neocortex (one copy) through q_bn only, k <- hippocampus, v <- hippocampus
+PASS a M8: signal forms and shapes  | Neocortex output real-valued (24, 32, 1, 384), K / V 0/1 (4, 32, 24, 384), Q real-valued (32, 384, 24)
+PASS a M8: every signal is active (share of nonzero entries)  | E 0.119, neo 1.000, k 0.079, v 0.058, q 1.000
+PASS b M8: Neocortex input of patches 0-11 replaced -> only Q change  | changed patches (early, later) {'q': (12, 0), 'k': (0, 0), 'v': (0, 0)}
+PASS b M8: later patches do not change (state reset at every patch)  | {'q': 0} of 12
+PASS b M8: hippocampus input of patches 0-11 replaced -> only K and V change, at those patches  | {'q': (0, 0), 'k': (12, 0), 'v': (12, 0)}
+PASS c M8: the Neocortex reaches the output only through Q  | logits unchanged with the held input(s): {'Q': True, 'KV': False, 'K': False, 'V': False}
+PASS d M8: the gradient reaches the Neocortex output, and only through Q  | sum|grad| 1.295; K, V detached 1.295; Q detached 0
+PASS d M8: K, V projections and the Neocortex weights get a gradient  | k 50.96 v 26.5 q 0 Neocortex 22.47
+PASS e M8: no state left from the batch before
+PASS f M8: number of parameters  | 1,055,616
+PASS f M8: one loader built (training csv only)
+PASS a P8: attention inputs  | q <- neocortex (one copy) through q_bn only, k <- hippocampus, v <- hippocampus
+PASS a P8: signal forms and shapes  | Neocortex output real-valued (24, 32, 1, 384), K / V 0/1 (4, 32, 24, 384), Q real-valued (32, 384, 24)
+PASS a P8: every signal is active (share of nonzero entries)  | E 0.114, neo 1.000, k 0.071, v 0.062, q 1.000
+PASS b P8: Neocortex input of patches 0-11 replaced -> only Q change  | changed patches (early, later) {'q': (12, 0), 'k': (0, 0), 'v': (0, 0)}
+PASS b P8: later patches do not change (state reset at every patch)  | {'q': 0} of 12
+PASS b P8: hippocampus input of patches 0-11 replaced -> only K and V change, at those patches  | {'q': (0, 0), 'k': (12, 0), 'v': (12, 0)}
+PASS c P8: the Neocortex reaches the output only through Q  | logits unchanged with the held input(s): {'Q': True, 'KV': False, 'K': False, 'V': False}
+PASS d P8: the gradient reaches the Neocortex output, and only through Q  | sum|grad| 1.295; K, V detached 1.295; Q detached 0
+PASS d P8: K, V projections and the Neocortex weights get a gradient  | k 50.96 v 26.5 q 0 Neocortex 22.47
+PASS e P8: no state left from the batch before
+PASS f P8: number of parameters  | 1,064,832
+PASS f P8: one loader built (training csv only)
+PASS f K = Q: same modules, initial values, optimizer groups and RNG state  | 87 tensors
+PASS f P8 = M8 + the position table  | new ['neo_qpos_table'] (24, 1, 1, 384), 1,064,832 - 1,055,616 parameters
+PASS g P8 at the zero table = M8: logits, training loss and every shared gradient  | 34 shared tensors, different []
+PASS g P8: every patch of the table gets a gradient  | sum|grad| 0.6933
+100 checks, 0 failed

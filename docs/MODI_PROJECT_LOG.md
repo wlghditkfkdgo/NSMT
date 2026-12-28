@@ -39159,3 +39159,94 @@ python -I -B scripts/summarize_qa37.py --state <NSMT>/scripts/queues/qa37 --mani
 ### 3. 의견 문장의 풀이
 
 결과 항목 §8의 "경우 A가 낫다"는 기여 구성에 대한 의견이다. SpikeWeave 발표 여부와 상관없이 A의 세 기여를 기본으로 두고, 발표 전이면 그 인용과 직접 비교만 뺀다는 뜻이다(같은 날 16:30 전략 검토와 같다). 기획안의 서론 계획은 편집상 경우 B의 문제 제기를 추천한다. 결정은 사용자가 한다.
+
+## 2026-12-28 22:59 KST — qa38 / E40 사전 등록 1부 (snapshot; 결과 전): MIT-BIH 14건 — 24패치의 위치표 대조 3건, 11패치의 상태 위치(K·V) 5건, 질의 신호 · 단일 LIF의 부족한 seed 6건
+
+**이 항목은 등록이다. 아래 14건의 결과는 아직 없다(not run). 이상 탐지 36건은 2부로 따로 등록한다.**
+
+### 1. 근거와 범위
+
+- **지시**: 2026-12-28 22:28 KST 전달문(세션 `nsmt-qa38-delivery-only`; 사본 주 checkout `NSMT/scripts/queues/claude_handoff_20261227/qa38-request.ko.txt`, sha256 `b294685a1687…`). 전달문은 사용자가 승인했다고 적었다. 이 세션에 직접 입력된 승인은 아니다. 내용은 내가 같은 날 사용자에게 제안한 14건 + 36건과 같다.
+- **검토 반영**: 전달 세션의 "QA38 검토 1"(22:35)에서 (가) K·V 배치의 1차 비교를 `rd_pop_lif_spk` 5 seed로 고정, (나) 직접 막전위 질의와의 차이는 구조 간 비교로 분리, (다) 11패치에서 test를 매 epoch 열지 않기를 받아들였다.
+- **제외**: 조건부 12건, ETT, SHD, 재검색.
+- **branch · 기준**: `exp/nsmt-flif-neo`, base commit dac779b2e. 실행은 이 commit의 새 checkout `wt-nsmt-qa38run`에서 한다.
+- **기준 문서**: `overleaf/README.md`와 `introduction.tex` v3의 세 기여(막전위 질의, 이어 온 상태, 세 과제 공통 backbone).
+
+### 2. 질문
+
+1. **위치표 대조(24패치).** 상태를 이어 가는 이득(F − M +1.955 %p)을, 상태를 매 패치 지우고 학습 위치표를 더한 model도 얻는가?
+2. **상태를 어디에 쓰는가(11패치).** 같은 Neocortex 발화를 Q로 쓰는 것과 K·V로 쓰는 것이 다른가?
+3. **질의 신호와 뉴런(11패치).** reset 후 막전위, 발화 직접 질의, 단일 LIF와의 비교를 5 seed로 채우면 판정이 바뀌는가?
+
+### 3. 조건의 정의 (code로 확인한 것)
+
+| 이름 | Q | K · V | parameter | 새 run |
+|---|---|---|---|---|
+| F (NSMT) | Neocortex 마지막 층의 reset 전 막전위, BN만 (실수) | Hippocampus 발화, Linear + BN + LIF | 1,083,264 | 저장 |
+| Qs (`rd_pop_lif_spk`) | Neocortex 마지막 층의 발화, Linear + BN + LIF (0/1) | Hippocampus 발화, 같음 | 1,230,720 | 저장 |
+| **KVs** (`rd_pop_lif_spk_kv`, 새 접미사) | Hippocampus 발화, Linear + BN + LIF (0/1) | **둘 다** Neocortex 마지막 층의 발화, Linear + BN + LIF | 1,230,720 | 5건 |
+| memr / spkd | reset 후 막전위 / 발화, BN만 | Hippocampus 발화 | 1,083,264 | 각 2건 |
+| lif | 단일 LIF Neocortex의 reset 전 막전위, BN만 | Hippocampus 발화 | 1,078,656 | 2건 |
+| P (24패치, `rd_pop_lif_memd_npos`) | 매 패치 초기화한 막전위 + 학습 절대 위치표 [24, 1, 1, 384], BN만 | Hippocampus 발화 | 1,064,832 (M + 9,216) | 3건 |
+
+- KVs는 Qs의 명령에서 `--hippo_xattn_mode query`를 `replace`로 바꾼 것 하나뿐이다. `--neo_key_mem`(K만 바꿈)이나 `--neo_key_neo`(QKs)로는 V가 바뀌지 않아 쓰지 않았다.
+- **점검 (`check_qa38_build.py`, 100개 통과; 출력 `results/flif-v1-qa38/check_qa38_build.txt`).** 실제 학습 경로로 만든 model에서 확인했다.
+  - 출처: q · k · v Linear에 들어오는 tensor를 hook으로 잡아 두 출력과 비교했다. KVs는 Q = Hippocampus, K = V = Neocortex, Qs는 반대다.
+  - 개입: Neocortex 입력의 앞 절반만 바꾸면 KVs는 K와 V만, 나머지 조건은 Q만 바뀐다. 뒤 절반의 패치도 바뀌므로 상태가 이어진다. M과 P에서는 뒤 절반이 바뀌지 않는다.
+  - 절단: 그 입력을 원래 값으로 붙잡으면 logit이 bit 단위로 원래와 같다. **Attention block은 하나이고, 상태가 출력에 닿는 길은 표의 자리뿐이다.** 뒤 block을 거친 간접 영향은 없다. 상태는 Attention 출력을 통해서만 MLP와 head에 닿는다.
+  - gradient: 그 입력을 detach하면 Neocortex로 가는 gradient가 0이고, 다른 쪽을 detach하면 그대로다.
+  - reset: 앞 batch가 다음 batch의 출력을 바꾸지 않는다.
+  - KVs와 Qs는 module, 초기값 87개 tensor, optimizer group, 난수 상태가 같다.
+  - P는 위치표가 0일 때 M과 logit, 학습 loss, 공유 parameter 34개의 gradient가 모두 같고, 위치표 24행이 모두 gradient를 받는다.
+
+**섞인 요인.**
+- **Qs − KVs는 자리만 다르다.** 신호(0/1 발화), projection, parameter, 초기값이 같다. 다만 자리를 바꾸면 현재 패치의 입력(Hippocampus 발화)이 Q로 가므로, "상태를 K·V에 둔 효과"와 "현재 입력을 Q에 둔 효과"는 나뉘지 않는다.
+- **F − KVs는 구조 간 비교다.** 자리, 신호(실수 대 0/1), 질의 projection(없음 대 있음), parameter(147,456개 차이)가 함께 다르다. 따로 제시하고 자리의 효과로 쓰지 않는다.
+- F − lif는 뉴런과 함께 parameter 4,608개가 다르다.
+
+### 4. 자료, 분할, 학습
+
+| 항목 | 24패치 (P 3건) | 11패치 (11건) |
+|---|---|---|
+| 패치 | 길이 8, 보폭 8 | 길이 32, 보폭 16 |
+| 학습 자료 | `5class_mitbih_train_7_187.csv`의 StratifiedKFold(5, shuffle, random_state 42) fold 0의 학습 쪽 61,289 beat | 학습 파일 전체 76,612 beat |
+| 평가 자료 | 같은 fold의 검증 15,323 beat. **test 파일은 열지 않는다**(`--val_only 1`) | `5class_mitbih_test_3_187.csv` 32,833 beat |
+| 고르는 epoch | 없음. 30번째 epoch 고정 | 없음. 30번째 epoch 고정 |
+| seed | 42 / 7 / 2026 | KVs 42 / 7 / 2026 / 123 / 1024; memr · spkd · lif 123 / 1024 |
+
+- 공통: 위치 편향 끔, AdamW lr 0.01, cosine 30 epoch, batch 512, embed 384, head 8, T_h 4, Neocortex 2층.
+- **11패치의 test 사용을 줄였다.** 저장된 run은 매 epoch 뒤에 test 파일을 평가해 기록했다(선택에는 쓰지 않음). 새 옵션 `--test_last 1`(runner env `TLAST=1`)은 마지막 epoch의 가중치를 저장할 때까지 test loader를 거절하고 마지막에 한 번만 평가한다. epoch마다 난수를 다시 정하므로 학습은 같다. 2 epoch 시험에서 두 방식의 가중치 파일이 byte 단위로 같았다. 아래 재현 run 5건이 30 epoch에서 다시 확인한다.
+- **test 재사용 한계.** 이 test 파일은 지금까지 많은 조건의 비교에 쓰였다. 이번 11패치 비교도 새 독립 확인이 아니다. beat 단위 분할이라 환자가 분리되지 않았다.
+
+### 5. 판정 규칙 (고정)
+
+- **24패치, 주 비교 F − P**: 평균 0.5 %p 이상이고 3 seed 중 2개 이상에서 F가 높으면 통과. 미통과를 "같다"거나 "위치만으로 설명된다"로 쓰지 않는다.
+- 24패치의 다른 비교(P − M, P − X, P − S, P − U, P − D 등): 평균 ±0.5 %p와 2/3 seed.
+- **11패치**: 평균 ±0.5 %p와 5 seed 중 4개. 주 비교는 **Qs − KVs**다. 등록 비교는 F − KVs(구조 간), F − memr, F − spkd, F − lif다. 저장된 3 seed의 판정과 새 2 seed의 평균을 함께 낸다. 나머지는 참고다.
+- F1은 11패치에서 RESULT 6자리 값, 24패치에서 confusion matrix로 계산한다. 반올림이 판정을 바꿀 수 있는 자리에 오면 판정기가 멈춘다.
+- **재현 run 6건(14건에 넣지 않음)**: 11패치 F · Qs · memr · spkd · lif seed 42는 저장된 RESULT의 모든 값(time_s · sha · dir 제외), 학습 열, 최종 가중치가 같아야 한다. 24패치 M seed 42는 `best_log_0.csv`가 byte 단위로, 가중치가 bit 단위로 같아야 한다. 하나라도 다르면 저장된 값과 비교하지 않는다.
+- 20건이 모두 끝나고 점검을 통과해야 판정한다.
+
+### 6. 사전 예상 (blind가 아님: 저장된 값과 qa16의 11패치 P를 안다)
+
+| # | 예상 | 확신 |
+|---|---|---|
+| p1 | P의 평균은 M(87.093 %)과 F(89.048 %) 사이 | 75 % |
+| p2 | F − P 미통과 | 55 % |
+| p3 | P − M 더 높음 | 65 % |
+| k1 | Qs − KVs 뚜렷한 차이 없음 | 60 % |
+| k2 | Qs − KVs 평균은 양수 | 65 % |
+| k3 | F − KVs 뚜렷한 차이 없음 | 55 % |
+| q1 | F − memr 뚜렷한 차이 없음, 평균은 양수 | 70 % |
+| q2 | F − spkd 뚜렷한 차이 없음 | 85 % |
+| q3 | F − lif 뚜렷한 차이 없음 | 85 % |
+| e1 | KVs의 추정 synaptic energy는 Qs의 0.9 – 1.1배 | 70 % |
+
+### 7. 실행
+
+- **실행기**: `scripts/qa38_driver.py`(qa37 것에서 이어 만듦). GPU 4장, GPU당 최대 4건, 작업별 메모리 요구량의 합 44,000 MiB 이하, 실제 빈 메모리 확인, 빈 자리에 다음 작업, 실패는 새 attempt로 최대 3회, 메모리 부족은 따로 기록하고 요구량을 1.5배로 올림, 디스크 15 GiB 미만이면 새로 시작하지 않음.
+- **manifest**: `results/flif-v1-qa38/qa38_mit_manifest.json`(sha256 `370833eec859…`). 명령 20줄이 모두 들어 있다.
+- **판정기**: `scripts/summarize_qa38_mit.py`.
+- **점검**: 실행기 · 완료 점검 · 판정기 시험 45개 통과(`test_qa38_mit.py`), 명령줄 1,533개 통과(저장된 145개 조건의 명령이 그대로; `check_qa38_cmd.py`), 구조 100개 통과, 2 epoch 시험 4건 통과.
+- **환경**: snn_recall(python 3.10), RTX A6000 4장.
+- 원자료(event, 가중치, console)는 local에 두고 text 결과만 Git에 넣는다.
