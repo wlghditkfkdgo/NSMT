@@ -1,0 +1,18 @@
+{
+ "id": "gate-F-s42",
+ "attempt": 1,
+ "gpu": 2,
+ "mem": 5000,
+ "script": "cd /home/yschoi/CLS_spiking_transformer/wt-nsmt-qa38run/NSMT/scripts/queues/qa38/jobs/gate-F-s42/a1; exec 9>>run.lock; flock -w 60 9 || exit 98; env COND=rd_pop_lif_memd TLAST=1 PY=/home/yschoi/.conda/envs/snn_recall/bin/python SUITE=flif-v1-mitbih-qa38 RES=/home/yschoi/CLS_spiking_transformer/wt-nsmt-qa38run/NSMT/scripts/queues/qa38/jobs/gate-F-s42/a1/res LOG=/home/yschoi/CLS_spiking_transformer/wt-nsmt-qa38run/NSMT/nsmt_flif_v1/classification/log/flif-v1-mitbih-qa38/gate-F-s42/a1 DATA=/home/yschoi/CLS_spiking_transformer/Bio-inspired-Spiking-Memory-Transformer-for-time-series-representation-learning/NSMT/nsmt_base/classification/ECG/data THREADS=4 bash /home/yschoi/CLS_spiking_transformer/wt-nsmt-qa38run/NSMT/nsmt_flif_v1/classification/scripts/run_mitbih4.sh 42 2 > runner.stdout 2>&1; RC=$?; cat /home/yschoi/CLS_spiking_transformer/wt-nsmt-qa38run/NSMT/nsmt_flif_v1/classification/log/flif-v1-mitbih-qa38/gate-F-s42/a1/mitbih_*.stdout > console.txt; sed -n \"s/^RESULT .* dir=//p\" res/raw.txt > run_dir.txt; if [ $RC = 0 ]; then /home/yschoi/.conda/envs/snn_recall/bin/python -I -B /home/yschoi/CLS_spiking_transformer/wt-nsmt-qa38run/NSMT/nsmt_flif_v1/classification/scripts/qa38_same_weights.py \"$(cat run_dir.txt)\" /home/yschoi/CLS_spiking_transformer/Bio-inspired-Spiking-Memory-Transformer-for-time-series-representation-learning/NSMT/nsmt_flif_v1/classification/log/flif-v1-mitbih-rd/MITBIH/261128/261128+rd_pop_lif_memd_lr0.01_v0_wdx+seed42+model+myModel+keep_ratio+0.15+patch_size+32+time_num_layers+2+embed_dim+384+num_heads+8+alpha+0.0+mlp_ratios+1.0+epoch+30+lr+0.01+gating+attn/seed42_rec0_tau2.0_wmfull_neopop_lif-both-a0.5_xaT4_nope_xaquery_ng1_nresms_nalif_psi0.5_nromemd_wdx 3e075650bb2190c4c15434a0f25732d25df5da7b9587bc9eacea8b84696f0a3d weights_cmp.json > weights.stdout 2>&1; RC=$?; fi; echo $RC > job.rc.tmp; mv -f job.rc.tmp job.rc",
+ "env": {
+  "PATH": "/usr/bin:/bin",
+  "HOME": "/home/yschoi",
+  "CUDA_VISIBLE_DEVICES": "2",
+  "OMP_NUM_THREADS": "4",
+  "LD_LIBRARY_PATH": "/home/yschoi/.conda/envs/snn_recall/lib",
+  "LANG": "C.UTF-8"
+ },
+ "source": "0dfdd9632864ccb4232074332a91fbcd5eeaa91e",
+ "manifest_sha": "370833eec85915c9b087b11c4437622777e68394f03ae7ad5060b4447196d30b",
+ "time": "2026-12-28T23:31:08+0900"
+}

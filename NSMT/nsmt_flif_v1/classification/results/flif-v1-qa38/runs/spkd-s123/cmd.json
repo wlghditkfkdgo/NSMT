@@ -1,0 +1,18 @@
+{
+ "id": "spkd-s123",
+ "attempt": 1,
+ "gpu": 3,
+ "mem": 5000,
+ "script": "cd /home/yschoi/CLS_spiking_transformer/wt-nsmt-qa38run/NSMT/scripts/queues/qa38/jobs/spkd-s123/a1; exec 9>>run.lock; flock -w 60 9 || exit 98; env COND=rd_pop_lif_spkd TLAST=1 PY=/home/yschoi/.conda/envs/snn_recall/bin/python SUITE=flif-v1-mitbih-qa38 RES=/home/yschoi/CLS_spiking_transformer/wt-nsmt-qa38run/NSMT/scripts/queues/qa38/jobs/spkd-s123/a1/res LOG=/home/yschoi/CLS_spiking_transformer/wt-nsmt-qa38run/NSMT/nsmt_flif_v1/classification/log/flif-v1-mitbih-qa38/spkd-s123/a1 DATA=/home/yschoi/CLS_spiking_transformer/Bio-inspired-Spiking-Memory-Transformer-for-time-series-representation-learning/NSMT/nsmt_base/classification/ECG/data THREADS=4 bash /home/yschoi/CLS_spiking_transformer/wt-nsmt-qa38run/NSMT/nsmt_flif_v1/classification/scripts/run_mitbih4.sh 123 3 > runner.stdout 2>&1; RC=$?; cat /home/yschoi/CLS_spiking_transformer/wt-nsmt-qa38run/NSMT/nsmt_flif_v1/classification/log/flif-v1-mitbih-qa38/spkd-s123/a1/mitbih_*.stdout > console.txt; sed -n \"s/^RESULT .* dir=//p\" res/raw.txt > run_dir.txt; echo $RC > job.rc.tmp; mv -f job.rc.tmp job.rc",
+ "env": {
+  "PATH": "/usr/bin:/bin",
+  "HOME": "/home/yschoi",
+  "CUDA_VISIBLE_DEVICES": "3",
+  "OMP_NUM_THREADS": "4",
+  "LD_LIBRARY_PATH": "/home/yschoi/.conda/envs/snn_recall/lib",
+  "LANG": "C.UTF-8"
+ },
+ "source": "0dfdd9632864ccb4232074332a91fbcd5eeaa91e",
+ "manifest_sha": "370833eec85915c9b087b11c4437622777e68394f03ae7ad5060b4447196d30b",
+ "time": "2026-12-28T23:00:22+0900"
+}
