@@ -1,0 +1,18 @@
+{
+ "id": "p0-c24s8-M-s7",
+ "attempt": 1,
+ "gpu": 3,
+ "script": "cd /home/yschoi/CLS_spiking_transformer/wt-nsmt-qa37run/NSMT/scripts/queues/qa37/jobs/p0-c24s8-M-s7/a1; exec 9>>run.lock; flock -w 60 9 || exit 98; /home/yschoi/.conda/envs/snn_recall/bin/python -I -B /home/yschoi/CLS_spiking_transformer/wt-nsmt-qa37run/NSMT/nsmt_flif_v1/classification/eval_qa37.py --data /home/yschoi/CLS_spiking_transformer/Bio-inspired-Spiking-Memory-Transformer-for-time-series-representation-learning/NSMT/nsmt_base/classification/ECG/data --out /home/yschoi/CLS_spiking_transformer/wt-nsmt-qa37run/NSMT/scripts/queues/qa37/jobs/p0-c24s8-M-s7/a1/out --cond M --seed 7 --job p0-c24s8-M-s7 --source c90239fe4045b40f1173373295d203b11572de99 --mode p0 --run /home/yschoi/CLS_spiking_transformer/wt-nsmt-qa36run/NSMT/nsmt_flif_v1/classification/log/flif-v1-mitbih-qa36v/mit-c24s8-M-s7/a1/MITBIH/261227/261227+rd_pop_lif_memd_nml_lr0.01_v1_wdx_p24_s8_lp16+seed7+model+myModel+keep_ratio+0.15+patch_size+24+time_num_layers+2+embed_dim+384+num_heads+8+alpha+0.0+mlp_ratios+1.0+epoch+30+lr+0.01+gating+attn/seed7_rec0_tau2.0_wmfull_neopop_lif-both-a0.5_xaT4_nope_xaquery_ng1_nomem_lpad16_nresms_nalif_psi0.5_mbval_nromemd_ts8_tp_wdx --cell c24s8 --ref /home/yschoi/CLS_spiking_transformer/wt-nsmt-qa37run/NSMT/nsmt_flif_v1/classification/results/flif-v1-qa36/runs/mit-c24s8-M-s7/eval.json > eval.stdout 2>&1; RC=$?; echo $RC > job.rc.tmp; mv -f job.rc.tmp job.rc",
+ "env": {
+  "PATH": "/usr/bin:/bin",
+  "HOME": "/home/yschoi",
+  "CUDA_VISIBLE_DEVICES": "3",
+  "OMP_NUM_THREADS": "4",
+  "LD_LIBRARY_PATH": "/home/yschoi/.conda/envs/snn_recall/lib",
+  "LANG": "C.UTF-8"
+ },
+ "source": "c90239fe4045b40f1173373295d203b11572de99",
+ "manifest_sha": "7d0479f41484a294fcc11bd92624285d1da880947565d0963f5f6eb1ed7f46f5",
+ "eval_sha": "b483cf5ab8af80357cde813241f0437aa6464a25561404a695b9dfa07fcd9118",
+ "time": "2026-12-28T18:37:04+0900"
+}

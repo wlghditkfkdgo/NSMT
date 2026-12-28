@@ -1,0 +1,18 @@
+{
+ "id": "st-pe1-D-s42",
+ "attempt": 1,
+ "gpu": 2,
+ "script": "cd /home/yschoi/CLS_spiking_transformer/wt-nsmt-qa37run/NSMT/scripts/queues/qa37/jobs/st-pe1-D-s42/a1; exec 9>>run.lock; flock -w 60 9 || exit 98; /home/yschoi/.conda/envs/snn_recall/bin/python -I -B /home/yschoi/CLS_spiking_transformer/wt-nsmt-qa37run/NSMT/nsmt_flif_v1/classification/eval_qa37.py --data /home/yschoi/CLS_spiking_transformer/Bio-inspired-Spiking-Memory-Transformer-for-time-series-representation-learning/NSMT/nsmt_base/classification/ECG/data --out /home/yschoi/CLS_spiking_transformer/wt-nsmt-qa37run/NSMT/scripts/queues/qa37/jobs/st-pe1-D-s42/a1/out --cond D --seed 42 --job st-pe1-D-s42 --source c90239fe4045b40f1173373295d203b11572de99 --mode p1 --run /dev/shm/claude_scratch_29521dc8/wt-qa15/NSMT/nsmt_flif_v1/classification/log/flif-v1-mitbih-qa15vb/MITBIH/261215/261215+spkall_lif_lr0.01_v1_wdx_p8_s8+seed42+model+myModel+keep_ratio+0.15+patch_size+8+time_num_layers+2+embed_dim+384+num_heads+8+alpha+0.1+mlp_ratios+1.0+epoch+30+lr+0.01+gating+attn/seed42_rec0_tau2.0_wmfull_ssaT4_nalif_mbval_ts8_tp_wdx --orders own --stored 1 --energy 1 > eval.stdout 2>&1; RC=$?; echo $RC > job.rc.tmp; mv -f job.rc.tmp job.rc",
+ "env": {
+  "PATH": "/usr/bin:/bin",
+  "HOME": "/home/yschoi",
+  "CUDA_VISIBLE_DEVICES": "2",
+  "OMP_NUM_THREADS": "4",
+  "LD_LIBRARY_PATH": "/home/yschoi/.conda/envs/snn_recall/lib",
+  "LANG": "C.UTF-8"
+ },
+ "source": "c90239fe4045b40f1173373295d203b11572de99",
+ "manifest_sha": "7d0479f41484a294fcc11bd92624285d1da880947565d0963f5f6eb1ed7f46f5",
+ "eval_sha": "b483cf5ab8af80357cde813241f0437aa6464a25561404a695b9dfa07fcd9118",
+ "time": "2026-12-28T19:24:27+0900"
+}
