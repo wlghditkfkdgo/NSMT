@@ -405,6 +405,23 @@ class SSA_rel_scl(nn.Module):
     
     
     
+class LowRankLinear(nn.Module):
+    """MODI 2026-12-29 (qa40 / E42, low-rank membrane query): x -> up(down(x)), two Linear layers dim -> rank -> dim without bias and with
+    nothing between them (no BatchNorm, activation or dropout). rank is used as given (rank >= dim: no rank limit on the product). It takes
+    the place of SSA_rel_scl.q_linear on the once-per-token membrane query path (q_once); q_bn and q_lif after it are unchanged."""
+
+    def __init__(self, dim, rank):
+        super().__init__()
+        if type(rank) is not int or rank < 1:
+            raise ValueError(f'LowRankLinear: rank must be an int >= 1, got {rank!r}')
+        self.dim, self.rank = int(dim), rank
+        self.down = nn.Linear(self.dim, rank, bias=False)
+        self.up = nn.Linear(rank, self.dim, bias=False)
+
+    def forward(self, x):
+        return self.up(self.down(x))
+
+
 class MutualCrossAttention(nn.Module):
     def __init__(self, dim, out_seq=True, lif_bias=False, num_heads=8, tau=2.0, attn='MSSA', drop=0.1) -> None:
         super().__init__()

@@ -1,0 +1,208 @@
+PASS s1 MIT mem: projection input = the soma membrane before the reset, real-valued  | (32, 11, 384), largest difference 9.5e-07, 135047 distinct values, 0.037 at or above the threshold (= the spikes)
+PASS s1 MIT mem: BatchNorm then LIF, 0 / 1 query [T_h, B, N, D]  | product error 0.0e+00, BatchNorm error 1.9e-06, {'q_bn': 'BatchNorm1d', 'q_lif': 'LIFNeuron', 'layout': 'ND', 'tau': 2.0, 'th': 1.0, 'reset': 'spikede', 'step': 1.0}
+PASS s2 MIT mem: each module once per forward; one projected row for the 4 steps; the LIF runs over them  | firing by step [0.0265, 0.0549, 0.0651, 0.0619], mean 0.0521
+PASS s3 MIT mem: K and V from the hippocampus embedding spikes
+PASS s4 MIT mem: finite gradients everywhere, nonzero in q_linear, q_bn, neo, k, v; the Neocortex only through the projection  | q_linear 13.4, q_bn 0.0128, neo 63.7, k 6.68, v 12.8
+PASS s5 MIT mem: every tensor of F and of mem (but its projection) starts at the same value, same RNG states and optimizer groups  | 84 tensors of F; new ['q_linear.weight', 'q_lif.neuron.tau', 'q_lif.neuron.b']
+PASS s6 MIT mem: parameters and real-valued multiplications  | 1,230,720 = 1,083,264 + 147,456; 1,622,016 multiplications per window (1 row(s) x 11 tokens)
+PASS s1 MIT r16: projection input = the soma membrane before the reset, real-valued  | (32, 11, 384), largest difference 9.5e-07, 135047 distinct values, 0.037 at or above the threshold (= the spikes)
+PASS s1 MIT r16: two Linear layers without bias, nothing between or after them before the BatchNorm  | D 384 -> 16 -> 384; intermediate (32, 11, 16)
+PASS s1 MIT r16: BatchNorm then LIF, 0 / 1 query [T_h, B, N, D]  | product error 3.1e-07, BatchNorm error 1.4e-06, {'q_bn': 'BatchNorm1d', 'q_lif': 'LIFNeuron', 'layout': 'ND', 'tau': 2.0, 'th': 1.0, 'reset': 'spikede', 'step': 1.0}
+PASS s2 MIT r16: each module once per forward; one projected row for the 4 steps; the LIF runs over them  | firing by step [0.0227, 0.0554, 0.0674, 0.0627], mean 0.0520
+PASS s3 MIT r16: K and V from the hippocampus embedding spikes
+PASS s4 MIT r16: finite gradients everywhere, nonzero in down, up, q_bn, neo, k, v; the Neocortex only through the projection  | down 13.2, up 3.06, q_bn 0.0113, neo 132, k 5.6, v 10.2
+PASS s5 MIT r16: every tensor of F and of mem (but its projection) starts at the same value, same RNG states and optimizer groups  | 84 tensors of F; new ['q_linear.down.weight', 'q_linear.up.weight', 'q_lif.neuron.tau', 'q_lif.neuron.b']
+PASS s5 MIT r16: down and up start as trunc_normal(0, 0.02)  | down std 0.0201, up std 0.0200
+PASS s6 MIT r16: parameters and real-valued multiplications  | 1,095,552 = 1,083,264 + 12,288; 135,168 multiplications per window (1 row(s) x 11 tokens)
+PASS s1 MIT r32: projection input = the soma membrane before the reset, real-valued  | (32, 11, 384), largest difference 9.5e-07, 135047 distinct values, 0.037 at or above the threshold (= the spikes)
+PASS s1 MIT r32: two Linear layers without bias, nothing between or after them before the BatchNorm  | D 384 -> 32 -> 384; intermediate (32, 11, 32)
+PASS s1 MIT r32: BatchNorm then LIF, 0 / 1 query [T_h, B, N, D]  | product error 2.8e-07, BatchNorm error 9.5e-07, {'q_bn': 'BatchNorm1d', 'q_lif': 'LIFNeuron', 'layout': 'ND', 'tau': 2.0, 'th': 1.0, 'reset': 'spikede', 'step': 1.0}
+PASS s2 MIT r32: each module once per forward; one projected row for the 4 steps; the LIF runs over them  | firing by step [0.027, 0.0598, 0.0707, 0.0667], mean 0.0561
+PASS s3 MIT r32: K and V from the hippocampus embedding spikes
+PASS s4 MIT r32: finite gradients everywhere, nonzero in down, up, q_bn, neo, k, v; the Neocortex only through the projection  | down 8.82, up 4.11, q_bn 0.0168, neo 55.7, k 8.24, v 13.8
+PASS s5 MIT r32: every tensor of F and of mem (but its projection) starts at the same value, same RNG states and optimizer groups  | 84 tensors of F; new ['q_linear.down.weight', 'q_linear.up.weight', 'q_lif.neuron.tau', 'q_lif.neuron.b']
+PASS s5 MIT r32: down and up start as trunc_normal(0, 0.02)  | down std 0.0203, up std 0.0200
+PASS s6 MIT r32: parameters and real-valued multiplications  | 1,107,840 = 1,083,264 + 24,576; 270,336 multiplications per window (1 row(s) x 11 tokens)
+PASS s1 MIT r64: projection input = the soma membrane before the reset, real-valued  | (32, 11, 384), largest difference 9.5e-07, 135047 distinct values, 0.037 at or above the threshold (= the spikes)
+PASS s1 MIT r64: two Linear layers without bias, nothing between or after them before the BatchNorm  | D 384 -> 64 -> 384; intermediate (32, 11, 64)
+PASS s1 MIT r64: BatchNorm then LIF, 0 / 1 query [T_h, B, N, D]  | product error 4.1e-07, BatchNorm error 1.4e-06, {'q_bn': 'BatchNorm1d', 'q_lif': 'LIFNeuron', 'layout': 'ND', 'tau': 2.0, 'th': 1.0, 'reset': 'spikede', 'step': 1.0}
+PASS s2 MIT r64: each module once per forward; one projected row for the 4 steps; the LIF runs over them  | firing by step [0.0261, 0.0579, 0.0692, 0.0647], mean 0.0545
+PASS s3 MIT r64: K and V from the hippocampus embedding spikes
+PASS s4 MIT r64: finite gradients everywhere, nonzero in down, up, q_bn, neo, k, v; the Neocortex only through the projection  | down 9.3, up 4.43, q_bn 0.0134, neo 44.4, k 4.88, v 10.7
+PASS s5 MIT r64: every tensor of F and of mem (but its projection) starts at the same value, same RNG states and optimizer groups  | 84 tensors of F; new ['q_linear.down.weight', 'q_linear.up.weight', 'q_lif.neuron.tau', 'q_lif.neuron.b']
+PASS s5 MIT r64: down and up start as trunc_normal(0, 0.02)  | down std 0.0201, up std 0.0199
+PASS s6 MIT r64: parameters and real-valued multiplications  | 1,132,416 = 1,083,264 + 49,152; 540,672 multiplications per window (1 row(s) x 11 tokens)
+     MIT: parameters F 1,083,264; additions of Q K^T per window at the initial weights F 10,449, mem 1,134, r16 1,005, r32 1,181, r64 1,192
+PASS s1 ETTh1 mem: projection input = the soma membrane before the reset, real-valued  | (56, 24, 32), largest difference 9.5e-07, 42995 distinct values, 0.030 at or above the threshold (= the spikes)
+PASS s1 ETTh1 mem: BatchNorm then LIF, 0 / 1 query [T_h, B, N, D]  | product error 0.0e+00, BatchNorm error 1.9e-06, {'q_bn': 'BatchNorm1d', 'q_lif': 'LIFNeuron', 'layout': 'ND', 'tau': 2.0, 'th': 1.0, 'reset': 'spikede', 'step': 1.0}
+PASS s2 ETTh1 mem: each module once per forward; one projected row for the 4 steps; the LIF runs over them  | firing by step [0.0215, 0.0418, 0.0492, 0.0459], mean 0.0396
+PASS s3 ETTh1 mem: K and V from the hippocampus embedding spikes
+PASS s4 ETTh1 mem: finite gradients everywhere, nonzero in q_linear, q_bn, neo, k, v; the Neocortex only through the projection  | q_linear 0.0623, q_bn 0.000621, neo 0.556, k 0.0653, v 0.0463
+PASS s5 ETTh1 mem: every tensor of F and of mem (but its projection) starts at the same value, same RNG states and optimizer groups  | 84 tensors of F; new ['q_linear.weight', 'q_lif.neuron.tau', 'q_lif.neuron.b']
+PASS s6 ETTh1 mem: parameters and real-valued multiplications  | 83,712 = 82,688 + 1,024; 172,032 multiplications per window (7 row(s) x 24 tokens)
+PASS s1 ETTh1 r16: projection input = the soma membrane before the reset, real-valued  | (56, 24, 32), largest difference 9.5e-07, 42995 distinct values, 0.030 at or above the threshold (= the spikes)
+PASS s1 ETTh1 r16: two Linear layers without bias, nothing between or after them before the BatchNorm  | D 32 -> 16 -> 32; intermediate (56, 24, 16)
+PASS s1 ETTh1 r16: BatchNorm then LIF, 0 / 1 query [T_h, B, N, D]  | product error 9.6e-08, BatchNorm error 9.5e-07, {'q_bn': 'BatchNorm1d', 'q_lif': 'LIFNeuron', 'layout': 'ND', 'tau': 2.0, 'th': 1.0, 'reset': 'spikede', 'step': 1.0}
+PASS s2 ETTh1 r16: each module once per forward; one projected row for the 4 steps; the LIF runs over them  | firing by step [0.0196, 0.0388, 0.0454, 0.0427], mean 0.0366
+PASS s3 ETTh1 r16: K and V from the hippocampus embedding spikes
+PASS s4 ETTh1 r16: finite gradients everywhere, nonzero in down, up, q_bn, neo, k, v; the Neocortex only through the projection  | down 0.0294, up 0.0216, q_bn 9.17e-05, neo 0.182, k 0.0281, v 0.0339
+PASS s5 ETTh1 r16: every tensor of F and of mem (but its projection) starts at the same value, same RNG states and optimizer groups  | 84 tensors of F; new ['q_linear.down.weight', 'q_linear.up.weight', 'q_lif.neuron.tau', 'q_lif.neuron.b']
+PASS s5 ETTh1 r16: down and up start as trunc_normal(0, 0.02)  | down std 0.0199, up std 0.0196
+PASS s6 ETTh1 r16: parameters and real-valued multiplications  | 83,712 = 82,688 + 1,024; 172,032 multiplications per window (7 row(s) x 24 tokens)
+PASS s1 ETTh1 r32: projection input = the soma membrane before the reset, real-valued  | (56, 24, 32), largest difference 9.5e-07, 42995 distinct values, 0.030 at or above the threshold (= the spikes)
+PASS s1 ETTh1 r32: two Linear layers without bias, nothing between or after them before the BatchNorm  | D 32 -> 32 -> 32; intermediate (56, 24, 32)
+PASS s1 ETTh1 r32: BatchNorm then LIF, 0 / 1 query [T_h, B, N, D]  | product error 1.9e-07, BatchNorm error 1.4e-06, {'q_bn': 'BatchNorm1d', 'q_lif': 'LIFNeuron', 'layout': 'ND', 'tau': 2.0, 'th': 1.0, 'reset': 'spikede', 'step': 1.0}
+PASS s2 ETTh1 r32: each module once per forward; one projected row for the 4 steps; the LIF runs over them  | firing by step [0.0207, 0.0406, 0.0488, 0.0455], mean 0.0389
+PASS s3 ETTh1 r32: K and V from the hippocampus embedding spikes
+PASS s4 ETTh1 r32: finite gradients everywhere, nonzero in down, up, q_bn, neo, k, v; the Neocortex only through the projection  | down 0.392, up 0.17, q_bn 0.000755, neo 0.978, k 0.246, v 0.204
+PASS s5 ETTh1 r32: every tensor of F and of mem (but its projection) starts at the same value, same RNG states and optimizer groups  | 84 tensors of F; new ['q_linear.down.weight', 'q_linear.up.weight', 'q_lif.neuron.tau', 'q_lif.neuron.b']
+PASS s5 ETTh1 r32: down and up start as trunc_normal(0, 0.02)  | down std 0.0194, up std 0.0200
+PASS s6 ETTh1 r32: parameters and real-valued multiplications  | 84,736 = 82,688 + 2,048; 344,064 multiplications per window (7 row(s) x 24 tokens)
+PASS s1 ETTh1 r64: projection input = the soma membrane before the reset, real-valued  | (56, 24, 32), largest difference 9.5e-07, 42995 distinct values, 0.030 at or above the threshold (= the spikes)
+PASS s1 ETTh1 r64: two Linear layers without bias, nothing between or after them before the BatchNorm  | D 32 -> 64 -> 32; intermediate (56, 24, 64)
+PASS s1 ETTh1 r64: BatchNorm then LIF, 0 / 1 query [T_h, B, N, D]  | product error 2.0e-07, BatchNorm error 9.5e-07, {'q_bn': 'BatchNorm1d', 'q_lif': 'LIFNeuron', 'layout': 'ND', 'tau': 2.0, 'th': 1.0, 'reset': 'spikede', 'step': 1.0}
+PASS s2 ETTh1 r64: each module once per forward; one projected row for the 4 steps; the LIF runs over them  | firing by step [0.0218, 0.0418, 0.0487, 0.0465], mean 0.0397
+PASS s3 ETTh1 r64: K and V from the hippocampus embedding spikes
+PASS s4 ETTh1 r64: finite gradients everywhere, nonzero in down, up, q_bn, neo, k, v; the Neocortex only through the projection  | down 0.556, up 0.329, q_bn 0.000753, neo 1.3, k 0.117, v 0.159
+PASS s5 ETTh1 r64: every tensor of F and of mem (but its projection) starts at the same value, same RNG states and optimizer groups  | 84 tensors of F; new ['q_linear.down.weight', 'q_linear.up.weight', 'q_lif.neuron.tau', 'q_lif.neuron.b']
+PASS s5 ETTh1 r64: down and up start as trunc_normal(0, 0.02)  | down std 0.0198, up std 0.0202
+PASS s6 ETTh1 r64: parameters and real-valued multiplications  | 86,784 = 82,688 + 4,096; 688,128 multiplications per window (7 row(s) x 24 tokens)
+     ETTh1: parameters F 82,688; additions of Q K^T per window at the initial weights F 26,319, mem 1,162, r16 992, r32 1,202, r64 1,238
+PASS s1 ETTh2 mem: projection input = the soma membrane before the reset, real-valued  | (56, 24, 64), largest difference 4.8e-07, 82901 distinct values, 0.013 at or above the threshold (= the spikes)
+PASS s1 ETTh2 mem: BatchNorm then LIF, 0 / 1 query [T_h, B, N, D]  | product error 0.0e+00, BatchNorm error 1.9e-06, {'q_bn': 'BatchNorm1d', 'q_lif': 'LIFNeuron', 'layout': 'ND', 'tau': 2.0, 'th': 1.0, 'reset': 'spikede', 'step': 1.0}
+PASS s2 ETTh2 mem: each module once per forward; one projected row for the 4 steps; the LIF runs over them  | firing by step [0.0217, 0.0624, 0.0774, 0.0708], mean 0.0581
+PASS s3 ETTh2 mem: K and V from the hippocampus embedding spikes
+PASS s4 ETTh2 mem: finite gradients everywhere, nonzero in q_linear, q_bn, neo, k, v; the Neocortex only through the projection  | q_linear 0.0396, q_bn 0.000165, neo 0.0881, k 0.0143, v 0.0162
+PASS s5 ETTh2 mem: every tensor of F and of mem (but its projection) starts at the same value, same RNG states and optimizer groups  | 75 tensors of F; new ['q_linear.weight', 'q_lif.neuron.tau', 'q_lif.neuron.b']
+PASS s6 ETTh2 mem: parameters and real-valued multiplications  | 175,168 = 171,072 + 4,096; 688,128 multiplications per window (7 row(s) x 24 tokens)
+PASS s1 ETTh2 r16: projection input = the soma membrane before the reset, real-valued  | (56, 24, 64), largest difference 4.8e-07, 82901 distinct values, 0.013 at or above the threshold (= the spikes)
+PASS s1 ETTh2 r16: two Linear layers without bias, nothing between or after them before the BatchNorm  | D 64 -> 16 -> 64; intermediate (56, 24, 16)
+PASS s1 ETTh2 r16: BatchNorm then LIF, 0 / 1 query [T_h, B, N, D]  | product error 3.1e-07, BatchNorm error 9.5e-07, {'q_bn': 'BatchNorm1d', 'q_lif': 'LIFNeuron', 'layout': 'ND', 'tau': 2.0, 'th': 1.0, 'reset': 'spikede', 'step': 1.0}
+PASS s2 ETTh2 r16: each module once per forward; one projected row for the 4 steps; the LIF runs over them  | firing by step [0.0127, 0.0484, 0.0636, 0.0569], mean 0.0454
+PASS s3 ETTh2 r16: K and V from the hippocampus embedding spikes
+PASS s4 ETTh2 r16: finite gradients everywhere, nonzero in down, up, q_bn, neo, k, v; the Neocortex only through the projection  | down 0.0148, up 0.0125, q_bn 0.000117, neo 0.041, k 0.0137, v 0.0165
+PASS s5 ETTh2 r16: every tensor of F and of mem (but its projection) starts at the same value, same RNG states and optimizer groups  | 75 tensors of F; new ['q_linear.down.weight', 'q_linear.up.weight', 'q_lif.neuron.tau', 'q_lif.neuron.b']
+PASS s5 ETTh2 r16: down and up start as trunc_normal(0, 0.02)  | down std 0.0199, up std 0.0199
+PASS s6 ETTh2 r16: parameters and real-valued multiplications  | 173,120 = 171,072 + 2,048; 344,064 multiplications per window (7 row(s) x 24 tokens)
+PASS s1 ETTh2 r32: projection input = the soma membrane before the reset, real-valued  | (56, 24, 64), largest difference 4.8e-07, 82901 distinct values, 0.013 at or above the threshold (= the spikes)
+PASS s1 ETTh2 r32: two Linear layers without bias, nothing between or after them before the BatchNorm  | D 64 -> 32 -> 64; intermediate (56, 24, 32)
+PASS s1 ETTh2 r32: BatchNorm then LIF, 0 / 1 query [T_h, B, N, D]  | product error 1.8e-07, BatchNorm error 1.9e-06, {'q_bn': 'BatchNorm1d', 'q_lif': 'LIFNeuron', 'layout': 'ND', 'tau': 2.0, 'th': 1.0, 'reset': 'spikede', 'step': 1.0}
+PASS s2 ETTh2 r32: each module once per forward; one projected row for the 4 steps; the LIF runs over them  | firing by step [0.018, 0.0505, 0.0638, 0.0577], mean 0.0475
+PASS s3 ETTh2 r32: K and V from the hippocampus embedding spikes
+PASS s4 ETTh2 r32: finite gradients everywhere, nonzero in down, up, q_bn, neo, k, v; the Neocortex only through the projection  | down 0.142, up 0.0435, q_bn 0.000238, neo 0.217, k 0.0155, v 0.0192
+PASS s5 ETTh2 r32: every tensor of F and of mem (but its projection) starts at the same value, same RNG states and optimizer groups  | 75 tensors of F; new ['q_linear.down.weight', 'q_linear.up.weight', 'q_lif.neuron.tau', 'q_lif.neuron.b']
+PASS s5 ETTh2 r32: down and up start as trunc_normal(0, 0.02)  | down std 0.0199, up std 0.0208
+PASS s6 ETTh2 r32: parameters and real-valued multiplications  | 175,168 = 171,072 + 4,096; 688,128 multiplications per window (7 row(s) x 24 tokens)
+PASS s1 ETTh2 r64: projection input = the soma membrane before the reset, real-valued  | (56, 24, 64), largest difference 4.8e-07, 82901 distinct values, 0.013 at or above the threshold (= the spikes)
+PASS s1 ETTh2 r64: two Linear layers without bias, nothing between or after them before the BatchNorm  | D 64 -> 64 -> 64; intermediate (56, 24, 64)
+PASS s1 ETTh2 r64: BatchNorm then LIF, 0 / 1 query [T_h, B, N, D]  | product error 2.4e-07, BatchNorm error 1.4e-06, {'q_bn': 'BatchNorm1d', 'q_lif': 'LIFNeuron', 'layout': 'ND', 'tau': 2.0, 'th': 1.0, 'reset': 'spikede', 'step': 1.0}
+PASS s2 ETTh2 r64: each module once per forward; one projected row for the 4 steps; the LIF runs over them  | firing by step [0.0213, 0.0612, 0.0774, 0.0699], mean 0.0574
+PASS s3 ETTh2 r64: K and V from the hippocampus embedding spikes
+PASS s4 ETTh2 r64: finite gradients everywhere, nonzero in down, up, q_bn, neo, k, v; the Neocortex only through the projection  | down 0.0742, up 0.0344, q_bn 0.000146, neo 0.0864, k 0.0169, v 0.0307
+PASS s5 ETTh2 r64: every tensor of F and of mem (but its projection) starts at the same value, same RNG states and optimizer groups  | 75 tensors of F; new ['q_linear.down.weight', 'q_linear.up.weight', 'q_lif.neuron.tau', 'q_lif.neuron.b']
+PASS s5 ETTh2 r64: down and up start as trunc_normal(0, 0.02)  | down std 0.0198, up std 0.0202
+PASS s6 ETTh2 r64: parameters and real-valued multiplications  | 179,264 = 171,072 + 8,192; 1,376,256 multiplications per window (7 row(s) x 24 tokens)
+     ETTh2: parameters F 171,072; additions of Q K^T per window at the initial weights F 61,206, mem 4,447, r16 3,418, r32 3,625, r64 4,347
+PASS s1 ETTm1 mem: projection input = the soma membrane before the reset, real-valued  | (56, 24, 64), largest difference 9.5e-07, 85965 distinct values, 0.054 at or above the threshold (= the spikes)
+PASS s1 ETTm1 mem: BatchNorm then LIF, 0 / 1 query [T_h, B, N, D]  | product error 0.0e+00, BatchNorm error 9.5e-07, {'q_bn': 'BatchNorm1d', 'q_lif': 'LIFNeuron', 'layout': 'ND', 'tau': 2.0, 'th': 1.0, 'reset': 'spikede', 'step': 1.0}
+PASS s2 ETTm1 mem: each module once per forward; one projected row for the 4 steps; the LIF runs over them  | firing by step [0.0241, 0.0674, 0.0824, 0.0764], mean 0.0626
+PASS s3 ETTm1 mem: K and V from the hippocampus embedding spikes
+PASS s4 ETTm1 mem: finite gradients everywhere, nonzero in q_linear, q_bn, neo, k, v; the Neocortex only through the projection  | q_linear 0.324, q_bn 0.00115, neo 1.23, k 0.332, v 0.436
+PASS s5 ETTm1 mem: every tensor of F and of mem (but its projection) starts at the same value, same RNG states and optimizer groups  | 84 tensors of F; new ['q_linear.weight', 'q_lif.neuron.tau', 'q_lif.neuron.b']
+PASS s6 ETTm1 mem: parameters and real-valued multiplications  | 183,808 = 179,712 + 4,096; 688,128 multiplications per window (7 row(s) x 24 tokens)
+PASS s1 ETTm1 r16: projection input = the soma membrane before the reset, real-valued  | (56, 24, 64), largest difference 9.5e-07, 85965 distinct values, 0.054 at or above the threshold (= the spikes)
+PASS s1 ETTm1 r16: two Linear layers without bias, nothing between or after them before the BatchNorm  | D 64 -> 16 -> 64; intermediate (56, 24, 16)
+PASS s1 ETTm1 r16: BatchNorm then LIF, 0 / 1 query [T_h, B, N, D]  | product error 2.3e-07, BatchNorm error 1.4e-06, {'q_bn': 'BatchNorm1d', 'q_lif': 'LIFNeuron', 'layout': 'ND', 'tau': 2.0, 'th': 1.0, 'reset': 'spikede', 'step': 1.0}
+PASS s2 ETTm1 r16: each module once per forward; one projected row for the 4 steps; the LIF runs over them  | firing by step [0.0219, 0.0622, 0.0772, 0.0713], mean 0.0581
+PASS s3 ETTm1 r16: K and V from the hippocampus embedding spikes
+PASS s4 ETTm1 r16: finite gradients everywhere, nonzero in down, up, q_bn, neo, k, v; the Neocortex only through the projection  | down 0.0383, up 0.0208, q_bn 0.000185, neo 0.236, k 0.0294, v 0.0259
+PASS s5 ETTm1 r16: every tensor of F and of mem (but its projection) starts at the same value, same RNG states and optimizer groups  | 84 tensors of F; new ['q_linear.down.weight', 'q_linear.up.weight', 'q_lif.neuron.tau', 'q_lif.neuron.b']
+PASS s5 ETTm1 r16: down and up start as trunc_normal(0, 0.02)  | down std 0.0198, up std 0.0196
+PASS s6 ETTm1 r16: parameters and real-valued multiplications  | 181,760 = 179,712 + 2,048; 344,064 multiplications per window (7 row(s) x 24 tokens)
+PASS s1 ETTm1 r32: projection input = the soma membrane before the reset, real-valued  | (56, 24, 64), largest difference 9.5e-07, 85965 distinct values, 0.054 at or above the threshold (= the spikes)
+PASS s1 ETTm1 r32: two Linear layers without bias, nothing between or after them before the BatchNorm  | D 64 -> 32 -> 64; intermediate (56, 24, 32)
+PASS s1 ETTm1 r32: BatchNorm then LIF, 0 / 1 query [T_h, B, N, D]  | product error 2.6e-07, BatchNorm error 9.5e-07, {'q_bn': 'BatchNorm1d', 'q_lif': 'LIFNeuron', 'layout': 'ND', 'tau': 2.0, 'th': 1.0, 'reset': 'spikede', 'step': 1.0}
+PASS s2 ETTm1 r32: each module once per forward; one projected row for the 4 steps; the LIF runs over them  | firing by step [0.0225, 0.0701, 0.0872, 0.0794], mean 0.0648
+PASS s3 ETTm1 r32: K and V from the hippocampus embedding spikes
+PASS s4 ETTm1 r32: finite gradients everywhere, nonzero in down, up, q_bn, neo, k, v; the Neocortex only through the projection  | down 0.0503, up 0.023, q_bn 0.000195, neo 0.226, k 0.0284, v 0.0304
+PASS s5 ETTm1 r32: every tensor of F and of mem (but its projection) starts at the same value, same RNG states and optimizer groups  | 84 tensors of F; new ['q_linear.down.weight', 'q_linear.up.weight', 'q_lif.neuron.tau', 'q_lif.neuron.b']
+PASS s5 ETTm1 r32: down and up start as trunc_normal(0, 0.02)  | down std 0.0205, up std 0.0202
+PASS s6 ETTm1 r32: parameters and real-valued multiplications  | 183,808 = 179,712 + 4,096; 688,128 multiplications per window (7 row(s) x 24 tokens)
+PASS s1 ETTm1 r64: projection input = the soma membrane before the reset, real-valued  | (56, 24, 64), largest difference 9.5e-07, 85965 distinct values, 0.054 at or above the threshold (= the spikes)
+PASS s1 ETTm1 r64: two Linear layers without bias, nothing between or after them before the BatchNorm  | D 64 -> 64 -> 64; intermediate (56, 24, 64)
+PASS s1 ETTm1 r64: BatchNorm then LIF, 0 / 1 query [T_h, B, N, D]  | product error 1.7e-07, BatchNorm error 9.5e-07, {'q_bn': 'BatchNorm1d', 'q_lif': 'LIFNeuron', 'layout': 'ND', 'tau': 2.0, 'th': 1.0, 'reset': 'spikede', 'step': 1.0}
+PASS s2 ETTm1 r64: each module once per forward; one projected row for the 4 steps; the LIF runs over them  | firing by step [0.0254, 0.0704, 0.0869, 0.0791], mean 0.0655
+PASS s3 ETTm1 r64: K and V from the hippocampus embedding spikes
+PASS s4 ETTm1 r64: finite gradients everywhere, nonzero in down, up, q_bn, neo, k, v; the Neocortex only through the projection  | down 0.231, up 0.0903, q_bn 0.000293, neo 0.528, k 0.0343, v 0.122
+PASS s5 ETTm1 r64: every tensor of F and of mem (but its projection) starts at the same value, same RNG states and optimizer groups  | 84 tensors of F; new ['q_linear.down.weight', 'q_linear.up.weight', 'q_lif.neuron.tau', 'q_lif.neuron.b']
+PASS s5 ETTm1 r64: down and up start as trunc_normal(0, 0.02)  | down std 0.0199, up std 0.0199
+PASS s6 ETTm1 r64: parameters and real-valued multiplications  | 187,904 = 179,712 + 8,192; 1,376,256 multiplications per window (7 row(s) x 24 tokens)
+     ETTm1: parameters F 179,712; additions of Q K^T per window at the initial weights F 61,347, mem 4,423, r16 4,054, r32 4,599, r64 4,444
+PASS s1 ETTm2 mem: projection input = the soma membrane before the reset, real-valued  | (56, 24, 64), largest difference 4.8e-07, 84424 distinct values, 0.055 at or above the threshold (= the spikes)
+PASS s1 ETTm2 mem: BatchNorm then LIF, 0 / 1 query [T_h, B, N, D]  | product error 0.0e+00, BatchNorm error 9.5e-07, {'q_bn': 'BatchNorm1d', 'q_lif': 'LIFNeuron', 'layout': 'ND', 'tau': 2.0, 'th': 1.0, 'reset': 'spikede', 'step': 1.0}
+PASS s2 ETTm2 mem: each module once per forward; one projected row for the 4 steps; the LIF runs over them  | firing by step [0.0258, 0.0734, 0.0891, 0.0819], mean 0.0676
+PASS s3 ETTm2 mem: K and V from the hippocampus embedding spikes
+PASS s4 ETTm2 mem: finite gradients everywhere, nonzero in q_linear, q_bn, neo, k, v; the Neocortex only through the projection  | q_linear 0.00948, q_bn 5.64e-05, neo 0.0359, k 0.00611, v 0.00468
+PASS s5 ETTm2 mem: every tensor of F and of mem (but its projection) starts at the same value, same RNG states and optimizer groups  | 84 tensors of F; new ['q_linear.weight', 'q_lif.neuron.tau', 'q_lif.neuron.b']
+PASS s6 ETTm2 mem: parameters and real-valued multiplications  | 183,808 = 179,712 + 4,096; 688,128 multiplications per window (7 row(s) x 24 tokens)
+PASS s1 ETTm2 r16: projection input = the soma membrane before the reset, real-valued  | (56, 24, 64), largest difference 4.8e-07, 84424 distinct values, 0.055 at or above the threshold (= the spikes)
+PASS s1 ETTm2 r16: two Linear layers without bias, nothing between or after them before the BatchNorm  | D 64 -> 16 -> 64; intermediate (56, 24, 16)
+PASS s1 ETTm2 r16: BatchNorm then LIF, 0 / 1 query [T_h, B, N, D]  | product error 1.8e-07, BatchNorm error 9.5e-07, {'q_bn': 'BatchNorm1d', 'q_lif': 'LIFNeuron', 'layout': 'ND', 'tau': 2.0, 'th': 1.0, 'reset': 'spikede', 'step': 1.0}
+PASS s2 ETTm2 r16: each module once per forward; one projected row for the 4 steps; the LIF runs over them  | firing by step [0.0224, 0.0688, 0.0847, 0.0774], mean 0.0633
+PASS s3 ETTm2 r16: K and V from the hippocampus embedding spikes
+PASS s4 ETTm2 r16: finite gradients everywhere, nonzero in down, up, q_bn, neo, k, v; the Neocortex only through the projection  | down 0.0041, up 0.00298, q_bn 4.37e-05, neo 0.0223, k 0.00341, v 0.00457
+PASS s5 ETTm2 r16: every tensor of F and of mem (but its projection) starts at the same value, same RNG states and optimizer groups  | 84 tensors of F; new ['q_linear.down.weight', 'q_linear.up.weight', 'q_lif.neuron.tau', 'q_lif.neuron.b']
+PASS s5 ETTm2 r16: down and up start as trunc_normal(0, 0.02)  | down std 0.0198, up std 0.0196
+PASS s6 ETTm2 r16: parameters and real-valued multiplications  | 181,760 = 179,712 + 2,048; 344,064 multiplications per window (7 row(s) x 24 tokens)
+PASS s1 ETTm2 r32: projection input = the soma membrane before the reset, real-valued  | (56, 24, 64), largest difference 4.8e-07, 84424 distinct values, 0.055 at or above the threshold (= the spikes)
+PASS s1 ETTm2 r32: two Linear layers without bias, nothing between or after them before the BatchNorm  | D 64 -> 32 -> 64; intermediate (56, 24, 32)
+PASS s1 ETTm2 r32: BatchNorm then LIF, 0 / 1 query [T_h, B, N, D]  | product error 2.4e-07, BatchNorm error 9.5e-07, {'q_bn': 'BatchNorm1d', 'q_lif': 'LIFNeuron', 'layout': 'ND', 'tau': 2.0, 'th': 1.0, 'reset': 'spikede', 'step': 1.0}
+PASS s2 ETTm2 r32: each module once per forward; one projected row for the 4 steps; the LIF runs over them  | firing by step [0.0253, 0.0785, 0.0946, 0.0862], mean 0.0712
+PASS s3 ETTm2 r32: K and V from the hippocampus embedding spikes
+PASS s4 ETTm2 r32: finite gradients everywhere, nonzero in down, up, q_bn, neo, k, v; the Neocortex only through the projection  | down 0.00756, up 0.00559, q_bn 4.06e-05, neo 0.029, k 0.00462, v 0.00545
+PASS s5 ETTm2 r32: every tensor of F and of mem (but its projection) starts at the same value, same RNG states and optimizer groups  | 84 tensors of F; new ['q_linear.down.weight', 'q_linear.up.weight', 'q_lif.neuron.tau', 'q_lif.neuron.b']
+PASS s5 ETTm2 r32: down and up start as trunc_normal(0, 0.02)  | down std 0.0205, up std 0.0202
+PASS s6 ETTm2 r32: parameters and real-valued multiplications  | 183,808 = 179,712 + 4,096; 688,128 multiplications per window (7 row(s) x 24 tokens)
+PASS s1 ETTm2 r64: projection input = the soma membrane before the reset, real-valued  | (56, 24, 64), largest difference 4.8e-07, 84424 distinct values, 0.055 at or above the threshold (= the spikes)
+PASS s1 ETTm2 r64: two Linear layers without bias, nothing between or after them before the BatchNorm  | D 64 -> 64 -> 64; intermediate (56, 24, 64)
+PASS s1 ETTm2 r64: BatchNorm then LIF, 0 / 1 query [T_h, B, N, D]  | product error 1.7e-07, BatchNorm error 9.5e-07, {'q_bn': 'BatchNorm1d', 'q_lif': 'LIFNeuron', 'layout': 'ND', 'tau': 2.0, 'th': 1.0, 'reset': 'spikede', 'step': 1.0}
+PASS s2 ETTm2 r64: each module once per forward; one projected row for the 4 steps; the LIF runs over them  | firing by step [0.0262, 0.0765, 0.0922, 0.0851], mean 0.0700
+PASS s3 ETTm2 r64: K and V from the hippocampus embedding spikes
+PASS s4 ETTm2 r64: finite gradients everywhere, nonzero in down, up, q_bn, neo, k, v; the Neocortex only through the projection  | down 0.00995, up 0.00749, q_bn 3.3e-05, neo 0.0292, k 0.00385, v 0.00416
+PASS s5 ETTm2 r64: every tensor of F and of mem (but its projection) starts at the same value, same RNG states and optimizer groups  | 84 tensors of F; new ['q_linear.down.weight', 'q_linear.up.weight', 'q_lif.neuron.tau', 'q_lif.neuron.b']
+PASS s5 ETTm2 r64: down and up start as trunc_normal(0, 0.02)  | down std 0.0199, up std 0.0199
+PASS s6 ETTm2 r64: parameters and real-valued multiplications  | 187,904 = 179,712 + 8,192; 1,376,256 multiplications per window (7 row(s) x 24 tokens)
+     ETTm2: parameters F 179,712; additions of Q K^T per window at the initial weights F 62,895, mem 5,211, r16 4,991, r32 5,638, r64 4,867
+PASS o MIT rd_pop_lif_memd: the code before = the code after  | 2 epochs, 0 validations, weights ef0186f94850
+PASS o MIT rd_pop_lif_mem: the code before = the code after  | 2 epochs, 0 validations, weights 78a123c64e43
+PASS o MIT rd_pop_lif_spk: the code before = the code after  | 2 epochs, 0 validations, weights bf6de9950355
+PASS o MIT rd_pop_lif_spk_kv: the code before = the code after  | 2 epochs, 0 validations, weights 140b917139a9
+PASS o MIT rd_pop_lif_memd_nml: the code before = the code after  | 2 epochs, 0 validations, weights c6bc8a7f13a3
+PASS o MIT rd_pop_lif_memd_npos: the code before = the code after  | 2 epochs, 0 validations, weights c05651ae712e
+PASS o MIT rd_pop_lif_memd_qpos: the code before = the code after  | 2 epochs, 0 validations, weights 78224aef954a
+PASS o MIT rd_pop_lif_memd_q1: the code before = the code after  | 2 epochs, 0 validations, weights cf8019c804be
+PASS o MIT rd_lif_memd: the code before = the code after  | 2 epochs, 0 validations, weights fd08c10a5b14
+PASS o MIT spkall_lif: the code before = the code after  | 2 epochs, 0 validations, weights 54bf28d82cd4
+PASS o MIT rd_pop_lif_memd_dendq: the code before = the code after  | 2 epochs, 0 validations, weights bebe852434df
+PASS o ETTh2-96 rd_pop_lif_mem: the code before = the code after  | 2 epochs, 8 validations, weights a23829d8dd84
+PASS o ETTm1-96 rd_pop_lif_spk: the code before = the code after  | 2 epochs, 8 validations, weights 22bce0586dc6
+PASS o ETTh1-336 rd_pop_lif_memd_nml: the code before = the code after  | 2 epochs, 8 validations, weights fa2d9d5e880b
+PASS o ETTh1-96 rd_pop_lif_memd: the code before = the code after  | 2 epochs, 8 validations, weights a1bb0b12215e
+PASS o ETTm2-720 rd_pop_lif_memd: the code before = the code after  | 2 epochs, 8 validations, weights 3fc89135511a
+PASS o ETTh1-96 spkall_lif: the code before = the code after  | 2 epochs, 8 validations, weights 497ba066bf1c
+PASS g MIT rd_pop_lif_memd seed 42: the first 2 epoch(s) = the stored run (flif-v1-mitbih-rd, code ebcf18399)  | 4 columns, 17 s per epoch, peak 1.59 GB
+PASS g MIT rd_pop_lif_mem seed 42: the first 2 epoch(s) = the stored run (flif-v1-mitbih-rd, code ebcf18399)  | 4 columns, 18 s per epoch, peak 1.69 GB
+PASS g MIT rd_pop_lif_memd seed 123: the first 2 epoch(s) = the stored run (flif-v1-mitbih-qa15t, code 6de61f99b)  | 4 columns, 22 s per epoch, peak 1.59 GB
+PASS g ETTh1 H96 rd_pop_lif_memd seed 42: the first 2 epoch(s) = the stored run (flif-v1-ett-hdrop0.1h96, code 8b386324b)  | 5 columns, 8 validations, 21 s per epoch, peak 0.29 GB
+PASS g ETTh2 H96 rd_pop_lif_memd seed 42: the first 2 epoch(s) = the stored run (flif-v1-ett-hdrop0.1h96, code 8b386324b)  | 5 columns, 8 validations, 26 s per epoch, peak 0.50 GB
+PASS g ETTm1 H96 rd_pop_lif_memd seed 42: the first 1 epoch(s) = the stored run (flif-v1-ett-hdrop0.1h96, code 8b386324b)  | 5 columns, 4 validations, 72 s per epoch, peak 0.58 GB
+PASS g ETTm2 H96 rd_pop_lif_memd seed 42: the first 1 epoch(s) = the stored run (flif-v1-ett-hdrop0.1h96, code 8b386324b)  | 5 columns, 4 validations, 76 s per epoch, peak 0.61 GB
+PASS g ETTh2 H192 rd_pop_lif_memd seed 7: the first 2 epoch(s) = the stored run (flif-v1-ett-hd01-mid, code 024e4ef91)  | 5 columns, 8 validations, 14 s per epoch, peak 0.50 GB
+PASS g ETTm1 H336 rd_pop_lif_memd seed 7: the first 1 epoch(s) = the stored run (flif-v1-ett-hd01-mid, code 024e4ef91)  | 5 columns, 4 validations, 71 s per epoch, peak 0.59 GB
+PASS g ETTh1 H720 rd_pop_lif_memd seed 2026: the first 2 epoch(s) = the stored run (flif-v1-ett-hdrop0.1, code 1bc86ed99)  | 5 columns, 8 validations, 19 s per epoch, peak 0.30 GB
+PASS g ETTm2 H720 rd_pop_lif_memd seed 2026: the first 1 epoch(s) = the stored run (flif-v1-ett-hdrop0.1, code 1bc86ed99)  | 5 columns, 4 validations, 74 s per epoch, peak 0.63 GB
+PASS v ETTh1 H96 F seed 42: final_test of this code on the stored best-validation weights = the stored row (flif-v1-ett-hdrop0.1h96, code 8b386324b)  | 18 fields, different: []
+PASS v ETTh2 H192 F seed 7: final_test of this code on the stored best-validation weights = the stored row (flif-v1-ett-hd01-mid, code 024e4ef91)  | 18 fields, different: []
+PASS v ETTm1 H336 F seed 7: final_test of this code on the stored best-validation weights = the stored row (flif-v1-ett-hd01-mid, code 024e4ef91)  | 18 fields, different: []
+PASS v ETTm2 H720 F seed 2026: final_test of this code on the stored best-validation weights = the stored row (flif-v1-ett-hdrop0.1, code 1bc86ed99)  | 18 fields, different: []
+202 checks, 0 failed

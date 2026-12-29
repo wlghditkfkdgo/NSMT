@@ -1614,6 +1614,55 @@ class myModel(nn.Module):
             self.neo_dend_K = _K
         # MODI 2026-12-24 (qa35) end
 
+        # MODI 2026-12-29 (qa40 / E42, low-rank membrane query; pre-registered in docs/MODI_PROJECT_LOG.md): neo_qrank r >= 1 acts on the
+        #   projected membrane query of neo_readout 'mem' (q = LIF_q(BN(W m)), m = the last Neocortex layer's soma membrane before reset,
+        #   W = Linear(D, D) without bias, run once per token on one copy and shared by the T_h steps, q_once): W becomes the product of two
+        #   Linear layers without bias, W_up W_down (D -> r -> D, layers.LowRankLinear), nothing between them. q_bn, q_lif and the
+        #   once-per-token rule stay those of 'mem'. r is used as given: r >= D puts no rank limit on the product, 2 D r >= D^2 saves no weight.
+        #   Built after every other module with the CPU RNG forked and _init_weights (trunc_normal std 0.02, the rule of every Linear): every
+        #   other parameter starts as in F (memd) and in 'mem', and the data order is unchanged. Parameters: F + 2 D r per attention block.
+        #   0 (default): no change in construction, RNG use or any output.
+        _nr = kwargs.get('neo_qrank', 0)
+        _nr = 0 if _nr is None else _nr
+        if type(_nr) is not int or _nr < 0:
+            raise ValueError(f'neo_qrank must be an int >= 0, got {_nr!r}')
+        self.neo_qrank = _nr
+        if self.neo_qrank:
+            if not (neo_neuron == 'pop_lif' and neo_where == 'both' and self.neo_readout == 'mem' and self.neo_res == 'ms'
+                    and self.hippo_xattn and self.hippo_xattn_mode == 'query' and not self.neo_learn_tau
+                    and self.neo_tau_eps == 'none' and self.neo_shuffle is None and not self.neo_trep and self.token_shuffle is None
+                    and self.neo_bidir_merge == 'none' and not self.neo_bidir and not self.neo_streams and self.neo_band == 'none'
+                    and not self.neo_current and not self.neo_dh and not self.neo_query_u0 and self.aux_past == 'none'
+                    and self.encoding_neo.pos is None and self.neo_init == 'zero' and not self.neo_from_hippo and self.neo_kd_w == 0
+                    and self.attn_scale_mult == 1.0 and getattr(self, 'res_mode', 'iand') == 'iand' and not self.neo_memoryless
+                    and not self.neo_late_fuse and not self.neo_qpos and self.neo_mtq == 'none' and not self.prefix_tokens
+                    and not self.neo_key_neo and not self.neo_mcal and self.neo_qform == 'none' and self.neo_key_mem == 'none'
+                    and self.neo_dend == 'none' and not self.attn_causal and self.neuron_all == 'lif' and self.hippo_attn
+                    and not self.hippo_only and str(kwargs.get('rr_mode', 'none') or 'none') == 'none'):
+                raise NotImplementedError('neo_qrank: on the pop LIF membrane query model with the projected query only (neo_readout mem; no '
+                                          'other Neocortex option, control, attention scale, prefix or hippocampus membrane shortcut)')
+            _n = getattr(getattr(self.time_block.Mem[-1], 'lif', None), 'neuron', None)
+            if not (type(_n).__name__ == 'PopulationFLIF' and _n.has_soma and not _n.members_fire and _n.soma.reset_mode == 'subtract'):
+                raise NotImplementedError('neo_qrank: the last Neocortex layer must be a population LIF with its subtractive soma')
+            if len(self.data_block) == 0:
+                raise NotImplementedError('neo_qrank: no attention block')
+            from layers import LowRankLinear
+            with torch.random.fork_rng(devices=[]):                    # built last, CPU RNG forked: every other parameter starts as in F
+                for blk in self.data_block:
+                    s = blk.ssa
+                    if not (s.q_from_kv and getattr(s, 'q_once', False) and not getattr(s, 'q_direct', False) and not s.kv_cat
+                            and s.score == 'dot' and not getattr(s, 'q_per_step', False) and not getattr(s, 'late_fuse', False)
+                            and not getattr(s, 'k_from_kv', False) and getattr(s, 'q_form', 'none') == 'none'
+                            and (getattr(s, 'k_mem', 'none') or 'none') == 'none' and type(s.q_linear) is nn.Linear
+                            and s.q_linear.bias is None and s.q_linear.weight.shape == (embed_dim, embed_dim)
+                            and type(s.q_bn) is nn.BatchNorm1d and s.q_lif is not None):
+                        raise NotImplementedError('neo_qrank: the once-projected membrane query (q_linear D x D without bias, q_bn, q_lif)')
+                    _lr = LowRankLinear(embed_dim, self.neo_qrank)
+                    self._init_weights(_lr.down)
+                    self._init_weights(_lr.up)
+                    s.q_linear = _lr
+        # MODI 2026-12-29 (qa40) end
+
         # MODI 2026-12-27 (qa36 / E38, research question 1; to be pre-registered in docs/MODI_PROJECT_LOG.md): repeated retrieval
         #   (retrieval.py). rr_mode fb = input-anchored feedback U + alpha mean_T(H), nou = the same feedback without U, inj = one search
         #   with U + alpha mean_T(E); rr_r = the extra searches of training (fb / nou), rr_alpha = the fixed feedback gain (a float, not a

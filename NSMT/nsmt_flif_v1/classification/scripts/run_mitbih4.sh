@@ -1,4 +1,8 @@
 #!/usr/bin/env bash
+# MODI 2026-12-29 (qa40 / E42, low-rank membrane query; pre-registered in docs/MODI_PROJECT_LOG.md): rd_pop_lif_mem also takes the last
+#   suffixes _qr16 / _qr32 / _qr64 (--neo_qrank r: the query projection of the reset-before soma membrane is two Linear layers D -> r -> D
+#   without bias, then the same query BN and query LIF); rd_pop_lif_mem only (checked before python). The stdout name and the run folder
+#   carry COND (folder _nqr<r>). Every other condition and command line: unchanged (check_qa40_cmd.py).
 # MODI 2026-12-29 (qa39 / E41; pre-registered in docs/MODI_PROJECT_LOG.md): rd_pop_lif_memd also takes the last suffix _qpos (--neo_qpos 1:
 #   the learned position vector of _npos, added to the carried state); rd_pop_lif_memd only (checked before python). HT=1|2 also for
 #   rd_pop_lif_memd_nml / _npos / _qpos. Every other condition and command line: unchanged (check_qa39_cmd.py).
@@ -244,6 +248,7 @@ case $COND in
       *_nmlcal) RB=${RB%_nmlcal}; CX="--neo_memoryless --neo_mcal 1" ;;   # MODI 2026-12-23 (qa27 M_cal)
       *_mtqm) RB=${RB%_mtqm}; CX="--neo_mtq member" ;; *_mtqs) RB=${RB%_mtqs}; CX="--neo_mtq soma" ;;   # MODI 2026-12-21 (qa22)
       *_nqk) RB=${RB%_nqk}; CX="--neo_key_neo 1" ;;   # MODI 2026-12-23 (qa29 X1)
+      *_qr16|*_qr32|*_qr64) CX="--neo_qrank ${RB##*_qr}"; RB=${RB%_qr*} ;;   # MODI 2026-12-29 (qa40): low-rank membrane query
       *_kv) RB=${RB%_kv}; CX="@kv" ;;   # MODI 2026-12-28 (qa38 KVs): '@kv' is a marker, never an option (see the CF line below)
       *_q0) RB=${RB%_q0}; CX="--neo_qform soma_proj" ;; *_q1) RB=${RB%_q1}; CX="--neo_qform branch_proj" ;; *_q2) RB=${RB%_q2}; CX="--neo_qform branch_proj_lif" ;;   # MODI 2026-12-23 (qa31)
       *_nkm) RB=${RB%_nkm}; CX="--neo_key_mem graded" ;; *_nkms) RB=${RB%_nkms}; CX="--neo_key_mem lif" ;;   # MODI 2026-12-24 (qa33)
@@ -269,6 +274,7 @@ case $COND in
     if [[ $CX == *"--neo_mcal 1" ]] && { [ "$RN" != pop_lif ] || [ "$RR" != memd ] || [ "$RX" != "--neo_readout memd" ]; }; then echo "bad cond $COND: _nmlcal for rd_pop_lif_memd only"; exit 1; fi   # MODI 2026-12-23 (qa27 M_cal)
     if [ "$CX" = "--neo_key_neo 1" ] && { [ "$RN" != pop_lif ] || [ "$RR" != spk ] || [ -n "$RX" ]; }; then echo "bad cond $COND: _nqk for rd_pop_lif_spk only"; exit 1; fi   # MODI 2026-12-23 (qa29 X1)
     if [[ $CX == "--neo_qform "* ]] && { [ "$RN" != pop_lif ] || [ "$RR" != memd ] || [ "$RX" != "--neo_readout memd" ]; }; then echo "bad cond $COND: _q0 / _q1 / _q2 for rd_pop_lif_memd only"; exit 1; fi   # MODI 2026-12-23 (qa31)
+    if [[ $CX == "--neo_qrank "* ]] && { [ "$RN" != pop_lif ] || [ "$RR" != mem ] || [ "$RX" != "--neo_readout mem" ]; }; then echo "bad cond $COND: _qr16 / _qr32 / _qr64 for rd_pop_lif_mem only"; exit 1; fi   # MODI 2026-12-29 (qa40)
     if [[ $CX == "--neo_key_mem "* ]] && { [ "$RN" != pop_lif ] || [ "$RR" != memd ] || [ "$RX" != "--neo_readout memd" ]; }; then echo "bad cond $COND: _nkm / _nkms for rd_pop_lif_memd only"; exit 1; fi   # MODI 2026-12-24 (qa33)
     if [[ $CX == "--neo_dend "* ]] && { [ "$RN" != pop_lif ] || [ "$RR" != memd ] || [ "$RX" != "--neo_readout memd" ]; }; then echo "bad cond $COND: _dend / _dendq for rd_pop_lif_memd only"; exit 1; fi   # MODI 2026-12-24 (qa35)
     if [[ $CX == "--neo_init first" || $CX == "--neo_from_hippo 1" || $CX == --neo_kd_w* ]] && { [ "$RN" != pop_lif ] || [ "$RR" != memd ] || [ "$RX" != "--neo_readout memd" ]; }; then echo "bad cond $COND: _fill / _hq / _kd for rd_pop_lif_memd only"; exit 1; fi   # MODI 2026-12-11

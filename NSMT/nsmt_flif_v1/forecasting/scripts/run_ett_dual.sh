@@ -1,4 +1,11 @@
 #!/usr/bin/env bash
+# MODI 2026-12-29 (qa40 / E42, low-rank membrane query; pre-registered in docs/MODI_PROJECT_LOG.md): rd_pop_lif_mem also takes the last
+#   suffixes _qr16 / _qr32 / _qr64 (--neo_qrank r: the query projection of the reset-before soma membrane is two Linear layers D -> r -> D
+#   without bias, then the same query BN and query LIF); rd_pop_lif_mem only (checked before python). The stdout name and the run folder
+#   carry COND (folder _nqr<r>). Every other condition and command line: unchanged (check_qa40_cmd.py). env NW = the number of data loader
+#   worker processes (--num_workers, appended only when set; RESULT gains nw=): a run-time setting, the batches and every logged value stay
+#   the same (check_qa40_build.py part g). Every worker process starts one thread per CPU for about a second (torch.set_num_threads in a
+#   forked worker rebuilds PyTorch's thread pool), five times per epoch here; NW=0 doubled the throughput of four busy GPUs. Unset: unchanged.
 # MODI 2026-12-21 (qa22 / E24, multi-timescale query; user request 12-21 "multi-timescale query를 시도해보자"; pre-registered in
 #   docs/MODI_PROJECT_LOG.md): rd_pop_lif_memd also takes the last suffixes _mtqm (--neo_mtq member: MQ-m, the query channels in K
 #   contiguous blocks, block k = branch k state of the last Neocortex layer) and _mtqs (--neo_mtq soma: MQ-s, each unit's soma reads its
@@ -218,6 +225,7 @@ case $COND in                     # MODI 2026-10-29: dual-path models, B-form se
       *_ltau) RB=${RB%_ltau}; CX="--neo_learn_tau 1" ;; *_nqu) RB=${RB%_nqu}; CX="--neo_query_u0 1" ;;
       *_lf) RB=${RB%_lf}; CX="--neo_late_fuse 1" ;; *_npos) RB=${RB%_npos}; CX="--neo_memoryless --neo_qpos 1" ;;   # MODI 2026-12-15 (qa17)
       *_mtqm) RB=${RB%_mtqm}; CX="--neo_mtq member" ;; *_mtqs) RB=${RB%_mtqs}; CX="--neo_mtq soma" ;;   # MODI 2026-12-21 (qa22)
+      *_qr16|*_qr32|*_qr64) CX="--neo_qrank ${RB##*_qr}"; RB=${RB%_qr*} ;;   # MODI 2026-12-29 (qa40): low-rank membrane query
       *_fill) RB=${RB%_fill}; CX="--neo_init first" ;; *_hq) RB=${RB%_hq}; CX="--neo_from_hippo 1" ;; *_kd) RB=${RB%_kd}; CX="--neo_kd_w ${KDW:-}" ;; esac   # MODI 2026-12-11   # MODI 2026-11-30 (bidirectional / learnable tau)   # MODI 2026-11-29
     [[ $RB == *_acc ]] && { RB=${RB%_acc}; RX="--aux_past rand --past_aux_w 0.1"; }   # (spikes / membrane via q_linear / membrane as the
     RR=${RB##*_}; RN=${RB%_*}                                                          # queries) and, with _acc, the accumulation aux
@@ -234,6 +242,7 @@ case $COND in                     # MODI 2026-10-29: dual-path models, B-form se
     if [ "$CX" = "--neo_learn_tau 1" ] && [ "$RN" != lif ] && [ "$RN" != pop_lif ]; then echo "bad cond $COND: _ltau for lif / pop_lif only"; exit 1; fi   # MODI 2026-11-30
     if [ "$CX" = "--neo_query_u0 1" ] && { [ "$RN" != pop_lif ] || [ "$RR" != memd ] || [ "$RX" != "--neo_readout memd" ]; }; then echo "bad cond $COND: _nqu for rd_pop_lif_memd only"; exit 1; fi   # MODI 2026-12-10
     if [[ $CX == "--neo_late_fuse 1" || $CX == *"--neo_qpos 1" ]] && { [ "$RN" != pop_lif ] || [ "$RR" != memd ] || [ "$RX" != "--neo_readout memd" ]; }; then echo "bad cond $COND: _lf / _npos for rd_pop_lif_memd only"; exit 1; fi   # MODI 2026-12-15 (qa17)
+    if [[ $CX == "--neo_qrank "* ]] && { [ "$RN" != pop_lif ] || [ "$RR" != mem ] || [ "$RX" != "--neo_readout mem" ]; }; then echo "bad cond $COND: _qr16 / _qr32 / _qr64 for rd_pop_lif_mem only"; exit 1; fi   # MODI 2026-12-29 (qa40)
     if [[ $CX == "--neo_mtq "* ]] && { [ "$RN" != pop_lif ] || [ "$RR" != memd ] || [ "$RX" != "--neo_readout memd" ]; }; then echo "bad cond $COND: _mtqm / _mtqs for rd_pop_lif_memd only"; exit 1; fi   # MODI 2026-12-21 (qa22)
     if [[ $CX == "--neo_init first" || $CX == "--neo_from_hippo 1" || $CX == --neo_kd_w* ]] && { [ "$RN" != pop_lif ] || [ "$RR" != memd ] || [ "$RX" != "--neo_readout memd" ]; }; then echo "bad cond $COND: _fill / _hq / _kd for rd_pop_lif_memd only"; exit 1; fi   # MODI 2026-12-11
     if [[ $CX == --neo_kd_w* ]]; then [[ ${KDW:-} =~ ^([0-9]+(\.[0-9]+)?|\.[0-9]+)$ ]] && awk -v v="$KDW" 'BEGIN{exit !(v+0>0)}' || { echo "_kd needs KDW, a plain decimal > 0"; exit 1; }; fi   # MODI 2026-12-11
@@ -327,6 +336,8 @@ TX="$TX${SYNC:+_sync}"; AF="$AF${SYNC:+ --step_loss 1}"
 TX="$TX${PATIENCE:+_pat$PATIENCE}"     # MODI 2026-12-17 (qa20): after every other component
 LRF=${LR:-$(sed -nE 's/.* -lr ([^ ]+) .*/\1/p' <<<"$HP")}   # MODI 2026-11-24: the lr of the folder lookup (LR, else the dataset's -lr in HP)
 [ -n "$LRF" ] || { echo "no lr for the run folder lookup"; exit 1; }
+NW=${NW:-}                              # MODI 2026-12-29 (qa40): data loader worker processes; unset = unchanged (the script's default, 2)
+if [ -n "$NW" ]; then [[ $NW =~ ^(0|[1-9][0-9]*)$ ]] || { echo "NW: data loader worker processes, a whole number (unset = 2)"; exit 1; }; fi
 AUXS=${AUXS:-}                          # MODI 2026-11-20 (aux-target memory check): unset = unchanged
 if [ -n "$AUXS" ]; then
   [[ $AUXS =~ ^-?[1-9][0-9]*$ ]] || { echo "AUXS: a nonzero integer (unset = the token itself)"; exit 1; }
@@ -341,7 +352,7 @@ OUT=$LOG/ett_${DS}_p${PL}_${COND}${TX}${LR:+_lr$LR}_seed${S}_${TS}_${SHA}.stdout
   --log_dir "$LOG/$DS/p$PL" --seed $S -s -nd 0 --gating attn --no-bias --scheduler reduce -e $E --warm_up_epoch 0 \
   --layers 1 --tau 2.0 --weight_decay ${WD:-0.06} --patience $P \
   --data $DS --data_path $DS.csv --root_path "$W/dataset/ETT-small" --seq_len $SEQ --pred_len $PL --features M --target OT \
-  $HP $CF ${LR:+-lr $LR} $AF ${DROP:+--head_dropout $DROP} $PEF $R1F $R2F ${AUXS:+--aux_shift=$AUXS} --tag $COND$TX seed$S > "$OUT" 2>&1)
+  $HP $CF ${LR:+-lr $LR} $AF ${DROP:+--head_dropout $DROP} $PEF $R1F $R2F ${AUXS:+--aux_shift=$AUXS} ${NW:+--num_workers $NW} --tag $COND$TX seed$S > "$OUT" 2>&1)
 RC=$?
 D=$(ls -td "$LOG/$DS/p$PL"/*/*"+${COND}${TX}+seed${S}+"*"+epoch+${E}+lr+${LRF}+"*/seed${S}_*${AUXS:+_auxs$AUXS} 2>/dev/null | head -1)
 CSV="$D/log/final+result.csv"; LCSV="$D/log/last/final+result.csv"
@@ -358,4 +369,4 @@ EOF
 [ -z "$VALS" ] && { echo "SKIP(result parse failed) ds=$DS pl=$PL cond=$COND seed=$S out=$OUT" | tee -a "$RES/raw.txt"; exit 1; }
 BE=$(cat "$D/log/best_epoch.txt" 2>/dev/null | tr ' ' ':')
 PAR=$(grep -a 'number of parameters' "$OUT" | grep -oE 'parameters : [0-9]+' | grep -oE '[0-9]+'); t1=$(date +%s)
-echo "RESULT exp=nsmt_flif_v1_ett_dual ds=$DS pl=$PL cond=$COND seed=$S $VALS best_epoch_val_epochs=$BE params=$PAR time_s=$((t1-t0)) seq_len=$SEQ${LR:+ lr=$LR}${WD:+ wd=$WD}${DROP:+ drop=$DROP} wdx=$WDX vpe=$VPE${BS:+ bs=$BS}${WU:+ wu=$WU}${EMB:+ emb=$EMB}${PATCH:+ patch=$PATCH}${STRIDE:+ stride=$STRIDE}${TL:+ tl=$TL}${PT:+ pt=$PT}${HEAD:+ head=$HEAD}${HRANK:+ hrank=$HRANK}${TAULR:+ taulr=$TAULR}${DHTAU:+ dhtau=$DHTAU}${DHLR:+ dhlr=$DHLR}${HWD:+ hwd=$HWD}${KDW:+ kdw=$KDW}${AUXS:+ auxs=$AUXS}${PREFIX:+ prefix=$PREFIX puse=$PUSE pmode=${PMODE:-real}}${SYNC:+ sync=$SYNC}${PATIENCE:+ patience=$PATIENCE} pe=$PE sha=$SHA dir=$D" | tee -a "$RES/raw.txt"
+echo "RESULT exp=nsmt_flif_v1_ett_dual ds=$DS pl=$PL cond=$COND seed=$S $VALS best_epoch_val_epochs=$BE params=$PAR time_s=$((t1-t0)) seq_len=$SEQ${LR:+ lr=$LR}${WD:+ wd=$WD}${DROP:+ drop=$DROP} wdx=$WDX vpe=$VPE${BS:+ bs=$BS}${WU:+ wu=$WU}${EMB:+ emb=$EMB}${PATCH:+ patch=$PATCH}${STRIDE:+ stride=$STRIDE}${TL:+ tl=$TL}${PT:+ pt=$PT}${HEAD:+ head=$HEAD}${HRANK:+ hrank=$HRANK}${TAULR:+ taulr=$TAULR}${DHTAU:+ dhtau=$DHTAU}${DHLR:+ dhlr=$DHLR}${HWD:+ hwd=$HWD}${KDW:+ kdw=$KDW}${AUXS:+ auxs=$AUXS}${PREFIX:+ prefix=$PREFIX puse=$PUSE pmode=${PMODE:-real}}${SYNC:+ sync=$SYNC}${PATIENCE:+ patience=$PATIENCE}${NW:+ nw=$NW} pe=$PE sha=$SHA dir=$D" | tee -a "$RES/raw.txt"

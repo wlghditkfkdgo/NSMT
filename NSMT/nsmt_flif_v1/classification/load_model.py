@@ -34,6 +34,7 @@ def _neo_kwargs(args):
                 neo_key_mem=getattr(args, 'neo_key_mem', 'none') or 'none',                       # MODI 2026-12-24 (qa32 K_m / K_ms)
                 attn_causal=int(getattr(args, 'attn_causal', 0) or 0),                           # MODI 2026-12-24 (qa33 causal mask)
                 neo_dend=getattr(args, 'neo_dend', 'none') or 'none',                             # MODI 2026-12-24 (qa35 S2 / S2q)
+                neo_qrank=getattr(args, 'neo_qrank', 0),                                          # MODI 2026-12-29 (qa40; raw: the model checks the int)
                 rr_mode=getattr(args, 'rr_mode', 'none') or 'none', rr_r=int(getattr(args, 'rr_r', 1)),   # MODI 2026-12-27 (qa36)
                 rr_alpha=float(getattr(args, 'rr_alpha', 0.25)),
                 prefix_tokens=int(getattr(args, 'prefix_tokens', 0) or 0),                        # MODI 2026-12-15 (qa17 / E18: set by
@@ -317,3 +318,19 @@ def _refuse_dend(fn):
 
 LOAD_MODEL = {k: (v if k == 'myModel' else _refuse_dend(v)) for k, v in LOAD_MODEL.items()}
 # MODI 2026-12-24 (qa35) -- end
+
+
+# MODI 2026-12-29 (qa40 / E42) -- --neo_qrank (the low-rank membrane query) is a myModel option only (the model builds and checks it); every
+# other loader refuses a value other than 0 instead of ignoring it. 0 / absent (default): called unchanged.
+def _refuse_qrank(fn):
+    def load(args, train=True):
+        v = getattr(args, 'neo_qrank', 0) or 0
+        if v:
+            raise NotImplementedError(f'--neo_qrank {v}: myModel only (not {fn.__name__})')
+        return fn(args, train)
+    load.__name__, load.__doc__, load.__wrapped__ = fn.__name__, fn.__doc__, fn
+    return load
+
+
+LOAD_MODEL = {k: (v if k == 'myModel' else _refuse_qrank(v)) for k, v in LOAD_MODEL.items()}
+# MODI 2026-12-29 (qa40) -- end

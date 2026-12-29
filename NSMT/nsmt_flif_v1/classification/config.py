@@ -229,6 +229,12 @@ def parse_arguments():
                               '16 / 32, subtractive reset, no soma), [N, B, 4, D] streams, the layer Linear shared by the branch streams, '
                               'per-branch BN; query = BN(Linear(4D, D)(the last layer\'s 4 branch pre-reset membranes)): graded (S2) '
                               'copied to the T_h steps, lif (S2q) + a query LIF over them; none = unchanged')
+    # MODI 2026-12-29 (qa40 / E42, low-rank membrane query; the pop LIF query model with --neo_readout mem only; 0 = unchanged)
+    snn_arg.add_argument('--neo_qrank', type=int, default=0,
+                         help='MODI 2026-12-29 (qa40): r >= 1 = the query projection of --neo_readout mem is two Linear layers D -> r -> D '
+                              'without bias (nothing between them) instead of one D x D: query = LIF(BN(W_up W_down m)), m = the last '
+                              'Neocortex layer soma membrane before reset; projected once per token, the LIF runs over the T_h steps; r is '
+                              'used as given (never clipped to D); 0 = unchanged')
     # MODI 2026-12-11 (user requests 12-11 item 3, ideas A and B; pop LIF memd query model only; defaults = unchanged)
     snn_arg.add_argument('--neo_init', choices=['zero', 'first'], default='zero',
                          help='MODI 2026-12-11: first = every Neocortex population neuron starts its branches at its own token-0 input current')
@@ -474,6 +480,8 @@ class Config():
             _iso += "_nkey"
         if (getattr(args, 'neo_qform', 'none') or 'none') != 'none':        # MODI 2026-12-23 (qa31 Q0 / Q1 / Q2 query readout)
             _iso += {'soma_proj': '_nqf0', 'branch_proj': '_nqf1', 'branch_proj_lif': '_nqf2'}[args.neo_qform]
+        if int(getattr(args, 'neo_qrank', 0) or 0):                         # MODI 2026-12-29 (qa40 low-rank membrane query)
+            _iso += f"_nqr{int(args.neo_qrank)}"
         if (getattr(args, 'neo_key_mem', 'none') or 'none') != 'none':      # MODI 2026-12-24 (qa32 K_m / K_ms: keys from the membrane)
             _iso += {'graded': '_nkm', 'lif': '_nkms'}[args.neo_key_mem]
         if int(getattr(args, 'attn_causal', 0) or 0):                       # MODI 2026-12-24 (qa33 causal attention mask)

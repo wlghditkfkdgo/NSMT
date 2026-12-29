@@ -39866,3 +39866,154 @@ a1 F0 − M0 더 높음 ○ · a2 Fv − Mv 뚜렷한 차이 없음 ○ · a3 Fb
 4. qa39에서 제안한 두 가지(저장된 model의 상태 교체 평가, T = 4의 "상태 유지 + 위치 벡터" 3건)도 남아 있다. 상태 교체 평가는 상태가 나르는 내용과 순서를 나누어 보는 유일한 제안이다.
 
 자료: `NSMT/nsmt_flif_v1/anomaly_detection/results/flif-v1-qa38-ad/`(`tables_qa38_ad.md`, `decision_ad.json`, `recompute_ad_out.txt`, `check_history_ad_out.txt`, `explore_ad_out.txt`, `explore_state_reset_pairs_out.txt`, `check_patch_order_routes_out.txt`, `codex/`(감사 요청과 답), `runs/`, `provenance/`). 가중치, 시점별 점수, event, console은 local(`wt-nsmt-qa38adrun`)에 있고 sha256은 `runs/<id>/artifact_sha256.txt`에 있다.
+
+## 2026-12-29 17:49 KST — qa40 / E42 사전 등록 (snapshot; 결과 전): 막전위 Query 앞에 두 Linear(중간 폭 16 / 32 / 64)와 Query LIF를 넣은 NSMT, MIT-BIH 15건 + ETT 144건
+
+**이 항목은 등록이다. 아래 159건은 아직 하나도 학습하지 않았다(not run).** 이 항목이 들어 있는 commit의 tag는 `exp/nsmt-flif-neo-20261229-qa40-prereg`다(snapshot; 끝난 학습이 아니다).
+
+### 1. 근거와 범위
+
+- **지시와 승인 경로**: 요청서 `scripts/queues/claude_handoff_20261227/qa40-request.ko.txt`(sha256 `1983da6319fc…`). 2026-12-29 16:23 KST에 다른 Claude 세션이 전달했다. 요청서는 사용자가 승인했다고 적는다. **사용자가 이 세션에 직접 입력한 것은 아니다.** 수신 16:23, 인수 16:24:26, 착수 16:25:36(구현부터). 기록은 같은 폴더의 `qa40-status.md`에 있다.
+- **범위**: 우선순위 1인 "막전위 → 두 Linear(D → r → D) → BN → LIF → Query" 세 조건뿐이다. 새 대조군 학습, 위치 · 상태 추가 실험, 다른 과제, forecast head 변경은 하지 않는다.
+- **번호**: qa40은 요청서가, E42는 내가 붙였다.
+- **branch · 기준**: `exp/nsmt-flif-neo`, base commit 5f7706c70. 실행은 이 commit을 그대로 꺼낸 새 checkout `wt-nsmt-qa40run`에서 한다.
+- **앞의 결과를 알고 정한 실험이다(blind가 아님).** 8절에 알고 있던 값을 적는다.
+
+### 2. 비교하는 model
+
+| 이름 | Query를 만드는 길 | 학습 |
+|---|---|---|
+| NSMT (기준, 저장 값) | 마지막 Neocortex 층 soma의 reset 직전 막전위 → BN → 실수 Query | 하지 않는다 |
+| **r = 16 / 32 / 64** | 같은 막전위 → Linear(D → r) → Linear(r → D) → BN → LIF → binary Query | **159건** |
+| full-rank 투영 (참고, 저장 값) | 같은 막전위 → Linear(D → D) → BN → LIF → binary Query | 하지 않는다 |
+| Spikformer(DE) (참고, 저장 값) | Neocortex 없음 | 하지 않는다 |
+
+- 두 Linear에는 bias가 없고 사이에 BN도 활성화 함수도 없다. 입력은 spike가 아니라 실수 막전위다. 투영은 패치마다 한 번만 하고 Hippocampus 4 step이 그 값을 함께 쓴다. BN은 4 step으로 복제한 값에 걸리고, Query LIF는 그 4 step을 따라 돈다(tau 2, 문턱 1). K와 V는 그대로다.
+- **NSMT와 r 조건의 차이는 하나가 아니라 셋이다**: 투영, Query LIF와 binary Query, BN의 위치(투영 뒤, 4 step 복제 뒤). 그래서 "rank만 다르다"거나 "투영 때문이다"라고 쓰지 않는다. rank의 영향에 가까운 것은 full-rank 투영과의 비교인데, 조건이 같은 저장 값은 MIT-BIH 3 seed뿐이다.
+- r은 그대로 쓴다. D보다 크게 두어도 자르지 않는다.
+
+| 자료 | D | r = 16 | r = 32 | r = 64 | parameter (NSMT에서 2Dr 증가) |
+|---|---|---|---|---|---|
+| MIT-BIH | 384 | 12,288 (D×D의 8.3 %) | 24,576 (16.7 %) | 49,152 (33.3 %) | 1,083,264에서 1,095,552 / 1,107,840 / 1,132,416 |
+| ETTh1 | 32 | 1,024 (100 %, 가중치 절감 없음) | 2,048 (200 %, rank 제약도 절감도 없음) | 4,096 (400 %, rank 제약도 절감도 없음) | 예측 길이마다 다름, +1,024 / 2,048 / 4,096 |
+| ETTh2, ETTm1, ETTm2 | 64 | 2,048 (50 %) | 4,096 (100 %, 가중치 절감 없음) | 8,192 (200 %, rank 제약도 절감도 없음) | +2,048 / 4,096 / 8,192 |
+
+괄호 안의 비율은 D×D 투영 하나와 비교한 것이다. **NSMT에는 투영이 아예 없으므로 세 조건 모두 NSMT보다 parameter와 연산이 늘어난다.** 이 실험은 NSMT의 비용을 줄이는 실험이 아니다.
+
+### 3. code 변경
+
+- `classification/layers.py`: `LowRankLinear`(두 Linear). `classification/model.py`, `load_model.py`, `config.py`: 새 option `--neo_qrank r`(0 = 종전과 같음), 실행 폴더 이름에 `_nqr<r>`. 맨 마지막에, 난수 상태를 따로 떼어 만들므로 나머지 가중치의 초기값과 자료 순서는 NSMT와 같다. 두 Linear의 초기값은 이 code의 모든 Linear와 같은 규칙(trunc_normal, 표준편차 0.02)이다.
+- `classification/scripts/run_mitbih4.sh`, `forecasting/scripts/run_ett_dual.sh`: 조건 이름 `rd_pop_lif_mem_qr16 / _qr32 / _qr64`. ETT runner에 `NW`(자료를 읽는 보조 process 수; 비우면 종전과 같음)를 더했다.
+- 새 파일: `scripts/qa40_jobs.py`(작업표 · 매칭표), `qa40_driver.py`(대기열; `qa38_driver.py`에 ETT 작업을 더한 것), `qa40_checks.py`(완료 점검), `summarize_qa40.py`(판정), `recompute_qa40.py`(독립 재계산), `test_qa40.py`(판정기 · 점검 시험), `check_qa40_cmd.py`(명령줄 점검), `check_qa40_build.py`(구조 점검), `bench_qa40.py`(실측 비용).
+
+### 4. 자료와 학습 설정 (저장된 NSMT와 같음)
+
+- **MIT-BIH**: 11패치(길이 32, 보폭 16), 위치 편향 없음. 학습 파일 전체로 학습하고 30번째 epoch의 가중치를 test 파일에서 **한 번** 평가한다(macro-F1). seed 42 / 7 / 2026 / 123 / 1024. AdamW lr 0.01, cosine 30 epoch, batch 512, D 384, head 8. 검증 분할이 없는 설정이고, beat 단위 분할이라 환자가 분리되지 않았다.
+- **ETT**: ETTh1 / ETTh2 / ETTm1 / ETTm2, 입력 96, 예측 96 / 192 / 336 / 720, 원래의 12 / 4 / 4개월 분할, seed 42 / 7 / 2026. 기준 hd01 설정(head weight decay 10, head dropout 0.1, flat head, 패치 8 / 4, 위치 편향 없음, epoch당 검증 4번, patience 10). 검증 L1이 가장 낮은 시점의 가중치를 주 결과로 쓰고 마지막 epoch의 가중치는 따로 적는다. 두 가중치를 test에서 한 번씩 평가한다.
+- 분할, 표준화, 학습률, head 수, epoch 한도는 자료마다 저장된 NSMT와 같다. 어떤 값도 이번 결과를 보고 바꾸지 않는다.
+- **매칭표** `results/flif-v1-qa40/qa40_matching.tsv`(159행, sha256 `082ad94ddf8a…`): 새 실행의 전체 인자를 짝이 되는 저장 NSMT의 `logargs.txt`와 하나씩 비교했다. 다른 것은 아래뿐이고, 저장 뒤에 code에 더해진 option은 모두 기본값이다. 그 밖의 차이가 하나라도 있으면 작업표가 만들어지지 않는다.
+
+| 과제 | 저장된 NSMT (code) | 같은 인자 | 다른 인자 (NSMT에서 새 실행으로) | 나중에 생긴 option(기본값) |
+|---|---|---|---|---|
+| MIT-BIH seed 42 / 7 / 2026 | `flif-v1-mitbih-rd` (ebcf18399) | 122 | `neo_readout` memd에서 mem, `neo_qrank` r, `test_last` 1 | 38 |
+| MIT-BIH seed 123 / 1024 | `flif-v1-mitbih-qa15t` (6de61f99b) | 145 | 같음 | 15 |
+| ETT 예측 96 | `flif-v1-ett-hdrop0.1h96` (8b386324b) | 142 | `neo_readout` memd에서 mem, `neo_qrank` r, `num_workers` 2에서 0 | 32 |
+| ETT 예측 192 / 336 | `flif-v1-ett-hd01-mid` (024e4ef91) | 142 | 같음 | 32 |
+| ETT 예측 720 | `flif-v1-ett-hdrop0.1` (1bc86ed99) | 142 | 같음 | 32 |
+
+- `test_last 1`은 test 파일을 마지막 epoch 뒤 한 번만 평가하게 한다(qa38에서 저장 행과 가중치가 그대로 재현됨을 확인).
+- **`num_workers 0`으로 바꾼 이유**: 보조 process가 시작될 때마다 약 1초 동안 CPU 수만큼 thread를 띄워 GPU 4장이 함께 느려졌다. 0으로 두면 네 GPU 합계 처리량이 초당 약 37 step에서 74 step으로 늘었다(GPU당 4건씩, 짧은 측정 1회). batch의 내용과 순서는 바뀌지 않는다(5절의 재현 점검).
+- **자료 파일**: `5class_mitbih_train_7_187.csv` sha256 `211f0902ea83…`, `ETTh1.csv` `f18de3ad269c…`, `ETTh2.csv` `a3dc2c597b92…`, `ETTm1.csv` `6ce1759b1a18…`, `ETTm2.csv` `db973ca252c6…`. MIT-BIH test 파일은 열지 않고 크기와 수정 시각만 적었다. 전체 값은 manifest에 있다.
+- **환경**: snn_recall(Python 3.10.18, torch 1.12.0+cu113, cudnn 8302, numpy 1.26.4), RTX A6000 4장, OMP 4.
+
+### 5. 등록 전 점검 (출력은 `results/flif-v1-qa40/`: `check_qa40_build_out.txt`, `check_qa40_cmd_out.txt`, `test_qa40_out.txt`, `check_qa40_scale_out.txt`, `smoke_events.txt`, `bench_qa40_smoke.json`)
+
+- **구조 점검** `check_qa40_build.py`: 202개 통과(구조 170, 기존 조건 불변 17, 저장 실행 재현 11, 저장 가중치 평가 4). 실제 학습 script의 길로 만든 MIT-BIH와 ETT 네 자료의 NSMT, full-rank 투영, r = 16 / 32 / 64에서 확인했다.
+  - 막전위(그 뉴런의 입력 전류로 다시 계산한 값)가 두 Linear, BN, LIF를 차례로 지난다. 입력은 실수다. 각 단계의 값을 다시 계산해 맞췄다.
+  - 한 forward에 두 Linear와 BN과 LIF가 한 번씩 불리고, 같은 투영 값이 4 step 모두에 들어간다. LIF는 4 step을 따라 돈다.
+  - 두 Linear와 BN과 Neocortex와 K · V에 0이 아닌 유한한 기울기가 온다. 투영의 입력을 끊으면 Neocortex에 기울기가 오지 않는다.
+  - 공유하는 모든 초기값, optimizer 묶음, 난수 상태가 NSMT와 같다. 늘어난 가중치는 2Dr이고 window당 실수 곱셈 수가 계산과 같다.
+  - 새 인자를 쓰지 않는 기존 조건 17개는 바꾸기 전 code와 2 epoch(짧은 loader)의 기록, 최종 가중치, 난수 상태가 같다.
+  - 저장된 실행 11건(MIT-BIH NSMT 2건과 full-rank 투영 1건, ETT NSMT 8건)의 첫 1 – 2 epoch이 글자 그대로 재현된다. ETT는 `num_workers 0`으로 돌렸다.
+  - 저장된 ETT NSMT 가중치 4개를 이 code로 평가하면 저장 행의 18개 값이 모두 같다(같은지만 출력).
+- **명령줄 점검** `check_qa40_cmd.py`: 8,907개 통과. 등록할 159줄은 NSMT의 줄에서 위 표의 인자와 tag만 다르다. 기존 조건의 명령과 거절 문구는 모두 그대로다.
+- **판정기 · 재계산 · 완료 점검 시험** `test_qa40.py`: 95개 통과(판정 파일의 값 1,401개를 재계산과 대조, 다른 값 0). 답을 심은 가짜 결과 159건 두 벌로 판정과 재계산을 끝까지 돌리고, 결함을 하나씩 넣으면 거절되는지 보았다.
+- **1 epoch 시험 12건**: 실제 대기열로 돌렸다. 성능 값은 보지 않았다. ETTh1 1건이 내 완료 점검에서 떨어졌다. model이 아니라 점검의 오류였다: 어떤 층이 test batch 하나에서 전부 0이면 syops가 그 batch의 실수 곱셈을 세지 않는데, 나는 곱셈 수가 항상 정확히 같아야 한다고 요구했다. 총합은 상한으로, 두 Linear의 곱셈은 정확한 값으로 보도록 고쳤고 12건이 모두 통과한다.
+- **초기 크기**: ETT의 r = 16에서는 학습 시작 때 BN 입력의 분산이 작아(중앙값 3e-5 – 8e-5) BN의 eps(1e-5)가 Query를 조금 줄인다. 100 step 뒤에는 1.4e-4 – 2.5e-3이다. Query의 발화율은 full-rank 투영과 비슷한 3 – 9 %다. 학습 자료의 이 통계만 보고 초기화 규칙을 그대로 두기로 했다.
+
+### 6. 판정 규칙 (고정)
+
+같은 자료 · 예측 길이 · seed의 저장된 NSMT와 짝을 지어 뺀다. **세 가지를 구분해 적는다.**
+
+1. **관찰**: 평균 차이의 크기가 기존 채택 기준 이상인가. MIT-BIH macro-F1 0.1 %p, ETT 16칸 평균 MSE 0.001. 크기만 말하고 근거로 쓰지 않는다.
+2. **통계 판단**: 짝지은 t 검정(양쪽), 과제마다 rank 3개에 Holm 보정, 0.05. MIT-BIH는 seed 차이 5개(자유도 4). ETT는 자료 × 예측 길이 16칸에서 seed 평균 상대 MSE 변화 16개(자유도 15). 같은 자료의 칸은 서로 독립이 아니므로 자료 평균 4개의 구간, seed 평균 3개의 구간, 정확한 부호 뒤집기 검정의 p를 나란히 적는다.
+3. **기존 기준** (앞 실험들과 같은 규칙): MIT-BIH 평균 ±0.5 %p 이상이고 5 seed 중 4개 이상이 같은 부호. ETT 상대 MSE 변화의 평균이 −1 % 이하이고 48쌍 중 32쌍 이상이 낮아짐(반대쪽도 같음).
+
+- 2와 3이 모두 통과하지 못하면 "차이를 보이지 않았다"라고 쓰고 "같다"고 쓰지 않는다. 둘이 갈리면 어느 쪽만 통과했는지 적는다.
+- **채택 기준**(기존): MIT-BIH +0.1 %p 이상, ETT 평균 MSE와 MAE 모두 0.001 이상 낮음, 추정 에너지 1.5배 이하.
+- **r을 고르지 않는다.** test 값으로 가장 좋은 r을 뽑아 대표로 쓰지 않는다. 세 r과 모든 seed를 다 적는다.
+- **판정 없이 적는 것**: MAE, 자료별 · 예측 길이별 값, 마지막 epoch 가중치, 검증 L1, full-rank 투영과의 비교(MIT-BIH 3 seed), Spikformer(DE)와의 비교(MIT-BIH, ETT 96과 720; 192와 336은 저장 값이 없다), r 사이의 차이, 발화율.
+- **비용**: 추정 synaptic energy(syops: AC 0.9 pJ, MAC 4.6 pJ)와 실측 비용(9절)을 다른 표에 적는다. 추정에는 Attention의 행렬 곱, residual 덧셈, 메모리 접근, 뉴런 갱신이 들어 있지 않다.
+- 159건이 모두 완료 점검을 통과해야 판정한다. 판정기 `summarize_qa40.py`, 독립 재계산 `recompute_qa40.py`. 재계산은 판정기와 다른 파일(confusion matrix, `full_precision.json`, `val_inner.csv`)을 읽는다. **이를 위해 짝이 되는 저장 실행(NSMT 53건, full-rank 3건, Spikformer(DE) 29건)의 결과 파일도 읽는다.**
+- 반올림 한계에 걸리는 값은 판정기가 따로 표시한다.
+
+### 7. 실패 처리 (고정)
+
+- 오류로 끝난 작업(GPU 메모리 부족, 중단 등)은 처음 실행을 포함해 최대 3번 다시 돌린다. 메모리 부족이면 필요량을 1.5배로 올린다. 도중에 끊긴 실행은 처음부터 다시 한다. 앞 시도의 기록은 지우지 않는다.
+- 끝났지만 완료 점검에서 떨어진 작업은 자동으로 다시 돌리지 않는다. 원인을 찾아 정정 항목으로 남긴 뒤에만 다시 한다.
+- loss가 발산하거나 유한하지 않으면 그 조건의 결과로 적는다. 설정을 바꿔 다시 돌리지 않는다.
+- 하나라도 끝나지 않으면 판정하지 않는다. 일부만으로 결론을 내지 않는다.
+- 실행 중에는 성능 값을 보지 않는다. 진행 확인은 epoch 수와 시간만 쓴다.
+
+### 8. 이미 알고 있던 값과 예상 (blind가 아님)
+
+**알고 있던 값**
+- MIT-BIH, 같은 조건의 full-rank 투영: NSMT보다 −0.371 %p, 3 seed 모두 낮음. 추정 에너지 15.31 대 7.85 uJ.
+- MIT-BIH, 막전위 → Linear(D → D) → BN, LIF 없음(qa31 Q0, 5 seed): −0.326 %p, 5 seed 중 4개가 낮음.
+- ETT, head weight decay와 dropout이 없던 옛 설정의 full-rank 투영(ETTh2 · ETTm2, 예측 96 · 720, 12쌍): MSE +0.21 %, 12쌍 중 5쌍이 낮음. 설정이 달라 이번 비교에는 쓰지 않는다.
+- 투영 없이 Neocortex의 발화를 binary Query로 쓴 조건: MIT-BIH `rd_pop_lif_spk`(5 seed) −0.252 %p, 5 seed 중 3개가 낮음. ETT 옛 설정의 `_spk` 조건 5종(각 12쌍) MSE −0.28 – +0.24 %.
+- 비용 시험(초기 가중치, 1회): batch 추론 시간 NSMT의 1.02 – 1.06배, 학습 step 0.93 – 1.08배.
+
+| # | 예상 | 확신 |
+|---|---|---|
+| p1 | MIT-BIH: 세 r 모두 평균이 NSMT보다 낮다 | 65 % |
+| p2 | MIT-BIH: 세 r 모두 기존 기준으로 뚜렷한 차이 없음 | 70 % |
+| p3 | MIT-BIH: 세 r 모두 통계 판단으로 뚜렷한 차이 없음 | 75 % |
+| p4 | ETT: 세 r 모두 기존 기준으로 뚜렷한 차이 없음 | 90 % |
+| p5 | ETT: 세 r 모두 상대 MSE 변화의 평균이 0보다 크다(나빠짐) | 60 % |
+| p6 | ETT: 세 r 모두 통계 판단으로 뚜렷한 차이 없음 | 70 % |
+| p7 | 채택 기준을 충족하는 r이 두 과제 어디에도 없다 | 80 % |
+| p8 | r = 64와 r = 16의 평균 차이가 MIT-BIH 0.3 %p, ETT 0.5 % 안이다 | 75 % |
+| p9 | 추정 에너지 비(r = 16 / 32 / 64): MIT-BIH 1.05 – 1.15 / 1.12 – 1.23 / 1.27 – 1.40, ETT 평균 1.05 – 1.16 / 1.14 – 1.25 / 1.30 – 1.44 | 80 % |
+| p10 | 실측 batch 추론 시간이 모든 칸에서 NSMT의 1.00 – 1.10배 | 85 % |
+
+p9의 근거(발화율이 NSMT와 같다고 놓은 계산): MIT-BIH 1.10 / 1.17 / 1.33, ETT 16칸 평균 1.11 / 1.19 / 1.37.
+
+### 9. 실측 비용 (학습이 끝난 뒤)
+
+- `bench_qa40.py`: 비어 있는 GPU 1장에서 조건마다 새 process로 batch 1 추론, 학습 batch 크기의 추론, 학습 step의 시간, GPU 에너지(NVML 누적 값, 대기 전력 포함), 최대 할당 메모리를 5번씩 재고 중앙값을 적는다. 조건의 순서는 매번 섞는다. MIT-BIH(NSMT, full-rank, r 세 개), ETTh1 96, ETTm2 96, ETTm2 720(NSMT, r 세 개), seed 42의 학습된 가중치. test 자료는 쓰지 않는다.
+- 이 PyTorch code와 RTX A6000의 값이다. 0도 곱하는 dense 연산이라 neuromorphic hardware의 비용을 말해 주지 않는다.
+
+### 10. 한계 (미리 적음)
+
+- MIT-BIH는 5 seed다. 짝지은 차이의 표준편차가 0.4 %p면 95 % 구간의 반폭이 약 0.5 %p다. 작은 차이는 가리지 못한다. test 파일은 앞의 여러 실험에서도 쓰였다.
+- ETT의 seed는 3개이고 네 자료는 서로 닮았다(h1과 m1, h2와 m2는 같은 변압기의 시간 · 15분 자료다). 16칸의 t 검정은 실제보다 낙관적일 수 있다.
+- ETTh1의 r = 32 · 64와 나머지 ETT의 r = 64는 rank를 제한하지 않는다. 이 칸의 결과를 "낮은 rank"의 결과로 쓰지 않는다.
+- 이름과 달리 r = 16이 ETTh1에서 가중치를 아끼지도 않는다(2절 표).
+- NSMT와의 차이가 나도 투영, Query LIF, BN 위치 가운데 무엇 때문인지 이 실험으로는 가릴 수 없다.
+
+### 11. 실행
+
+```
+cd /home/yschoi/CLS_spiking_transformer/wt-nsmt-qa40run/NSMT
+python3 -I -B nsmt_flif_v1/classification/scripts/qa40_driver.py \
+  --manifest nsmt_flif_v1/classification/results/flif-v1-qa40/qa40_manifest.json \
+  --manifest_sha 33c25294f37e130ef30a3ff664f7229598e9ff2d128c1aba88c912d9ea89d284 \
+  --state scripts/queues/qa40 --gpus 0,1,2,3 --per_gpu 4 --mem_cap 44000 --min_disk 15
+```
+
+- tmux `nsmt_qa40`. 긴 작업부터 GPU당 4건씩, 끝나는 대로 다음 작업을 넣는다. 각 작업은 `COND=rd_pop_lif_mem_qr<r> TLAST=1 bash nsmt_flif_v1/classification/scripts/run_mitbih4.sh <seed> <gpu>` 또는 `COND=rd_pop_lif_mem_qr<r> HWD=10 DROP=0.1 NW=0 bash nsmt_flif_v1/forecasting/scripts/run_ett_dual.sh <자료> <예측 길이> <seed> <gpu>`이고, 전체 인자는 manifest의 `argv`에 있다.
+- 실행 checkout에는 `NSMT/forecasting/dataset`을 가리키는 local link만 더한다(ETT runner가 읽는 위치).
+- 실행 기록: `scripts/queues/qa40/`(대기열 상태), `classification/log/flif-v1-mitbih-qa40/`, `forecasting/log/flif-v1-ett-qa40/`. 가중치, event, console은 local에 두고 text 결과만 `results/flif-v1-qa40/`로 모아 Git에 넣는다.
+- 예상 시간: 4 – 4.5시간(1 epoch 시험의 시간과 저장된 NSMT의 epoch 수로 어림).
+- **등록 전 외부 감사는 받지 않았다.** 요청서가 확인을 기다리지 말고 시작하라고 했고, Codex가 상태 파일로 따로 검토한다. 결과 감사는 학습과 재계산이 끝난 뒤 받는다.
