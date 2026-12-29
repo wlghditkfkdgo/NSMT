@@ -1,0 +1,18 @@
+{
+ "id": "gate-train-SMD-D-s42",
+ "attempt": 1,
+ "gpu": 1,
+ "mem": 7000,
+ "script": "cd /home/yschoi/CLS_spiking_transformer/wt-nsmt-qa38adrun/NSMT/scripts/queues/qa38_ad/jobs/gate-train-SMD-D-s42/a1; exec 9>>run.lock; flock -w 60 9 || exit 98; env COND=spkall_lif SUITE=flif-v1-qa38-ad RES=/home/yschoi/CLS_spiking_transformer/wt-nsmt-qa38adrun/NSMT/scripts/queues/qa38_ad/jobs/gate-train-SMD-D-s42/a1/res LOG=/home/yschoi/CLS_spiking_transformer/wt-nsmt-qa38adrun/NSMT/nsmt_flif_v1/anomaly_detection/log/flif-v1-qa38-ad/gate-train-SMD-D-s42/a1 DATA_ROOT=/home/yschoi/CLS_spiking_transformer/Bio-inspired-Spiking-Memory-Transformer-for-time-series-representation-learning/NSMT/anomaly_detection/dataset PY=/home/yschoi/.conda/envs/snn_recall/bin/python THREADS=4 EPOCHS=10 PATIENCE=3 SPLIT=legacy bash /home/yschoi/CLS_spiking_transformer/wt-nsmt-qa38adrun/NSMT/nsmt_flif_v1/anomaly_detection/scripts/run_ad_split.sh SMD 42 1 > runner.stdout 2>&1; RC=$?; cat res/*.stdout > console.txt 2>/dev/null; cp res/run_dir.txt run_dir.txt; if [ $RC = 0 ]; then /home/yschoi/.conda/envs/snn_recall/bin/python -I -B /home/yschoi/CLS_spiking_transformer/wt-nsmt-qa38adrun/NSMT/nsmt_flif_v1/classification/scripts/qa38_same_weights.py \"$(cat run_dir.txt)\" /home/yschoi/CLS_spiking_transformer/wt-nsmt-adsf/NSMT/nsmt_flif_v1/anomaly_detection/log/flif-v1-ad-sfde/SMD/261203/261203+spkall_lif_ep10_pt3+seed42+model+myModel+keep_ratio+0.15+patch_size+8+time_num_layers+2+embed_dim+32+num_heads+8+alpha+0.1+mlp_ratios+4.0+epoch+10+lr+0.0005+gating+attn/seed42_rec0_tau2.0_wmfull_ssaT4_nope_nalif_wdx 2f3f16811a0e772629b94301540cbf67c43159c53416fadbf06890bbc40a2fb0 weights_cmp.json > weights.stdout 2>&1; RC=$?; fi; echo $RC > job.rc.tmp; mv -f job.rc.tmp job.rc",
+ "env": {
+  "PATH": "/usr/bin:/bin",
+  "HOME": "/home/yschoi",
+  "CUDA_VISIBLE_DEVICES": "1",
+  "OMP_NUM_THREADS": "4",
+  "LD_LIBRARY_PATH": "/home/yschoi/.conda/envs/snn_recall/lib",
+  "LANG": "C.UTF-8"
+ },
+ "source": "ebdd935c3d8aea96a7a01f35538f35e34d03495b",
+ "manifest_sha": "02c87868fdb613b0c1fb315d9c1cc8fe86c1c3f9b9f2df7f47c13ecdf6621549",
+ "time": "2026-12-28T23:38:41+0900"
+}

@@ -1,0 +1,18 @@
+{
+ "id": "SMD-F-s2026",
+ "attempt": 1,
+ "gpu": 0,
+ "mem": 8000,
+ "script": "cd /home/yschoi/CLS_spiking_transformer/wt-nsmt-qa38adrun/NSMT/scripts/queues/qa38_ad/jobs/SMD-F-s2026/a1; exec 9>>run.lock; flock -w 60 9 || exit 98; env COND=rd_pop_lif_memd SUITE=flif-v1-qa38-ad RES=/home/yschoi/CLS_spiking_transformer/wt-nsmt-qa38adrun/NSMT/scripts/queues/qa38_ad/jobs/SMD-F-s2026/a1/res LOG=/home/yschoi/CLS_spiking_transformer/wt-nsmt-qa38adrun/NSMT/nsmt_flif_v1/anomaly_detection/log/flif-v1-qa38-ad/SMD-F-s2026/a1 DATA_ROOT=/home/yschoi/CLS_spiking_transformer/Bio-inspired-Spiking-Memory-Transformer-for-time-series-representation-learning/NSMT/anomaly_detection/dataset PY=/home/yschoi/.conda/envs/snn_recall/bin/python THREADS=4 EPOCHS=100 PATIENCE=3 SPLIT=clean bash /home/yschoi/CLS_spiking_transformer/wt-nsmt-qa38adrun/NSMT/nsmt_flif_v1/anomaly_detection/scripts/run_ad_split.sh SMD 2026 0 > runner.stdout 2>&1; RC=$?; cat res/*.stdout > console.txt 2>/dev/null; cp res/run_dir.txt run_dir.txt; echo $RC > job.rc.tmp; mv -f job.rc.tmp job.rc",
+ "env": {
+  "PATH": "/usr/bin:/bin",
+  "HOME": "/home/yschoi",
+  "CUDA_VISIBLE_DEVICES": "0",
+  "OMP_NUM_THREADS": "4",
+  "LD_LIBRARY_PATH": "/home/yschoi/.conda/envs/snn_recall/lib",
+  "LANG": "C.UTF-8"
+ },
+ "source": "ebdd935c3d8aea96a7a01f35538f35e34d03495b",
+ "manifest_sha": "02c87868fdb613b0c1fb315d9c1cc8fe86c1c3f9b9f2df7f47c13ecdf6621549",
+ "time": "2026-12-29T07:17:28+0900"
+}

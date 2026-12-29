@@ -1,0 +1,122 @@
+36 runs (exploration after the judge: not registered, not for claims)
+
+SMD: share of anomalous rows 4.16 %
+  F: AP 15.663 %, 3.77 x the share, sd over the seeds 0.096 %p, range 0.190 %p; rows flagged: validation 0.50 %, test 1.06 %, 34.3 % of the flagged test rows are anomalous (8.24 x the share)
+     rank correlation of the test scores between the seeds of F: 0.7736 / 0.7711 / 0.7719
+     segments with a flagged row: 243 of 327 (85.9 % of the anomalous rows) / 246 of 327 (86.9 % of the anomalous rows) / 254 of 327 (87.4 % of the anomalous rows)
+     flagged rows without point adjustment: precision 34.26 %, recall 8.68 %; point-adjusted F1 85.26 %, the same alarms moved in time 54.36 % (at or above the real value in 0 % of the shifts)
+     training / validation MSE at the chosen epoch: 0.01366 / 0.01515 | 0.01282 / 0.01463 | 0.02105 / 0.01776
+     estimated energy per window: synaptic 36.24, neuron updates 21.09, sum 57.33 uJ
+  R: AP 15.794 %, 3.80 x the share, sd over the seeds 0.115 %p, range 0.229 %p; rows flagged: validation 0.50 %, test 1.09 %, 34.2 % of the flagged test rows are anomalous (8.22 x the share)
+     rank correlation of the test scores between the seeds of R: 0.7697 / 0.7683 / 0.7743
+     segments with a flagged row: 256 of 327 (87.4 % of the anomalous rows) / 245 of 327 (85.3 % of the anomalous rows) / 247 of 327 (88.6 % of the anomalous rows)
+     flagged rows without point adjustment: precision 34.16 %, recall 8.95 %; point-adjusted F1 85.24 %, the same alarms moved in time 54.34 % (at or above the real value in 0 % of the shifts)
+     training / validation MSE at the chosen epoch: 0.01874 / 0.01667 | 0.01140 / 0.01421 | 0.01118 / 0.01459
+     estimated energy per window: synaptic 36.16, neuron updates 21.08, sum 57.24 uJ
+  D: AP 15.604 %, 3.75 x the share, sd over the seeds 0.219 %p, range 0.394 %p; rows flagged: validation 0.50 %, test 0.96 %, 35.3 % of the flagged test rows are anomalous (8.49 x the share)
+     rank correlation of the test scores between the seeds of D: 0.7734 / 0.7739 / 0.7762
+     segments with a flagged row: 249 of 327 (87.4 % of the anomalous rows) / 250 of 327 (87.3 % of the anomalous rows) / 246 of 327 (87.9 % of the anomalous rows)
+     flagged rows without point adjustment: precision 35.29 %, recall 8.18 %; point-adjusted F1 86.42 %, the same alarms moved in time 54.56 % (at or above the real value in 0 % of the shifts)
+     training / validation MSE at the chosen epoch: 0.01568 / 0.01634 | 0.02193 / 0.01827 | 0.01605 / 0.01594
+     estimated energy per window: synaptic 35.75, neuron updates 16.06, sum 51.81 uJ
+  F / R: validation MSE 0.909 / 1.029 / 1.217 (mean 1.052), training MSE 0.729 / 1.125 / 1.883 (mean 1.246), energy sum 1.002
+  F - R: AP -0.131 [-0.577, +0.315] %p over the seeds; rank correlation of the test scores at the same seed: 0.8024 / 0.7917 / 0.7848
+  F / D: validation MSE 0.927 / 0.801 / 1.115 (mean 0.948), training MSE 0.872 / 0.585 / 1.311 (mean 0.923), energy sum 1.107
+  F - D: AP +0.059 [-0.577, +0.694] %p over the seeds; rank correlation of the test scores at the same seed: 0.7717 / 0.7667 / 0.7727
+  R / D: validation MSE 1.020 / 0.778 / 0.916 (mean 0.905), training MSE 1.196 / 0.520 / 0.697 (mean 0.804), energy sum 1.105
+  R - D: AP +0.190 [-0.599, +0.979] %p over the seeds; rank correlation of the test scores at the same seed: 0.7731 / 0.7673 / 0.7707
+  validation MSE against AP over 9 runs: rank correlation -0.90
+
+MSL: share of anomalous rows 10.53 %
+  F: AP 16.745 %, 1.59 x the share, sd over the seeds 0.087 %p, range 0.171 %p; rows flagged: validation 1.00 %, test 1.58 %, 37.2 % of the flagged test rows are anomalous (3.53 x the share)
+     rank correlation of the test scores between the seeds of F: 0.9841 / 0.9823 / 0.9829
+     segments with a flagged row: 9 of 36 (13.8 % of the anomalous rows) / 10 of 36 (14.6 % of the anomalous rows) / 9 of 36 (13.8 % of the anomalous rows)
+     flagged rows without point adjustment: precision 37.18 %, recall 5.57 %; point-adjusted F1 22.73 %, the same alarms moved in time 27.36 % (at or above the real value in 60 % of the shifts)
+     training / validation MSE at the chosen epoch: 0.00402 / 0.00972 | 0.00385 / 0.00944 | 0.00444 / 0.01119
+     estimated energy per window: synaptic 68.44, neuron updates 46.18, sum 114.62 uJ
+  R: AP 16.413 %, 1.56 x the share, sd over the seeds 0.040 %p, range 0.080 %p; rows flagged: validation 1.00 %, test 1.37 %, 36.4 % of the flagged test rows are anomalous (3.46 x the share)
+     rank correlation of the test scores between the seeds of R: 0.9851 / 0.9830 / 0.9825
+     segments with a flagged row: 7 of 36 (12.1 % of the anomalous rows) / 8 of 36 (13.4 % of the anomalous rows) / 7 of 36 (12.1 % of the anomalous rows)
+     flagged rows without point adjustment: precision 36.45 %, recall 4.76 %; point-adjusted F1 20.69 %, the same alarms moved in time 26.88 % (at or above the real value in 61 % of the shifts)
+     training / validation MSE at the chosen epoch: 0.00320 / 0.00811 | 0.00313 / 0.00802 | 0.00415 / 0.01043
+     estimated energy per window: synaptic 68.12, neuron updates 46.07, sum 114.19 uJ
+  D: AP 16.376 %, 1.55 x the share, sd over the seeds 0.125 %p, range 0.246 %p; rows flagged: validation 1.00 %, test 1.50 %, 36.4 % of the flagged test rows are anomalous (3.45 x the share)
+     rank correlation of the test scores between the seeds of D: 0.9839 / 0.9856 / 0.9836
+     segments with a flagged row: 9 of 36 (14.2 % of the anomalous rows) / 9 of 36 (14.2 % of the anomalous rows) / 8 of 36 (13.4 % of the anomalous rows)
+     flagged rows without point adjustment: precision 36.35 %, recall 5.18 %; point-adjusted F1 22.59 %, the same alarms moved in time 27.21 % (at or above the real value in 59 % of the shifts)
+     training / validation MSE at the chosen epoch: 0.00315 / 0.00773 | 0.00326 / 0.00770 | 0.00313 / 0.00782
+     estimated energy per window: synaptic 64.66, neuron updates 28.10, sum 92.76 uJ
+  F / R: validation MSE 1.199 / 1.177 / 1.073 (mean 1.150), training MSE 1.256 / 1.230 / 1.071 (mean 1.186), energy sum 1.004
+  F - R: AP +0.332 [+0.035, +0.630] %p over the seeds; rank correlation of the test scores at the same seed: 0.9818 / 0.9844 / 0.9830
+  F / D: validation MSE 1.257 / 1.227 / 1.431 (mean 1.305), training MSE 1.277 / 1.181 / 1.421 (mean 1.293), energy sum 1.236
+  F - D: AP +0.370 [-0.035, +0.775] %p over the seeds; rank correlation of the test scores at the same seed: 0.9822 / 0.9835 / 0.9811
+  R / D: validation MSE 1.049 / 1.042 / 1.333 (mean 1.141), training MSE 1.017 / 0.960 / 1.326 (mean 1.101), energy sum 1.231
+  R - D: AP +0.037 [-0.339, +0.413] %p over the seeds; rank correlation of the test scores at the same seed: 0.9838 / 0.9842 / 0.9827
+  validation MSE against AP over 9 runs: rank correlation +0.60
+
+SMAP: share of anomalous rows 12.79 %
+  F: AP 13.019 %, 1.02 x the share, sd over the seeds 0.218 %p, range 0.408 %p; rows flagged: validation 1.00 %, test 1.66 %, 24.6 % of the flagged test rows are anomalous (1.92 x the share)
+     rank correlation of the test scores between the seeds of F: 0.9877 / 0.9907 / 0.9838
+     segments with a flagged row: 38 of 67 (56.5 % of the anomalous rows) / 37 of 67 (61.0 % of the anomalous rows) / 36 of 67 (61.6 % of the anomalous rows)
+     flagged rows without point adjustment: precision 24.55 %, recall 3.19 %; point-adjusted F1 70.42 %, the same alarms moved in time 77.60 % (at or above the real value in 84 % of the shifts)
+     training / validation MSE at the chosen epoch: 0.00287 / 0.00101 | 0.00270 / 0.00081 | 0.00333 / 0.00088
+     estimated energy per window: synaptic 82.34, neuron updates 46.41, sum 128.75 uJ
+  R: AP 13.137 %, 1.03 x the share, sd over the seeds 0.115 %p, range 0.230 %p; rows flagged: validation 1.00 %, test 1.74 %, 25.1 % of the flagged test rows are anomalous (1.96 x the share)
+     rank correlation of the test scores between the seeds of R: 0.9873 / 0.9880 / 0.9858
+     segments with a flagged row: 40 of 67 (62.0 % of the anomalous rows) / 38 of 67 (56.5 % of the anomalous rows) / 41 of 67 (62.2 % of the anomalous rows)
+     flagged rows without point adjustment: precision 25.11 %, recall 3.42 %; point-adjusted F1 70.62 %, the same alarms moved in time 78.04 % (at or above the real value in 86 % of the shifts)
+     training / validation MSE at the chosen epoch: 0.00254 / 0.00098 | 0.00280 / 0.00080 | 0.00228 / 0.00075
+     estimated energy per window: synaptic 82.71, neuron updates 46.48, sum 129.19 uJ
+  D: AP 13.121 %, 1.03 x the share, sd over the seeds 0.079 %p, range 0.146 %p; rows flagged: validation 1.00 %, test 1.78 %, 24.6 % of the flagged test rows are anomalous (1.92 x the share)
+     rank correlation of the test scores between the seeds of D: 0.9831 / 0.9887 / 0.9845
+     segments with a flagged row: 36 of 67 (61.6 % of the anomalous rows) / 38 of 67 (61.8 % of the anomalous rows) / 41 of 67 (62.3 % of the anomalous rows)
+     flagged rows without point adjustment: precision 24.60 %, recall 3.43 %; point-adjusted F1 71.81 %, the same alarms moved in time 77.87 % (at or above the real value in 85 % of the shifts)
+     training / validation MSE at the chosen epoch: 0.00256 / 0.00095 | 0.00242 / 0.00067 | 0.00230 / 0.00081
+     estimated energy per window: synaptic 81.38, neuron updates 32.69, sum 114.07 uJ
+  F / R: validation MSE 1.030 / 1.023 / 1.173 (mean 1.075), training MSE 1.131 / 0.965 / 1.463 (mean 1.186), energy sum 0.997
+  F - R: AP -0.118 [-0.936, +0.699] %p over the seeds; rank correlation of the test scores at the same seed: 0.9905 / 0.9913 / 0.9878
+  F / D: validation MSE 1.064 / 1.209 / 1.089 (mean 1.120), training MSE 1.124 / 1.116 / 1.453 (mean 1.231), energy sum 1.129
+  F - D: AP -0.102 [-0.841, +0.637] %p over the seeds; rank correlation of the test scores at the same seed: 0.9906 / 0.9883 / 0.9871
+  R / D: validation MSE 1.033 / 1.182 / 0.928 (mean 1.047), training MSE 0.994 / 1.157 / 0.993 (mean 1.048), energy sum 1.133
+  R - D: AP +0.016 [-0.109, +0.142] %p over the seeds; rank correlation of the test scores at the same seed: 0.9881 / 0.9876 / 0.9863
+  validation MSE against AP over 9 runs: rank correlation -0.07
+
+PSM: share of anomalous rows 27.76 %
+  F: AP 46.488 %, 1.67 x the share, sd over the seeds 0.104 %p, range 0.201 %p; rows flagged: validation 1.00 %, test 1.34 %, 65.1 % of the flagged test rows are anomalous (2.35 x the share)
+     rank correlation of the test scores between the seeds of F: 0.9560 / 0.9553 / 0.9568
+     segments with a flagged row: 39 of 72 (83.1 % of the anomalous rows) / 38 of 72 (83.0 % of the anomalous rows) / 39 of 72 (83.1 % of the anomalous rows)
+     flagged rows without point adjustment: precision 65.13 %, recall 3.14 %; point-adjusted F1 89.93 %, the same alarms moved in time 87.28 % (at or above the real value in 25 % of the shifts)
+     training / validation MSE at the chosen epoch: 0.00276 / 0.00333 | 0.00281 / 0.00345 | 0.00274 / 0.00337
+     estimated energy per window: synaptic 31.78, neuron updates 16.59, sum 48.37 uJ
+  R: AP 46.203 %, 1.66 x the share, sd over the seeds 0.267 %p, range 0.476 %p; rows flagged: validation 1.00 %, test 1.30 %, 65.3 % of the flagged test rows are anomalous (2.35 x the share)
+     rank correlation of the test scores between the seeds of R: 0.9467 / 0.9538 / 0.9484
+     segments with a flagged row: 39 of 72 (83.1 % of the anomalous rows) / 40 of 72 (83.2 % of the anomalous rows) / 39 of 72 (83.1 % of the anomalous rows)
+     flagged rows without point adjustment: precision 65.26 %, recall 3.05 %; point-adjusted F1 90.01 %, the same alarms moved in time 87.56 % (at or above the real value in 26 % of the shifts)
+     training / validation MSE at the chosen epoch: 0.00283 / 0.00350 | 0.00322 / 0.00396 | 0.00284 / 0.00344
+     estimated energy per window: synaptic 31.75, neuron updates 16.55, sum 48.31 uJ
+  D: AP 46.351 %, 1.67 x the share, sd over the seeds 0.353 %p, range 0.706 %p; rows flagged: validation 1.00 %, test 1.32 %, 64.8 % of the flagged test rows are anomalous (2.33 x the share)
+     rank correlation of the test scores between the seeds of D: 0.9525 / 0.9525 / 0.9484
+     segments with a flagged row: 39 of 72 (83.1 % of the anomalous rows) / 38 of 72 (83.0 % of the anomalous rows) / 40 of 72 (83.2 % of the anomalous rows)
+     flagged rows without point adjustment: precision 64.80 %, recall 3.08 %; point-adjusted F1 89.96 %, the same alarms moved in time 87.57 % (at or above the real value in 28 % of the shifts)
+     training / validation MSE at the chosen epoch: 0.00286 / 0.00350 | 0.00264 / 0.00325 | 0.00306 / 0.00376
+     estimated energy per window: synaptic 30.67, neuron updates 10.49, sum 41.16 uJ
+  F / R: validation MSE 0.951 / 0.871 / 0.979 (mean 0.934), training MSE 0.974 / 0.872 / 0.967 (mean 0.938), energy sum 1.001
+  F - R: AP +0.285 [-0.143, +0.713] %p over the seeds; rank correlation of the test scores at the same seed: 0.9567 / 0.9529 / 0.9557
+  F / D: validation MSE 0.951 / 1.060 / 0.896 (mean 0.969), training MSE 0.963 / 1.062 / 0.895 (mean 0.974), energy sum 1.175
+  F - D: AP +0.138 [-0.941, +1.216] %p over the seeds; rank correlation of the test scores at the same seed: 0.9546 / 0.9541 / 0.9505
+  R / D: validation MSE 1.000 / 1.217 / 0.915 (mean 1.044), training MSE 0.989 / 1.218 / 0.926 (mean 1.044), energy sum 1.174
+  R - D: AP -0.148 [-1.654, +1.358] %p over the seeds; rank correlation of the test scores at the same seed: 0.9542 / 0.9404 / 0.9523
+  validation MSE against AP over 9 runs: rank correlation -0.97
+
+point-adjusted F1, mean over the four datasets (real alarms / the same alarms moved in time): F 67.09 / 61.65, R 66.64 / 61.71, D 67.69 / 61.80
+
+four dataset means (df 3), 95 % t interval:
+  F - R ap: +0.092 [-0.307, +0.491] %p
+  F - R auroc: +0.190 [-0.170, +0.549] %p
+  F - R pa_f1: +0.448 [-1.244, +2.140] %p
+  F - D ap: +0.116 [-0.196, +0.428] %p
+  F - D auroc: +0.238 [-0.313, +0.789] %p
+  F - D pa_f1: -0.608 [-1.840, +0.624] %p
+  R - D ap: +0.024 [-0.196, +0.244] %p
+  R - D auroc: +0.048 [-0.238, +0.334] %p
+  R - D pa_f1: -1.056 [-2.351, +0.238] %p

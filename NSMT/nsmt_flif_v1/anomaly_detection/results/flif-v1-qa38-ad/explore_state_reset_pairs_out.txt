@@ -1,0 +1,91 @@
+
+neither (no position information, averaging output layer): 12 settings
+  forecasting ETTm1, averaging output layer, patch 32 / stride 16: MSE -10.803 %, NSMT better in 6 / 6: criterion met
+  forecasting ETTm2, averaging output layer, patch 32 / stride 16: MSE -2.572 %, NSMT better in 6 / 6: criterion met
+  heartbeat, test, length 32, 11 patches: macro-F1 +0.281 %p, NSMT better in 4 / 5: no clear difference
+  heartbeat, test, length 32, 46 patches: macro-F1 +0.513 %p, NSMT better in 3 / 3: criterion met
+  heartbeat, validation, length 16, 24 patches: macro-F1 +0.506 %p, NSMT better in 3 / 3: criterion met
+  heartbeat, validation, length 24, 16 patches: macro-F1 +0.079 %p, NSMT better in 3 / 3: no clear difference
+  heartbeat, validation, length 24, 24 patches: macro-F1 +0.891 %p, NSMT better in 3 / 3: criterion met
+  heartbeat, validation, length 32, 11 patches: macro-F1 +0.477 %p, NSMT better in 3 / 3: no clear difference
+  heartbeat, validation, length 32, 24 patches: macro-F1 +0.590 %p, NSMT better in 2 / 3: criterion met
+  heartbeat, validation, length 32, 46 patches: macro-F1 +0.212 %p, NSMT better in 1 / 3: no clear difference
+  heartbeat, validation, length 8, 24 patches, T = 1: macro-F1 +2.341 %p, NSMT better in 3 / 3: criterion met
+  heartbeat, validation, length 8, 24 patches, T = 4: macro-F1 +1.955 %p, NSMT better in 3 / 3: criterion met
+  mean in favour of NSMT in 12 / 12, criterion met in 8 / 12
+
+one (position information or an output layer per position): 13 settings
+  anomaly detection 4 datasets, output layer per position: AP +0.092 %p, NSMT better in 8 / 12: no clear difference
+  forecasting 4 datasets H720, input 336, output layer per position, final recipe: MSE -1.716 %, NSMT better in 8 / 12: criterion met
+  forecasting 4 datasets H720, output layer per position + position bias, final recipe: MSE -0.406 %, NSMT better in 7 / 12: no clear difference
+  forecasting ETTh1 + ETTm1, output layer per position, final recipe: MSE +0.080 %, NSMT better in 6 / 12: no clear difference
+  forecasting ETTh1 + ETTm1, output layer per position, patch 32 / stride 16: MSE +0.078 %, NSMT better in 6 / 12: no clear difference
+  forecasting ETTh2 + ETTm2, output layer per position, final recipe: MSE -0.350 %, NSMT better in 5 / 6: no clear difference
+  forecasting ETTh2 + ETTm2, output layer per position, patch 32 / stride 16: MSE +0.367 %, NSMT better in 3 / 12: no clear difference
+  forecasting ETTh2 H96, output layer per position + position bias, last 96 of 336 rows (qa17): MSE -0.408 %, NSMT better in 1 / 3: no clear difference
+  heartbeat, test, length 32, 11 patches, position bias: macro-F1 -0.135 %p, NSMT better in 2 / 5: no clear difference
+  heartbeat, validation, length 32, 24 patches, position bias: macro-F1 +0.384 %p, NSMT better in 3 / 3: no clear difference
+  heartbeat, validation, length 8, 24 patches, position bias, T = 1: macro-F1 +0.009 %p, NSMT better in 1 / 3: no clear difference
+  heartbeat, validation, length 8, 24 patches, position bias, T = 4: macro-F1 +0.326 %p, NSMT better in 3 / 3: no clear difference
+  heartbeat, validation, length 8, 24 patches, position vector, T = 1: macro-F1 -0.067 %p, NSMT better in 2 / 3: no clear difference
+  mean in favour of NSMT in 8 / 13, criterion met in 1 / 13
+
+forecasting, every dataset and horizon on its own (3 seeds; the same arithmetic criterion, not a registered reading):
+  neither (no position information, averaging output layer): 4 cells, NSMT better in 4, worse in 0
+    ETTm1 H720, forecasting ETTm1, averaging output layer, patch 32 / stride 16: -7.655 % (3 / 3) NSMT better
+    ETTm1 H96, forecasting ETTm1, averaging output layer, patch 32 / stride 16: -13.951 % (3 / 3) NSMT better
+    ETTm2 H720, forecasting ETTm2, averaging output layer, patch 32 / stride 16: -2.112 % (3 / 3) NSMT better
+    ETTm2 H96, forecasting ETTm2, averaging output layer, patch 32 / stride 16: -3.032 % (3 / 3) NSMT better
+  one (position information or an output layer per position): 23 cells, NSMT better in 3, worse in 2
+    ETTh1 H720, forecasting 4 datasets H720, input 336, output layer per position, final recipe: -5.063 % (2 / 3) NSMT better
+    ETTm2 H720, forecasting 4 datasets H720, input 336, output layer per position, final recipe: -1.042 % (2 / 3) NSMT better
+    ETTh1 H720, forecasting ETTh1 + ETTm1, output layer per position, final recipe: -1.008 % (3 / 3) NSMT better
+    ETTm1 H720, forecasting ETTh1 + ETTm1, output layer per position, final recipe: +1.296 % (0 / 3) NSMT worse
+    ETTh1 H720, forecasting ETTh1 + ETTm1, output layer per position, patch 32 / stride 16: +1.189 % (0 / 3) NSMT worse
+
+forecasting, the weights of the last epoch instead of the lowest validation MSE:
+  forecasting ETTm1, averaging output layer, patch 32 / stride 16: -10.621 % (6 / 6)
+  forecasting ETTm2, averaging output layer, patch 32 / stride 16: -2.388 % (6 / 6)
+  forecasting 4 datasets H720, input 336, output layer per position, final recipe: -0.243 % (6 / 12)
+  forecasting 4 datasets H720, output layer per position + position bias, final recipe: +0.902 % (2 / 12)
+  forecasting ETTh1 + ETTm1, output layer per position, final recipe: +0.557 % (5 / 12)
+  forecasting ETTh1 + ETTm1, output layer per position, patch 32 / stride 16: +0.175 % (4 / 12)
+  forecasting ETTh2 + ETTm2, output layer per position, final recipe: +0.259 % (3 / 6)
+  forecasting ETTh2 + ETTm2, output layer per position, patch 32 / stride 16: +0.068 % (8 / 12)
+  forecasting ETTh2 H96, output layer per position + position bias, last 96 of 336 rows (qa17): -0.305 % (2 / 3)
+
+corresponding settings: the same data, patches, T and training options, without and with position information or an output layer per position
+(gap = in favour of NSMT; * = criterion met; change = gap with - gap without, per seed or per horizon and seed)
+  heartbeat, validation, length 8, 24 patches, T = 4: without +1.955 %p* (3 / 3)
+      with bias: +0.326 %p (3 / 3); change -1.628, the gap is smaller in 3 / 3
+  heartbeat, validation, length 8, 24 patches, T = 1: without +2.341 %p* (3 / 3)
+      with bias: +0.009 %p (1 / 3); change -2.331, the gap is smaller in 3 / 3
+      with vector: -0.067 %p (2 / 3); change -2.408, the gap is smaller in 3 / 3
+  heartbeat, validation, length 32, 24 patches: without +0.590 %p* (2 / 3)
+      with bias: +0.384 %p (3 / 3); change -0.207, the gap is smaller in 2 / 3
+  heartbeat, test, length 32, 11 patches: without +0.281 %p (4 / 5)
+      with bias: -0.135 %p (2 / 5); change -0.416, the gap is smaller in 4 / 5
+  forecasting ETTm1, test, MSE: without +10.803 % lower MSE* (6 / 6)
+      with output layer per position: +0.470 % lower MSE (5 / 6); change -10.333, the gap is smaller in 6 / 6
+  forecasting ETTm2, test, MSE: without +2.572 % lower MSE* (6 / 6)
+      with output layer per position: -0.132 % lower MSE (2 / 6); change -2.704, the gap is smaller in 6 / 6
+
+commits (NSMT / reset) and, for forecasting, trainable parameters per horizon of the runs behind the raw.txt settings:
+  forecasting 4 datasets H720, input 336, output layer per position, final recipe: 024e4ef91 / 486de068d (720: 1944320), 024e4ef91 / 486de068d (720: 3902976), 6a4e891da / 486de068d (720: 3894336), 6a4e891da / 486de068d (720: 3902976)
+  forecasting 4 datasets H720, output layer per position + position bias, final recipe: 6ea4f79c1 / 6ea4f79c1 (720: 1129912), 6ea4f79c1 / 6ea4f79c1 (720: 1138552), 6ea4f79c1 / 6ea4f79c1 (720: 1138928), 6ea4f79c1 / 6ea4f79c1 (720: 562014)
+  forecasting ETTh1 + ETTm1, output layer per position, final recipe: 1bc86ed99 / dabcd397f (720: 1138176), 1bc86ed99 / dabcd397f (720: 561920), 8b386324b / dabcd397f (96: 179712), 8b386324b / dabcd397f (96: 82688)
+  forecasting ETTh1 + ETTm1, output layer per position, patch 32 / stride 16: bda15a523 / bda15a523 (720: 149504), bda15a523 / bda15a523 (720: 313344), bda15a523 / bda15a523 (96: 29696), bda15a523 / bda15a523 (96: 73728)
+  forecasting ETTh2 + ETTm2, output layer per position, final recipe: 1bc86ed99 / 486de068d (720: 1129536), 1bc86ed99 / 486de068d (720: 1138176)
+  forecasting ETTh2 + ETTm2, output layer per position, patch 32 / stride 16: 59c3693a1 / 146d0a22d (96: 65088), 8f5e555be / 146d0a22d (720: 304704), 8f5e555be / 146d0a22d (720: 313344), 8f5e555be / 146d0a22d (96: 65088), 8f5e555be / 146d0a22d (96: 73728)
+  forecasting ETTh2 H96, output layer per position + position bias, last 96 of 336 rows (qa17): 713b3c335 / 713b3c335 (96: 171448)
+  forecasting ETTm1, averaging output layer, patch 32 / stride 16: bda15a523 / bda15a523 (720: 82944), bda15a523 / bda15a523 (96: 43008)
+  forecasting ETTm2, averaging output layer, patch 32 / stride 16: bda15a523 / bda15a523 (720: 82944), bda15a523 / bda15a523 (96: 43008)
+  heartbeat, test, length 32, 11 patches: 59c3693a1 / c75bce3a9, 6de61f99b / 6de61f99b, ebcf18399 / c75bce3a9
+  heartbeat, test, length 32, 11 patches, position bias: 6de61f99b / 6de61f99b, 6ea4f79c1 / 6ea4f79c1
+  heartbeat, test, length 32, 46 patches: 1dc0255c7 / 1dc0255c7
+  heartbeat, validation, length 32, 11 patches: 4c72bdf0a / 6ea4f79c1, 6ea4f79c1 / 6ea4f79c1
+  heartbeat, validation, length 32, 24 patches, position bias: 6de61f99b / 6de61f99b
+  heartbeat, validation, length 32, 46 patches: 6ea4f79c1 / 6ea4f79c1
+  heartbeat, validation, length 8, 24 patches, position bias, T = 4: 6de61f99b / 6de61f99b
+
+not in the lists (other models): flif-v1-ett-kdabl rd_pop_lif_memd_kd_nml x 12, flif-v1-ett-taum rd_pop_lif_memd_nml x 12, flif-v1-mitbih-kdabl rd_pop_lif_memd_kd_nml x 3, flif-v1-mitbih-qa16t rd_pop_lif_memd_lfnml x 5, flif-v1-mitbih-qa16tb rd_pop_lif_memd_lfnml x 5, flif-v1-mitbih-qa27t rd_pop_lif_memd_nmlcal x 5, flif-v1-sleep-ctl q_pop_lif_memd_nml x 5, flif-v1-sleep2 q_pop_flif_nml x 5, flif-v1-sleep2 q_pop_lif_nml x 5, flif-v1-sleep3 q_pop_flif_mem_nml x 5, flif-v1-sleep3 q_pop_lif_mem_nml x 5, flif-v1-sleep4 q_lif_mem_nml x 5, flif-v1-sleep4 q_lif_nml x 5
