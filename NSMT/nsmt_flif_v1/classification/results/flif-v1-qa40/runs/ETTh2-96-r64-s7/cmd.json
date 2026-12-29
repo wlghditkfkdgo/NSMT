@@ -1,0 +1,18 @@
+{
+ "id": "ETTh2-96-r64-s7",
+ "attempt": 1,
+ "gpu": 2,
+ "mem": 3000,
+ "script": "cd /home/yschoi/CLS_spiking_transformer/wt-nsmt-qa40run/NSMT/scripts/queues/qa40/jobs/ETTh2-96-r64-s7/a1; exec 9>>run.lock; flock -w 60 9 || exit 98; env COND=rd_pop_lif_mem_qr64 HWD=10 DROP=0.1 NW=0 PY=/home/yschoi/.conda/envs/snn_recall/bin/python SUITE=flif-v1-ett-qa40 RES=/home/yschoi/CLS_spiking_transformer/wt-nsmt-qa40run/NSMT/scripts/queues/qa40/jobs/ETTh2-96-r64-s7/a1/res LOG=/home/yschoi/CLS_spiking_transformer/wt-nsmt-qa40run/NSMT/nsmt_flif_v1/forecasting/log/flif-v1-ett-qa40/ETTh2-96-r64-s7/a1 THREADS=4 bash /home/yschoi/CLS_spiking_transformer/wt-nsmt-qa40run/NSMT/nsmt_flif_v1/forecasting/scripts/run_ett_dual.sh ETTh2 96 7 2 > runner.stdout 2>&1; RC=$?; cat /home/yschoi/CLS_spiking_transformer/wt-nsmt-qa40run/NSMT/nsmt_flif_v1/forecasting/log/flif-v1-ett-qa40/ETTh2-96-r64-s7/a1/ett_*.stdout > console.txt; sed -n \"s/^RESULT .* dir=//p\" res/raw.txt > run_dir.txt; echo $RC > job.rc.tmp; mv -f job.rc.tmp job.rc",
+ "env": {
+  "PATH": "/usr/bin:/bin",
+  "HOME": "/home/yschoi",
+  "CUDA_VISIBLE_DEVICES": "2",
+  "OMP_NUM_THREADS": "4",
+  "LD_LIBRARY_PATH": "/home/yschoi/.conda/envs/snn_recall/lib",
+  "LANG": "C.UTF-8"
+ },
+ "source": "adc088d07eeb50819c2c46a49b5bd9ebca6cbd69",
+ "manifest_sha": "33c25294f37e130ef30a3ff664f7229598e9ff2d128c1aba88c912d9ea89d284",
+ "time": "2026-12-30T00:28:06+0900"
+}

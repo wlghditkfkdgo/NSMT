@@ -1,0 +1,112 @@
+A. MIT-BIH: SD of the 5 seed differences, mean that a two-sided paired t test at 0.05 (0.05 / 3) would call different
+r16 SD 0.445  0.553 (0.789) %p
+r32 SD 0.282  0.351 (0.500) %p
+r64 SD 0.455  0.565 (0.807) %p
+minus Spikformer(DE), no position bias (%p):
+  F +0.555 [+0.210, +0.900] p 0.0111 flip 0.0625
+  r16 +0.297 [-0.187, +0.781] p 0.1633 flip 0.1875
+  r32 +0.615 [+0.415, +0.815] p 0.0010 flip 0.0625
+  r64 +0.340 [-0.197, +0.876] p 0.1537 flip 0.1875
+
+B. ETT, relative change from NSMT (%), not corrected for the number of comparisons
+mse           r16: 16 cells +0.293 [-0.313, +0.898] p 0.3192 flip 0.3207 | pairs lower 20/48, cells lower 8/16 | 4 dataset means +0.293 [-1.364, +1.950] p 0.6132 flip 0.7500 | 3 seed means +0.293 [-0.486, +1.071] p 0.2470 flip 0.2500
+mse           r32: 16 cells +0.076 [-0.328, +0.479] p 0.6944 flip 0.6911 | pairs lower 26/48, cells lower 7/16 | 4 dataset means +0.076 [-0.994, +1.145] p 0.8361 flip 1.0000 | 3 seed means +0.076 [-0.709, +0.861] p 0.7181 flip 0.7500
+mse           r64: 16 cells +0.315 [-0.265, +0.895] p 0.2652 flip 0.2666 | pairs lower 24/48, cells lower 7/16 | 4 dataset means +0.315 [-1.249, +1.879] p 0.5673 flip 0.7500 | 3 seed means +0.315 [-0.780, +1.410] p 0.3417 flip 0.5000
+mae           r16: 16 cells -0.107 [-0.341, +0.128] p 0.3465 flip 0.3402 | pairs lower 24/48, cells lower 9/16 | 4 dataset means -0.107 [-0.624, +0.410] p 0.5577 flip 0.7500 | 3 seed means -0.107 [-0.741, +0.528] p 0.5439 flip 0.7500
+mae           r32: 16 cells -0.233 [-0.395, -0.071] p 0.0080 flip 0.0086 | pairs lower 29/48, cells lower 12/16 | 4 dataset means -0.233 [-0.613, +0.147] p 0.1463 flip 0.2500 | 3 seed means -0.233 [-0.833, +0.367] p 0.2369 flip 0.5000
+mae           r64: 16 cells -0.123 [-0.383, +0.136] p 0.3276 flip 0.3307 | pairs lower 30/48, cells lower 11/16 | 4 dataset means -0.123 [-0.680, +0.434] p 0.5326 flip 0.7500 | 3 seed means -0.123 [-0.918, +0.672] p 0.5737 flip 0.7500
+last_mse      r16: 16 cells -0.216 [-0.660, +0.228] p 0.3155 flip 0.3168 | pairs lower 29/48, cells lower 11/16 | 4 dataset means -0.216 [-1.368, +0.935] p 0.5919 flip 0.5000 | 3 seed means -0.216 [-1.300, +0.867] p 0.4809 flip 1.0000
+last_mse      r32: 16 cells -0.294 [-0.725, +0.137] p 0.1663 flip 0.1652 | pairs lower 29/48, cells lower 11/16 | 4 dataset means -0.294 [-1.179, +0.591] p 0.3678 flip 0.3750 | 3 seed means -0.294 [-1.208, +0.620] p 0.3003 flip 0.5000
+last_mse      r64: 16 cells -0.394 [-0.809, +0.021] p 0.0613 flip 0.0626 | pairs lower 31/48, cells lower 12/16 | 4 dataset means -0.394 [-1.342, +0.554] p 0.2779 flip 0.2500 | 3 seed means -0.394 [-1.614, +0.826] p 0.2992 flip 0.2500
+last_mae      r16: 16 cells -0.373 [-0.531, -0.216] p 0.0001 flip 0.0004 | pairs lower 33/48, cells lower 14/16 | 4 dataset means -0.373 [-0.535, -0.212] p 0.0052 flip 0.1250 | 3 seed means -0.373 [-1.223, +0.476] p 0.1990 flip 0.2500
+last_mae      r32: 16 cells -0.424 [-0.581, -0.266] p 0.0000 flip 0.0001 | pairs lower 40/48, cells lower 15/16 | 4 dataset means -0.424 [-0.561, -0.286] p 0.0023 flip 0.1250 | 3 seed means -0.424 [-1.024, +0.177] p 0.0937 flip 0.2500
+last_mae      r64: 16 cells -0.481 [-0.650, -0.313] p 0.0000 flip 0.0000 | pairs lower 38/48, cells lower 16/16 | 4 dataset means -0.481 [-0.778, -0.184] p 0.0141 flip 0.1250 | 3 seed means -0.481 [-1.244, +0.281] p 0.1130 flip 0.2500
+val_loss_best r16: 16 cells -0.056 [-0.145, +0.032] p 0.1967 flip 0.1928 | pairs lower 28/48, cells lower 11/16 | 4 dataset means -0.056 [-0.253, +0.141] p 0.4323 flip 0.5000 | 3 seed means -0.056 [-0.342, +0.229] p 0.4870 flip 0.5000
+val_loss_best r32: 16 cells -0.110 [-0.181, -0.039] p 0.0048 flip 0.0074 | pairs lower 31/48, cells lower 13/16 | 4 dataset means -0.110 [-0.246, +0.026] p 0.0822 flip 0.1250 | 3 seed means -0.110 [-0.277, +0.057] p 0.1053 flip 0.2500
+val_loss_best r64: 16 cells -0.042 [-0.134, +0.049] p 0.3412 flip 0.3346 | pairs lower 28/48, cells lower 11/16 | 4 dataset means -0.042 [-0.171, +0.087] p 0.3751 flip 0.3750 | 3 seed means -0.042 [-0.233, +0.149] p 0.4428 flip 0.5000
+by dataset: mean over 12 pairs (pairs lower)
+ETTh1 r16: mse +1.719 (0/12), mae +0.058 (6/12), last_mse +0.823 (2/12), last_mae -0.449 (9/12), val_loss_best +0.092 (3/12)
+ETTh1 r32: mse +1.046 (2/12), mae -0.278 (8/12), last_mse +0.504 (4/12), last_mae -0.546 (10/12), val_loss_best -0.004 (4/12)
+ETTh1 r64: mse +1.617 (1/12), mae +0.044 (7/12), last_mse +0.484 (4/12), last_mae -0.561 (8/12), val_loss_best +0.043 (4/12)
+ETTh2 r16: mse +0.296 (5/12), mae +0.170 (4/12), last_mse -0.853 (10/12), last_mae -0.422 (9/12), val_loss_best -0.159 (8/12)
+ETTh2 r32: mse -0.054 (6/12), mae +0.008 (4/12), last_mse -0.717 (7/12), last_mae -0.375 (9/12), val_loss_best -0.077 (7/12)
+ETTh2 r64: mse +0.525 (5/12), mae +0.236 (4/12), last_mse -0.706 (8/12), last_mae -0.324 (9/12), val_loss_best -0.061 (7/12)
+ETTm1 r16: mse -0.736 (8/12), mae -0.568 (7/12), last_mse -0.461 (8/12), last_mae -0.399 (7/12), val_loss_best +0.001 (6/12)
+ETTm1 r32: mse -0.492 (8/12), mae -0.546 (8/12), last_mse -0.335 (7/12), last_mae -0.420 (10/12), val_loss_best -0.180 (9/12)
+ETTm1 r64: mse -0.527 (8/12), mae -0.577 (9/12), last_mse -0.811 (9/12), last_mae -0.708 (11/12), val_loss_best -0.006 (7/12)
+ETTm2 r16: mse -0.108 (7/12), mae -0.087 (7/12), last_mse -0.375 (9/12), last_mae -0.224 (8/12), val_loss_best -0.158 (11/12)
+ETTm2 r32: mse -0.197 (10/12), mae -0.116 (9/12), last_mse -0.628 (11/12), last_mae -0.353 (11/12), val_loss_best -0.179 (11/12)
+ETTm2 r64: mse -0.355 (10/12), mae -0.196 (10/12), last_mse -0.543 (10/12), last_mae -0.333 (10/12), val_loss_best -0.146 (10/12)
+best-weight MSE without one dataset (12 cells):
+r16 without ETTh1 -0.183 [-0.680, +0.315] p 0.4364 flip 0.4336; without ETTh2 +0.292 [-0.477, +1.060] p 0.4216 flip 0.4189; without ETTm1 +0.636 [-0.064, +1.336] p 0.0710 flip 0.0747; without ETTm2 +0.426 [-0.377, +1.230] p 0.2676 flip 0.2720
+r32 without ETTh1 -0.248 [-0.592, +0.096] p 0.1412 flip 0.1421; without ETTh2 +0.119 [-0.399, +0.637] p 0.6227 flip 0.6157; without ETTm1 +0.265 [-0.200, +0.731] p 0.2361 flip 0.2344; without ETTm2 +0.167 [-0.359, +0.693] p 0.5001 flip 0.4897
+r64 without ETTh1 -0.119 [-0.636, +0.398] p 0.6219 flip 0.6177; without ETTh2 +0.245 [-0.510, +1.000] p 0.4902 flip 0.4937; without ETTm1 +0.595 [-0.056, +1.247] p 0.0696 flip 0.0718; without ETTm2 +0.538 [-0.204, +1.281] p 0.1389 flip 0.1396
+ETTh1 alone, 4 cells: r16 +1.719 [+0.492, +2.946] p 0.0210 flip 0.1250; r32 +1.046 [+0.503, +1.590] p 0.0087 flip 0.1250; r64 +1.617 [+0.515, +2.719] p 0.0186 flip 0.1250
+energy ratio by cell r16: 1.045 to 1.189; above 1.5: []
+energy ratio by cell r32: 1.084 to 1.332; above 1.5: []
+energy ratio by cell r64: 1.155 to 1.645; above 1.5: ['ETTh1-96 1.633', 'ETTh2-96 1.645', 'ETTm1-96 1.544', 'ETTm2-96 1.605']
+mean over the 16 cells (3 seeds each):
+  mse {'F': 0.36817, 'r16': 0.36957, 'r32': 0.36874, 'r64': 0.36968}
+  mae {'F': 0.38038, 'r16': 0.38, 'r32': 0.37952, 'r64': 0.37996}
+  last_mse {'F': 0.36891, 'r16': 0.3683, 'r32': 0.36801, 'r64': 0.36751}
+  last_mae {'F': 0.38021, 'r16': 0.37872, 'r32': 0.37855, 'r64': 0.37829}
+
+C. ETT: test error of the last-epoch weights against the best-validation weights of the same run (%); epoch of the best validation / epochs run
+F    n 48 (D: horizons 96, 720)  MSE +0.19  MAE -0.04  epochs 5.2 / 16.2
+r16  n 48 (D: horizons 96, 720)  MSE -0.32  MAE -0.31  epochs 7.6 / 18.6
+r32  n 48 (D: horizons 96, 720)  MSE -0.18  MAE -0.24  epochs 9.1 / 20.1
+r64  n 48 (D: horizons 96, 720)  MSE -0.52  MAE -0.40  epochs 8.0 / 19.0
+D    n 24 (D: horizons 96, 720)  MSE -0.41  MAE -0.28  epochs 6.5 / 17.5
+against Spikformer(DE), horizons 96 and 720, 8 cells, 24 pairs (%):
+  mse       F    -0.102 [-0.928, +0.723] p 0.7777 flip 0.7656 pairs lower 14/24
+  mse       r16  +0.031 [-0.844, +0.905] p 0.9366 flip 0.9453 pairs lower 13/24
+  mse       r32  -0.172 [-0.711, +0.367] p 0.4757 flip 0.4766 pairs lower 13/24
+  mse       r64  -0.046 [-0.822, +0.729] p 0.8916 flip 0.8984 pairs lower 13/24
+  mae       F    -0.008 [-0.424, +0.409] p 0.9666 flip 0.9688 pairs lower 11/24
+  mae       r16  -0.093 [-0.478, +0.293] p 0.5878 flip 0.5234 pairs lower 14/24
+  mae       r32  -0.261 [-0.612, +0.089] p 0.1210 flip 0.1016 pairs lower 17/24
+  mae       r64  -0.219 [-0.512, +0.074] p 0.1207 flip 0.1328 pairs lower 16/24
+  last_mse  F    +0.428 [-0.289, +1.146] p 0.2007 flip 0.2109 pairs lower 9/24
+  last_mse  r16  +0.181 [-0.467, +0.829] p 0.5300 flip 0.5078 pairs lower 11/24
+  last_mse  r32  +0.014 [-0.735, +0.763] p 0.9656 flip 0.9688 pairs lower 13/24
+  last_mse  r64  -0.190 [-0.891, +0.512] p 0.5429 flip 0.5547 pairs lower 16/24
+  last_mae  F    +0.163 [-0.233, +0.560] p 0.3630 flip 0.3359 pairs lower 12/24
+  last_mae  r16  -0.120 [-0.477, +0.238] p 0.4548 flip 0.4531 pairs lower 15/24
+  last_mae  r32  -0.218 [-0.649, +0.213] p 0.2705 flip 0.2891 pairs lower 15/24
+  last_mae  r64  -0.389 [-0.709, -0.070] p 0.0236 flip 0.0312 pairs lower 21/24
+
+D. mean over the three ranks
+MIT-BIH macro-F1 (%p), 5 seeds -0.138 [-0.578, +0.303] p 0.4338 flip 0.4375
+ETT mse (%), 16 cells +0.228 [-0.269, +0.724] p 0.3436 flip 0.3430; correlation of the 48 pair changes r16-r32 0.73, r16-r64 0.81, r32-r64 0.67
+ETT mae (%), 16 cells -0.154 [-0.346, +0.037] p 0.1066 flip 0.1066; correlation of the 48 pair changes r16-r32 0.70, r16-r64 0.76, r32-r64 0.65
+ETT last_mse (%), 16 cells -0.301 [-0.708, +0.105] p 0.1352 flip 0.1351; correlation of the 48 pair changes r16-r32 0.83, r16-r64 0.82, r32-r64 0.82
+ETT last_mae (%), 16 cells -0.426 [-0.570, -0.282] p 0.0000 flip 0.0001; correlation of the 48 pair changes r16-r32 0.84, r16-r64 0.77, r32-r64 0.80
+
+E. attention products left out of the estimate (uJ per window): Q K^T, (Q K^T) V; energy ratio to NSMT without and with them
+MIT    F    0.0171 0.0121  ratio 1.0000 / 1.0000
+MIT    r16  0.0048 0.0146  ratio 1.0861 / 1.0845
+MIT    r32  0.0044 0.0146  ratio 1.1620 / 1.1601
+MIT    r64  0.0048 0.0156  ratio 1.3145 / 1.3122
+MIT    mem  0.0049 0.0156  ratio 1.9470 / 1.9425
+MIT    D    0.0043 0.0131  ratio 0.9546 / 0.9533
+ETTh1  F    0.0435 0.0408  ratio 1.0000 / 1.0000
+ETTh1  r16  0.0026 0.0411  ratio 1.1138 / 1.1080
+ETTh1  r32  0.0026 0.0412  ratio 1.2026 / 1.1956
+ETTh1  r64  0.0027 0.0419  ratio 1.3836 / 1.3747
+ETTh1  D    0.0067 0.0448  ratio 0.9949 / 0.9909
+ETTh2  F    0.0671 0.0611  ratio 1.0000 / 1.0000
+ETTh2  r16  0.0029 0.0594  ratio 1.1097 / 1.1049
+ETTh2  r32  0.0029 0.0610  ratio 1.2008 / 1.1954
+ETTh2  r64  0.0032 0.0631  ratio 1.3874 / 1.3803
+ETTh2  D    0.0051 0.0647  ratio 0.9983 / 0.9949
+ETTm1  F    0.1278 0.1144  ratio 1.0000 / 1.0000
+ETTm1  r16  0.0338 0.1238  ratio 1.0926 / 1.0867
+ETTm1  r32  0.0398 0.1308  ratio 1.1772 / 1.1704
+ETTm1  r64  0.0336 0.1184  ratio 1.3360 / 1.3263
+ETTm1  D    0.0268 0.1195  ratio 0.9997 / 0.9943
+ETTm2  F    0.0845 0.0811  ratio 1.0000 / 1.0000
+ETTm2  r16  0.0099 0.0964  ratio 1.1130 / 1.1085
+ETTm2  r32  0.0096 0.0959  ratio 1.1973 / 1.1918
+ETTm2  r64  0.0101 0.0940  ratio 1.3719 / 1.3644
+ETTm2  D    0.0132 0.0996  ratio 1.0186 / 1.0153
+largest change of a ratio of a rank condition: 0.0097
